@@ -1,0 +1,20 @@
+[
+    {
+        "id": 1,
+        "title": "Opstellen concept",
+        "status": "Uitvoeren",
+        "deadline": "2026-06-28",
+        "user_id": 3,
+        "notes": "[[DOSSIER_META]]{\"client\":\"Steegh Holding B.V.\",\"dossierNumber\":\"\",\"dossierType\":\"VPB\",\"priority\":\"Hoog\",\"progress\":0}\nTestfase - 1",
+        "dossier_id": "dossier_0"
+    },
+    {
+        "id": 2,
+        "title": "Inventariseren gegevens",
+        "status": "In voorbereiding",
+        "deadline": "2026-08-01",
+        "user_id": 3,
+        "notes": "[[DOSSIER_META]]{\"client\":\"Maurice Willems\",\"dossierNumber\":\"\",\"dossierType\":\"Advies\",\"priority\":\"Normaal\",\"progress\":0}\nInventariseren gegevens en eventueel opvragen bij klant.",
+        "dossier_id": "dossier_1"
+    }
+]

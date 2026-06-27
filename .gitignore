@@ -1,0 +1,20 @@
+# OS
+Thumbs.db
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OpenCode share links
+httpsopncd.*
+
+# XAMPP / PHP
+*.log
+
+# Data (JSON bestanden zijn data, geen code — maar in dit geval zijn ze de database)
+# We excludeer ze niet omdat de app zonder geen zin heeft.
+# Wel tijdelijke bestanden
+*.tmp.*

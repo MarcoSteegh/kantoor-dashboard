@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <title>Dossier & Termijn Dashboard | Fiscaal Juridisch Kantoor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="header">
+  <h1>Dossier & Termijn dashboard Fisc-Account</h1>
+  <div class="header-actions">
+    <button id="dark-toggle" class="dark-toggle" aria-label="Donker/Licht modus wisselen">Donker</button>
+    <button class="dark-toggle" onclick="openAboutModal()">Over</button>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <input id="search-input" type="search" placeholder="Zoek dossier, klant, nummer, taak of notitie" aria-label="Zoeken in dossiers">
+  <select id="filter-user" aria-label="Filter op medewerker">
+    <option value="">Alle medewerkers</option>
+  </select>
+  <select id="filter-status" aria-label="Filter op status">
+    <option value="">Alle statussen</option>
+  </select>
+  <select id="filter-type" aria-label="Filter op dossiertype">
+    <option value="">Alle types</option>
+  </select>
+  <select id="filter-priority" aria-label="Filter op prioriteit">
+    <option value="">Alle prioriteiten</option>
+  </select>
+  <button onclick="openModal()">+ Nieuw dossier</button>
+  <button class="secondary-button" onclick="openUsersModal()">Medewerkers beheren</button>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('kanban', this)">Dossiers</div>
+  <div class="tab" onclick="switchTab('calendar', this)">Termijnen</div>
+  <div class="tab" onclick="switchTab('summary', this)">Management</div>
+</div>
+
+<div id="view-kanban" class="view"><div class="columns" id="kanban-columns"></div></div>
+<div id="view-calendar" class="view" style="display:none;"><h2>Komende termijnen</h2><div id="calendar-list"></div></div>
+<div id="view-summary" class="view" style="display:none;">
+  <h2>Managementoverzicht</h2>
+  <div class="summary-grid">
+    <div class="metric"><span>Open dossiers</span><strong id="open-dossiers-count">0</strong></div>
+    <div class="metric"><span>Te laat</span><strong id="overdue-count" style="color:var(--overdue)">0</strong></div>
+    <div class="metric"><span>Te laat &gt; 7 dagen</span><strong id="overdue-week-count" style="color:var(--overdue)">0</strong></div>
+    <div class="metric"><span>Binnen 3 dagen</span><strong id="due-soon-count" style="color:var(--warning)">0</strong></div>
+    <div class="metric"><span>Bij klant</span><strong id="client-wait-count">0</strong></div>
+    <div class="metric"><span>Gemiddelde voortgang</span><strong id="avg-progress-count">0%</strong></div>
+  </div>
+  <div class="split-grid">
+    <div class="panel">
+      <h3>Per medewerker</h3>
+      <ul class="panel-list" id="summary-users"></ul>
+    </div>
+    <div class="panel">
+      <h3>Per dossiertype</h3>
+      <ul class="panel-list" id="summary-types"></ul>
+    </div>
+  </div>
+</div>
+
+<div id="task-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal-content">
+    <h2 id="modal-title">Nieuw dossier</h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Klant</label>
+        <input id="dossier-client" type="text" placeholder="Bijv. Van Dijk BV" maxlength="200">
+      </div>
+      <div class="form-group">
+        <label>Dossiernummer</label>
+        <input id="dossier-number" type="text" placeholder="Bijv. VPB-2025-014" maxlength="50">
+      </div>
+      <div class="form-group">
+        <label>Dossiertype</label>
+        <select id="dossier-type"></select>
+      </div>
+      <div class="form-group">
+        <label>Prioriteit</label>
+        <select id="task-priority"></select>
+      </div>
+      <div class="form-group full">
+        <label>Taak / eerstvolgende actie</label>
+        <input id="task-title" type="text" placeholder="Bijv. Concept VPB maken" maxlength="200">
+      </div>
+      <div class="form-group">
+        <label>Status</label>
+        <select id="task-status"></select>
+      </div>
+      <div class="form-group">
+        <label>
+          Deadline
+          <span class="date-hint">(yyyy-mm-dd, verschijnt als dd-mm-yyyy)</span>
+        </label>
+        <input id="task-deadline" type="date">
+      </div>
+      <div class="form-group">
+        <label>Verantwoordelijke</label>
+        <select id="task-user"></select>
+      </div>
+      <div class="form-group full">
+        <label>Notities</label>
+        <textarea id="task-notes" rows="3" placeholder="Bijv. Stukken klant ontvangen, concept nog intern laten reviewen." maxlength="2000"></textarea>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="cancel" onclick="closeModal()">Annuleren</button>
+      <button onclick="saveTask()">Opslaan</button>
+    </div>
+  </div>
+</div>
+
+<div id="users-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="users-modal-title">
+  <div class="modal-content narrow">
+    <h2 id="users-modal-title">Medewerkers beheren</h2>
+    <div class="form-group"><label>Nieuwe medewerker naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
+    <div class="form-group"><label>Medewerker verwijderen</label><select id="remove-user-select"></select></div>
+    <div class="form-group"><label>Herkoppel dossiers naar</label><select id="reassign-user-select"></select></div>
+    <div class="actions">
+      <button class="cancel" onclick="closeUsersModal()">Sluiten</button>
+      <button onclick="addUserFromModule()">Toevoegen</button>
+      <button class="danger-button" onclick="removeUserFromModule(false)">Verwijderen</button>
+      <button onclick="removeUserFromModule(true)">Verwijderen & herkoppelen</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<div id="about-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
+  <div class="modal-content narrow">
+    <h2 id="about-title">Over dit dashboard</h2>
+    <div class="about-info">
+      <p><strong>Versie:</strong> <span id="about-version">1.0.0</span></p>
+      <p><strong>Maker:</strong> mr. M.L.M.A. Steegh RB</p>
+      <p><strong>Laatste wijziging:</strong> juni 2026</p>
+    </div>
+    <div class="actions">
+      <button class="cancel" onclick="closeAboutModal()">Sluiten</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-content narrow">
+    <h3 id="confirm-title">Bevestigen</h3>
+    <p id="confirm-text"></p>
+    <div class="actions">
+      <button class="cancel" onclick="resolveConfirm(false)">Annuleren</button>
+      <button id="confirm-ok-button" onclick="resolveConfirm(true)">Bevestigen</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/app.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,36 @@
+[
+    {
+        "id": "dossier_0",
+        "client_id": "client_0",
+        "dossier_number": "ADVIES-2025-001",
+        "title": "Opstellen concept",
+        "type": "Advies",
+        "status": "Uitvoeren",
+        "priority": "Normaal",
+        "responsible_user_id": 3,
+        "progress": 0,
+        "fiscal_year": 2025,
+        "due_date": "2026-06-28",
+        "waiting_since": null,
+        "notes": "{\"client\":\"Steegh Holding B.V.\",\"dossierNumber\":\"\",\"dossierType\":\"VPB\",\"priority\":\"Normaal\",\"progress\":0}\nTestfase",
+        "created_at": "2026-06-24T18:59:36+02:00",
+        "updated_at": "2026-06-24T18:59:36+02:00"
+    },
+    {
+        "id": "dossier_1",
+        "client_id": "client_1",
+        "dossier_number": "ADVIES-2025-002",
+        "title": "Inventariseren gegevens",
+        "type": "Advies",
+        "status": "In voorbereiding",
+        "priority": "Normaal",
+        "responsible_user_id": 3,
+        "progress": 0,
+        "fiscal_year": 2025,
+        "due_date": "2026-08-01",
+        "waiting_since": null,
+        "notes": "{\"client\":\"Maurice Willems\",\"dossierNumber\":\"\",\"dossierType\":\"Advies\",\"priority\":\"Normaal\",\"progress\":0}\nInventariseren gegevens en eventueel opvragen bij klant.",
+        "created_at": "2026-06-24T18:59:36+02:00",
+        "updated_at": "2026-06-24T18:59:36+02:00"
+    }
+]

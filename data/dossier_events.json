@@ -1,0 +1,18 @@
+[
+    {
+        "id": "evt_0",
+        "dossier_id": "dossier_0",
+        "user_id": 3,
+        "event_type": "created",
+        "message": "Dossier aangemaakt uit taak #1: Opstellen concept",
+        "created_at": "2026-06-24T18:59:36+02:00"
+    },
+    {
+        "id": "evt_1",
+        "dossier_id": "dossier_1",
+        "user_id": 3,
+        "event_type": "created",
+        "message": "Dossier aangemaakt uit taak #2: Inventariseren gegevens",
+        "created_at": "2026-06-24T18:59:36+02:00"
+    }
+]
