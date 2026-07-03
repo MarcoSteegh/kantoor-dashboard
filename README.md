@@ -14,29 +14,78 @@ Intern Fiscaal Juridisch Dashboard — takenbeheer, gebruikersbeheer en projectm
 
 ## Vereisten
 
-- PHP 8.0+
-- MySQL of MariaDB
+- PHP 8.0+ met `pdo_mysql` extensie
+- MySQL 8.0+ of MariaDB 10.5+
 - Windows Server (ontwikkeld en getest op Server 2022)
 
 ## Installatie
 
-1. Clone de repo naar `C:\inetpub\wwwroot\kantoor-dashboard\` (of een andere webroot)
-2. Maak een MySQL-database aan (bijv. `kantoor_dashboard`)
-3. Maak een MySQL-gebruiker aan met `SELECT, INSERT, UPDATE, DELETE` op die database
-4. Open `http://server/install.php` in een browser
-5. Vul database-gegevens en admin-wachtwoord in
-6. Klaar — dashboard is bereikbaar op `http://server/`
+### 1. Bestanden plaatsen
+
+Kopieer de volledige map naar de webserver, bijvoorbeeld:
+
+| Webserver | Doelmap |
+|---|---|
+| **IIS** | `C:\inetpub\wwwroot\kantoor-dashboard\` |
+| **Apache/XAMPP** | `C:\xampp\htdocs\kantoor-dashboard\` |
+
+Je kunt de repo klonen of de ZIP downloaden van GitHub.
+
+### 2. MySQL-gebruiker aanmaken
+
+Voer deze SQL-commando's uit via een MySQL-client (zoals phpMyAdmin, HeidiSQL, of de MySQL Command Line Client):
+
+```sql
+CREATE DATABASE kantoor_dashboard
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'kantoor'@'localhost' IDENTIFIED BY 'kies een sterk wachtwoord';
+GRANT SELECT, INSERT, UPDATE, DELETE ON kantoor_dashboard.* TO 'kantoor'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+> **Let op**: `'kantoor'@'localhost'` werkt alleen als de database op dezelfde server draait.
+> Staat MySQL op een andere machine? Gebruik dan `'kantoor'@'%'` of het IP-adres van de webserver.
+
+### 3. Installatie via browser
+
+Open in een browser:
+
+```
+http://server/kantoor-dashboard/install.php
+```
+
+(Vervang `server` door de computernaam of het IP-adres.)
+
+Het installatieformulier vraagt om:
+- **Database-gegevens** — de host, poort, database, gebruiker en wachtwoord uit stap 2
+- **Eerste beheerder** — naam en wachtwoord voor de admin-gebruiker
+
+Na het invullen maakt de installer automatisch de tabellen aan en schrijft het `.env`-bestand.
+
+### 4. Beveiliging
+
+Verwijder na installatie `install.php` van de server — deze mag niet toegankelijk blijven.
+
+### 5. Klaar
+
+Het dashboard is bereikbaar op:
+
+```
+http://server/kantoor-dashboard/
+```
 
 ## Configuratie (`.env`)
 
 | Variabele | Voorbeeld | Omschrijving |
 |---|---|---|
-| `DB_HOST` | `localhost` | MySQL-host |
+| `DB_HOST` | `127.0.0.1` | MySQL-host |
 | `DB_PORT` | `3306` | MySQL-poort |
 | `DB_NAME` | `kantoor_dashboard` | Databasenaam |
-| `DB_USER` | `dashboard_user` | MySQL-gebruiker |
-| `DB_PASS` | `geheim` | MySQL-wachtwoord |
-| `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser |
+| `DB_USER` | `kantoor` | MySQL-gebruiker |
+| `DB_PASS` | `...` | MySQL-wachtwoord |
+| `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
 
 ## Tests
 
