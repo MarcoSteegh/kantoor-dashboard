@@ -18,18 +18,57 @@ Intern Fiscaal Juridisch Dashboard — takenbeheer, gebruikersbeheer en projectm
 - MySQL 8.0+ of MariaDB 10.5+
 - Windows Server (ontwikkeld en getest op Server 2022)
 
+## Voor de beheerder — aandachtspunten
+
+### PHP installeren op Windows Server
+
+1. Download PHP van https://windows.php.net/download/ (kies de **non-thread-safe** versie, bijv. `php-8.x.x-nts-Win32-vs16-x64.zip`)
+2. Pak uit naar `C:\PHP\`
+3. Voeg `C:\PHP` toe aan het `PATH`-systeemvariabele (anders werken sommige scripts niet)
+4. Ga naar `C:\PHP\` en hernoem `php.ini-development` naar `php.ini`
+5. Open `php.ini` en **haal de `;` weg** voor deze regels:
+   ```
+   extension_dir = "ext"
+   extension=pdo_mysql
+   extension=mbstring
+   ```
+6. Start IIS opnieuw (`iisreset` in cmd/admin)
+
+### IIS — PHP laten verwerken
+
+1. Open **IIS Manager**
+2. Klik op de server (hoogste niveau) → **Handler Mappings** → **Add Module Mapping**
+   - Request path: `*.php`
+   - Module: `FastCgiModule`
+   - Executable: `C:\PHP\php-cgi.exe`
+   - Name: `PHP via FastCGI`
+3. Klik **OK** — bevestig bij de vraag "Create FastCGI application?" met **Yes**
+
+Of gebruik het [PHP Manager for IIS](https://www.iis.net/downloads/community/2017/05/php-manager-20-for-iis-10) om dit eenvoudiger in te stellen.
+
+### ZIP downloaden van GitHub
+
+Bij ZIP-download via de groene knop "Code" → "Download ZIP" heet de map `kantoor-dashboard-main`. Hernoem deze naar `kantoor-dashboard` voordat je hem in `wwwroot` plaatst, anders wordt de URL `http://server/kantoor-dashboard-main/`.
+
+### Schrijfrechten voor `.env`
+
+De `install.php` maakt het `.env`-bestand aan. De IIS AppPool-identiteit heeft daarvoor `Write`-recht nodig op de doelmap.
+
+1. Klik met rechts op de doelmap (bijv. `C:\inetpub\wwwroot\kantoor-dashboard\`)
+2. Eigenschappen → **Beveiliging** → **Bewerken**
+3. Voeg `IIS_IUSRS` toe (of `IIS AppPool\DefaultAppPool`) met `Wijzigen`-recht
+4. **Let op**: na installatie kun je `.env` weer op `Alleen lezen` zetten voor extra veiligheid
+
 ## Installatie
 
 ### 1. Bestanden plaatsen
 
-Kopieer de volledige map naar de webserver, bijvoorbeeld:
+Kopieer de map naar de webserver, bijvoorbeeld:
 
 | Webserver | Doelmap |
 |---|---|
 | **IIS** | `C:\inetpub\wwwroot\kantoor-dashboard\` |
 | **Apache/XAMPP** | `C:\xampp\htdocs\kantoor-dashboard\` |
-
-Je kunt de repo klonen of de ZIP downloaden van GitHub.
 
 ### 2. MySQL-gebruiker aanmaken
 
@@ -45,7 +84,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON kantoor_dashboard.* TO 'kantoor'@'localh
 FLUSH PRIVILEGES;
 ```
 
-> **Let op**: `'kantoor'@'localhost'` werkt alleen als de database op dezelfde server draait.
+> **Let op**: `'kantoor'@'localhost'` werkt alleen als MySQL op dezelfde server draait.
 > Staat MySQL op een andere machine? Gebruik dan `'kantoor'@'%'` of het IP-adres van de webserver.
 
 ### 3. Installatie via browser
