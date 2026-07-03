@@ -1,0 +1,53 @@
+<?php
+declare(strict_types=1);
+// api/validate.php — centrale input-validatie helpers
+
+const VALID_STATUSES = ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'];
+const VALID_PRIORITIES = ['Hoog', 'Normaal', 'Laag'];
+const VALID_ROLES = ['medewerker', 'beheerder'];
+
+function validateString(mixed $value, string $name, int $maxLength = 0, bool $required = true): ?string {
+    if (!is_string($value) || trim($value) === '') {
+        return $required ? "$name is verplicht." : null;
+    }
+    $trimmed = trim($value);
+    if ($maxLength > 0 && mb_strlen($trimmed) > $maxLength) {
+        return "$name mag maximaal $maxLength tekens zijn.";
+    }
+    return null;
+}
+
+function validateInt(mixed $value, string $name, bool $required = false): ?string {
+    if ($value === null || $value === '' || $value === false) {
+        return $required ? "$name is verplicht." : null;
+    }
+    if (!is_numeric($value) || (int)$value != $value) {
+        return "$name moet een geheel getal zijn.";
+    }
+    return null;
+}
+
+function validateInArray(mixed $value, array $allowed, string $name): ?string {
+    if (!in_array($value, $allowed, true)) {
+        $allowedStr = implode(', ', $allowed);
+        return "$name moet een van de volgende waarden zijn: $allowedStr.";
+    }
+    return null;
+}
+
+function validateDateFormat(mixed $value, string $format = 'Y-m-d', string $name = 'Datum'): ?string {
+    if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+        return "$name moet formaat YYYY-MM-DD hebben.";
+    }
+    $d = DateTime::createFromFormat($format, $value);
+    if (!$d || $d->format($format) !== $value) {
+        return "$name is geen geldige datum.";
+    }
+    return null;
+}
+
+function collectErrors(array $checks): ?string {
+    $errors = array_values(array_filter($checks));
+    if (empty($errors)) return null;
+    return implode(' ', $errors);
+}

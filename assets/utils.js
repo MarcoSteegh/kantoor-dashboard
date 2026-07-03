@@ -1,0 +1,107 @@
+function escapeText(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function formatDateNL(dateStr) {
+  if (!dateStr) return 'geen datum';
+  const [year, month, day] = dateStr.split('-');
+  if (!year || !month || !day) return 'geen datum';
+  return `${day}-${month}-${year}`;
+}
+
+function parseDateOnly(dateStr) {
+  if (!dateStr) return null;
+  const [year, month, day] = dateStr.split('-').map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function getDueMeta(task, now = new Date()) {
+  if (task?.status === 'Afgerond') return { stateClass: 'done', message: '', formattedDeadline: formatDateNL(task.deadline), daysLeft: null };
+  const deadline = parseDateOnly(task?.deadline);
+  if (!deadline) return { stateClass: '', message: 'Geen deadline', formattedDeadline: '', daysLeft: null };
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const diffTime = deadline - today;
+  const daysLeft = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  let stateClass = '';
+  if (daysLeft < 0) stateClass = 'overdue';
+  else if (daysLeft <= 3) stateClass = 'due-soon';
+  const message = daysLeft < 0
+    ? `${Math.abs(daysLeft)} dag${Math.abs(daysLeft) > 1 ? 'en' : ''} geleden`
+    : daysLeft === 0 ? 'Vandaag'
+    : daysLeft === 1 ? 'Morgen'
+    : `In ${daysLeft} dag${daysLeft > 1 ? 'en' : ''}`;
+  return { stateClass, message, formattedDeadline: formatDateNL(task.deadline), daysLeft };
+}
+
+function normalizeMeta(rawMeta = {}) {
+  return {
+    client: String(rawMeta.client || '').trim(),
+    dossierNumber: String(rawMeta.dossierNumber || '').trim(),
+    dossierType: dossierTypes.includes(rawMeta.dossierType) ? rawMeta.dossierType : 'Advies',
+    priority: PRIORITIES.includes(rawMeta.priority) ? rawMeta.priority : 'Normaal',
+    progress: Math.max(0, Math.min(100, Number(rawMeta.progress) || 0)),
+    note: String(rawMeta.note || rawMeta.notes || '').trim()
+  };
+}
+
+function parseTaskMeta(notes, title = '') {
+  if (!notes) return inferLegacyMeta('', title);
+  const marker = '[[DOSSIER_META]]';
+  if (notes.startsWith(marker)) {
+    const newlineIndex = notes.indexOf('\n');
+    const jsonText = newlineIndex === -1 ? notes.slice(marker.length) : notes.slice(marker.length, newlineIndex);
+    const note = newlineIndex === -1 ? '' : notes.slice(newlineIndex + 1);
+    try {
+      return normalizeMeta({ ...JSON.parse(jsonText), note });
+    } catch (e) {
+      if (debugMode) console.warn('Kon dossiermetadata niet lezen:', e);
+    }
+  }
+  return inferLegacyMeta(notes, title);
+}
+
+function inferLegacyMeta(notes, title) {
+  const clientMatch = String(notes || title || '').match(/(?:Klant:\s*)?([A-Z][\w .&-]+(?:BV|B\.V\.|NV|N\.V\.|Holding|Stichting|Vof|VOF)?)/);
+  return normalizeMeta({
+    client: clientMatch ? clientMatch[1].trim() : '',
+    dossierNumber: '',
+    dossierType: inferTypeFromText(`${title} ${notes}`),
+    priority: 'Normaal',
+    progress: 0,
+    note: notes || ''
+  });
+}
+
+function inferTypeFromText(text) {
+  const upper = String(text || '').toUpperCase();
+  if (upper.includes('VPB')) return 'VPB';
+  if (upper.includes('BTW')) return 'BTW';
+  if (upper.includes('BEZWAAR')) return 'Bezwaar';
+  if (upper.includes('BEROEP')) return 'Beroep';
+  if (upper.includes('JAARREKENING')) return 'Jaarrekening';
+  if (upper.includes('LOON')) return 'Loonheffing';
+  if (upper.includes('IB')) return 'IB';
+  return 'Advies';
+}
+
+function encodeTaskNotes(meta) {
+  const cleanMeta = normalizeMeta(meta);
+  const payload = { client: cleanMeta.client, dossierNumber: cleanMeta.dossierNumber, dossierType: cleanMeta.dossierType, priority: cleanMeta.priority, progress: cleanMeta.progress };
+  return '[[DOSSIER_META]]' + JSON.stringify(payload) + '\n' + cleanMeta.note;
+}
+
+function normalizeSearchText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function getSortedUsers() {
+  return [...users].sort((a, b) => a.name.localeCompare(b.name, 'nl', { sensitivity: 'accent' }));
+}

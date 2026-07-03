@@ -1,53 +1,72 @@
 <?php
 declare(strict_types=1);
-// Authenticatie ontbreekt bewust — dit is een interne tool zonder externe exposure.
 require_once __DIR__ . '/apiRequest.php';
-require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/log.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/validate.php';
 
-$filename = dirname(__DIR__) . '/data/users.json';
+handleApiRequest(function($method, $query, $body) {
+    try {
+        requireAuth();
+        $pdo = db();
 
-handleApiRequest(function($method, $query, $body) use ($filename) {
-    if ($method === 'GET') {
-        return ['ok' => true, 'data' => lockedReadJson($filename)];
+        if ($method === 'GET') {
+            $stmt = $pdo->query('SELECT id, name FROM users ORDER BY name');
+            return ['ok' => true, 'data' => $stmt->fetchAll()];
+        }
+
+        if ($method === 'POST') {
+            requireAdmin();
+
+            $error = collectErrors([
+                validateString($body['name'] ?? null, 'Naam', 100),
+            ]);
+            if ($error) return ['ok' => false, 'error' => $error];
+
+            $name = trim($body['name']);
+            $password = $body['password'] ?? '';
+            if (strlen($password) < 4) {
+                return ['ok' => false, 'error' => 'Wachtwoord moet minimaal 4 tekens bevatten.'];
+            }
+            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+            $role = in_array($body['role'] ?? '', VALID_ROLES, true) ? $body['role'] : 'medewerker';
+
+            $stmt = $pdo->prepare('INSERT INTO users (name, password_hash, role) VALUES (?, ?, ?)');
+            $stmt->execute([$name, $passwordHash, $role]);
+            $userId = (int)$pdo->lastInsertId();
+
+            logAudit($pdo, 'create', 'user', $userId, "Gebruiker '$name' ($role) toegevoegd");
+
+            return ['ok' => true];
+        }
+
+        if ($method === 'DELETE') {
+            requireAdmin();
+            $id = $query['id'] ?? null;
+            if (!$id || !is_numeric($id)) {
+                return ['ok' => false, 'error' => 'ID ontbreekt of is ongeldig.'];
+            }
+
+            $nameStmt = $pdo->prepare('SELECT name FROM users WHERE id = ?');
+            $nameStmt->execute([(int)$id]);
+            $delUser = $nameStmt->fetch();
+
+            $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
+            $stmt->execute([(int)$id]);
+
+            if ($stmt->rowCount() === 0) {
+                return ['ok' => false, 'error' => 'Medewerker niet gevonden.'];
+            }
+
+            $delName = $delUser ? $delUser['name'] : 'onbekend';
+            logAudit($pdo, 'delete', 'user', (int)$id, "Gebruiker '$delName' verwijderd");
+            return ['ok' => true];
+        }
+
+        return ['ok' => false, 'error' => 'Methode niet toegestaan.'];
+    } catch (PDOException $e) {
+        error_log('users.php DB-fout: ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Databasefout.'];
     }
-
-    if ($method === 'POST') {
-        $name = trim($body['name'] ?? '');
-        if (!$name) {
-            return ['ok' => false, 'error' => 'Naam is verplicht.'];
-        }
-        if (mb_strlen($name) > 100) {
-            return ['ok' => false, 'error' => 'Naam mag maximaal 100 tekens bevatten.'];
-        }
-
-        lockedModifyJson($filename, function($users) use ($name) {
-            $id = $users ? max(array_column($users, 'id')) + 1 : 1;
-            $users[] = ['id' => $id, 'name' => $name];
-            return $users;
-        });
-
-        return ['ok' => true];
-    }
-
-    if ($method === 'DELETE') {
-        $id = $query['id'] ?? null;
-        if (!$id) {
-            return ['ok' => false, 'error' => 'ID ontbreekt.'];
-        }
-
-        $found = false;
-        lockedModifyJson($filename, function($users) use ($id, &$found) {
-            $count = count($users);
-            $users = array_values(array_filter($users, fn($u) => (int)$u['id'] !== (int)$id));
-            $found = count($users) !== $count;
-            return $users;
-        });
-
-        if (!$found) {
-            return ['ok' => false, 'error' => 'Medewerker niet gevonden.'];
-        }
-        return ['ok' => true];
-    }
-
-    return ['ok' => false, 'error' => 'Methode niet toegestaan.'];
 });

@@ -1,0 +1,2 @@
+-- Initiële schema-versie (wordt door install.php aangelegd via schema.sql)
+-- Deze migratie is een marker; er worden geen SQL-commando's uitgevoerd.

@@ -1,14 +1,15 @@
 <?php
 declare(strict_types=1);
-// api/apiRequest.php — veilige, consistente API handler
-// Authenticatie ontbreekt bewust — dit is een interne tool zonder externe exposure.
 
-function handleApiRequest(callable $callback) {
-    // Zorg dat we JSON-output geven
+require_once __DIR__ . '/config.php';
+
+function handleApiRequest(callable $callback, bool $skipCsrf = false) {
     header('Content-Type: application/json; charset=utf-8');
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
 
     try {
-        // Verwerk input
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $query = $_GET ?? [];
         $body = [];
@@ -18,24 +19,29 @@ function handleApiRequest(callable $callback) {
                 $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
                 $body = $decoded;
             } catch (JsonException $e) {
-                // Ongeldige JSON — behou $body als []
+                error_log('Ongeldige JSON in request body: ' . $e->getMessage());
+                http_response_code(400);
+                echo json_encode(['ok' => false, 'error' => 'Verzoek bevat ongeldige JSON.']);
+                exit;
             }
         }
 
-        // Roep callback aan
+        // CSRF-check voor muterende requests (behalve login/logout)
+        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) && !$skipCsrf) {
+            require_once __DIR__ . '/auth.php';
+            requireCsrfToken();
+        }
+
         $result = $callback($method, $query, $body);
 
-        // Zorg dat we een array hebben
         if (!is_array($result)) {
             throw new Exception("Callback moet array retourneren.");
         }
 
-        // Als 'ok' ontbreekt, voeg 'ok: true' toe
         if (!array_key_exists('ok', $result)) {
             $result['ok'] = true;
         }
 
-        // Geef output
         $json = json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($json === false) {
             throw new Exception("Fout bij JSON-encoding: " . json_last_error_msg());
@@ -47,7 +53,7 @@ function handleApiRequest(callable $callback) {
         echo json_encode([
             'ok' => false,
             'error' => 'Fout bij JSON-parsing',
-            'details' => $_SERVER['HTTP_HOST'] === 'localhost' ? $e->getMessage() : null
+            'details' => APP_DEBUG ? $e->getMessage() : null
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
     } catch (Exception $e) {
@@ -55,7 +61,7 @@ function handleApiRequest(callable $callback) {
         echo json_encode([
             'ok' => false,
             'error' => 'Interne fout',
-            'details' => $_SERVER['HTTP_HOST'] === 'localhost' ? $e->getMessage() : null
+            'details' => APP_DEBUG ? $e->getMessage() : null
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     }
 

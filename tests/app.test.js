@@ -1,0 +1,231 @@
+import { describe, it, expect } from 'vitest';
+
+// Functions are loaded into global scope via setup.js (config.js + utils.js + render.js)
+// Here we test them directly.
+//
+// apiRequest() en getFilteredTasks() worden niet unit-getest:
+// - apiRequest() is afhankelijk van fetch() — integratietest in test.ps1
+// - getFilteredTasks() is afhankelijk van DOM-elementen (filters, search) — integratietest
+
+describe('escapeText', () => {
+  it('handles null/undefined', () => {
+    expect(escapeText(null)).toBe('');
+    expect(escapeText(undefined)).toBe('');
+  });
+
+  it('escapes HTML special chars', () => {
+    expect(escapeText('<script>alert("xss")</script>'))
+      .toBe('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+    expect(escapeText("O'Brien")).toBe('O&#39;Brien');
+    expect(escapeText('a&b')).toBe('a&amp;b');
+  });
+
+  it('passes safe strings through', () => {
+    expect(escapeText('Hallo wereld')).toBe('Hallo wereld');
+    expect(escapeText('123')).toBe('123');
+  });
+});
+
+describe('formatDateNL', () => {
+  it('formats YYYY-MM-DD to DD-MM-YYYY', () => {
+    expect(formatDateNL('2026-06-27')).toBe('27-06-2026');
+  });
+
+  it('returns placeholder for empty input', () => {
+    expect(formatDateNL('')).toBe('geen datum');
+    expect(formatDateNL(null)).toBe('geen datum');
+  });
+});
+
+describe('parseDateOnly', () => {
+  it('parses valid date', () => {
+    const d = parseDateOnly('2026-06-27');
+    expect(d).toBeInstanceOf(Date);
+    expect(d.getUTCFullYear()).toBe(2026);
+    expect(d.getUTCMonth()).toBe(5);
+    expect(d.getUTCDate()).toBe(27);
+  });
+
+  it('returns null for invalid date', () => {
+    expect(parseDateOnly('')).toBeNull();
+    expect(parseDateOnly(null)).toBeNull();
+    expect(parseDateOnly('abc')).toBeNull();
+  });
+});
+
+describe('getDueMeta', () => {
+  it('marks done tasks', () => {
+    const r = getDueMeta({ status: 'Afgerond', deadline: '2026-06-20' });
+    expect(r.stateClass).toBe('done');
+  });
+
+  it('marks overdue tasks', () => {
+    const now = new Date(Date.UTC(2026, 5, 27));
+    const r = getDueMeta({ status: 'Uitvoeren', deadline: '2026-06-20' }, now);
+    expect(r.stateClass).toBe('overdue');
+    expect(r.message).toContain('geleden');
+  });
+
+  it('marks due-soon tasks (<=3 days)', () => {
+    const now = new Date(Date.UTC(2026, 5, 27));
+    const soon = getDueMeta({ status: 'Uitvoeren', deadline: '2026-06-28' }, now);
+    expect(soon.stateClass).toBe('due-soon');
+
+    const in3 = getDueMeta({ status: 'Uitvoeren', deadline: '2026-06-30' }, now);
+    expect(in3.stateClass).toBe('due-soon');
+  });
+
+  it('handles no deadline', () => {
+    const r = getDueMeta({ status: 'Uitvoeren', deadline: null });
+    expect(r.stateClass).toBe('');
+    expect(r.message).toBe('Geen deadline');
+  });
+});
+
+describe('normalizeMeta', () => {
+  it('fills defaults for empty meta', () => {
+    const m = normalizeMeta({});
+    expect(m.client).toBe('');
+    expect(m.dossierType).toBe('Advies');
+    expect(m.priority).toBe('Normaal');
+    expect(m.progress).toBe(0);
+  });
+
+  it('validates dossierType', () => {
+    expect(normalizeMeta({ dossierType: 'BTW' }).dossierType).toBe('BTW');
+    expect(normalizeMeta({ dossierType: 'Onbekend' }).dossierType).toBe('Advies');
+  });
+
+  it('validates priority', () => {
+    expect(normalizeMeta({ priority: 'Hoog' }).priority).toBe('Hoog');
+    expect(normalizeMeta({ priority: 'Onbekend' }).priority).toBe('Normaal');
+  });
+
+  it('clamps progress 0-100', () => {
+    expect(normalizeMeta({ progress: -10 }).progress).toBe(0);
+    expect(normalizeMeta({ progress: 150 }).progress).toBe(100);
+  });
+
+  it('reads note from rawMeta.note or rawMeta.notes', () => {
+    expect(normalizeMeta({ note: 'a' }).note).toBe('a');
+    expect(normalizeMeta({ notes: 'b' }).note).toBe('b');
+  });
+});
+
+describe('inferTypeFromText', () => {
+  it('detects known types', () => {
+    expect(inferTypeFromText('VPB aangifte')).toBe('VPB');
+    expect(inferTypeFromText('btw correctie')).toBe('BTW');
+    expect(inferTypeFromText('Bezwaar schatting')).toBe('Bezwaar');
+    expect(inferTypeFromText('Beroep procedure')).toBe('Beroep');
+    expect(inferTypeFromText('Jaarrekening 2025')).toBe('Jaarrekening');
+    expect(inferTypeFromText('Loonheffing maart')).toBe('Loonheffing');
+    expect(inferTypeFromText('IB 2024')).toBe('IB');
+  });
+
+  it('defaults to Advies', () => {
+    expect(inferTypeFromText('Iets anders')).toBe('Advies');
+    expect(inferTypeFromText('')).toBe('Advies');
+  });
+});
+
+describe('parseTaskMeta', () => {
+  it('parses [[DOSSIER_META]] format', () => {
+    const notes = '[[DOSSIER_META]]{"client":"Test BV","dossierType":"BTW","priority":"Hoog","progress":50}\nNotitie tekst';
+    const m = parseTaskMeta(notes, '');
+    expect(m.client).toBe('Test BV');
+    expect(m.dossierType).toBe('BTW');
+    expect(m.priority).toBe('Hoog');
+    expect(m.progress).toBe(50);
+    expect(m.note).toBe('Notitie tekst');
+  });
+
+  it('falls back to inferLegacyMeta for empty notes', () => {
+    const m = parseTaskMeta('', 'VPB aangifte 2025');
+    expect(m.dossierType).toBe('VPB');
+  });
+});
+
+describe('encodeTaskNotes', () => {
+  it('encodes meta back to [[DOSSIER_META]] format', () => {
+    const result = encodeTaskNotes({ client: 'X BV', dossierType: 'VPB', priority: 'Hoog', progress: 25, note: 'Test' });
+    expect(result).toContain('[[DOSSIER_META]]');
+    expect(result).toContain('"client":"X BV"');
+    expect(result).toContain('"dossierType":"VPB"');
+    expect(result).toContain('\nTest');
+  });
+
+  it('normalizes before encoding', () => {
+    const result = encodeTaskNotes({ progress: 999 });
+    expect(result).toContain('"progress":100');
+  });
+});
+
+describe('inferLegacyMeta', () => {
+  it('extracts client from title with BV pattern', () => {
+    const m = inferLegacyMeta('', 'Concept voor Steegh Holding B.V.');
+    expect(m.client).toContain('Steegh');
+  });
+});
+
+describe('normalizeSearchText', () => {
+  it('lowercases and trims', () => {
+    expect(normalizeSearchText('  Hallo WERELD  ')).toBe('hallo wereld');
+  });
+
+  it('removes diacritics', () => {
+    expect(normalizeSearchText('café')).toBe('cafe');
+  });
+
+  it('handles null/undefined', () => {
+    expect(normalizeSearchText(null)).toBe('');
+    expect(normalizeSearchText(undefined)).toBe('');
+  });
+});
+
+describe('hydrateTask', () => {
+  it('parses raw task with DOSSIER_META notes', () => {
+    globalThis.users = [{ id: 1, name: 'Anna' }];
+    const raw = { id: 42, title: 'Test taak', status: 'Uitvoeren', deadline: '2026-12-31', user_id: '1', notes: '[[DOSSIER_META]]{"client":"X BV"}\nNotitie' };
+    const t = hydrateTask(raw);
+    expect(t.id).toBe(42);
+    expect(t.title).toBe('Test taak');
+    expect(t.meta.client).toBe('X BV');
+    expect(t.meta.note).toBe('Notitie');
+    expect(t.user).toBe('Anna');
+    expect(t.userId).toBe(1);
+  });
+
+  it('handles null user_id', () => {
+    const raw = { id: 1, title: 'x', status: 'In voorbereiding', deadline: '2026-01-01', user_id: null, notes: '' };
+    const t = hydrateTask(raw);
+    expect(t.userId).toBeNull();
+    expect(t.user).toBe('');
+  });
+
+  it('falls back to legacy meta for plain notes', () => {
+    const raw = { id: 1, title: 'VPB aangifte 2025', status: 'In voorbereiding', deadline: '2026-01-01', user_id: null, notes: '' };
+    const t = hydrateTask(raw);
+    expect(t.meta.dossierType).toBe('VPB');
+  });
+});
+
+describe('getSortedUsers', () => {
+  it('sorts users by name (nl locale)', () => {
+    globalThis.users = [
+      { id: 1, name: 'Zara' },
+      { id: 2, name: 'Anna' },
+      { id: 3, name: 'Bram' },
+    ];
+    const sorted = getSortedUsers();
+    expect(sorted.map(u => u.name)).toEqual(['Anna', 'Bram', 'Zara']);
+  });
+
+  it('does not mutate original array', () => {
+    const orig = [{ id: 2, name: 'B' }, { id: 1, name: 'A' }];
+    globalThis.users = orig;
+    const sorted = getSortedUsers();
+    expect(sorted).not.toBe(orig);
+    expect(orig[0].name).toBe('B');
+  });
+});

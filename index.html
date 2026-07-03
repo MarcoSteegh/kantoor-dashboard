@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>Dossier & Termijn Dashboard | Fiscaal Juridisch Kantoor</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -13,7 +14,9 @@
   <h1>Dossier & Termijn dashboard Fisc-Account</h1>
   <div class="header-actions">
     <button id="dark-toggle" class="dark-toggle" aria-label="Donker/Licht modus wisselen">Donker</button>
-    <button class="dark-toggle" onclick="openAboutModal()">Over</button>
+    <button class="dark-toggle" data-on="about">Over</button>
+    <button class="dark-toggle" data-on="audit">Logboek</button>
+    <button id="logout-btn" class="dark-toggle" data-on="logout" style="display:none">Uitloggen</button>
   </div>
 </div>
 
@@ -31,14 +34,14 @@
   <select id="filter-priority" aria-label="Filter op prioriteit">
     <option value="">Alle prioriteiten</option>
   </select>
-  <button onclick="openModal()">+ Nieuw dossier</button>
-  <button class="secondary-button" onclick="openUsersModal()">Medewerkers beheren</button>
+  <button data-on="new-dossier">+ Nieuw dossier</button>
+  <button class="secondary-button" data-on="users">Medewerkers beheren</button>
 </div>
 
 <div class="tabs">
-  <div class="tab active" onclick="switchTab('kanban', this)">Dossiers</div>
-  <div class="tab" onclick="switchTab('calendar', this)">Termijnen</div>
-  <div class="tab" onclick="switchTab('summary', this)">Management</div>
+  <div class="tab active" data-on="tab" data-tab="kanban">Dossiers</div>
+  <div class="tab" data-on="tab" data-tab="calendar">Termijnen</div>
+  <div class="tab" data-on="tab" data-tab="summary">Management</div>
 </div>
 
 <div id="view-kanban" class="view"><div class="columns" id="kanban-columns"></div></div>
@@ -110,8 +113,8 @@
       </div>
     </div>
     <div class="actions">
-      <button class="cancel" onclick="closeModal()">Annuleren</button>
-      <button onclick="saveTask()">Opslaan</button>
+      <button class="cancel" data-on="close-task-modal">Annuleren</button>
+      <button data-on="save-task">Opslaan</button>
     </div>
   </div>
 </div>
@@ -120,13 +123,15 @@
   <div class="modal-content narrow">
     <h2 id="users-modal-title">Medewerkers beheren</h2>
     <div class="form-group"><label>Nieuwe medewerker naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
+    <div class="form-group"><label>Wachtwoord</label><input id="new-user-password" type="password" placeholder="Minimaal 4 tekens" minlength="4"></div>
+    <div class="form-group"><label>Rol</label><select id="new-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select></div>
     <div class="form-group"><label>Medewerker verwijderen</label><select id="remove-user-select"></select></div>
     <div class="form-group"><label>Herkoppel dossiers naar</label><select id="reassign-user-select"></select></div>
     <div class="actions">
-      <button class="cancel" onclick="closeUsersModal()">Sluiten</button>
-      <button onclick="addUserFromModule()">Toevoegen</button>
-      <button class="danger-button" onclick="removeUserFromModule(false)">Verwijderen</button>
-      <button onclick="removeUserFromModule(true)">Verwijderen & herkoppelen</button>
+      <button class="cancel" data-on="close-users-modal">Sluiten</button>
+      <button data-on="add-user">Toevoegen</button>
+      <button class="danger-button" data-on="remove-user">Verwijderen</button>
+      <button data-on="reassign-user">Verwijderen & herkoppelen</button>
     </div>
   </div>
 </div>
@@ -140,9 +145,44 @@
       <p><strong>Versie:</strong> <span id="about-version">1.0.0</span></p>
       <p><strong>Maker:</strong> mr. M.L.M.A. Steegh RB</p>
       <p><strong>Laatste wijziging:</strong> juni 2026</p>
+      <p style="margin-top:1.2em;padding-top:1em;border-top:1px solid var(--muted-panel);font-size:.85rem;color:var(--muted)">&copy; 2026 mr. M.L.M.A. Steegh RB. Alle rechten voorbehouden.</p>
     </div>
     <div class="actions">
-      <button class="cancel" onclick="closeAboutModal()">Sluiten</button>
+      <button class="cancel" data-on="close-about-modal">Sluiten</button>
+    </div>
+  </div>
+</div>
+
+<div id="login-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="login-title" style="display:flex">
+  <div class="modal-content narrow">
+    <h2 id="login-title">Inloggen</h2>
+    <div class="form-group">
+      <label for="login-name">Naam</label>
+      <input id="login-name" type="text" placeholder="Je naam" autocomplete="username" maxlength="100">
+    </div>
+    <div class="form-group">
+      <label for="login-password">Wachtwoord</label>
+      <input id="login-password" type="password" placeholder="Je wachtwoord" autocomplete="current-password">
+    </div>
+    <div id="login-error" class="form-group" style="color:var(--error);display:none"></div>
+    <div class="actions">
+      <button id="login-btn" data-on="login">Inloggen</button>
+    </div>
+  </div>
+</div>
+
+<div id="audit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="audit-title">
+  <div class="modal-content wide">
+    <h2 id="audit-title">Auditlogboek</h2>
+    <div id="audit-entries" style="max-height:60vh;overflow-y:auto;"></div>
+    <div class="audit-pagination">
+      <button id="audit-prev" class="cancel" data-on="audit-prev">← Vorige</button>
+      <span id="audit-page-info"></span>
+      <button id="audit-next" class="cancel" data-on="audit-next">Volgende →</button>
+    </div>
+    <div class="actions">
+      <button id="btn-clear-audit" class="danger-button" data-on="clear-audit" style="display:none">Wis logboek</button>
+      <button class="cancel" data-on="close-audit-modal">Sluiten</button>
     </div>
   </div>
 </div>
@@ -152,12 +192,16 @@
     <h3 id="confirm-title">Bevestigen</h3>
     <p id="confirm-text"></p>
     <div class="actions">
-      <button class="cancel" onclick="resolveConfirm(false)">Annuleren</button>
-      <button id="confirm-ok-button" onclick="resolveConfirm(true)">Bevestigen</button>
+      <button class="cancel" data-on="confirm-false">Annuleren</button>
+      <button id="confirm-ok-button" data-on="confirm-true">Bevestigen</button>
     </div>
   </div>
 </div>
 
+<script src="assets/config.js"></script>
+<script src="assets/utils.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/auth.js"></script>
 <script src="assets/app.js"></script>
 
 </body>

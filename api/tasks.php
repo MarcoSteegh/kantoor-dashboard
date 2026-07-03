@@ -1,143 +1,210 @@
 <?php
 declare(strict_types=1);
 // api/tasks.php — volledige CRUD (GET, POST, PUT, DELETE)
-// Authenticatie ontbreekt bewust — dit is een interne tool zonder externe exposure.
+// Reassign verplaatst naar eigen api/reassign.php.
 require_once __DIR__ . '/apiRequest.php';
-require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/log.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/validate.php';
 
-$filename = dirname(__DIR__) . '/data/tasks.json';
-$usersFile = dirname(__DIR__) . '/data/users.json';
+const TITLE_MAX = 200;
+const NOTES_MAX = 2000;
 
-$validStatuses = ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'];
+handleApiRequest(function($method, $query, $body) {
+    try {
+        requireAuth();
+        $pdo = db();
 
-handleApiRequest(function($method, $query, $body) use ($filename, $usersFile, $validStatuses) {
-    // Batch reassign (voor herkoppelen medewerker)
-    if ($method === 'POST' && ($body['action'] ?? '') === 'reassign') {
-        $fromUserId = $body['from_user_id'] ?? null;
-        $toUserId = $body['to_user_id'] ?? null;
-        if (!$fromUserId || !$toUserId) {
-            return ['ok' => false, 'error' => 'from_user_id en to_user_id zijn verplicht.'];
-        }
-        lockedModifyJson($filename, function($tasks) use ($fromUserId, $toUserId) {
-            foreach ($tasks as &$t) {
-                if ((int)$t['user_id'] === (int)$fromUserId) {
-                    $t['user_id'] = (string)$toUserId;
-                }
-            }
-            unset($t);
-            return $tasks;
-        });
-        return ['ok' => true];
-    }
+        // POST — nieuw dossier
+        if ($method === 'POST') {
+            $error = collectErrors([
+                validateString($body['title'] ?? null, 'Titel', TITLE_MAX),
+                validateString($body['dossier_id'] ?? '', 'Dossiernummer', 50),
+                validateDateFormat($body['deadline'] ?? null, 'Y-m-d', 'Deadline'),
+                validateInArray($body['status'] ?? null, VALID_STATUSES, 'Status'),
+            ]);
+            if ($error) return ['ok' => false, 'error' => $error];
 
-    if ($method === 'POST') {
-        $title = mb_substr(trim($body['title'] ?? ''), 0, 200);
-        $status = $body['status'] ?? 'In voorbereiding';
-        $deadline = $body['deadline'] ?? null;
-        $notes = mb_substr($body['notes'] ?? '', 0, 2000);
-        $user_id = $body['user_id'] ?? null;
-        $dossier_id = $body['dossier_id'] ?? null;
+            $title = mb_substr(trim($body['title']), 0, TITLE_MAX);
+            $status = $body['status'];
+            $deadline = $body['deadline'];
+            $rawNotes = $body['notes'] ?? '';
+            $notes = is_string($rawNotes) ? mb_substr($rawNotes, 0, NOTES_MAX) : '';
+            $userId = !empty($body['user_id']) ? (int)$body['user_id'] : null;
+            $dossierId = $body['dossier_id'] ?? null;
 
-        if (!$title || !$deadline) {
-            return ['ok' => false, 'error' => 'title en deadline zijn verplicht.'];
-        }
-        if (!in_array($status, $validStatuses, true)) {
-            return ['ok' => false, 'error' => 'Ongeldige status.'];
-        }
+            $stmt = $pdo->prepare('INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id) VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt->execute([$title, $status, $deadline, $userId, $notes, $dossierId]);
+            $id = (int)$pdo->lastInsertId();
 
-        $newTask = null;
-        lockedModifyJson($filename, function($tasks) use ($title, $status, $deadline, $notes, $user_id, $dossier_id, &$newTask) {
-            $id = $tasks ? max(array_column($tasks, 'id')) + 1 : 1;
             $newTask = [
                 'id' => $id,
                 'title' => $title,
                 'status' => $status,
                 'deadline' => $deadline,
-                'user_id' => $user_id,
+                'user_id' => $userId,
                 'notes' => $notes,
-                'dossier_id' => $dossier_id
+                'dossier_id' => $dossierId
             ];
-            $tasks[] = $newTask;
-            return $tasks;
-        });
 
-        if (!$newTask) {
-            return ['ok' => false, 'error' => 'Kon niet opslaan.'];
-        }
-        return ['ok' => true, 'data' => $newTask];
-    }
+            logAudit($pdo, 'create', 'task', $id, "Dossier '$title' aangemaakt (status: $status)");
 
-    if ($method === 'PUT') {
-        $id = $query['id'] ?? null;
-        if (!$id) {
-            return ['ok' => false, 'error' => 'ID ontbreekt.'];
+            return ['ok' => true, 'data' => $newTask];
         }
 
-        $status = $body['status'] ?? null;
-        if ($status !== null && !in_array($status, $validStatuses, true)) {
-            return ['ok' => false, 'error' => 'Ongeldige status.'];
-        }
-
-        $found = false;
-        lockedModifyJson($filename, function($tasks) use ($id, $body, &$found) {
-            foreach ($tasks as &$t) {
-                if ((int)$t['id'] === (int)$id) {
-                    $t['title'] = mb_substr($body['title'] ?? $t['title'], 0, 200);
-                    $t['status'] = $body['status'] ?? $t['status'];
-                    $t['deadline'] = $body['deadline'] ?? $t['deadline'];
-                    $t['user_id'] = $body['user_id'] ?? $t['user_id'];
-                    $t['notes'] = mb_substr($body['notes'] ?? $t['notes'], 0, 2000);
-                    if (array_key_exists('dossier_id', $body)) {
-                        $t['dossier_id'] = $body['dossier_id'];
-                    }
-                    $found = true;
-                    break;
-                }
+        // PUT — dossier bijwerken
+        if ($method === 'PUT') {
+            $id = $query['id'] ?? null;
+            if (!$id) {
+                return ['ok' => false, 'error' => 'ID ontbreekt.'];
             }
-            unset($t);
-            return $tasks;
-        });
 
-        if (!$found) {
-            return ['ok' => false, 'error' => 'Taak niet gevonden.'];
+            if (array_key_exists('status', $body)) {
+                $error = validateInArray($body['status'], VALID_STATUSES, 'status');
+                if ($error) return ['ok' => false, 'error' => $error];
+            }
+
+            if (array_key_exists('deadline', $body)) {
+                $error = validateDateFormat($body['deadline'], 'Y-m-d', 'deadline');
+                if ($error) return ['ok' => false, 'error' => $error];
+            }
+
+            $fields = [];
+            $params = [];
+
+            if (array_key_exists('title', $body)) {
+                $error = validateString($body['title'] ?? '', 'Titel', TITLE_MAX);
+                if ($error) return ['ok' => false, 'error' => $error];
+                $fields[] = 'title = ?';
+                $params[] = trim($body['title']);
+            }
+            if (array_key_exists('status', $body)) {
+                $fields[] = 'status = ?';
+                $params[] = $body['status'];
+            }
+            if (array_key_exists('deadline', $body)) {
+                $fields[] = 'deadline = ?';
+                $params[] = $body['deadline'];
+            }
+            if (array_key_exists('user_id', $body)) {
+                $fields[] = 'user_id = ?';
+                $uid = $body['user_id'];
+                $params[] = (is_numeric($uid) && $uid > 0) ? (int)$uid : null;
+            }
+            if (array_key_exists('notes', $body)) {
+                $raw = $body['notes'] ?? '';
+                $fields[] = 'notes = ?';
+                $params[] = is_string($raw) ? mb_substr($raw, 0, NOTES_MAX) : '';
+            }
+            if (array_key_exists('dossier_id', $body)) {
+                $fields[] = 'dossier_id = ?';
+                $params[] = $body['dossier_id'];
+            }
+
+            if (empty($fields)) {
+                return ['ok' => false, 'error' => 'Geen velden om bij te werken.'];
+            }
+
+            // Oude waarden ophalen voor audit-log
+            $oldStmt = $pdo->prepare('SELECT title, status, deadline, user_id, notes, dossier_id FROM tasks WHERE id = ?');
+            $oldStmt->execute([(int)$id]);
+            $old = $oldStmt->fetch();
+
+            $params[] = (int)$id;
+            $stmt = $pdo->prepare('UPDATE tasks SET ' . implode(', ', $fields) . ' WHERE id = ?');
+            $stmt->execute($params);
+
+            $changed = [];
+            if ($old && array_key_exists('title', $body) && $old['title'] !== $body['title']) {
+                $changed[] = 'titel';
+            }
+            if ($old && array_key_exists('status', $body) && $old['status'] !== $body['status']) {
+                $changed[] = 'status';
+            }
+            if ($old && array_key_exists('deadline', $body) && $old['deadline'] !== $body['deadline']) {
+                $changed[] = 'deadline';
+            }
+            if ($old && array_key_exists('user_id', $body)) {
+                $changed[] = 'medewerker';
+            }
+            $summary = $changed ? 'Dossier #' . $id . ' gewijzigd: ' . implode(', ', $changed) : 'Dossier #' . $id . ' bijgewerkt (geen zichtbare wijziging)';
+            logAudit($pdo, 'update', 'task', (int)$id, $summary);
+
+            return ['ok' => true];
         }
-        return ['ok' => true];
-    }
 
-    if ($method === 'DELETE') {
-        $id = $query['id'] ?? null;
-        if (!$id) {
-            return ['ok' => false, 'error' => 'ID ontbreekt.'];
+        // DELETE — dossier verwijderen
+        if ($method === 'DELETE') {
+            $id = $query['id'] ?? null;
+            if (!$id) {
+                return ['ok' => false, 'error' => 'ID ontbreekt.'];
+            }
+
+            $titleStmt = $pdo->prepare('SELECT title FROM tasks WHERE id = ?');
+            $titleStmt->execute([(int)$id]);
+            $delTask = $titleStmt->fetch();
+
+            $stmt = $pdo->prepare('DELETE FROM tasks WHERE id = ?');
+            $stmt->execute([(int)$id]);
+
+            if ($stmt->rowCount() === 0) {
+                return ['ok' => false, 'error' => 'Taak niet gevonden.'];
+            }
+
+            $delTitle = $delTask ? $delTask['title'] : 'onbekend';
+            logAudit($pdo, 'delete', 'task', (int)$id, "Dossier '$delTitle' verwijderd");
+            return ['ok' => true];
         }
 
-        $found = false;
-        lockedModifyJson($filename, function($tasks) use ($id, &$found) {
-            $count = count($tasks);
-            $tasks = array_values(array_filter($tasks, fn($t) => (int)$t['id'] !== (int)$id));
-            $found = count($tasks) !== $count;
-            return $tasks;
-        });
+        // GET — taken ophalen (met medewerkernaam via JOIN, met paginatie)
+        $page = max(1, (int)($query['page'] ?? 1));
+        $limit = min(500, max(1, (int)($query['limit'] ?? 200)));
+        $offset = ($page - 1) * $limit;
 
-        if (!$found) {
-            return ['ok' => false, 'error' => 'Taak niet gevonden.'];
+        $countSql = 'SELECT COUNT(*) FROM tasks t';
+        if (isset($query['dossier_id']) && $query['dossier_id'] !== '') {
+            $countSql .= ' WHERE t.dossier_id = ?';
         }
-        return ['ok' => true];
+        $countStmt = $pdo->prepare($countSql);
+        $countParams = [];
+        if (isset($query['dossier_id']) && $query['dossier_id'] !== '') {
+            $countParams[] = $query['dossier_id'];
+        }
+        $countStmt->execute($countParams);
+        $total = (int)$countStmt->fetchColumn();
+
+        $sql = 'SELECT t.*, u.name AS user FROM tasks t LEFT JOIN users u ON t.user_id = u.id';
+        $params = [];
+
+        if (isset($query['dossier_id']) && $query['dossier_id'] !== '') {
+            $sql .= ' WHERE t.dossier_id = ?';
+            $params[] = $query['dossier_id'];
+        }
+
+        $sql .= ' ORDER BY t.id DESC LIMIT ? OFFSET ?';
+        $params[] = $limit;
+        $params[] = $offset;
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+
+        // Zet user_id om naar string of null (frontend verwacht string uit JSON)
+        foreach ($rows as &$row) {
+            $row['id'] = (int)$row['id'];
+            if ($row['user_id'] !== null) {
+                $row['user_id'] = (string)(int)$row['user_id'];
+            }
+            if ($row['user'] === null) {
+                $row['user'] = 'Onbekend';
+            }
+        }
+        unset($row);
+
+        return ['ok' => true, 'data' => $rows, 'total' => $total, 'page' => $page, 'limit' => $limit];
+    } catch (PDOException $e) {
+        error_log('tasks.php DB-fout: ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Databasefout.'];
     }
-
-    // GET — taken ophalen (met verrijkte data)
-    $users = lockedReadJson($usersFile);
-    $userMap = array_column($users, 'name', 'id');
-    $tasks = lockedReadJson($filename);
-
-    if (isset($query['dossier_id']) && $query['dossier_id'] !== '') {
-        $filterId = $query['dossier_id'];
-        $tasks = array_values(array_filter($tasks, fn($t) => ($t['dossier_id'] ?? null) === $filterId));
-    }
-
-    $enrichedTasks = array_map(function ($t) use ($userMap) {
-        $t['user'] = $userMap[$t['user_id']] ?? 'Onbekend';
-        return $t;
-    }, $tasks);
-
-    return ['ok' => true, 'data' => $enrichedTasks];
 });

@@ -14,6 +14,14 @@ httpsopncd.*
 # XAMPP / PHP
 *.log
 
+# Environment
+.env
+
+# Leftovers / generated
+cookies.txt
+backups/
+node_modules/
+
 # Data (JSON bestanden zijn data, geen code — maar in dit geval zijn ze de database)
 # We excludeer ze niet omdat de app zonder geen zin heeft.
 # Wel tijdelijke bestanden

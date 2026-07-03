@@ -1,31 +1,46 @@
 param(
     [string]$BaseUrl = "http://localhost/kantoor-dashboard"
+    # Voor CI: pas $BaseUrl aan en overschrijf credentials hieronder (regel 52)
 )
 
 $passed = 0
 $failed = 0
+$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$csrfToken = $null
 
 function Test-Endpoint {
     param($Name, $Method, $Url, $Body, $ExpectOk = $true, $ExpectStatus = 200)
     try {
-        $params = @{ Method = $Method; Uri = "$BaseUrl$Url"; ContentType = "application/json" }
+        $headers = @{}
+        if ($csrfToken -and $Method -in @('POST', 'PUT', 'PATCH', 'DELETE')) {
+            $headers['X-CSRF-Token'] = $csrfToken
+        }
+        $params = @{
+            Method = $Method
+            Uri = "$BaseUrl$Url"
+            ContentType = "application/json"
+            WebSession = $session
+            UseBasicParsing = $true
+            ErrorAction = "Stop"
+        }
+        if ($headers.Keys.Count) { $params.Headers = $headers }
         if ($Body) { $params.Body = ($Body | ConvertTo-Json -Compress) }
-        $res = Invoke-WebRequest @params -UseBasicParsing -ErrorAction Stop
+        $res = Invoke-WebRequest @params
         $data = $res.Content | ConvertFrom-Json
         $statusOk = $res.StatusCode -eq $ExpectStatus
         $dataOk = -not $ExpectOk -or $data.ok -eq $true
         if ($statusOk -and $dataOk) {
             Write-Host "  PASS  $Name" -ForegroundColor Green
-            $global:passed++
+            $script:passed++
             return $data
         } else {
             Write-Host "  FAIL  $Name (status=$($res.StatusCode), ok=$($data.ok))" -ForegroundColor Red
-            $global:failed++
+            $script:failed++
             return $null
         }
     } catch {
         Write-Host "  FAIL  $Name ($($_.Exception.Message))" -ForegroundColor Red
-        $global:failed++
+        $script:failed++
         return $null
     }
 }
@@ -33,17 +48,33 @@ function Test-Endpoint {
 Write-Host "`n=== Kantoor-Dashboard Smoke Tests ===" -ForegroundColor Cyan
 Write-Host "Base URL: $BaseUrl`n" -ForegroundColor Gray
 
+# --- Login ---
+Write-Host "[Login]" -ForegroundColor Yellow
+$login = Test-Endpoint -Name "POST login" -Method POST -Url "/api/login.php" -Body @{ name = "Marco"; password = "test123" }
+if (-not $login) {
+    Write-Host "Kan niet inloggen — testen gestaakt." -ForegroundColor Red
+    exit 1
+}
+$csrfToken = $login.user.csrf_token
+
 # --- Users ---
-Write-Host "[Users]" -ForegroundColor Yellow
+Write-Host "`n[Users]" -ForegroundColor Yellow
 $users = Test-Endpoint -Name "GET users" -Method GET -Url "/api/users.php"
-$newUser = Test-Endpoint -Name "POST user" -Method POST -Url "/api/users.php" -Body @{ name = "Test Medewerker" }
+$newUser = Test-Endpoint -Name "POST user" -Method POST -Url "/api/users.php" -Body @{
+    name = "Test Medewerker $([DateTime]::Now.Ticks)"
+    password = "test123"
+    role = "medewerker"
+}
 if ($newUser -and $newUser.ok) {
-    $deleteId = ($users.data | Select-Object -Last 1).id
-    Test-Endpoint -Name "DELETE user" -Method DELETE -Url "/api/users.php?id=$deleteId"
+    $users2 = Test-Endpoint -Name "GET users (after POST)" -Method GET -Url "/api/users.php"
+    if ($users2) {
+        $deleteId = ($users2.data | Sort-Object id -Descending | Select-Object -First 1).id
+        Test-Endpoint -Name "DELETE user" -Method DELETE -Url "/api/users.php?id=$deleteId"
+    }
 }
 
 # --- Tasks CRUD ---
-Write-Host "[Tasks]" -ForegroundColor Yellow
+Write-Host "`n[Tasks]" -ForegroundColor Yellow
 $tasks = Test-Endpoint -Name "GET tasks" -Method GET -Url "/api/tasks.php"
 $newTask = Test-Endpoint -Name "POST task" -Method POST -Url "/api/tasks.php" -Body @{
     title = "Test taak"
@@ -62,7 +93,7 @@ if ($newTask -and $newTask.ok) {
 }
 
 # --- Edge cases ---
-Write-Host "[Edge cases]" -ForegroundColor Yellow
+Write-Host "`n[Edge cases]" -ForegroundColor Yellow
 Test-Endpoint -Name "POST task zonder titel" -Method POST -Url "/api/tasks.php" -Body @{
     deadline = "2026-12-31"
     user_id = "1"
@@ -76,17 +107,19 @@ Test-Endpoint -Name "POST task ongeldige status" -Method POST -Url "/api/tasks.p
 
 Test-Endpoint -Name "POST user lege naam" -Method POST -Url "/api/users.php" -Body @{
     name = "   "
+    password = "test123"
 } -ExpectOk $false
 
 Test-Endpoint -Name "DELETE task zonder ID" -Method DELETE -Url "/api/tasks.php" -ExpectOk $false
 
 Test-Endpoint -Name "POST user naam te lang" -Method POST -Url "/api/users.php" -Body @{
     name = "X" * 101
+    password = "test123"
 } -ExpectOk $false
 
 # --- Summary ---
 Write-Host "`n=== Resultaten ===" -ForegroundColor Cyan
-$total = $passed + $failed
+$total = $script:passed + $script:failed
 Write-Host "Geslaagd: $passed/$total"
 if ($failed -eq 0) {
     Write-Host "Alle tests geslaagd!" -ForegroundColor Green
