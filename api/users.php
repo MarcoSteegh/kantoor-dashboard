@@ -26,8 +26,8 @@ handleApiRequest(function($method, $query, $body) {
 
             $name = trim($body['name']);
             $password = $body['password'] ?? '';
-            if (strlen($password) < 4) {
-                return ['ok' => false, 'error' => 'Wachtwoord moet minimaal 4 tekens bevatten.'];
+            if (strlen($password) < 8) {
+                return ['ok' => false, 'error' => 'Wachtwoord moet minimaal 8 tekens bevatten.'];
             }
             $passwordHash = password_hash($password, PASSWORD_DEFAULT);
             $role = in_array($body['role'] ?? '', VALID_ROLES, true) ? $body['role'] : 'medewerker';

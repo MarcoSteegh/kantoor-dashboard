@@ -7,6 +7,7 @@ handleApiRequest(function($method, $query, $body) {
     $pdo = db();
 
     if ($method === 'GET') {
+        requireAuth();
         $search = trim($query['search'] ?? '');
         if ($search !== '') {
             $stmt = $pdo->prepare("SELECT id, name, client_number, kvk_number FROM clients WHERE name LIKE ? OR client_number LIKE ? ORDER BY name LIMIT 50");

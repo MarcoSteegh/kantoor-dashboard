@@ -396,7 +396,7 @@ function openModal(task = null) {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     inputs.deadline.value = tomorrow.toISOString().split('T')[0];
-    const defaultUser = users.find(u => u.name === currentUserName) || users[0];
+    const defaultUser = users.find(u => u.name === (currentUser?.name || '')) || users[0];
     inputs.user.value = defaultUser ? String(defaultUser.id) : '';
   }
 
@@ -590,8 +590,8 @@ async function addUserFromModule() {
     showNotice('Naam mag maximaal 100 tekens bevatten.', 'error');
     return;
   }
-  if (password.length < 4) {
-    showNotice('Wachtwoord moet minimaal 4 tekens bevatten.', 'error');
+  if (password.length < 8) {
+    showNotice('Wachtwoord moet minimaal 8 tekens bevatten.', 'error');
     return;
   }
 

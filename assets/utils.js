@@ -19,7 +19,7 @@ function parseDateOnly(dateStr) {
 }
 
 function getDueMeta(task, now = new Date()) {
-  if (task?.status === 'Afgerond') return { stateClass: 'done', message: '', formattedDeadline: formatDateNL(task.deadline), daysLeft: null };
+  if (task?.status === 'Afgerond' || task?.status === 'gereed') return { stateClass: 'done', message: '', formattedDeadline: formatDateNL(task.deadline), daysLeft: null };
   const deadline = parseDateOnly(task?.deadline);
   if (!deadline) return { stateClass: '', message: 'Geen deadline', formattedDeadline: '', daysLeft: null };
   const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));

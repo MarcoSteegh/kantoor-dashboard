@@ -50,7 +50,7 @@ if ($step === 'install') {
     } elseif ($adminName === '' || $adminPass === '') {
         $error = 'Vul een beheerdersnaam en -wachtwoord in.';
     } elseif (strlen($adminPass) < 4) {
-        $error = 'Wachtwoord moet minimaal 4 tekens bevatten.';
+        $error = 'Wachtwoord moet minimaal 8 tekens bevatten.';
     } else {
         try {
             // Test connectie zonder database (CREATE DATABASE kan nodig zijn)
@@ -169,8 +169,8 @@ input:focus { border-color: #2563eb; outline: none; box-shadow: 0 0 0 3px rgba(3
         <input id="admin_name" name="admin_name" required>
       </div>
       <div>
-        <label for="admin_pass">Wachtwoord (min. 4 tekens)</label>
-        <input id="admin_pass" name="admin_pass" type="password" minlength="4" required>
+        <label for="admin_pass">Wachtwoord (min. 8 tekens)</label>
+        <input id="admin_pass" name="admin_pass" type="password" minlength="8" required>
       </div>
     </div>
 

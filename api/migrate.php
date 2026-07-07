@@ -34,14 +34,11 @@ function runMigration(PDO $pdo, array $migration): ?string {
     if ($sql === false || trim($sql) === '') return null;
 
     try {
-        $pdo->beginTransaction();
         $pdo->exec($sql);
-        $stmt = $pdo->prepare('INSERT INTO db_version (version, name) VALUES (?, ?)');
+        $stmt = $pdo->prepare('INSERT IGNORE INTO db_version (version, name) VALUES (?, ?)');
         $stmt->execute([$migration['version'], $migration['name']]);
-        $pdo->commit();
         return null;
     } catch (Exception $e) {
-        $pdo->rollBack();
         return $e->getMessage();
     }
 }

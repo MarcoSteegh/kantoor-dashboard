@@ -20,8 +20,8 @@ if ($name === '' || $password === '') {
     echo "Gebruik: php api/setpassword.php <naam> <wachtwoord> [rol]\n";
     exit(1);
 }
-if (strlen($password) < 4) {
-    echo "Wachtwoord moet minimaal 4 tekens.\n";
+if (strlen($password) < 8) {
+    echo "Wachtwoord moet minimaal 8 tekens.\n";
     exit(1);
 }
 

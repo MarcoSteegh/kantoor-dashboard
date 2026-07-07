@@ -28,9 +28,13 @@ handleApiRequest(function($method, $query, $body) {
 
         $stmt = $pdo->prepare('UPDATE tasks SET user_id = ? WHERE user_id = ?');
         $stmt->execute([$toId, $fromId]);
-        $count = $stmt->rowCount();
+        $taskCount = $stmt->rowCount();
 
-        logAudit($pdo, 'reassign', 'user', $fromId, "Dossiers herkoppeld van gebruiker $fromId naar $toId door #$userId ($count taken)");
+        $stmt = $pdo->prepare('UPDATE planning_items SET user_id = ? WHERE user_id = ?');
+        $stmt->execute([$toId, $fromId]);
+        $planCount = $stmt->rowCount();
+
+        logAudit($pdo, 'reassign', 'user', $fromId, "Dossiers herkoppeld van gebruiker $fromId naar $toId door #$userId ($taskCount taken, $planCount planningitems)");
 
         return ['ok' => true, 'data' => ['bijgewerkt' => $count]];
     } catch (PDOException $e) {

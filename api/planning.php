@@ -7,6 +7,7 @@ handleApiRequest(function($method, $query, $body) {
     $pdo = db();
 
     if ($method === 'GET') {
+        requireAuth();
         $action = $query['action'] ?? 'list';
 
         if ($action === 'list') {
@@ -96,7 +97,9 @@ handleApiRequest(function($method, $query, $body) {
         $status = $body['status'] ?? 'open';
 
         $validTypes = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
+        $validStatuses = ['open','bezig','gereed'];
         if (!in_array($type, $validTypes)) return ['ok' => false, 'error' => 'Ongeldig type.'];
+        if (!in_array($status, $validStatuses)) return ['ok' => false, 'error' => 'Ongeldige status.'];
         if ($clientId <= 0) return ['ok' => false, 'error' => 'Ongeldige klant.'];
         if ($deadline === '') return ['ok' => false, 'error' => 'Deadline is verplicht.'];
 
@@ -109,6 +112,11 @@ handleApiRequest(function($method, $query, $body) {
         requireAuth();
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return ['ok' => false, 'error' => 'Ongeldig ID.'];
+
+        $validTypes = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
+        $validStatuses = ['open','bezig','gereed'];
+        if (isset($body['type']) && !in_array($body['type'], $validTypes)) return ['ok' => false, 'error' => 'Ongeldig type.'];
+        if (isset($body['status']) && !in_array($body['status'], $validStatuses)) return ['ok' => false, 'error' => 'Ongeldige status.'];
 
         $fields = [];
         $params = [];

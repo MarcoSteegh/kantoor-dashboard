@@ -1,6 +1,5 @@
 let users = [];
 let tasks = [];
-let currentUserName = '';
 let editingId = null;
 let pendingConfirmResolve = null;
 
@@ -102,6 +101,7 @@ async function refreshAll() {
   if (pResult.status === 'rejected') {
     showNotice('Fout bij ophalen planning: ' + (pResult.reason?.message || pResult.reason), 'error');
   }
+  document.getElementById('loading')?.classList.add('hidden');
 }
 
 // Expose functions to global scope for onclick handlers
