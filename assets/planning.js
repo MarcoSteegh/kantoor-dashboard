@@ -48,13 +48,11 @@ function planningCard(pi) {
 async function refreshPlanningData() {
     const year = planningYear;
     try {
-        const res = await fetch(`${API_BASE}/api/clients.php`);
-        const cd = await res.json();
-        planningClients = cd.ok ? (cd.data || []) : [];
+        const cd = await apiRequest('GET', `${API_BASE}/api/clients.php`);
+        planningClients = cd.data || [];
 
-        const pres = await fetch(`${API_BASE}/api/planning.php?action=list&year=${year}`);
-        const pd = await pres.json();
-        planningItems = (pd.ok ? (pd.data || []) : []).map(planningCard);
+        const pd = await apiRequest('GET', `${API_BASE}/api/planning.php?action=list&year=${year}`);
+        planningItems = (pd.data || []).map(planningCard);
     } catch (e) {
         showNotice('Fout bij laden planning: ' + e.message, 'error');
     }
@@ -298,6 +296,10 @@ async function saveClient() {
     const contactRole = document.getElementById('client-contact-role').value.trim();
 
     if (!name) { showNotice('Klantnaam is verplicht.', 'error'); return; }
+    if (name.length > 200) { showNotice('Klantnaam mag maximaal 200 tekens bevatten.', 'error'); return; }
+    if (clientNumber && clientNumber.length > 20) { showNotice('Klantnummer mag maximaal 20 tekens bevatten.', 'error'); return; }
+    if (kvk && !/^\d{8}$/.test(kvk)) { showNotice('KVK-nummer moet uit 8 cijfers bestaan.', 'error'); return; }
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) { showNotice('Ongeldig e-mailadres voor contactpersoon.', 'error'); return; }
 
     try {
         const body = { name, client_number: clientNumber || null, kvk_number: kvk };

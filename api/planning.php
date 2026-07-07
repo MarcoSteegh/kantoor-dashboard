@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/validate.php';
 
 handleApiRequest(function($method, $query, $body) {
     $pdo = db();
@@ -96,10 +97,8 @@ handleApiRequest(function($method, $query, $body) {
         $deadline = trim($body['deadline'] ?? '');
         $status = $body['status'] ?? 'open';
 
-        $validTypes = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
-        $validStatuses = ['open','bezig','gereed'];
-        if (!in_array($type, $validTypes)) return ['ok' => false, 'error' => 'Ongeldig type.'];
-        if (!in_array($status, $validStatuses)) return ['ok' => false, 'error' => 'Ongeldige status.'];
+        if (!in_array($type, VALID_PLANNING_TYPES)) return ['ok' => false, 'error' => 'Ongeldig type.'];
+        if (!in_array($status, VALID_PLANNING_STATUSES)) return ['ok' => false, 'error' => 'Ongeldige status.'];
         if ($clientId <= 0) return ['ok' => false, 'error' => 'Ongeldige klant.'];
         if ($deadline === '') return ['ok' => false, 'error' => 'Deadline is verplicht.'];
 
@@ -113,10 +112,8 @@ handleApiRequest(function($method, $query, $body) {
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return ['ok' => false, 'error' => 'Ongeldig ID.'];
 
-        $validTypes = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
-        $validStatuses = ['open','bezig','gereed'];
-        if (isset($body['type']) && !in_array($body['type'], $validTypes)) return ['ok' => false, 'error' => 'Ongeldig type.'];
-        if (isset($body['status']) && !in_array($body['status'], $validStatuses)) return ['ok' => false, 'error' => 'Ongeldige status.'];
+        if (isset($body['type']) && !in_array($body['type'], VALID_PLANNING_TYPES)) return ['ok' => false, 'error' => 'Ongeldig type.'];
+        if (isset($body['status']) && !in_array($body['status'], VALID_PLANNING_STATUSES)) return ['ok' => false, 'error' => 'Ongeldige status.'];
 
         $fields = [];
         $params = [];

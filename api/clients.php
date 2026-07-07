@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/validate.php';
 
 handleApiRequest(function($method, $query, $body) {
     $pdo = db();
@@ -35,10 +36,14 @@ handleApiRequest(function($method, $query, $body) {
     requireAdmin();
     $name = trim($body['name'] ?? '');
     if ($name === '') return ['ok' => false, 'error' => 'Klantnaam is verplicht.'];
+    if (mb_strlen($name) > 200) return ['ok' => false, 'error' => 'Klantnaam mag maximaal 200 tekens bevatten.'];
+
+    $num = trim($body['client_number'] ?? '');
+    $kvk = trim($body['kvk_number'] ?? '');
+    if (mb_strlen($num) > 20) return ['ok' => false, 'error' => 'Klantnummer mag maximaal 20 tekens bevatten.'];
+    if ($kvk !== '' && !preg_match('/^\d{8}$/', $kvk)) return ['ok' => false, 'error' => 'KVK-nummer moet uit 8 cijfers bestaan.'];
 
     if ($method === 'POST') {
-        $num = trim($body['client_number'] ?? '');
-        $kvk = trim($body['kvk_number'] ?? '');
         if ($num !== '') {
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM clients WHERE client_number = ?");
             $stmt->execute([$num]);
@@ -53,7 +58,9 @@ handleApiRequest(function($method, $query, $body) {
             foreach ($contacts as $ct) {
                 $cn = trim($ct['name'] ?? '');
                 if ($cn === '') continue;
-                $stmt->execute([$clientId, $cn, trim($ct['email'] ?? ''), trim($ct['role'] ?? '')]);
+                $email = trim($ct['email'] ?? '');
+                if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) return ['ok' => false, 'error' => 'Ongeldig e-mailadres voor contactpersoon.'];
+                $stmt->execute([$clientId, $cn, $email, trim($ct['role'] ?? '')]);
             }
         }
         return ['ok' => true, 'id' => $clientId];
@@ -69,6 +76,7 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute([$num, $id]);
             if ((int)$stmt->fetchColumn() > 0) return ['ok' => false, 'error' => 'Klantnummer bestaat al.'];
         }
+        if ($kvk !== '' && !preg_match('/^\d{8}$/', $kvk)) return ['ok' => false, 'error' => 'KVK-nummer moet uit 8 cijfers bestaan.'];
         $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, kvk_number = ? WHERE id = ?");
         $stmt->execute([$name, $num ?: null, $kvk, $id]);
         return ['ok' => true];
