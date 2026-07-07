@@ -44,34 +44,51 @@ function fillUserSelects() {
   const taskUserSel = document.getElementById('task-user');
   const filterUserSel = document.getElementById('filter-user');
   const removeSel = document.getElementById('remove-user-select');
-  const prevTaskVal = taskUserSel.value;
-  const prevFilterVal = filterUserSel.value;
-  const prevRemoveVal = removeSel.value;
-  taskUserSel.innerHTML = '';
-  sortedUsers.forEach(u => {
-    const opt = document.createElement('option');
-    opt.value = u.id;
-    opt.textContent = u.name;
-    taskUserSel.appendChild(opt);
-  });
-  filterUserSel.innerHTML = '<option value="">Alle medewerkers</option>';
-  sortedUsers.forEach(u => {
-    const opt = document.createElement('option');
-    opt.value = u.id;
-    opt.textContent = u.name;
-    filterUserSel.appendChild(opt);
-  });
-  removeSel.innerHTML = '<option value="">Kies een medewerker</option>';
-  sortedUsers.forEach(u => {
-    const opt = document.createElement('option');
-    opt.value = u.id;
-    opt.textContent = u.name;
-    removeSel.appendChild(opt);
-  });
-  const matches = (sel, val) => [...sel.options].some(o => o.value === val);
-  taskUserSel.value = matches(taskUserSel, prevTaskVal) ? prevTaskVal : sortedUsers[0]?.id || '';
-  filterUserSel.value = matches(filterUserSel, prevFilterVal) ? prevFilterVal : '';
-  removeSel.value = matches(removeSel, prevRemoveVal) ? prevRemoveVal : '';
+  const prevTaskVal = taskUserSel?.value;
+  const prevFilterVal = filterUserSel?.value;
+  const prevRemoveVal = removeSel?.value;
+  if (taskUserSel) {
+    taskUserSel.innerHTML = '';
+    sortedUsers.forEach(u => {
+      const opt = document.createElement('option');
+      opt.value = u.id;
+      opt.textContent = u.name;
+      taskUserSel.appendChild(opt);
+    });
+  }
+  if (filterUserSel) {
+    filterUserSel.innerHTML = '<option value="">Alle medewerkers</option>';
+    sortedUsers.forEach(u => {
+      const opt = document.createElement('option');
+      opt.value = u.id;
+      opt.textContent = u.name;
+      filterUserSel.appendChild(opt);
+    });
+  }
+  if (removeSel) {
+    removeSel.innerHTML = '<option value="">Kies een medewerker</option>';
+    sortedUsers.forEach(u => {
+      const opt = document.createElement('option');
+      opt.value = u.id;
+      opt.textContent = u.name;
+      removeSel.appendChild(opt);
+    });
+  }
+  // Planning filter
+  const planFilter = document.getElementById('planning-filter-user');
+  if (planFilter) {
+    planFilter.innerHTML = '<option value="">Alle medewerkers</option>';
+    sortedUsers.forEach(u => {
+      const opt = document.createElement('option');
+      opt.value = u.id;
+      opt.textContent = u.name;
+      planFilter.appendChild(opt);
+    });
+  }
+  const matches = (sel, val) => sel && [...sel.options].some(o => o.value === val);
+  if (taskUserSel) taskUserSel.value = matches(taskUserSel, prevTaskVal) ? prevTaskVal : sortedUsers[0]?.id || '';
+  if (filterUserSel) filterUserSel.value = matches(filterUserSel, prevFilterVal) ? prevFilterVal : '';
+  if (removeSel) removeSel.value = matches(removeSel, prevRemoveVal) ? prevRemoveVal : '';
   rebuildReassignSelect();
 }
 

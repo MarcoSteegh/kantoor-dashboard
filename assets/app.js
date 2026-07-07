@@ -53,6 +53,7 @@ function refreshViews() {
   renderKanban();
   renderCalendar();
   renderSummary();
+  refreshPlanningViews();
 }
 
 function switchTab(tabName, el) {
@@ -68,10 +69,12 @@ async function refreshAll() {
   const tid = setTimeout(() => ac.abort(), 15000);
   const results = await Promise.allSettled([
     fetch(`${API_BASE}/api/users.php`, { signal: ac.signal }).then(r => r.json()),
-    fetch(`${API_BASE}/api/tasks.php`, { signal: ac.signal }).then(r => r.json())
+    fetch(`${API_BASE}/api/tasks.php`, { signal: ac.signal }).then(r => r.json()),
+    fetch(`${API_BASE}/api/clients.php`, { signal: ac.signal }).then(r => r.json()),
+    fetch(`${API_BASE}/api/planning.php?action=list&year=${planningYear}`, { signal: ac.signal }).then(r => r.json())
   ]);
   clearTimeout(tid);
-  const [uResult, tResult] = results;
+  const [uResult, tResult, cResult, pResult] = results;
   if (uResult.status === 'fulfilled') {
     const rawUsers = (uResult.value && uResult.value.data) || [];
     users = rawUsers.map(u => ({ id: Number(u.id), name: u.name }));
@@ -79,12 +82,25 @@ async function refreshAll() {
   }
   const rawTasks = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
   tasks = rawTasks.map(hydrateTask);
+  if (cResult.status === 'fulfilled') {
+    planningClients = (cResult.value && cResult.value.data) || [];
+  }
+  if (pResult.status === 'fulfilled') {
+    planningItems = (pResult.value && pResult.value.data || []).map(planningCard);
+  }
+  buildPlanningTabs();
   refreshViews();
   if (uResult.status === 'rejected') {
     showNotice('Fout bij ophalen gebruikers: ' + (uResult.reason?.message || uResult.reason), 'error');
   }
   if (tResult.status === 'rejected') {
     showNotice('Fout bij ophalen dossiers: ' + (tResult.reason?.message || tResult.reason), 'error');
+  }
+  if (cResult.status === 'rejected') {
+    showNotice('Fout bij ophalen klanten: ' + (cResult.reason?.message || cResult.reason), 'error');
+  }
+  if (pResult.status === 'rejected') {
+    showNotice('Fout bij ophalen planning: ' + (pResult.reason?.message || pResult.reason), 'error');
   }
 }
 
@@ -134,11 +150,12 @@ window.resolveConfirm = resolveConfirm;
   }
 })();
 
-// Initialisatie — draait direct (script staat onderaan body, DOM is gereed)
+  // Initialisatie — draait direct (script staat onderaan body, DOM is gereed)
 (function init() {
   fillDossierTypeSelects();
   fillStatusSelects();
   fillPrioritySelects();
+  initPlanning();
 
   function debounce(fn, ms) { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); }; }
 
@@ -195,6 +212,18 @@ window.resolveConfirm = resolveConfirm;
       case 'new-dossier': openModal(); break;
       case 'users': openUsersModal(); break;
       case 'tab': switchTab(el.dataset.tab, el); break;
+      case 'planning-user-tab': {
+        const uid = Number(el.dataset.userId);
+        const uname = el.dataset.userName;
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        el.classList.add('active');
+        document.querySelectorAll('.view').forEach(v => { v.style.display = 'none'; });
+        const v = document.getElementById('view-planning-year');
+        v.style.display = 'block';
+        v.dataset.userId = uid;
+        v.dataset.userName = uname;
+        renderPlanningYearGrid(uid, uname);
+      } break;
       case 'close-task-modal': closeModal(); break;
       case 'save-task': saveTask(); break;
       case 'close-users-modal': closeUsersModal(); break;
@@ -211,6 +240,21 @@ window.resolveConfirm = resolveConfirm;
       case 'close-audit-modal': closeAuditModal(); break;
       case 'confirm-false': resolveConfirm(false); break;
       case 'confirm-true': resolveConfirm(true); break;
+      case 'add-client': openClientModal(null); break;
+      case 'edit-client': { const id = Number(el.dataset.id); if (id) openClientModal(id); } break;
+      case 'view-client': { const id = Number(el.dataset.id); if (id) viewClient(id); } break;
+      case 'close-client-modal': hideModal('client-modal'); break;
+      case 'save-client': saveClient(); break;
+      case 'close-client-detail': hideModal('client-detail-modal'); break;
+      case 'add-planning': {
+        const clientId = Number(el.dataset.client) || 0;
+        openPlanningModal(null);
+        if (clientId) document.getElementById('planning-client').value = clientId;
+      } break;
+      case 'edit-planning': { const id = Number(el.dataset.id); if (id) editPlanningItem(id); } break;
+      case 'delete-planning': { const id = Number(el.dataset.id); if (id) deletePlanningItem(id); } break;
+      case 'close-planning-modal': hideModal('planning-modal'); break;
+      case 'save-planning': savePlanningItem(); break;
     }
   });
 })();

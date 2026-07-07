@@ -350,6 +350,59 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   .filter-bar button { width: 100%; }
 }
 
+/* ==================== Planning module ==================== */
+.planning-toolbar { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; }
+.planning-toolbar h2 { margin-right: auto; }
+
+/* Planning cards (list view) */
+.p-card { background: var(--panel); padding: var(--space-lg); margin-bottom: var(--space-md); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05); border-left: 4px solid var(--surface); }
+.p-card-header { display: flex; justify-content: space-between; align-items: center; }
+.p-card-title { font-weight: 700; }
+.p-card-type { display: inline-flex; align-items: center; padding: 0.1rem 0.45rem; border-radius: var(--radius-full); background: var(--accent); color: #fff; font-size: var(--font-sm); font-weight: 600; }
+.p-card-meta { color: var(--text-secondary); font-size: var(--font-md); margin-top: 0.35rem; }
+.p-card-actions { margin-top: var(--space-md); display: flex; gap: var(--space-sm); }
+
+/* Status dots */
+.p-status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.p-status-open { background: var(--muted); }
+.p-status-bezig { background: var(--warning); }
+.p-status-gereed { background: var(--success); }
+
+/* Year grid */
+.p-grid-wrap { overflow-x: auto; }
+.p-grid { border-collapse: collapse; font-size: var(--font-sm); width: 100%; }
+.p-grid th { position: sticky; top: 0; background: var(--panel); padding: 0.35rem 0.4rem; text-align: center; font-weight: 600; border-bottom: 2px solid var(--line); font-size: var(--font-sm); }
+.p-grid td { padding: 0.2rem; border: 1px solid var(--line); vertical-align: top; min-width: 60px; }
+.p-grid-client { position: sticky; left: 0; background: var(--panel); font-weight: 500; white-space: nowrap; min-width: 150px; padding: 0.35rem 0.5rem !important; z-index: 1; }
+.p-grid-client a { color: var(--accent); text-decoration: none; }
+.p-grid-client a:hover { text-decoration: underline; }
+.p-grid-cell { min-height: 32px; }
+.p-cell-empty { background: var(--muted-panel); }
+.p-cell-open { background: color-mix(in srgb, var(--muted) 10%, transparent); }
+.p-cell-bezig { background: color-mix(in srgb, var(--warning) 15%, transparent); }
+.p-cell-gereed { background: color-mix(in srgb, var(--success) 10%, transparent); }
+.p-grid-tag { display: inline-block; padding: 0.08rem 0.3rem; margin: 1px; border-radius: var(--radius-sm); font-size: 0.65rem; font-weight: 600; cursor: pointer; }
+.p-tag-open { background: var(--muted-panel); color: var(--muted); }
+.p-tag-bezig { background: color-mix(in srgb, var(--warning) 25%, transparent); color: var(--warning); }
+.p-tag-gereed { background: color-mix(in srgb, var(--success) 20%, transparent); color: var(--success); }
+
+/* Client cards (clients tab) */
+.p-client-card { background: var(--panel); padding: var(--space-lg); margin-bottom: var(--space-md); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+.p-client-card-header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); flex-wrap: wrap; }
+.p-client-kvk { color: var(--muted); font-size: var(--font-sm); }
+
+/* Client detail */
+.p-client-detail h3 { margin-top: 0; }
+.p-client-contacts { color: var(--text-secondary); font-size: var(--font-md); }
+
+/* Planning type badges */
+.p-type-jaarrekening { background: #2563eb; }
+.p-type-deponering { background: #7c3aed; }
+.p-type-ib { background: #059669; }
+.p-type-vpb { background: #d97706; }
+.p-type-btw_q1, .p-type-btw_q2, .p-type-btw_q3, .p-type-btw_q4 { background: #dc2626; }
+
+/* Responsive */
 @media (max-width: 800px) {
   .header { flex-wrap: wrap; gap: var(--space-sm); }
   .header h1 { font-size: 1.1rem; }
@@ -358,4 +411,6 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   .filter-bar, .form-grid { grid-template-columns: 1fr; }
   .column { min-width: 260px; }
   .columns { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  .planning-toolbar { flex-direction: column; align-items: stretch; }
+  .p-grid td { min-width: 40px; }
 }
