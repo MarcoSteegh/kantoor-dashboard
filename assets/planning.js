@@ -191,7 +191,8 @@ function renderPlanningYearGrid(userId, userName) {
 
     clients.forEach(c => {
         const clientItems = userItems.filter(pi => pi.client_id === c.id);
-        html += `<tr><td class="p-grid-client"><a href="#" data-on="view-client" data-id="${c.id}">${escapeText(c.name)}</a></td>`;
+        const label = c.client_number ? `#${escapeText(c.client_number)} ${escapeText(c.name)}` : escapeText(c.name);
+        html += `<tr><td class="p-grid-client"><a href="#" data-on="view-client" data-id="${c.id}">${label}</a></td>`;
         for (let m = 0; m < 12; m++) {
             const cellItems = clientItems.filter(pi => pi.month === m);
             if (!cellItems.length) {
@@ -217,7 +218,7 @@ function renderClientsList() {
     const container = document.getElementById('clients-list');
     if (!container) return;
     const search = (document.getElementById('clients-search')?.value || '').toLowerCase().trim();
-    const filtered = search ? planningClients.filter(c => c.name.toLowerCase().includes(search) || (c.kvk_number || '').includes(search)) : planningClients;
+    const filtered = search ? planningClients.filter(c => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search) || (c.kvk_number || '').includes(search)) : planningClients;
     filtered.sort((a, b) => a.name.localeCompare(b.name, 'nl'));
 
     if (!filtered.length) {
@@ -233,6 +234,7 @@ function renderClientsList() {
         card.innerHTML = `
             <div class="p-client-card-header">
                 <strong>${escapeText(c.name)}</strong>
+                ${c.client_number ? `<span class="p-client-kvk">#${escapeText(c.client_number)}</span>` : ''}
                 ${c.kvk_number ? `<span class="p-client-kvk">KVK: ${escapeText(c.kvk_number)}</span>` : ''}
             </div>
             ${contacts ? `<div class="p-client-contacts">${contacts}</div>` : ''}
@@ -277,6 +279,7 @@ function openClientModal(clientId) {
     const client = clientId ? planningClients.find(c => c.id === clientId) : null;
     document.getElementById('client-modal-id').value = client ? client.id : '';
     document.getElementById('client-name').value = client ? client.name : '';
+    document.getElementById('client-number').value = client ? (client.client_number || '') : '';
     document.getElementById('client-kvk').value = client ? (client.kvk_number || '') : '';
     document.getElementById('client-contact-name').value = '';
     document.getElementById('client-contact-email').value = '';
@@ -288,6 +291,7 @@ function openClientModal(clientId) {
 async function saveClient() {
     const id = document.getElementById('client-modal-id').value;
     const name = document.getElementById('client-name').value.trim();
+    const clientNumber = document.getElementById('client-number').value.trim();
     const kvk = document.getElementById('client-kvk').value.trim();
     const contactName = document.getElementById('client-contact-name').value.trim();
     const contactEmail = document.getElementById('client-contact-email').value.trim();
@@ -296,10 +300,10 @@ async function saveClient() {
     if (!name) { showNotice('Klantnaam is verplicht.', 'error'); return; }
 
     try {
+        const body = { name, client_number: clientNumber || null, kvk_number: kvk };
         if (id) {
-            await apiRequest('PUT', `${API_BASE}/api/clients.php?id=${id}`, { name, kvk_number: kvk });
+            await apiRequest('PUT', `${API_BASE}/api/clients.php?id=${id}`, body);
         } else {
-            const body = { name, kvk_number: kvk };
             if (contactName) {
                 body.contacts = [{ name: contactName, email: contactEmail, role: contactRole }];
             }
@@ -325,6 +329,7 @@ async function viewClient(clientId) {
 
     let html = `<div class="p-client-detail">
         <h3>${escapeText(client.name)}</h3>
+        ${client.client_number ? `<p class="p-client-kvk">Klantnummer: #${escapeText(client.client_number)}</p>` : ''}
         ${client.kvk_number ? `<p class="p-client-kvk">KVK: ${escapeText(client.kvk_number)}</p>` : ''}
         ${contacts ? `<p class="p-client-contacts">${contacts}</p>` : ''}
         <div style="margin:var(--space-lg) 0">

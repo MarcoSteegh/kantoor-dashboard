@@ -1,0 +1,1 @@
+ALTER TABLE clients ADD COLUMN client_number VARCHAR(20) NULL UNIQUE AFTER name, ADD INDEX idx_clients_number (client_number);

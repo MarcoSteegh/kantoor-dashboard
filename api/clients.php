@@ -9,10 +9,10 @@ handleApiRequest(function($method, $query, $body) {
     if ($method === 'GET') {
         $search = trim($query['search'] ?? '');
         if ($search !== '') {
-            $stmt = $pdo->prepare("SELECT id, name, kvk_number FROM clients WHERE name LIKE ? ORDER BY name LIMIT 50");
-            $stmt->execute(["%$search%"]);
+            $stmt = $pdo->prepare("SELECT id, name, client_number, kvk_number FROM clients WHERE name LIKE ? OR client_number LIKE ? ORDER BY name LIMIT 50");
+            $stmt->execute(["%$search%", "%$search%"]);
         } else {
-            $stmt = $pdo->query("SELECT id, name, kvk_number FROM clients ORDER BY name");
+            $stmt = $pdo->query("SELECT id, name, client_number, kvk_number FROM clients ORDER BY name");
         }
         $clients = $stmt->fetchAll();
         $stmt = $pdo->query("SELECT c.id AS client_id, cc.id AS contact_id, cc.name, cc.email, cc.role FROM clients c LEFT JOIN client_contacts cc ON cc.client_id = c.id ORDER BY c.name, cc.name");
@@ -36,9 +36,15 @@ handleApiRequest(function($method, $query, $body) {
     if ($name === '') return ['ok' => false, 'error' => 'Klantnaam is verplicht.'];
 
     if ($method === 'POST') {
+        $num = trim($body['client_number'] ?? '');
         $kvk = trim($body['kvk_number'] ?? '');
-        $stmt = $pdo->prepare("INSERT INTO clients (name, kvk_number) VALUES (?, ?)");
-        $stmt->execute([$name, $kvk]);
+        if ($num !== '') {
+            $stmt = $pdo->prepare("SELECT COUNT(*) FROM clients WHERE client_number = ?");
+            $stmt->execute([$num]);
+            if ((int)$stmt->fetchColumn() > 0) return ['ok' => false, 'error' => 'Klantnummer bestaat al.'];
+        }
+        $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, kvk_number) VALUES (?, ?, ?)");
+        $stmt->execute([$name, $num ?: null, $kvk]);
         $clientId = (int)$pdo->lastInsertId();
         $contacts = $body['contacts'] ?? [];
         if (!empty($contacts)) {
@@ -55,9 +61,15 @@ handleApiRequest(function($method, $query, $body) {
     if ($method === 'PUT') {
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return ['ok' => false, 'error' => 'Ongeldig ID.'];
+        $num = trim($body['client_number'] ?? '');
         $kvk = trim($body['kvk_number'] ?? '');
-        $stmt = $pdo->prepare("UPDATE clients SET name = ?, kvk_number = ? WHERE id = ?");
-        $stmt->execute([$name, $kvk, $id]);
+        if ($num !== '') {
+            $stmt = $pdo->prepare("SELECT COUNT(*) FROM clients WHERE client_number = ? AND id != ?");
+            $stmt->execute([$num, $id]);
+            if ((int)$stmt->fetchColumn() > 0) return ['ok' => false, 'error' => 'Klantnummer bestaat al.'];
+        }
+        $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, kvk_number = ? WHERE id = ?");
+        $stmt->execute([$name, $num ?: null, $kvk, $id]);
         return ['ok' => true];
     }
 
