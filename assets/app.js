@@ -2,6 +2,7 @@ let users = [];
 let tasks = [];
 let editingId = null;
 let pendingConfirmResolve = null;
+let currentViewId = 'kanban';
 
 let csrfToken = null;
 
@@ -56,6 +57,7 @@ function refreshViews() {
 }
 
 function switchTab(tabName, el) {
+  currentViewId = tabName;
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   if (el) el.classList.add('active');
   document.querySelectorAll('.view').forEach(v => { v.style.display = 'none'; });
@@ -213,6 +215,7 @@ window.resolveConfirm = resolveConfirm;
       case 'users': openUsersModal(); break;
       case 'tab': switchTab(el.dataset.tab, el); break;
       case 'planning-user-tab': {
+        currentViewId = 'planning-year';
         const uid = Number(el.dataset.userId);
         const uname = el.dataset.userName;
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));

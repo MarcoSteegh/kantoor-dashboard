@@ -59,16 +59,15 @@ async function refreshPlanningData() {
 }
 
 function refreshPlanningViews() {
-    const currentView = document.querySelector('.view:not([style*="display: none"])');
-    if (!currentView) return;
-    if (currentView.id === 'view-planning') renderPlanningList();
-    if (currentView.id === 'view-planning-year') {
-        const userId = currentView.dataset.userId;
-        const userName = currentView.dataset.userName;
+    if (currentViewId === 'planning') renderPlanningList();
+    if (currentViewId === 'planning-year') {
+        const v = document.getElementById('view-planning-year');
+        const userId = v?.dataset.userId;
+        const userName = v?.dataset.userName;
         if (userId) renderPlanningYearGrid(Number(userId), userName);
     }
-    if (currentView.id === 'view-clients') renderClientsList();
-    if (currentView.id === 'view-planning-overview') renderPlanningOverview();
+    if (currentViewId === 'clients') renderClientsList();
+    if (currentViewId === 'planning-overview') renderPlanningOverview();
 }
 
 function buildPlanningTabs() {
