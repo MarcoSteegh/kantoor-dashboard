@@ -195,11 +195,46 @@ export function renderPlanningYearGrid(userId, userName) {
     container.innerHTML = html;
 }
 
+function renderBirthdayBanner() {
+    const banner = document.getElementById('birthday-banner');
+    if (!banner) return;
+    const now = new Date();
+    const todayStr = String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    const sevenDays = [];
+    for (let i = 0; i <= 7; i++) {
+        const d = new Date(now);
+        d.setDate(d.getDate() + i);
+        sevenDays.push(String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+    }
+    const upcomings = store.planningClients.filter(c => {
+        if (!c.birthdate) return false;
+        const mmdd = c.birthdate.slice(5);
+        return sevenDays.includes(mmdd);
+    });
+    if (!upcomings.length) { banner.style.display = 'none'; banner.innerHTML = ''; return; }
+    const todayMMDD = todayStr;
+    const items = upcomings.map(c => {
+        const mmdd = c.birthdate.slice(5);
+        const isToday = mmdd === todayMMDD;
+        const bd = new Date(c.birthdate);
+        const nextBd = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
+        if (nextBd < now) nextBd.setFullYear(nextBd.getFullYear() + 1);
+        const age = nextBd.getFullYear() - bd.getFullYear();
+        const label = isToday ? 'Vandaag jarig' : 'Jarig over ' + (sevenDays.indexOf(mmdd)) + ' dag' + (sevenDays.indexOf(mmdd) === 1 ? '' : 'en');
+        return `<a href="#" data-on="view-client" data-id="${c.id}">${escapeText(c.name)}</a> ${label} (wordt ${age} jaar)`;
+    });
+    const hasToday = upcomings.some(c => c.birthdate.slice(5) === todayMMDD);
+    banner.className = 'birthday-banner' + (hasToday ? ' today' : ' soon');
+    banner.innerHTML = '🎂 ' + items.join('<br>🎂 ');
+    banner.style.display = '';
+}
+
 function renderClientsList() {
+    renderBirthdayBanner();
     const container = document.getElementById('clients-list');
     if (!container) return;
     const search = (document.getElementById('clients-search')?.value || '').toLowerCase().trim();
-    const filtered = search ? store.planningClients.filter(c => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search) || (c.kvk_number || '').includes(search)) : store.planningClients;
+    const filtered = search ? store.planningClients.filter(c => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search)) : store.planningClients;
     filtered.sort((a, b) => a.name.localeCompare(b.name, 'nl'));
 
     if (!filtered.length) {
@@ -216,7 +251,6 @@ function renderClientsList() {
             <div class="p-client-card-header">
                 <strong>${escapeText(c.name)}</strong>
                 ${c.client_number ? `<span class="p-client-kvk">#${escapeText(c.client_number)}</span>` : ''}
-                ${c.kvk_number ? `<span class="p-client-kvk">KVK: ${escapeText(c.kvk_number)}</span>` : ''}
             </div>
             ${contacts ? `<div class="p-client-contacts">${contacts}</div>` : ''}
             <div class="p-card-actions">
@@ -261,7 +295,8 @@ function openClientModal(clientId) {
     document.getElementById('client-modal-id').value = client ? client.id : '';
     document.getElementById('client-name').value = client ? client.name : '';
     document.getElementById('client-number').value = client ? (client.client_number || '') : '';
-    document.getElementById('client-kvk').value = client ? (client.kvk_number || '') : '';
+
+    document.getElementById('client-birthdate').value = client ? (client.birthdate || '') : '';
     document.getElementById('client-contact-name').value = '';
     document.getElementById('client-contact-email').value = '';
     document.getElementById('client-contact-role').value = '';
@@ -273,19 +308,19 @@ async function saveClient() {
     const id = document.getElementById('client-modal-id').value;
     const name = document.getElementById('client-name').value.trim();
     const clientNumber = document.getElementById('client-number').value.trim();
-    const kvk = document.getElementById('client-kvk').value.trim();
     const contactName = document.getElementById('client-contact-name').value.trim();
     const contactEmail = document.getElementById('client-contact-email').value.trim();
     const contactRole = document.getElementById('client-contact-role').value.trim();
+    const birthdate = document.getElementById('client-birthdate').value || null;
 
     if (!name) { showNotice('Klantnaam is verplicht.', 'error'); return; }
     if (name.length > 200) { showNotice('Klantnaam mag maximaal 200 tekens bevatten.', 'error'); return; }
     if (clientNumber && clientNumber.length > 20) { showNotice('Klantnummer mag maximaal 20 tekens bevatten.', 'error'); return; }
-    if (kvk && !/^\d{8}$/.test(kvk)) { showNotice('KVK-nummer moet uit 8 cijfers bestaan.', 'error'); return; }
     if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) { showNotice('Ongeldig e-mailadres voor contactpersoon.', 'error'); return; }
+    if (birthdate && !/^\d{4}-\d{2}-\d{2}$/.test(birthdate)) { showNotice('Ongeldige geboortedatum.', 'error'); return; }
 
     try {
-        const body = { name, client_number: clientNumber || null, kvk_number: kvk };
+        const body = { name, client_number: clientNumber || null, birthdate };
         if (id) {
             await apiRequest('PUT', `${API_BASE}/api/clients.php?id=${id}`, body);
         } else {
@@ -302,7 +337,7 @@ async function saveClient() {
     }
 }
 
-async function viewClient(clientId) {
+async function viewClient(clientId, skipShow) {
     const client = store.planningClients.find(c => c.id === clientId);
     if (!client) return;
     const yearSelector = document.getElementById('planning-year-select');
@@ -312,11 +347,27 @@ async function viewClient(clientId) {
 
     const contacts = (client.contacts || []).map(ct => escapeText(ct.name) + (ct.email ? ' (' + escapeText(ct.email) + ')' : '')).join(', ');
 
+    let birthdayHtml = '';
+    if (client.birthdate) {
+        const today = new Date();
+        const bd = new Date(client.birthdate);
+        const nextBd = new Date(today.getFullYear(), bd.getMonth(), bd.getDate());
+        if (nextBd < today) nextBd.setFullYear(nextBd.getFullYear() + 1);
+        const diffDays = Math.ceil((nextBd - today) / (1000 * 60 * 60 * 24));
+        const age = nextBd.getFullYear() - bd.getFullYear();
+        if (diffDays === 0) {
+            birthdayHtml = `<p class="p-birthday today">🎂 Vandaag jarig! (wordt ${age} jaar)</p>`;
+        } else if (diffDays <= 14) {
+            birthdayHtml = `<p class="p-birthday soon">🎂 Jarig over ${diffDays} dag${diffDays === 1 ? '' : 'en'} (wordt ${age} jaar)</p>`;
+        }
+    }
+
     let html = `<div class="p-client-detail">
         <h3>${escapeText(client.name)}</h3>
         ${client.client_number ? `<p class="p-client-kvk">Klantnummer: #${escapeText(client.client_number)}</p>` : ''}
-        ${client.kvk_number ? `<p class="p-client-kvk">KVK: ${escapeText(client.kvk_number)}</p>` : ''}
+
         ${contacts ? `<p class="p-client-contacts">${contacts}</p>` : ''}
+        ${birthdayHtml}
         <div style="margin:var(--space-lg) 0">
             <button class="btn-sm" data-on="add-planning" data-client="${client.id}">+ Planningitem</button>
             <button class="btn-sm" data-on="edit-client" data-id="${client.id}">Bewerken</button>
@@ -339,7 +390,7 @@ async function viewClient(clientId) {
     html += '</div>';
 
     document.getElementById('client-detail-content').innerHTML = html;
-    showModal('client-detail-modal');
+    if (!skipShow) showModal('client-detail-modal');
 }
 
 function openPlanningModal(planningId) {
@@ -405,6 +456,10 @@ async function savePlanningItem() {
             await apiRequest('POST', `${API_BASE}/api/planning.php`, body);
         }
         await refreshPlanning();
+        const detailModal = document.getElementById('client-detail-modal');
+        if (detailModal.style.display === 'flex') {
+            viewClient(Number(document.getElementById('planning-client').value), true);
+        }
         hideModal('planning-modal');
         showNotice('Planningitem opgeslagen.', 'success');
     } catch (e) {
@@ -422,6 +477,11 @@ async function deletePlanningItem(id) {
     try {
         await apiRequest('DELETE', `${API_BASE}/api/planning.php?id=${id}`);
         await refreshPlanning();
+        const detailModal = document.getElementById('client-detail-modal');
+        if (detailModal.style.display === 'flex') {
+            const btn = detailModal.querySelector('[data-on="add-planning"]');
+            if (btn) viewClient(Number(btn.dataset.client), true);
+        }
         showNotice('Planningitem verwijderd.', 'success');
     } catch (e) {
         showNotice('Fout bij verwijderen: ' + e.message, 'error');

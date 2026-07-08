@@ -11,7 +11,7 @@
 </head>
 <body>
 
-<div id="loading"><p>Laden...</p></div>
+<div id="loading"><div class="spinner"></div></div>
 
 <div class="header">
   <h1>Dashboard Fisc-Account</h1>
@@ -19,6 +19,8 @@
     <button id="dark-toggle" class="dark-toggle" aria-label="Donker/Licht modus wisselen">Donker</button>
     <button class="dark-toggle" data-on="about">Over</button>
     <button class="dark-toggle" data-on="audit">Logboek</button>
+    <span class="header-divider"></span>
+    <span id="user-greeting" style="display:none"></span>
     <button id="logout-btn" class="dark-toggle" data-on="logout" style="display:none">Uitloggen</button>
   </div>
 </div>
@@ -103,7 +105,8 @@
     <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px">
     <button data-on="add-client">+ Nieuwe klant</button>
   </div>
-  <div id="clients-list" style="margin-top:var(--space-lg);flex:1;overflow-y:auto"></div>
+    <div id="birthday-banner" style="display:none"></div>
+    <div id="clients-list" style="margin-top:var(--space-lg);flex:1;overflow-y:auto"></div>
 </div>
 
 <div id="view-planning-overview" class="view" style="display:none;">
@@ -248,9 +251,9 @@
     <input type="hidden" id="client-modal-id">
     <div class="form-group"><label>Bedrijfsnaam</label><input id="client-name" type="text" placeholder="Bijv. Brouwer BV" maxlength="200" required></div>
     <div class="form-group"><label>Klantnummer (optioneel, uniek)</label><input id="client-number" type="text" placeholder="Bijv. CLI-001" maxlength="20"></div>
-    <div class="form-group"><label>KVK-nummer (optioneel)</label><input id="client-kvk" type="text" placeholder="12345678" maxlength="20"></div>
     <h3 style="font-size:0.95rem;margin:16px 0 8px">Contactpersoon (optioneel)</h3>
     <div class="form-group"><label>Naam</label><input id="client-contact-name" type="text" placeholder="A. Visser" maxlength="100"></div>
+    <div class="form-group"><label>Geboortedatum</label><input id="client-birthdate" type="date"></div>
     <div class="form-group"><label>E-mail</label><input id="client-contact-email" type="email" placeholder="a.visser@brouwer.nl" maxlength="255"></div>
     <div class="form-group"><label>Rol</label><input id="client-contact-role" type="text" placeholder="DGA / aandeelhouder" maxlength="50"></div>
     <div class="actions">

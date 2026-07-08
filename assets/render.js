@@ -390,14 +390,20 @@ export function showModal(modalId) {
   openModalId = modalId;
   const modal = document.getElementById(modalId);
   modal.style.display = 'flex';
+  const highestZ = Math.max(1000, ...Array.from(document.querySelectorAll('.modal')).map(m => parseInt(m.style.zIndex) || 0));
+  modal.style.zIndex = highestZ + 1;
   const first = modal.querySelector('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
   if (first) first.focus();
 }
 
 export function hideModal(modalId) {
-  document.getElementById(modalId).style.display = 'none';
-  openModalId = null;
-  if (lastFocusedEl) { lastFocusedEl.focus(); lastFocusedEl = null; }
+  const modal = document.getElementById(modalId);
+  modal.style.display = 'none';
+  modal.style.zIndex = '';
+  const visibleModals = document.querySelectorAll('.modal[style*="display: flex"]');
+  const topModal = visibleModals[visibleModals.length - 1];
+  openModalId = topModal ? topModal.id : null;
+  if (lastFocusedEl && !topModal) { lastFocusedEl.focus(); lastFocusedEl = null; }
 }
 
 export function closeModal() { hideModal('task-modal'); }

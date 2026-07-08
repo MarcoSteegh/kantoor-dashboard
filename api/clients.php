@@ -11,10 +11,10 @@ handleApiRequest(function($method, $query, $body) {
         requireAuth();
         $search = trim($query['search'] ?? '');
         if ($search !== '') {
-            $stmt = $pdo->prepare("SELECT id, name, client_number, kvk_number FROM clients WHERE name LIKE ? OR client_number LIKE ? ORDER BY name LIMIT 50");
+            $stmt = $pdo->prepare("SELECT id, name, client_number, birthdate FROM clients WHERE name LIKE ? OR client_number LIKE ? ORDER BY name LIMIT 50");
             $stmt->execute(["%$search%", "%$search%"]);
         } else {
-            $stmt = $pdo->query("SELECT id, name, client_number, kvk_number FROM clients ORDER BY name");
+            $stmt = $pdo->query("SELECT id, name, client_number, birthdate FROM clients ORDER BY name");
         }
         $clients = $stmt->fetchAll();
         $stmt = $pdo->query("SELECT c.id AS client_id, cc.id AS contact_id, cc.name, cc.email, cc.role FROM clients c LEFT JOIN client_contacts cc ON cc.client_id = c.id ORDER BY c.name, cc.name");
@@ -39,9 +39,7 @@ handleApiRequest(function($method, $query, $body) {
     if (mb_strlen($name) > 200) return ['ok' => false, 'error' => 'Klantnaam mag maximaal 200 tekens bevatten.'];
 
     $num = trim($body['client_number'] ?? '');
-    $kvk = trim($body['kvk_number'] ?? '');
     if (mb_strlen($num) > 20) return ['ok' => false, 'error' => 'Klantnummer mag maximaal 20 tekens bevatten.'];
-    if ($kvk !== '' && !preg_match('/^\d{8}$/', $kvk)) return ['ok' => false, 'error' => 'KVK-nummer moet uit 8 cijfers bestaan.'];
 
     if ($method === 'POST') {
         if ($num !== '') {
@@ -49,8 +47,10 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute([$num]);
             if ((int)$stmt->fetchColumn() > 0) return ['ok' => false, 'error' => 'Klantnummer bestaat al.'];
         }
-        $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, kvk_number) VALUES (?, ?, ?)");
-        $stmt->execute([$name, $num ?: null, $kvk]);
+        $dob = trim($body['birthdate'] ?? '');
+        if ($dob !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) return ['ok' => false, 'error' => 'Ongeldige geboortedatum.'];
+        $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, birthdate) VALUES (?, ?, ?)");
+        $stmt->execute([$name, $num ?: null, $dob ?: null]);
         $clientId = (int)$pdo->lastInsertId();
         $contacts = $body['contacts'] ?? [];
         if (!empty($contacts)) {
@@ -70,15 +70,15 @@ handleApiRequest(function($method, $query, $body) {
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return ['ok' => false, 'error' => 'Ongeldig ID.'];
         $num = trim($body['client_number'] ?? '');
-        $kvk = trim($body['kvk_number'] ?? '');
+        $dob = trim($body['birthdate'] ?? '');
+        if ($dob !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) return ['ok' => false, 'error' => 'Ongeldige geboortedatum.'];
         if ($num !== '') {
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM clients WHERE client_number = ? AND id != ?");
             $stmt->execute([$num, $id]);
             if ((int)$stmt->fetchColumn() > 0) return ['ok' => false, 'error' => 'Klantnummer bestaat al.'];
         }
-        if ($kvk !== '' && !preg_match('/^\d{8}$/', $kvk)) return ['ok' => false, 'error' => 'KVK-nummer moet uit 8 cijfers bestaan.'];
-        $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, kvk_number = ? WHERE id = ?");
-        $stmt->execute([$name, $num ?: null, $kvk, $id]);
+        $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, birthdate = ? WHERE id = ?");
+        $stmt->execute([$name, $num ?: null, $dob ?: null, $id]);
         return ['ok' => true];
     }
 

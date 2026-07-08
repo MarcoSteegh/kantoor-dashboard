@@ -4,6 +4,16 @@ import { showModal, hideModal } from './render.js';
 
 let _onLogin = null;
 
+function showGreeting(name) {
+  const el = document.getElementById('user-greeting');
+  if (el) { el.textContent = 'Welkom, ' + name; el.style.display = ''; }
+}
+
+function hideGreeting() {
+  const el = document.getElementById('user-greeting');
+  if (el) { el.style.display = 'none'; el.textContent = ''; }
+}
+
 export function setOnLogin(cb) {
   _onLogin = cb;
 }
@@ -27,6 +37,7 @@ export async function login() {
     if (!data.ok) throw new Error(data.error);
     store.currentUser = data.user;
     store.csrfToken = data.user.csrf_token || null;
+    showGreeting(data.user.name);
     document.getElementById('logout-btn').style.display = '';
     hideModal('login-modal');
     if (_onLogin) await _onLogin();
@@ -42,6 +53,7 @@ export async function logout() {
   if (!data.ok) return;
   store.currentUser = null;
   store.csrfToken = null;
+  hideGreeting();
   document.getElementById('logout-btn').style.display = 'none';
   document.getElementById('login-password').value = '';
   document.getElementById('login-error').style.display = 'none';
@@ -59,6 +71,7 @@ export async function checkAuth() {
     if (!data.ok || !data.user) { showModal('login-modal'); if (!store.currentUser) document.getElementById('login-name')?.focus(); return; }
     store.currentUser = data.user;
     store.csrfToken = data.user.csrf_token || null;
+    showGreeting(data.user.name);
     document.getElementById('logout-btn').style.display = '';
     hideModal('login-modal');
     if (_onLogin) await _onLogin();

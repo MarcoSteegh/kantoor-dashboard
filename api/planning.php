@@ -68,7 +68,7 @@ handleApiRequest(function($method, $query, $body) {
             $year = (int)($query['year'] ?? date('Y'));
             $userId = isset($query['user_id']) ? (int)$query['user_id'] : null;
 
-            $sql = "SELECT DISTINCT c.id, c.name, c.kvk_number FROM clients c 
+            $sql = "SELECT DISTINCT c.id, c.name, c.client_number FROM clients c 
                     JOIN planning_items pi ON pi.client_id = c.id AND pi.year = ?";
             $params = [$year];
             if ($userId) {
