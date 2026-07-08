@@ -1,13 +1,14 @@
 # Kantoor-Dashboard
 
-Intern Fiscaal Juridisch Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
+Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
 ## Functionaliteiten
 
-- **Takenbeheer** — Kanban-bord, kalenderweergave, overzichtstab; drag & drop wijzigt status
-- **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker` en `beheerder`
-- **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (5/sec per IP)
-- **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer)
+- **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
+- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen, overzicht per type/status
+- **Gebruikersbeheer** — Aanmaken, verwijderen; rollen: `medewerker` en `beheerder`; bulk herkoppelen dossiers + planning
+- **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (5× per 15 min per IP)
+- **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer); raadpleegbaar met paginering
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
 - **Web Updater** — `update.php` voor schema-migraties met backup vooraf
@@ -126,14 +127,29 @@ http://server/kantoor-dashboard/
 | `DB_PASS` | `...` | MySQL-wachtwoord |
 | `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
 
-## Tests
+## Ontwikkeling
+
+Het project gebruikt **Vite** als dev-server en build tool. Frontend JS is geschreven als ES modules.
 
 ```bash
 npm install
+npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
+npm run build     # Build naar dist/ voor productie
+npm run preview   # Preview de build lokaal
 npm test          # Vitest unit tests (31)
-.\test.ps1        # smoke tests API (14)
-.\backup.ps1      # backup
+.\test.ps1        # smoke tests API (14 tests)
+.\backup.ps1      # database backup via mysqldump
 ```
+
+## Deploy
+
+```bash
+npm run build               # maak dist/
+npm run deploy:local        # kopieer dist/ naar XAMPP htdocs (overschrijft bron-index.html niet)
+```
+
+> Gebruik `npm run build` en kopieer `dist/` naar de productieserver. De bronbestanden (JS-modules) hoeven niet mee.
+> **Opgelet**: `deploy:local` overschrijft `index.html` in de bronmap — herstel met `git checkout index.html` indien nodig.
 
 ## Licentie
 

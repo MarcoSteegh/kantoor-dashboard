@@ -9,6 +9,24 @@ const VALID_DOSSIER_TYPES = ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbela
 const VALID_PLANNING_TYPES = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
 const VALID_PLANNING_STATUSES = ['open','bezig','gereed'];
 
+// Display metadata (shared with frontend)
+const PLANNING_TYPE_LABELS = [
+    'jaarrekening' => ['code' => 'JRK', 'label' => 'Jaarrekening'],
+    'deponering' => ['code' => 'DEP', 'label' => 'Deponering'],
+    'ib' => ['code' => 'IB', 'label' => 'Aangifte IB'],
+    'vpb' => ['code' => 'VPB', 'label' => 'Aangifte VPB'],
+    'btw_q1' => ['code' => 'BTW', 'label' => 'BTW Q1'],
+    'btw_q2' => ['code' => 'BTW', 'label' => 'BTW Q2'],
+    'btw_q3' => ['code' => 'BTW', 'label' => 'BTW Q3'],
+    'btw_q4' => ['code' => 'BTW', 'label' => 'BTW Q4'],
+];
+
+const PLANNING_STATUS_LABELS = [
+    'open' => ['label' => 'Open', 'class' => 'p-status-open'],
+    'bezig' => ['label' => 'Bezig', 'class' => 'p-status-bezig'],
+    'gereed' => ['label' => 'Gereed', 'class' => 'p-status-gereed'],
+];
+
 function validateString(mixed $value, string $name, int $maxLength = 0, bool $required = true): ?string {
     if (!is_string($value) || trim($value) === '') {
         return $required ? "$name is verplicht." : null;

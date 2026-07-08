@@ -5,8 +5,9 @@
   <title>Dossier & Termijn Dashboard | Fiscaal Juridisch Kantoor</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="assets/style.css">
+  <script type="module" src="assets/main.js"></script>
 </head>
 <body>
 
@@ -20,6 +21,11 @@
     <button class="dark-toggle" data-on="audit">Logboek</button>
     <button id="logout-btn" class="dark-toggle" data-on="logout" style="display:none">Uitloggen</button>
   </div>
+</div>
+
+<div class="main-nav">
+  <div class="main-tab active" data-on="main-tab" data-mode="dossiers">Dossiers</div>
+  <div class="main-tab" data-on="main-tab" data-mode="planning">Planning</div>
 </div>
 
 <div class="filter-bar">
@@ -40,11 +46,13 @@
   <button class="secondary-button" data-on="users">Medewerkers beheren</button>
 </div>
 
-<div class="tabs">
+<div id="tabs-dossiers" class="tabs">
   <div class="tab active" data-on="tab" data-tab="kanban">Dossiers</div>
   <div class="tab" data-on="tab" data-tab="calendar">Termijnen</div>
   <div class="tab" data-on="tab" data-tab="summary">Management</div>
 </div>
+
+<div id="tabs-planning" class="tabs" style="display:none"></div>
 
 <div id="view-kanban" class="view"><div class="columns" id="kanban-columns"></div></div>
 <div id="view-calendar" class="view" style="display:none;"><h2>Komende termijnen</h2><div id="calendar-list"></div></div>
@@ -73,9 +81,9 @@
 <div id="view-planning" class="view" style="display:none;">
   <div class="planning-toolbar">
     <h2 style="margin:0">Planning</h2>
-    <select id="planning-year-select" style="width:auto"><option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option></select>
+    <select id="planning-year-select" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
     <select id="planning-filter-user" style="width:auto"><option value="">Alle medewerkers</option></select>
-    <select id="planning-filter-status" style="width:auto"><option value="">Alle statussen</option><option value="open">Open</option><option value="bezig">Bezig</option><option value="gereed">Gereed</option></select>
+    <select id="planning-filter-status" style="width:auto"><option value="">Alle statussen</option></select>
     <button data-on="add-planning">+ Nieuw item</button>
   </div>
   <div id="planning-list" style="margin-top:var(--space-lg);flex:1;overflow-y:auto"></div>
@@ -84,7 +92,7 @@
 <div id="view-planning-year" class="view" style="display:none;">
   <div class="planning-toolbar">
     <h2 id="planning-year-title" style="margin:0">Naam — 2026</h2>
-    <select id="planning-year-year" style="width:auto"><option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option></select>
+    <select id="planning-year-year" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
   </div>
   <div id="planning-year-grid" style="margin-top:var(--space-lg);flex:1;overflow:auto"></div>
 </div>
@@ -92,7 +100,7 @@
 <div id="view-clients" class="view" style="display:none;">
   <div class="planning-toolbar">
     <h2 style="margin:0">Klanten</h2>
-    <input id="clients-search" type="search" placeholder="Zoek op naam of KVK" style="max-width:300px">
+    <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px">
     <button data-on="add-client">+ Nieuwe klant</button>
   </div>
   <div id="clients-list" style="margin-top:var(--space-lg);flex:1;overflow-y:auto"></div>
@@ -100,7 +108,7 @@
 
 <div id="view-planning-overview" class="view" style="display:none;">
   <h2>Overzicht per onderwerp</h2>
-  <select id="planning-year-ovw" style="width:auto;margin-bottom:var(--space-lg)"><option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option></select>
+  <select id="planning-year-ovw" style="width:auto;margin-bottom:var(--space-lg)"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
   <div id="planning-overview-content"></div>
 </div>
 
@@ -241,7 +249,7 @@
     <div class="form-group"><label>Bedrijfsnaam</label><input id="client-name" type="text" placeholder="Bijv. Brouwer BV" maxlength="200" required></div>
     <div class="form-group"><label>Klantnummer (optioneel, uniek)</label><input id="client-number" type="text" placeholder="Bijv. CLI-001" maxlength="20"></div>
     <div class="form-group"><label>KVK-nummer (optioneel)</label><input id="client-kvk" type="text" placeholder="12345678" maxlength="20"></div>
-    <h3 style="font-size:0.95rem;margin:16px 0 8px">Contactpersoon (optioneel, bij nieuwe klant)</h3>
+    <h3 style="font-size:0.95rem;margin:16px 0 8px">Contactpersoon (optioneel)</h3>
     <div class="form-group"><label>Naam</label><input id="client-contact-name" type="text" placeholder="A. Visser" maxlength="100"></div>
     <div class="form-group"><label>E-mail</label><input id="client-contact-email" type="email" placeholder="a.visser@brouwer.nl" maxlength="255"></div>
     <div class="form-group"><label>Rol</label><input id="client-contact-role" type="text" placeholder="DGA / aandeelhouder" maxlength="50"></div>
@@ -257,11 +265,11 @@
     <h2 id="planning-modal-title">Nieuw planningitem</h2>
     <input type="hidden" id="planning-modal-id">
     <div class="form-group"><label>Klant</label><select id="planning-client"></select></div>
-    <div class="form-group"><label>Type</label><select id="planning-type"><option value="jaarrekening">Jaarrekening</option><option value="deponering">Deponeringsstukken</option><option value="ib">Aangifte IB</option><option value="vpb">Aangifte VPB</option><option value="btw_q1">BTW Q1</option><option value="btw_q2">BTW Q2</option><option value="btw_q3">BTW Q3</option><option value="btw_q4">BTW Q4</option></select></div>
-    <div class="form-group"><label>Jaar</label><select id="planning-year"><option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option></select></div>
+    <div class="form-group"><label>Type</label><select id="planning-type"></select></div>
+    <div class="form-group"><label>Jaar</label><select id="planning-year"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select></div>
     <div class="form-group"><label>Deadline</label><input id="planning-deadline" type="date" required></div>
     <div class="form-group"><label>Medewerker</label><select id="planning-user"></select></div>
-    <div class="form-group"><label>Status</label><select id="planning-status"><option value="open">Open</option><option value="bezig">Bezig</option><option value="gereed">Gereed</option></select></div>
+    <div class="form-group"><label>Status</label><select id="planning-status"></select></div>
     <div class="form-group"><label>Notities</label><textarea id="planning-notes" rows="3" maxlength="2000"></textarea></div>
     <div class="actions">
       <button class="cancel" data-on="close-planning-modal">Annuleren</button>
@@ -277,13 +285,7 @@
     <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-client-detail">Sluiten</button></div>
   </div>
 </div>
-
-<script src="assets/config.js"></script>
-<script src="assets/utils.js"></script>
-<script src="assets/render.js"></script>
-<script src="assets/planning.js"></script>
-<script src="assets/auth.js"></script>
-<script src="assets/app.js"></script>
+
 
 </body>
 </html>

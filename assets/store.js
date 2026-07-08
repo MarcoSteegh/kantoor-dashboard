@@ -1,0 +1,15 @@
+export const store = {
+  users: [],
+  tasks: [],
+  editingId: null,
+  pendingConfirmResolve: null,
+  currentViewId: 'kanban',
+  currentMode: 'dossiers',
+  csrfToken: null,
+  currentUser: null,
+  planningItems: [],
+  planningClients: [],
+  planningYear: new Date().getFullYear(),
+  currentAuditPage: 1,
+  currentAuditTotal: 0,
+};

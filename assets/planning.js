@@ -1,23 +1,8 @@
-let planningItems = [];
-let planningClients = [];
-let planningYear = new Date().getFullYear();
-
-const PLANNING_TYPE_CFG = {
-    jaarrekening: { code: 'JRK', label: 'Jaarrekening' },
-    deponering:   { code: 'DEP', label: 'Deponering' },
-    ib:           { code: 'IB',  label: 'Aangifte IB' },
-    vpb:          { code: 'VPB', label: 'Aangifte VPB' },
-    btw_q1:       { code: 'BTW', label: 'BTW Q1' },
-    btw_q2:       { code: 'BTW', label: 'BTW Q2' },
-    btw_q3:       { code: 'BTW', label: 'BTW Q3' },
-    btw_q4:       { code: 'BTW', label: 'BTW Q4' },
-};
-
-const PLANNING_STATUS_CFG = {
-    open:  { label: 'Open',   class: 'p-status-open' },
-    bezig: { label: 'Bezig',  class: 'p-status-bezig' },
-    gereed:{ label: 'Gereed', class: 'p-status-gereed' },
-};
+import { API_BASE, debugMode, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.js';
+import { escapeText, formatDateNL, getDueMeta, getSortedUsers } from './utils.js';
+import { store } from './store.js';
+import { showNotice, showModal, hideModal, askConfirm } from './render.js';
+import { apiRequest } from './api.js';
 
 const MONTHS_NL = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
 
@@ -38,7 +23,7 @@ function planningStatusHTML(status) {
     return `<span class="p-status-dot ${cfg.class}"></span> ${escapeText(cfg.label)}`;
 }
 
-function planningCard(pi) {
+export function planningCard(pi) {
     const typeCfg = PLANNING_TYPE_CFG[pi.type] || { code: pi.type, label: pi.type };
     const statCfg = PLANNING_STATUS_CFG[pi.status] || { label: pi.status };
     const month = getMonthFromDeadline(pi.deadline);
@@ -46,35 +31,34 @@ function planningCard(pi) {
 }
 
 async function refreshPlanningData() {
-    const year = planningYear;
+    const year = store.planningYear;
     try {
         const cd = await apiRequest('GET', `${API_BASE}/api/clients.php`);
-        planningClients = cd.data || [];
+        store.planningClients = cd.data || [];
 
         const pd = await apiRequest('GET', `${API_BASE}/api/planning.php?action=list&year=${year}`);
-        planningItems = (pd.data || []).map(planningCard);
+        store.planningItems = (pd.data || []).map(planningCard);
     } catch (e) {
         showNotice('Fout bij laden planning: ' + e.message, 'error');
     }
 }
 
-function refreshPlanningViews() {
-    if (currentViewId === 'planning') renderPlanningList();
-    if (currentViewId === 'planning-year') {
+export function refreshPlanningViews() {
+    if (store.currentViewId === 'planning') renderPlanningList();
+    if (store.currentViewId === 'planning-year') {
         const v = document.getElementById('view-planning-year');
         const userId = v?.dataset.userId;
         const userName = v?.dataset.userName;
         if (userId) renderPlanningYearGrid(Number(userId), userName);
     }
-    if (currentViewId === 'clients') renderClientsList();
-    if (currentViewId === 'planning-overview') renderPlanningOverview();
+    if (store.currentViewId === 'clients') renderClientsList();
+    if (store.currentViewId === 'planning-overview') renderPlanningOverview();
 }
 
-function buildPlanningTabs() {
-    const container = document.querySelector('.tabs');
+export function buildPlanningTabs() {
+    const container = document.getElementById('tabs-planning');
     if (!container) return;
-    const existing = container.querySelectorAll('.planning-tab, .planning-sep');
-    existing.forEach(el => el.remove());
+    container.innerHTML = '';
 
     const sorted = getSortedUsers();
     const sep = document.createElement('span');
@@ -128,7 +112,7 @@ function renderPlanningList() {
     if (!container) return;
     const userId = Number(document.getElementById('planning-filter-user')?.value) || 0;
     const statusFilter = document.getElementById('planning-filter-status')?.value || '';
-    const items = planningItems.filter(pi => {
+    const items = store.planningItems.filter(pi => {
         if (userId && pi.user_id !== userId) return false;
         if (statusFilter && pi.status !== statusFilter) return false;
         return true;
@@ -145,7 +129,7 @@ function renderPlanningList() {
         const card = document.createElement('div');
         card.className = 'p-card';
         const due = getDueMeta(pi, new Date());
-        const userName = pi.user_id ? (users.find(u => u.id === pi.user_id)?.name || 'Onbekend') : 'Nog niet toegewezen';
+        const userName = pi.user_id ? (store.users.find(u => u.id === pi.user_id)?.name || 'Onbekend') : 'Nog niet toegewezen';
         card.innerHTML = `
             <div class="p-card-header">
                 <span class="p-card-title">${escapeText(pi.client_name)}</span>
@@ -163,16 +147,16 @@ function renderPlanningList() {
     container.replaceChildren(fragment);
 }
 
-function renderPlanningYearGrid(userId, userName) {
+export function renderPlanningYearGrid(userId, userName) {
     const container = document.getElementById('planning-year-grid');
     if (!container) return;
     container.dataset.userId = userId;
     const h2 = document.getElementById('planning-year-title');
-    if (h2) h2.textContent = `${escapeText(userName)} — ${planningYear}`;
+    if (h2) h2.textContent = `${escapeText(userName)} — ${store.planningYear}`;
 
-    const userItems = planningItems.filter(pi => pi.user_id === userId);
+    const userItems = store.planningItems.filter(pi => pi.user_id === userId);
     const clientIds = [...new Set(userItems.map(pi => pi.client_id))];
-    const clients = planningClients.filter(c => clientIds.includes(c.id));
+    const clients = store.planningClients.filter(c => clientIds.includes(c.id));
     clients.sort((a, b) => a.name.localeCompare(b.name, 'nl'));
 
     if (!clients.length) {
@@ -215,7 +199,7 @@ function renderClientsList() {
     const container = document.getElementById('clients-list');
     if (!container) return;
     const search = (document.getElementById('clients-search')?.value || '').toLowerCase().trim();
-    const filtered = search ? planningClients.filter(c => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search) || (c.kvk_number || '').includes(search)) : planningClients;
+    const filtered = search ? store.planningClients.filter(c => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search) || (c.kvk_number || '').includes(search)) : store.planningClients;
     filtered.sort((a, b) => a.name.localeCompare(b.name, 'nl'));
 
     if (!filtered.length) {
@@ -250,7 +234,7 @@ function renderPlanningOverview() {
     if (!container) return;
 
     const totals = {};
-    planningItems.forEach(pi => {
+    store.planningItems.forEach(pi => {
         const key = `${pi.type}|${pi.status}`;
         if (!totals[key]) totals[key] = { type: pi.type, status: pi.status, count: 0, typeCode: pi.typeCode, statusLabel: pi.statusLabel };
         totals[key].count++;
@@ -273,7 +257,7 @@ function renderPlanningOverview() {
 }
 
 function openClientModal(clientId) {
-    const client = clientId ? planningClients.find(c => c.id === clientId) : null;
+    const client = clientId ? store.planningClients.find(c => c.id === clientId) : null;
     document.getElementById('client-modal-id').value = client ? client.id : '';
     document.getElementById('client-name').value = client ? client.name : '';
     document.getElementById('client-number').value = client ? (client.client_number || '') : '';
@@ -319,11 +303,11 @@ async function saveClient() {
 }
 
 async function viewClient(clientId) {
-    const client = planningClients.find(c => c.id === clientId);
+    const client = store.planningClients.find(c => c.id === clientId);
     if (!client) return;
     const yearSelector = document.getElementById('planning-year-select');
-    const currentYear = yearSelector ? Number(yearSelector.value) : planningYear;
-    const items = planningItems.filter(pi => pi.client_id === clientId && pi.year === currentYear);
+    const currentYear = yearSelector ? Number(yearSelector.value) : store.planningYear;
+    const items = store.planningItems.filter(pi => pi.client_id === clientId && pi.year === currentYear);
     items.sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
 
     const contacts = (client.contacts || []).map(ct => escapeText(ct.name) + (ct.email ? ' (' + escapeText(ct.email) + ')' : '')).join(', ');
@@ -340,7 +324,7 @@ async function viewClient(clientId) {
         <table class="audit-table"><thead><tr><th>Type</th><th>Deadline</th><th>Medewerker</th><th>Status</th><th></th></tr></thead><tbody>`;
 
     items.forEach(pi => {
-        const user = users.find(u => u.id === pi.user_id);
+        const user = store.users.find(u => u.id === pi.user_id);
         html += `<tr>
             <td><span class="p-type-${escapeText(pi.type)}">${escapeText(pi.typeCode)}</span> ${escapeText(pi.typeLabel)}</td>
             <td>${escapeText(formatDateNL(pi.deadline))}</td>
@@ -359,13 +343,13 @@ async function viewClient(clientId) {
 }
 
 function openPlanningModal(planningId) {
-    const item = planningId ? planningItems.find(pi => pi.id === planningId) : null;
+    const item = planningId ? store.planningItems.find(pi => pi.id === planningId) : null;
     document.getElementById('planning-modal-id').value = item ? item.id : '';
     document.getElementById('planning-modal-title').textContent = item ? 'Planningitem bewerken' : 'Nieuw planningitem';
 
     const clientSel = document.getElementById('planning-client');
     if (!item) clientSel.innerHTML = '<option value="">Kies klant</option>';
-    planningClients.forEach(c => {
+    store.planningClients.forEach(c => {
         const opt = document.createElement('option');
         opt.value = c.id;
         opt.textContent = c.name;
@@ -380,7 +364,7 @@ function openPlanningModal(planningId) {
     }
 
     document.getElementById('planning-type').value = item ? item.type : 'jaarrekening';
-    document.getElementById('planning-year').value = item ? item.year : planningYear;
+    document.getElementById('planning-year').value = item ? item.year : store.planningYear;
     document.getElementById('planning-deadline').value = item ? item.deadline : '';
     document.getElementById('planning-status').value = item ? item.status : 'open';
     document.getElementById('planning-notes').value = item ? (item.notes || '') : '';
@@ -428,7 +412,7 @@ async function savePlanningItem() {
     }
 }
 
-async function editPlanningItem(id) {
+function editPlanningItem(id) {
     openPlanningModal(id);
 }
 
@@ -444,12 +428,12 @@ async function deletePlanningItem(id) {
     }
 }
 
-function initPlanning() {
+export function initPlanning() {
     ['planning-year-select', 'planning-year-year', 'planning-year-ovw'].forEach(id => {
         const sel = document.getElementById(id);
         if (sel) {
             sel.addEventListener('change', () => {
-                planningYear = Number(sel.value);
+                store.planningYear = Number(sel.value);
                 refreshPlanning();
             });
         }
@@ -471,6 +455,43 @@ function initPlanning() {
     const planFilterStatus = document.getElementById('planning-filter-status');
     if (planFilterStatus) {
         planFilterStatus.addEventListener('change', renderPlanningList);
+    }
+
+    populatePlanningSelects();
+}
+
+function populatePlanningSelects() {
+    const typeEl = document.getElementById('planning-type');
+    if (typeEl) {
+        typeEl.innerHTML = '';
+        for (const [key, cfg] of Object.entries(PLANNING_TYPE_CFG)) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = cfg.label;
+            typeEl.appendChild(opt);
+        }
+    }
+    const statusEl = document.getElementById('planning-status');
+    if (statusEl) {
+        statusEl.innerHTML = '';
+        for (const [key, cfg] of Object.entries(PLANNING_STATUS_CFG)) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = cfg.label;
+            statusEl.appendChild(opt);
+        }
+    }
+    const filterStatusEl = document.getElementById('planning-filter-status');
+    if (filterStatusEl) {
+        const currentVal = filterStatusEl.value;
+        filterStatusEl.innerHTML = '<option value="">Alle statussen</option>';
+        for (const [key, cfg] of Object.entries(PLANNING_STATUS_CFG)) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = cfg.label;
+            filterStatusEl.appendChild(opt);
+        }
+        filterStatusEl.value = currentVal || '';
     }
 }
 

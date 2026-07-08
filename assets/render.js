@@ -1,4 +1,9 @@
-function showNotice(message, type = 'info') {
+import { API_BASE, debugMode, STATUSES, PRIORITIES, dossierTypes, defaultMeta } from './config.js';
+import { escapeText, formatDateNL, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, normalizeSearchText, getSortedUsers, parseDateOnly } from './utils.js';
+import { store } from './store.js';
+import { apiRequest } from './api.js';
+
+export function showNotice(message, type = 'info') {
   const container = document.getElementById('toast-container');
   if (!container) return;
   const toast = document.createElement('div');
@@ -10,21 +15,21 @@ function showNotice(message, type = 'info') {
   setTimeout(() => { if (toast.parentNode) toast.remove(); }, ms);
 }
 
-function askConfirm(message, options = {}) {
+export function askConfirm(message, options = {}) {
   document.getElementById('confirm-title').textContent = options.title || 'Bevestigen';
   document.getElementById('confirm-text').textContent = message;
   document.getElementById('confirm-ok-button').textContent = options.okText || 'Bevestigen';
   showModal('confirm-modal');
-  return new Promise(resolve => { pendingConfirmResolve = resolve; });
+  return new Promise(resolve => { store.pendingConfirmResolve = resolve; });
 }
 
-function resolveConfirm(value) {
+export function resolveConfirm(value) {
   hideModal('confirm-modal');
-  if (pendingConfirmResolve) pendingConfirmResolve(value);
-  pendingConfirmResolve = null;
+  if (store.pendingConfirmResolve) store.pendingConfirmResolve(value);
+  store.pendingConfirmResolve = null;
 }
 
-function hydrateTask(rawTask) {
+export function hydrateTask(rawTask) {
   const meta = parseTaskMeta(rawTask.notes || '', rawTask.title || '');
   const uid = rawTask.user_id == null ? null : Number(rawTask.user_id);
   return {
@@ -35,11 +40,11 @@ function hydrateTask(rawTask) {
     userId: uid,
     notes: rawTask.notes || '',
     meta,
-    user: uid != null ? (users.find(u => u.id === uid)?.name || 'Onbekend') : ''
+    user: uid != null ? (store.users.find(u => u.id === uid)?.name || 'Onbekend') : ''
   };
 }
 
-function fillUserSelects() {
+export function fillUserSelects() {
   const sortedUsers = getSortedUsers();
   const taskUserSel = document.getElementById('task-user');
   const filterUserSel = document.getElementById('filter-user');
@@ -74,7 +79,6 @@ function fillUserSelects() {
       removeSel.appendChild(opt);
     });
   }
-  // Planning filter
   const planFilter = document.getElementById('planning-filter-user');
   if (planFilter) {
     planFilter.innerHTML = '<option value="">Alle medewerkers</option>';
@@ -92,7 +96,7 @@ function fillUserSelects() {
   rebuildReassignSelect();
 }
 
-function rebuildReassignSelect() {
+export function rebuildReassignSelect() {
   const removeId = Number(document.getElementById('remove-user-select').value);
   const reassignSel = document.getElementById('reassign-user-select');
   const currentVal = reassignSel.value;
@@ -109,7 +113,7 @@ function rebuildReassignSelect() {
   }
 }
 
-function fillDossierTypeSelects() {
+export function fillDossierTypeSelects() {
   const filterSel = document.getElementById('filter-type');
   const formSel = document.getElementById('dossier-type');
   filterSel.innerHTML = '<option value="">Alle types</option>';
@@ -126,7 +130,7 @@ function fillDossierTypeSelects() {
   });
 }
 
-function fillStatusSelects() {
+export function fillStatusSelects() {
   const filterSel = document.getElementById('filter-status');
   const formSel = document.getElementById('task-status');
   while (filterSel.options.length > 1) filterSel.remove(1);
@@ -141,7 +145,7 @@ function fillStatusSelects() {
   });
 }
 
-function fillPrioritySelects() {
+export function fillPrioritySelects() {
   const filterSel = document.getElementById('filter-priority');
   const formSel = document.getElementById('task-priority');
   while (filterSel.options.length > 1) filterSel.remove(1);
@@ -172,7 +176,7 @@ function getFilteredTasks() {
   const filterType = document.getElementById('filter-type').value;
   const filterPriority = document.getElementById('filter-priority').value;
   const queryWords = normalizeSearchText(document.getElementById('search-input').value).split(' ').filter(Boolean);
-  return tasks.filter(t => {
+  return store.tasks.filter(t => {
     const meta = normalizeMeta(t.meta);
     const userOk = !filterUserName || t.userId === Number(filterUserName);
     const statusOk = !filterStatus || t.status === filterStatus;
@@ -184,7 +188,7 @@ function getFilteredTasks() {
   });
 }
 
-function renderKanban() {
+export function renderKanban() {
   const container = document.getElementById('kanban-columns');
   const fragment = document.createDocumentFragment();
   const filtered = getFilteredTasks();
@@ -193,7 +197,7 @@ function renderKanban() {
   if (!filtered.length) {
     const msg = document.createElement('p');
     msg.className = 'empty-state';
-    msg.textContent = tasks.length
+    msg.textContent = store.tasks.length
       ? 'Geen dossiers gevonden. Pas de filters aan.'
       : 'Nog geen dossiers. Klik op "+ Nieuw dossier" om te beginnen.';
     container.replaceChildren(msg);
@@ -222,16 +226,16 @@ function renderKanban() {
       col.classList.remove('drag-over');
       const taskId = Number(e.dataTransfer.getData('text/plain'));
       const newStatus = col.dataset.status;
-      const task = tasks.find(t => t.id === taskId);
+      const task = store.tasks.find(t => t.id === taskId);
       if (!task || task.status === newStatus) return;
       const oldStatus = task.status;
       task.status = newStatus;
-      refreshViews();
+      (await import('./app.js')).refreshViews();
       try {
         await apiRequest('PUT', `${API_BASE}/api/tasks.php?id=${taskId}`, { title: task.title, status: newStatus, deadline: task.deadline, user_id: task.userId, notes: task.notes });
       } catch (e) {
         task.status = oldStatus;
-        refreshViews();
+        (await import('./app.js')).refreshViews();
         showNotice('Fout bij status wijzigen: ' + e.message, 'error');
       }
     });
@@ -273,7 +277,7 @@ function renderKanban() {
   container.replaceChildren(fragment);
 }
 
-function renderCalendar() {
+export function renderCalendar() {
   const list = document.getElementById('calendar-list');
   const dueTasks = getFilteredTasks()
     .filter(t => t.status !== 'Afgerond')
@@ -330,7 +334,7 @@ function renderCountList(id, counts) {
   el.replaceChildren(fragment);
 }
 
-function renderSummary() {
+export function renderSummary() {
   const today = new Date();
   const active = getFilteredTasks().filter(t => t.status !== 'Afgerond');
   let overdueCount = 0, overdueWeekCount = 0, dueSoonCount = 0, clientWaitCount = 0;
@@ -365,7 +369,40 @@ function renderSummary() {
   renderCountList('summary-types', typeCounts);
 }
 
-function openModal(task = null) {
+let lastFocusedEl = null;
+let openModalId = null;
+
+export function trapFocus(e) {
+  if (!openModalId) return;
+  const modal = document.getElementById(openModalId);
+  if (!modal || modal.style.display !== 'flex') return;
+  const focusable = modal.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); return; }
+  if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); return; }
+  if (!modal.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+}
+
+export function showModal(modalId) {
+  lastFocusedEl = document.activeElement;
+  openModalId = modalId;
+  const modal = document.getElementById(modalId);
+  modal.style.display = 'flex';
+  const first = modal.querySelector('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (first) first.focus();
+}
+
+export function hideModal(modalId) {
+  document.getElementById(modalId).style.display = 'none';
+  openModalId = null;
+  if (lastFocusedEl) { lastFocusedEl.focus(); lastFocusedEl = null; }
+}
+
+export function closeModal() { hideModal('task-modal'); }
+
+export function openModal(task = null) {
   const modal = document.getElementById('task-modal');
   const titleEl = document.getElementById('modal-title');
   const meta = task ? normalizeMeta(task.meta) : normalizeMeta(defaultMeta);
@@ -382,21 +419,21 @@ function openModal(task = null) {
   };
 
   if (task) {
-    editingId = task.id;
+    store.editingId = task.id;
     titleEl.textContent = 'Dossier bewerken';
     inputs.title.value = task.title;
     inputs.status.value = task.status;
     inputs.deadline.value = task.deadline || '';
     inputs.user.value = String(task.userId || '');
   } else {
-    editingId = null;
+    store.editingId = null;
     titleEl.textContent = 'Nieuw dossier';
     inputs.title.value = '';
     inputs.status.value = 'In voorbereiding';
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     inputs.deadline.value = tomorrow.toISOString().split('T')[0];
-    const defaultUser = users.find(u => u.name === (currentUser?.name || '')) || users[0];
+    const defaultUser = store.users.find(u => u.name === (store.currentUser?.name || '')) || store.users[0];
     inputs.user.value = defaultUser ? String(defaultUser.id) : '';
   }
 
@@ -408,51 +445,18 @@ function openModal(task = null) {
   showModal('task-modal');
 }
 
-let lastFocusedEl = null;
-let openModalId = null;
-
-function trapFocus(e) {
-  if (!openModalId) return;
-  const modal = document.getElementById(openModalId);
-  if (!modal || modal.style.display !== 'flex') return;
-  const focusable = modal.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); return; }
-  if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); return; }
-  if (!modal.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-}
-
-function showModal(modalId) {
-  lastFocusedEl = document.activeElement;
-  openModalId = modalId;
-  const modal = document.getElementById(modalId);
-  modal.style.display = 'flex';
-  const first = modal.querySelector('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
-  if (first) first.focus();
-}
-
-function hideModal(modalId) {
-  document.getElementById(modalId).style.display = 'none';
-  openModalId = null;
-  if (lastFocusedEl) { lastFocusedEl.focus(); lastFocusedEl = null; }
-}
-
-function closeModal() { hideModal('task-modal'); }
-
-function editTask(id) {
-  const task = tasks.find(t => t.id === id);
+export function editTask(id) {
+  const task = store.tasks.find(t => t.id === id);
   if (!task) return;
   openModal(task);
 }
 
-async function saveTask() {
+export async function saveTask() {
   const title = document.getElementById('task-title').value.trim();
   const status = document.getElementById('task-status').value;
   const deadline = document.getElementById('task-deadline').value;
   const userId = Number(document.getElementById('task-user').value);
-  const existingMeta = editingId != null ? normalizeMeta(tasks.find(t => t.id === editingId)?.meta || {}) : defaultMeta;
+  const existingMeta = store.editingId != null ? normalizeMeta(store.tasks.find(t => t.id === store.editingId)?.meta || {}) : defaultMeta;
   const meta = normalizeMeta({
     client: document.getElementById('dossier-client').value,
     dossierNumber: document.getElementById('dossier-number').value,
@@ -473,10 +477,11 @@ async function saveTask() {
   }
 
   const data = { title, status, deadline, user_id: userId, notes: encodeTaskNotes(meta) };
-  const isEdit = editingId != null;
+  const isEdit = store.editingId != null;
 
   try {
-    await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${editingId}` : ''}`, data);
+    await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`, data);
+    const { refreshAll } = await import('./app.js');
     await refreshAll();
     closeModal();
     showNotice('Dossier opgeslagen.', 'success');
@@ -486,12 +491,13 @@ async function saveTask() {
   }
 }
 
-async function deleteTask(id) {
+export async function deleteTask(id) {
   const ok = await askConfirm('Weet je zeker dat je dit dossier wilt verwijderen?', { okText: 'Verwijderen' });
   if (!ok) return;
 
   try {
     await apiRequest('DELETE', `${API_BASE}/api/tasks.php?id=${id}`);
+    const { refreshAll } = await import('./app.js');
     await refreshAll();
     showNotice('Dossier verwijderd.', 'success');
   } catch (e) {
@@ -500,19 +506,16 @@ async function deleteTask(id) {
   }
 }
 
-function openUsersModal() {
+export function openUsersModal() {
   document.getElementById('new-user-name').value = '';
   showModal('users-modal');
 }
 
-function closeUsersModal() { hideModal('users-modal'); }
-function openAboutModal() { showModal('about-modal'); }
-function closeAboutModal() { hideModal('about-modal'); }
+export function closeUsersModal() { hideModal('users-modal'); }
+export function openAboutModal() { showModal('about-modal'); }
+export function closeAboutModal() { hideModal('about-modal'); }
 
-let currentAuditPage = 1;
-let currentAuditTotal = 0;
-
-async function loadAudit(page = 1) {
+export async function loadAudit(page = 1) {
   const container = document.getElementById('audit-entries');
   if (!container) return;
   container.innerHTML = '<p>Laden...</p>';
@@ -522,8 +525,8 @@ async function loadAudit(page = 1) {
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Ophalen mislukt');
 
-    currentAuditPage = data.page;
-    currentAuditTotal = data.total;
+    store.currentAuditPage = data.page;
+    store.currentAuditTotal = data.total;
     const rows = data.data || [];
 
     if (!rows.length) {
@@ -555,20 +558,20 @@ async function loadAudit(page = 1) {
   }
 }
 
-function openAuditModal() {
-  currentAuditPage = 1;
+export function openAuditModal() {
+  store.currentAuditPage = 1;
   const btnClear = document.getElementById('btn-clear-audit');
-  btnClear.style.display = currentUser?.role === 'beheerder' ? 'inline-block' : 'none';
+  btnClear.style.display = store.currentUser?.role === 'beheerder' ? 'inline-block' : 'none';
   loadAudit(1);
 }
 
-async function clearAuditLog() {
-  if (!currentUser || currentUser.role !== 'beheerder') return;
+export async function clearAuditLog() {
+  if (!store.currentUser || store.currentUser.role !== 'beheerder') return;
   const ok = await askConfirm('Weet je zeker dat je het volledige auditlogboek wilt wissen? Dit kan niet ongedaan worden gemaakt.', { okText: 'Wis logboek' });
   if (!ok) return;
   try {
     await apiRequest('DELETE', `${API_BASE}/api/audit.php`);
-    currentAuditPage = 1;
+    store.currentAuditPage = 1;
     loadAudit(1);
     showNotice('Auditlogboek gewist.', 'success');
   } catch (e) {
@@ -576,11 +579,9 @@ async function clearAuditLog() {
   }
 }
 
-function closeAuditModal() { hideModal('audit-modal'); }
+export function closeAuditModal() { hideModal('audit-modal'); }
 
-
-
-async function addUserFromModule() {
+export async function addUserFromModule() {
   const name = (document.getElementById('new-user-name').value || '').trim();
   const password = document.getElementById('new-user-password').value;
   const role = document.getElementById('new-user-role').value;
@@ -599,6 +600,7 @@ async function addUserFromModule() {
     await apiRequest('POST', `${API_BASE}/api/users.php`, { name, password, role });
     document.getElementById('new-user-name').value = '';
     document.getElementById('new-user-password').value = '';
+    const { refreshAll } = await import('./app.js');
     await refreshAll();
     closeUsersModal();
     showNotice('Medewerker toegevoegd.', 'success');
@@ -608,13 +610,13 @@ async function addUserFromModule() {
   }
 }
 
-async function removeUserFromModule(withReassign) {
+export async function removeUserFromModule(withReassign) {
   const removeId = Number(document.getElementById('remove-user-select').value);
   const reassignId = Number(document.getElementById('reassign-user-select').value);
   if (!removeId) return;
 
-  const removeUser = users.find(u => u.id === removeId);
-  const reassignUser = users.find(u => u.id === reassignId);
+  const removeUser = store.users.find(u => u.id === removeId);
+  const reassignUser = store.users.find(u => u.id === reassignId);
   if (!removeUser) return;
 
   if (withReassign) {
@@ -633,6 +635,7 @@ async function removeUserFromModule(withReassign) {
     try {
       await apiRequest('POST', `${API_BASE}/api/reassign.php`, { from_user_id: removeUser.id, to_user_id: reassignUser.id });
       await apiRequest('DELETE', `${API_BASE}/api/users.php?id=${removeUser.id}`);
+      const { refreshAll } = await import('./app.js');
       await refreshAll();
       closeUsersModal();
       showNotice('Medewerker verwijderd en dossiers overgedragen.', 'success');
@@ -643,7 +646,7 @@ async function removeUserFromModule(withReassign) {
     return;
   }
 
-  const hasTasks = tasks.some(t => t.userId === removeUser.id);
+  const hasTasks = store.tasks.some(t => t.userId === removeUser.id);
   if (hasTasks) {
     showNotice(`Verwijderen geblokkeerd: "${removeUser.name}" heeft nog dossiers.`, 'error');
     return;
@@ -654,6 +657,7 @@ async function removeUserFromModule(withReassign) {
 
   try {
     await apiRequest('DELETE', `${API_BASE}/api/users.php?id=${removeUser.id}`);
+    const { refreshAll } = await import('./app.js');
     await refreshAll();
     closeUsersModal();
     showNotice('Medewerker verwijderd.', 'success');

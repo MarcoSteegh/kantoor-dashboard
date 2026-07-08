@@ -1,6 +1,30 @@
-const API_BASE = '/kantoor-dashboard';
-const debugMode = new URLSearchParams(window.location.search).has('debug');
-const STATUSES = ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'];
-const PRIORITIES = ['Hoog', 'Normaal', 'Laag'];
-const dossierTypes = ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbelasting', 'Erfbelasting', 'Financiële planning', 'IB', 'Jaarrekening', 'Loonheffing', 'Overig', 'Schenkbelasting', 'VPB'];
-const defaultMeta = Object.freeze({ client: '', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' });
+export const API_BASE = '/kantoor-dashboard';
+export const debugMode = new URLSearchParams(window.location.search).has('debug');
+
+export let STATUSES = [];
+export let PRIORITIES = [];
+export let dossierTypes = [];
+export let planningTypes = [];
+export let planningStatuses = [];
+export let defaultMeta = Object.freeze({ client: '', dossierNumber: '', dossierType: '', priority: '', progress: 0, note: '' });
+export let PLANNING_TYPE_CFG = {};
+export let PLANNING_STATUS_CFG = {};
+
+export const configReady = (async () => {
+  try {
+    const res = await fetch(API_BASE + '/api/app-config.php');
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'Config ophalen mislukt');
+    const d = json.data;
+    STATUSES = d.statuses;
+    PRIORITIES = d.priorities;
+    dossierTypes = d.dossierTypes;
+    planningTypes = d.planningTypes;
+    planningStatuses = d.planningStatuses;
+    PLANNING_TYPE_CFG = Object.fromEntries(d.planningTypeLabels.map(t => [t.key, { code: t.code, label: t.label }]));
+    PLANNING_STATUS_CFG = Object.fromEntries(d.planningStatusLabels.map(s => [s.key, { label: s.label, class: s.class }]));
+    defaultMeta = Object.freeze({ client: '', dossierNumber: '', dossierType: dossierTypes[0] || '', priority: PRIORITIES[1] || '', progress: 0, note: '' });
+  } catch (e) {
+    if (debugMode) console.error('Config load mislukt:', e);
+  }
+})();

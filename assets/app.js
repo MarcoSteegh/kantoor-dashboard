@@ -1,63 +1,21 @@
-let users = [];
-let tasks = [];
-let editingId = null;
-let pendingConfirmResolve = null;
-let currentViewId = 'kanban';
+import { API_BASE, configReady } from './config.js';
+import { store } from './store.js';
+import { showNotice, showModal, hideModal, closeModal, closeUsersModal, closeAboutModal, closeAuditModal, resolveConfirm, hydrateTask, fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, renderKanban, renderCalendar, renderSummary, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, openAuditModal, clearAuditLog, loadAudit, addUserFromModule, removeUserFromModule, trapFocus, rebuildReassignSelect } from './render.js';
+import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid } from './planning.js';
+import { login, logout, checkAuth, setOnLogin } from './auth.js';
 
-let csrfToken = null;
-
-async function apiRequest(method, url, body = null, retries = 2) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const opts = { method, headers: { 'Accept': 'application/json' }, signal: controller.signal };
-      if (csrfToken && !['GET', 'HEAD'].includes(method)) {
-        opts.headers['X-CSRF-Token'] = csrfToken;
-      }
-      if (body) {
-        opts.headers['Content-Type'] = 'application/json';
-        opts.body = JSON.stringify(body);
-      }
-      const res = await fetch(url, opts);
-      clearTimeout(timeout);
-      const data = await res.json();
-      if (!data.ok) {
-        const err = new Error(data.error || 'Verzoek mislukt');
-        err.status = res.status;
-        throw err;
-      }
-      return data;
-    } catch (e) {
-      clearTimeout(timeout);
-      if (e.name === 'AbortError') {
-        throw new Error('Verzoek duurde te lang (timeout)');
-      }
-      if (e.status && e.status >= 400 && e.status < 500) {
-        throw e;
-      }
-      if (attempt < retries) {
-        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
-        continue;
-      }
-      throw e;
-    }
+export function refreshViews() {
+  if (store.currentMode === 'dossiers') {
+    renderKanban();
+    renderCalendar();
+    renderSummary();
+  } else {
+    refreshPlanningViews();
   }
 }
 
-window.addEventListener('unhandledrejection', (e) => {
-  if (debugMode) console.error('Onverwerkte fout:', e.reason);
-});
-
-function refreshViews() {
-  renderKanban();
-  renderCalendar();
-  renderSummary();
-  refreshPlanningViews();
-}
-
 function switchTab(tabName, el) {
-  currentViewId = tabName;
+  store.currentViewId = tabName;
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   if (el) el.classList.add('active');
   document.querySelectorAll('.view').forEach(v => { v.style.display = 'none'; });
@@ -65,29 +23,49 @@ function switchTab(tabName, el) {
   refreshViews();
 }
 
-async function refreshAll() {
+function switchMode(mode) {
+  store.currentMode = mode;
+  document.body.classList.toggle('mode-planning', mode === 'planning');
+  document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`.main-tab[data-mode="${mode}"]`)?.classList.add('active');
+  if (mode === 'dossiers') {
+    document.getElementById('tabs-dossiers').style.display = '';
+    document.getElementById('tabs-planning').style.display = 'none';
+    const firstTab = document.querySelector('#tabs-dossiers .tab');
+    if (firstTab) switchTab(firstTab.dataset.tab, firstTab);
+    else switchTab('kanban', null);
+  } else {
+    document.getElementById('tabs-dossiers').style.display = 'none';
+    document.getElementById('tabs-planning').style.display = '';
+    const firstTab = document.querySelector('#tabs-planning .tab[data-tab]');
+    if (firstTab) switchTab(firstTab.dataset.tab, firstTab);
+    else switchTab('planning', null);
+  }
+}
+
+export async function refreshAll() {
   const ac = new AbortController();
   const tid = setTimeout(() => ac.abort(), 15000);
   const results = await Promise.allSettled([
     fetch(`${API_BASE}/api/users.php`, { signal: ac.signal }).then(r => r.json()),
     fetch(`${API_BASE}/api/tasks.php`, { signal: ac.signal }).then(r => r.json()),
     fetch(`${API_BASE}/api/clients.php`, { signal: ac.signal }).then(r => r.json()),
-    fetch(`${API_BASE}/api/planning.php?action=list&year=${planningYear}`, { signal: ac.signal }).then(r => r.json())
+    fetch(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`, { signal: ac.signal }).then(r => r.json())
   ]);
   clearTimeout(tid);
   const [uResult, tResult, cResult, pResult] = results;
   if (uResult.status === 'fulfilled') {
     const rawUsers = (uResult.value && uResult.value.data) || [];
-    users = rawUsers.map(u => ({ id: Number(u.id), name: u.name }));
+    store.users = rawUsers.map(u => ({ id: Number(u.id), name: u.name }));
     fillUserSelects();
   }
   const rawTasks = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
-  tasks = rawTasks.map(hydrateTask);
+  store.tasks = rawTasks.map(hydrateTask);
   if (cResult.status === 'fulfilled') {
-    planningClients = (cResult.value && cResult.value.data) || [];
+    store.planningClients = (cResult.value && cResult.value.data) || [];
   }
   if (pResult.status === 'fulfilled') {
-    planningItems = (pResult.value && pResult.value.data || []).map(planningCard);
+    store.planningItems = (pResult.value && pResult.value.data || []).map(planningCard);
   }
   buildPlanningTabs();
   refreshViews();
@@ -106,11 +84,10 @@ async function refreshAll() {
   document.getElementById('loading')?.classList.add('hidden');
 }
 
-// Expose functions to global scope for onclick handlers
 window.openModal = openModal;
 window.closeModal = closeModal;
 window.editTask = editTask;
-window.deleteTask = deleteTask;
+window.deleteTask = deleteTaskFunc;
 window.saveTask = saveTask;
 window.switchTab = switchTab;
 window.openUsersModal = openUsersModal;
@@ -125,7 +102,6 @@ window.removeUserFromModule = removeUserFromModule;
 window.showNotice = showNotice;
 window.resolveConfirm = resolveConfirm;
 
-// Dark mode toggle
 (function initDarkMode() {
   const stored = localStorage.getItem('dark-mode');
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -152,8 +128,10 @@ window.resolveConfirm = resolveConfirm;
   }
 })();
 
-  // Initialisatie — draait direct (script staat onderaan body, DOM is gereed)
-(function init() {
+setOnLogin(refreshAll);
+
+(async function init() {
+  await configReady;
   fillDossierTypeSelects();
   fillStatusSelects();
   fillPrioritySelects();
@@ -168,7 +146,7 @@ window.resolveConfirm = resolveConfirm;
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (!currentUser && document.getElementById('login-modal').style.display === 'flex') return;
+      if (!store.currentUser && document.getElementById('login-modal').style.display === 'flex') return;
       closeModal(); closeUsersModal(); closeAboutModal(); closeAuditModal(); resolveConfirm(false);
     }
     if (e.key === 'Tab') trapFocus(e);
@@ -202,7 +180,6 @@ window.resolveConfirm = resolveConfirm;
     });
   }
 
-  // Event delegation voor data-on attributen
   document.body.addEventListener('click', (e) => {
     const el = e.target.closest('[data-on]');
     if (!el) return;
@@ -213,9 +190,14 @@ window.resolveConfirm = resolveConfirm;
       case 'logout': logout(); break;
       case 'new-dossier': openModal(); break;
       case 'users': openUsersModal(); break;
+      case 'main-tab': switchMode(el.dataset.mode); break;
       case 'tab': switchTab(el.dataset.tab, el); break;
       case 'planning-user-tab': {
-        currentViewId = 'planning-year';
+        store.currentMode = 'planning';
+        document.body.classList.add('mode-planning');
+        document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
+        document.querySelector('.main-tab[data-mode="planning"]')?.classList.add('active');
+        store.currentViewId = 'planning-year';
         const uid = Number(el.dataset.userId);
         const uname = el.dataset.userName;
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -236,30 +218,30 @@ window.resolveConfirm = resolveConfirm;
       case 'close-about-modal': closeAboutModal(); break;
       case 'login': login(); break;
       case 'edit-task': { const id = Number(el.dataset.id); if (id) editTask(id); } break;
-      case 'delete-task': { const id = Number(el.dataset.id); if (id) deleteTask(id); } break;
-      case 'audit-prev': loadAudit(currentAuditPage - 1); break;
-      case 'audit-next': loadAudit(currentAuditPage + 1); break;
+      case 'delete-task': { const id = Number(el.dataset.id); if (id) deleteTaskFunc(id); } break;
+      case 'audit-prev': loadAudit(store.currentAuditPage - 1); break;
+      case 'audit-next': loadAudit(store.currentAuditPage + 1); break;
       case 'clear-audit': clearAuditLog(); break;
       case 'close-audit-modal': closeAuditModal(); break;
       case 'confirm-false': resolveConfirm(false); break;
       case 'confirm-true': resolveConfirm(true); break;
-      case 'add-client': openClientModal(null); break;
-      case 'edit-client': { const id = Number(el.dataset.id); if (id) openClientModal(id); } break;
-      case 'view-client': { const id = Number(el.dataset.id); if (id) viewClient(id); } break;
+      case 'add-client': window.openClientModal(null); break;
+      case 'edit-client': { const id = Number(el.dataset.id); if (id) window.openClientModal(id); } break;
+      case 'view-client': { const id = Number(el.dataset.id); if (id) window.viewClient(id); } break;
       case 'close-client-modal': hideModal('client-modal'); break;
-      case 'save-client': saveClient(); break;
+      case 'save-client': window.saveClient(); break;
       case 'close-client-detail': hideModal('client-detail-modal'); break;
       case 'add-planning': {
         const clientId = Number(el.dataset.client) || 0;
-        openPlanningModal(null);
+        window.openPlanningModal(null);
         if (clientId) document.getElementById('planning-client').value = clientId;
       } break;
-      case 'edit-planning': { const id = Number(el.dataset.id); if (id) editPlanningItem(id); } break;
-      case 'delete-planning': { const id = Number(el.dataset.id); if (id) deletePlanningItem(id); } break;
+      case 'edit-planning': { const id = Number(el.dataset.id); if (id) window.editPlanningItem(id); } break;
+      case 'delete-planning': { const id = Number(el.dataset.id); if (id) window.deletePlanningItem(id); } break;
       case 'close-planning-modal': hideModal('planning-modal'); break;
-      case 'save-planning': savePlanningItem(); break;
+      case 'save-planning': window.savePlanningItem(); break;
     }
   });
-})();
 
-checkAuth();
+  checkAuth();
+})();

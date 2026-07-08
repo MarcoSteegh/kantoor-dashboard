@@ -22,6 +22,9 @@ cookies.txt
 backups/
 node_modules/
 
+# Build output
+dist/
+
 # Data (JSON bestanden zijn data, geen code — maar in dit geval zijn ze de database)
 # We excludeer ze niet omdat de app zonder geen zin heeft.
 # Wel tijdelijke bestanden

@@ -1,11 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-// Functions are loaded into global scope via setup.js (config.js + utils.js + render.js)
-// Here we test them directly.
-//
-// apiRequest() en getFilteredTasks() worden niet unit-getest:
-// - apiRequest() is afhankelijk van fetch() — integratietest in test.ps1
-// - getFilteredTasks() is afhankelijk van DOM-elementen (filters, search) — integratietest
+vi.mock('../assets/config.js', () => ({
+  API_BASE: '/kantoor-dashboard',
+  debugMode: false,
+  STATUSES: ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'],
+  PRIORITIES: ['Hoog', 'Normaal', 'Laag'],
+  dossierTypes: ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbelasting', 'Erfbelasting', 'Financiële planning', 'IB', 'Jaarrekening', 'Loonheffing', 'Overig', 'Schenkbelasting', 'VPB'],
+  defaultMeta: Object.freeze({ client: '', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' }),
+  PLANNING_TYPE_CFG: {},
+  PLANNING_STATUS_CFG: {},
+  configReady: Promise.resolve(),
+}));
+
+import { escapeText, formatDateNL, parseDateOnly, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, inferTypeFromText, inferLegacyMeta, normalizeSearchText, getSortedUsers } from '../assets/utils.js';
+import { hydrateTask } from '../assets/render.js';
+import { store } from '../assets/store.js';
 
 describe('escapeText', () => {
   it('handles null/undefined', () => {
@@ -185,7 +194,7 @@ describe('normalizeSearchText', () => {
 
 describe('hydrateTask', () => {
   it('parses raw task with DOSSIER_META notes', () => {
-    globalThis.users = [{ id: 1, name: 'Anna' }];
+    store.users = [{ id: 1, name: 'Anna' }];
     const raw = { id: 42, title: 'Test taak', status: 'Uitvoeren', deadline: '2026-12-31', user_id: '1', notes: '[[DOSSIER_META]]{"client":"X BV"}\nNotitie' };
     const t = hydrateTask(raw);
     expect(t.id).toBe(42);
@@ -212,7 +221,7 @@ describe('hydrateTask', () => {
 
 describe('getSortedUsers', () => {
   it('sorts users by name (nl locale)', () => {
-    globalThis.users = [
+    store.users = [
       { id: 1, name: 'Zara' },
       { id: 2, name: 'Anna' },
       { id: 3, name: 'Bram' },
@@ -223,7 +232,7 @@ describe('getSortedUsers', () => {
 
   it('does not mutate original array', () => {
     const orig = [{ id: 2, name: 'B' }, { id: 1, name: 'A' }];
-    globalThis.users = orig;
+    store.users = orig;
     const sorted = getSortedUsers();
     expect(sorted).not.toBe(orig);
     expect(orig[0].name).toBe('B');

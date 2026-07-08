@@ -1,24 +1,27 @@
-function escapeText(s) {
+import { dossierTypes, PRIORITIES, debugMode } from './config.js';
+import { store } from './store.js';
+
+export function escapeText(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 }
 
-function formatDateNL(dateStr) {
+export function formatDateNL(dateStr) {
   if (!dateStr) return 'geen datum';
   const [year, month, day] = dateStr.split('-');
   if (!year || !month || !day) return 'geen datum';
   return `${day}-${month}-${year}`;
 }
 
-function parseDateOnly(dateStr) {
+export function parseDateOnly(dateStr) {
   if (!dateStr) return null;
   const [year, month, day] = dateStr.split('-').map(Number);
   if (!year || !month || !day) return null;
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-function getDueMeta(task, now = new Date()) {
+export function getDueMeta(task, now = new Date()) {
   if (task?.status === 'Afgerond' || task?.status === 'gereed') return { stateClass: 'done', message: '', formattedDeadline: formatDateNL(task.deadline), daysLeft: null };
   const deadline = parseDateOnly(task?.deadline);
   if (!deadline) return { stateClass: '', message: 'Geen deadline', formattedDeadline: '', daysLeft: null };
@@ -36,7 +39,7 @@ function getDueMeta(task, now = new Date()) {
   return { stateClass, message, formattedDeadline: formatDateNL(task.deadline), daysLeft };
 }
 
-function normalizeMeta(rawMeta = {}) {
+export function normalizeMeta(rawMeta = {}) {
   return {
     client: String(rawMeta.client || '').trim(),
     dossierNumber: String(rawMeta.dossierNumber || '').trim(),
@@ -47,7 +50,7 @@ function normalizeMeta(rawMeta = {}) {
   };
 }
 
-function parseTaskMeta(notes, title = '') {
+export function parseTaskMeta(notes, title = '') {
   if (!notes) return inferLegacyMeta('', title);
   const marker = '[[DOSSIER_META]]';
   if (notes.startsWith(marker)) {
@@ -63,7 +66,7 @@ function parseTaskMeta(notes, title = '') {
   return inferLegacyMeta(notes, title);
 }
 
-function inferLegacyMeta(notes, title) {
+export function inferLegacyMeta(notes, title) {
   const clientMatch = String(notes || title || '').match(/(?:Klant:\s*)?([A-Z][\w .&-]+(?:BV|B\.V\.|NV|N\.V\.|Holding|Stichting|Vof|VOF)?)/);
   return normalizeMeta({
     client: clientMatch ? clientMatch[1].trim() : '',
@@ -75,7 +78,7 @@ function inferLegacyMeta(notes, title) {
   });
 }
 
-function inferTypeFromText(text) {
+export function inferTypeFromText(text) {
   const upper = String(text || '').toUpperCase();
   if (upper.includes('VPB')) return 'VPB';
   if (upper.includes('BTW')) return 'BTW';
@@ -87,13 +90,13 @@ function inferTypeFromText(text) {
   return 'Advies';
 }
 
-function encodeTaskNotes(meta) {
+export function encodeTaskNotes(meta) {
   const cleanMeta = normalizeMeta(meta);
   const payload = { client: cleanMeta.client, dossierNumber: cleanMeta.dossierNumber, dossierType: cleanMeta.dossierType, priority: cleanMeta.priority, progress: cleanMeta.progress };
   return '[[DOSSIER_META]]' + JSON.stringify(payload) + '\n' + cleanMeta.note;
 }
 
-function normalizeSearchText(value) {
+export function normalizeSearchText(value) {
   return String(value ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -102,6 +105,6 @@ function normalizeSearchText(value) {
     .trim();
 }
 
-function getSortedUsers() {
-  return [...users].sort((a, b) => a.name.localeCompare(b.name, 'nl', { sensitivity: 'accent' }));
+export function getSortedUsers() {
+  return [...store.users].sort((a, b) => a.name.localeCompare(b.name, 'nl', { sensitivity: 'accent' }));
 }
