@@ -43,6 +43,7 @@ async function logout() {
 
 async function checkAuth() {
   if (currentUser) return;
+  document.getElementById('loading')?.classList.add('hidden');
   try {
     const res = await fetch(`${API_BASE}/api/me.php`);
     if (!res.ok) { showModal('login-modal'); if (!currentUser) document.getElementById('login-name')?.focus(); return; }
