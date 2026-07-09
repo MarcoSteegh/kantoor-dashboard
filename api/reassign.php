@@ -36,7 +36,7 @@ handleApiRequest(function($method, $query, $body) {
 
         logAudit($pdo, 'reassign', 'user', $fromId, "Dossiers herkoppeld van gebruiker $fromId naar $toId door #$userId ($taskCount taken, $planCount planningitems)");
 
-        return ['ok' => true, 'data' => ['bijgewerkt' => $count]];
+        return ['ok' => true, 'data' => ['bijgewerkt' => $taskCount + $planCount]];
     } catch (PDOException $e) {
         error_log('reassign.php DB-fout: ' . $e->getMessage());
         return ['ok' => false, 'error' => 'Databasefout.'];

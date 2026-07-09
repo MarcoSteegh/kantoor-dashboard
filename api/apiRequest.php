@@ -11,7 +11,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
 
     try {
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-        $query = $_GET ?? [];
+        $query = $_GET;
         $body = [];
         $input = file_get_contents('php://input');
         if ($input !== '') {

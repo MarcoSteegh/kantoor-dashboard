@@ -1,0 +1,13 @@
+{
+    "name": "kantoor/dashboard",
+    "description": "Intern Dashboard Fisc-Account",
+    "require": {
+        "php": ">=8.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.0"
+    },
+    "scripts": {
+        "lint": "phpstan analyse api --level 2"
+    }
+}

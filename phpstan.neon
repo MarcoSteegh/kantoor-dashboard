@@ -1,0 +1,6 @@
+parameters:
+    level: 2
+    paths:
+        - api
+    bootstrapFiles:
+        - phpstan-bootstrap.php
