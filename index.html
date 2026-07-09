@@ -20,8 +20,12 @@
     <button class="dark-toggle" data-on="about">Over</button>
     <button class="dark-toggle" data-on="audit">Logboek</button>
     <span class="header-divider"></span>
-    <span id="user-greeting" style="display:none"></span>
-    <button id="logout-btn" class="dark-toggle" data-on="logout" style="display:none">Uitloggen</button>
+    <div class="user-dropdown" id="user-dropdown" style="display:none">
+      <button class="user-dropdown-trigger" id="user-dropdown-trigger"></button>
+      <div class="dropdown-menu" id="user-dropdown-menu">
+        <button class="dropdown-item" data-on="logout">Uitloggen</button>
+      </div>
+    </div>
   </div>
 </div>
 

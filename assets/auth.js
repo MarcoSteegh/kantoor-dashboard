@@ -5,14 +5,38 @@ import { showModal, hideModal } from './render.js';
 let _onLogin = null;
 
 function showGreeting(name) {
-  const el = document.getElementById('user-greeting');
-  if (el) { el.textContent = 'Welkom, ' + name; el.style.display = ''; }
+  const dropdown = document.getElementById('user-dropdown');
+  const trigger = document.getElementById('user-dropdown-trigger');
+  if (trigger) trigger.textContent = 'Welkom, ' + name + ' \u25BC';
+  if (dropdown) dropdown.style.display = '';
 }
 
 function hideGreeting() {
-  const el = document.getElementById('user-greeting');
-  if (el) { el.style.display = 'none'; el.textContent = ''; }
+  const dropdown = document.getElementById('user-dropdown');
+  const menu = document.getElementById('user-dropdown-menu');
+  if (menu) menu.classList.remove('open');
+  if (dropdown) dropdown.style.display = 'none';
 }
+
+function toggleDropdown(e) {
+  e.stopPropagation();
+  const menu = document.getElementById('user-dropdown-menu');
+  if (menu) menu.classList.toggle('open');
+}
+
+function closeDropdown(e) {
+  const menu = document.getElementById('user-dropdown-menu');
+  const trigger = document.getElementById('user-dropdown-trigger');
+  if (menu && !menu.contains(e.target) && e.target !== trigger) {
+    menu.classList.remove('open');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const trigger = document.getElementById('user-dropdown-trigger');
+  if (trigger) trigger.addEventListener('click', toggleDropdown);
+  document.addEventListener('click', closeDropdown);
+});
 
 export function setOnLogin(cb) {
   _onLogin = cb;
@@ -38,7 +62,6 @@ export async function login() {
     store.currentUser = data.user;
     store.csrfToken = data.user.csrf_token || null;
     showGreeting(data.user.name);
-    document.getElementById('logout-btn').style.display = '';
     hideModal('login-modal');
     if (_onLogin) await _onLogin();
   } catch (e) {
@@ -54,7 +77,6 @@ export async function logout() {
   store.currentUser = null;
   store.csrfToken = null;
   hideGreeting();
-  document.getElementById('logout-btn').style.display = 'none';
   document.getElementById('login-password').value = '';
   document.getElementById('login-error').style.display = 'none';
   showModal('login-modal');
@@ -72,7 +94,6 @@ export async function checkAuth() {
     store.currentUser = data.user;
     store.csrfToken = data.user.csrf_token || null;
     showGreeting(data.user.name);
-    document.getElementById('logout-btn').style.display = '';
     hideModal('login-modal');
     if (_onLogin) await _onLogin();
   } catch {
