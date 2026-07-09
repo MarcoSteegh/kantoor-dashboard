@@ -1,0 +1,685 @@
+openapi: "3.0.3"
+info:
+  title: Kantoor-Dashboard API
+  description: |
+    REST API voor het interne dossiermanagement- en planningssysteem.
+    Authenticatie via session cookies + CSRF-token voor muterende requests.
+  version: "1.3.0"
+servers:
+  - url: /kantoor-dashboard
+    description: Productie (IIS/XAMPP)
+  - url: http://localhost:5173
+    description: Vite dev server (proxied naar PHP)
+paths:
+  # ─── Auth ───────────────────────────────────────
+  /api/login.php:
+    post:
+      tags: [Auth]
+      summary: Inloggen
+      description: Authenticeert met naam + wachtwoord, start sessie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                  example: Marco
+                password:
+                  type: string
+                  format: password
+                  example: test123
+      responses:
+        "200":
+          description: Inloggen gelukt
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      user:
+                        $ref: "#/components/schemas/UserSession"
+        "401":
+          description: Inloggen mislukt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/logout.php:
+    post:
+      tags: [Auth]
+      summary: Uitloggen
+      description: Vernietigt de huidige sessie
+      responses:
+        "200":
+          description: Uitgelogd
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiOk"
+
+  /api/me.php:
+    get:
+      tags: [Auth]
+      summary: Sessie herstellen
+      description: Geeft huidige gebruiker terug als sessie nog geldig is
+      responses:
+        "200":
+          description: Sessie geldig
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      user:
+                        $ref: "#/components/schemas/UserSession"
+
+  # ─── Tasks ─────────────────────────────────────
+  /api/tasks.php:
+    get:
+      tags: [Dossiers]
+      summary: Dossiers ophalen
+      description: Gepagineerde lijst van dossiers (max 500)
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 200, maximum: 500, minimum: 1 }
+        - name: dossier_id
+          in: query
+          schema: { type: string }
+          description: Filter op dossiernummer (exact)
+      responses:
+        "200":
+          description: Lijst van dossiers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Task"
+                      total:
+                        type: integer
+                        description: Totaal aantal dossiers
+                        example: 42
+                      page:
+                        type: integer
+                        example: 1
+                      limit:
+                        type: integer
+                        example: 200
+
+    post:
+      tags: [Dossiers]
+      summary: Nieuw dossier aanmaken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, status, deadline]
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                  example: Concept VPB maken
+                status:
+                  $ref: "#/components/schemas/TaskStatus"
+                deadline:
+                  type: string
+                  format: date
+                  example: "2026-12-31"
+                user_id:
+                  type: integer
+                  nullable: true
+                  example: 1
+                notes:
+                  type: string
+                  maxLength: 2000
+                  description: Metadata in [[DOSSIER_META]]JSON
+                  example: '[[DOSSIER_META]]{"client":"Brouwer BV","dossierType":"VPB","priority":"Normaal","progress":0}\nNotitie'
+                dossier_id:
+                  type: string
+                  maxLength: 50
+                  example: VPB-2026-014
+      responses:
+        "201":
+          description: Aangemaakt
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Task"
+
+    put:
+      tags: [Dossiers]
+      summary: Dossier bijwerken
+      description: Alleen meegegeven velden worden gewijzigd
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                status:
+                  $ref: "#/components/schemas/TaskStatus"
+                deadline:
+                  type: string
+                  format: date
+                user_id:
+                  type: integer
+                  nullable: true
+                notes:
+                  type: string
+                  maxLength: 2000
+                dossier_id:
+                  type: string
+                  maxLength: 50
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+    delete:
+      tags: [Dossiers]
+      summary: Dossier verwijderen
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+  # ─── Planning ──────────────────────────────────
+  /api/planning.php:
+    get:
+      tags: [Planning]
+      summary: Planningitems ophalen
+      parameters:
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [list, users, clients]
+          description: "list=items, users=medewerkers met aantallen, clients=klanten met items"
+          default: list
+        - name: year
+          in: query
+          schema: { type: integer, example: 2026 }
+        - name: user_id
+          in: query
+          schema: { type: integer }
+          description: Filter op medewerker
+        - name: client_id
+          in: query
+          schema: { type: integer }
+          description: Filter op klant
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PlanningStatus"
+          description: Filter op status
+      responses:
+        "200":
+          description: Planningdata
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          oneOf:
+                            - $ref: "#/components/schemas/PlanningItem"
+                            - $ref: "#/components/schemas/PlanningUser"
+                            - $ref: "#/components/schemas/PlanningClient"
+
+    post:
+      tags: [Planning]
+      summary: Nieuw planningitem aanmaken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_id, deadline]
+              properties:
+                client_id:
+                  type: integer
+                  example: 1
+                year:
+                  type: integer
+                  example: 2026
+                type:
+                  $ref: "#/components/schemas/PlanningType"
+                user_id:
+                  type: integer
+                  nullable: true
+                deadline:
+                  type: string
+                  format: date
+                  example: "2026-06-30"
+                status:
+                  $ref: "#/components/schemas/PlanningStatus"
+                notes:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "201":
+          $ref: "#/components/responses/ApiOkWithId"
+
+    put:
+      tags: [Planning]
+      summary: Planningitem bijwerken
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                client_id: { type: integer }
+                year: { type: integer }
+                type:
+                  $ref: "#/components/schemas/PlanningType"
+                user_id: { type: integer, nullable: true }
+                deadline: { type: string, format: date }
+                status:
+                  $ref: "#/components/schemas/PlanningStatus"
+                notes: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+    delete:
+      tags: [Planning]
+      summary: Planningitem verwijderen
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+  # ─── Clients ───────────────────────────────────
+  /api/clients.php:
+    get:
+      tags: [Klanten]
+      summary: Klanten ophalen (met contactpersonen)
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Zoek op naam of klantnummer
+      responses:
+        "200":
+          description: Lijst van klanten
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Client"
+
+    post:
+      tags: [Klanten]
+      summary: Nieuwe klant aanmaken (met optionele contactpersoon)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                  example: Brouwer BV
+                client_number:
+                  type: string
+                  maxLength: 20
+                  description: Uniek klantnummer
+                  example: CLI-001
+                birthdate:
+                  type: string
+                  format: date
+                  description: Geboortedatum contactpersoon
+                  example: "1980-03-15"
+                contacts:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ContactInput"
+      responses:
+        "201":
+          $ref: "#/components/responses/ApiOkWithId"
+
+    put:
+      tags: [Klanten]
+      summary: Klant bijwerken
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                client_number:
+                  type: string
+                  maxLength: 20
+                birthdate:
+                  type: string
+                  format: date
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+    delete:
+      tags: [Klanten]
+      summary: Klant verwijderen (contacts worden cascade verwijderd)
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+  # ─── Users ─────────────────────────────────────
+  /api/users.php:
+    get:
+      tags: [Gebruikers]
+      summary: Gebruikerslijst (alleen beheerder)
+      responses:
+        "200":
+          description: Lijst van gebruikers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/User"
+
+    post:
+      tags: [Gebruikers]
+      summary: Nieuwe gebruiker aanmaken (alleen beheerder)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password, role]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                password:
+                  type: string
+                  minLength: 8
+                role:
+                  type: string
+                  enum: [medewerker, beheerder]
+      responses:
+        "201":
+          $ref: "#/components/responses/ApiOkWithId"
+
+    delete:
+      tags: [Gebruikers]
+      summary: Gebruiker verwijderen (alleen beheerder)
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+components:
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: true
+      required: [ok]
+
+    ApiOk:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+      required: [ok]
+
+    ApiOkWithId:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+        id:
+          type: integer
+      required: [ok, id]
+
+    ApiError:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum: [false]
+        error:
+          type: string
+      required: [ok, error]
+
+    UserSession:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Marco
+        role:
+          type: string
+          enum: [medewerker, beheerder]
+        csrf_token:
+          type: string
+          example: "abc123def456"
+      required: [id, name, role, csrf_token]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Marco
+        role:
+          type: string
+          enum: [medewerker, beheerder]
+      required: [id, name, role]
+
+    Task:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        title:
+          type: string
+          example: Concept VPB maken
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        deadline:
+          type: string
+          format: date
+          example: "2026-12-31"
+        user_id:
+          type: string
+          nullable: true
+          description: Als string vanwege frontend compatibiliteit
+          example: "1"
+        user:
+          type: string
+          description: Medewerkersnaam via JOIN
+          example: Anna
+        notes:
+          type: string
+          example: '[[DOSSIER_META]]{"client":"Brouwer BV"}\nNotitie'
+        dossier_id:
+          type: string
+          nullable: true
+          example: VPB-2026-014
+      required: [id, title, status, deadline]
+
+    TaskStatus:
+      type: string
+      enum: [In voorbereiding, Uitvoeren, Bij klant, Afgerond]
+
+    PlanningItem:
+      type: object
+      properties:
+        id: { type: integer }
+        client_id: { type: integer }
+        client_name: { type: string }
+        year: { type: integer }
+        type:
+          $ref: "#/components/schemas/PlanningType"
+        user_id: { type: integer, nullable: true }
+        deadline: { type: string, format: date }
+        status:
+          $ref: "#/components/schemas/PlanningStatus"
+        notes: { type: string }
+      required: [id, client_id, year, type, deadline, status]
+
+    PlanningType:
+      type: string
+      enum: [jaarrekening, deponering, ib, vpb, btw_q1, btw_q2, btw_q3, btw_q4]
+
+    PlanningStatus:
+      type: string
+      enum: [open, bezig, gereed]
+
+    PlanningUser:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        count: { type: integer, description: "Aantal items in geselecteerd jaar" }
+
+    PlanningClient:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        client_number: { type: string, nullable: true }
+
+    Client:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: Brouwer BV }
+        client_number: { type: string, nullable: true, example: CLI-001 }
+        birthdate: { type: string, format: date, nullable: true, example: "1980-03-15" }
+        contacts: { type: array, items: { $ref: "#/components/schemas/Contact" } }
+      required: [id, name]
+
+    Contact:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, nullable: true }
+        role: { type: string, nullable: true }
+      required: [id, name]
+
+    ContactInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 255 }
+        role: { type: string, maxLength: 50 }
+      required: [name]
+
+  responses:
+    ApiOk:
+      description: Succesvolle response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiOk"
+    ApiOkWithId:
+      description: Succesvol met ID
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiOkWithId"
+    ApiError:
+      description: Foutmelding
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
