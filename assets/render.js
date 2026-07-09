@@ -1,5 +1,6 @@
 import { API_BASE, debugMode, STATUSES, PRIORITIES, dossierTypes, defaultMeta } from './config.js';
 import { escapeText, formatDateNL, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, normalizeSearchText, getSortedUsers, parseDateOnly } from './utils.js';
+import { required, maxLength, minLength, validate } from './validate.js';
 import { store } from './store.js';
 import { apiRequest } from './api.js';
 
@@ -472,15 +473,15 @@ export async function saveTask() {
     note: document.getElementById('task-notes').value
   });
 
-  if (!meta.client || !title || !deadline) {
-    showNotice('Vul minimaal klant, taak en deadline in.', 'error');
-    return;
-  }
-
-  if (title.length > 200 || meta.client.length > 200 || meta.dossierNumber.length > 50 || meta.note.length > 2000) {
-    showNotice('Een of meer velden overschrijden de maximale lengte.', 'error');
-    return;
-  }
+  if (!validate(showNotice,
+    () => required(meta.client, 'Klant'),
+    () => required(title, 'Taak'),
+    () => required(deadline, 'Deadline'),
+    () => maxLength(title, 200, 'Taak'),
+    () => maxLength(meta.client, 200, 'Klant'),
+    () => maxLength(meta.dossierNumber, 50, 'Dossiernummer'),
+    () => maxLength(meta.note, 2000, 'Notitie'),
+  )) return;
 
   const data = { title, status, deadline, user_id: userId, notes: encodeTaskNotes(meta) };
   const isEdit = store.editingId != null;
@@ -593,14 +594,10 @@ export async function addUserFromModule() {
   const role = document.getElementById('new-user-role').value;
 
   if (!name) return;
-  if (name.length > 100) {
-    showNotice('Naam mag maximaal 100 tekens bevatten.', 'error');
-    return;
-  }
-  if (password.length < 8) {
-    showNotice('Wachtwoord moet minimaal 8 tekens bevatten.', 'error');
-    return;
-  }
+  if (!validate(showNotice,
+    () => maxLength(name, 100, 'Naam'),
+    () => minLength(password, 8, 'Wachtwoord'),
+  )) return;
 
   try {
     await apiRequest('POST', `${API_BASE}/api/users.php`, { name, password, role });

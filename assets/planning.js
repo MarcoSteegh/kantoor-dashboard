@@ -2,6 +2,7 @@ import { API_BASE, debugMode, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './c
 import { escapeText, formatDateNL, getDueMeta, getSortedUsers } from './utils.js';
 import { store } from './store.js';
 import { showNotice, showModal, hideModal, askConfirm } from './render.js';
+import { required, maxLength, email, dateFormat, validate } from './validate.js';
 import { apiRequest } from './api.js';
 
 const MONTHS_NL = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
@@ -313,11 +314,13 @@ async function saveClient() {
     const contactRole = document.getElementById('client-contact-role').value.trim();
     const birthdate = document.getElementById('client-birthdate').value || null;
 
-    if (!name) { showNotice('Klantnaam is verplicht.', 'error'); return; }
-    if (name.length > 200) { showNotice('Klantnaam mag maximaal 200 tekens bevatten.', 'error'); return; }
-    if (clientNumber && clientNumber.length > 20) { showNotice('Klantnummer mag maximaal 20 tekens bevatten.', 'error'); return; }
-    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) { showNotice('Ongeldig e-mailadres voor contactpersoon.', 'error'); return; }
-    if (birthdate && !/^\d{4}-\d{2}-\d{2}$/.test(birthdate)) { showNotice('Ongeldige geboortedatum.', 'error'); return; }
+    if (!validate(showNotice,
+      () => required(name, 'Klantnaam'),
+      () => maxLength(name, 200, 'Klantnaam'),
+      () => maxLength(clientNumber, 20, 'Klantnummer'),
+      () => email(contactEmail, 'Contactpersoon'),
+      () => dateFormat(birthdate, 'Geboortedatum'),
+    )) return;
 
     try {
         const body = { name, client_number: clientNumber || null, birthdate };
@@ -443,10 +446,10 @@ async function savePlanningItem() {
     const userId = Number(document.getElementById('planning-user').value) || null;
     const notes = document.getElementById('planning-notes').value.trim();
 
-    if (!clientId || !deadline) {
-        showNotice('Klant en deadline zijn verplicht.', 'error');
-        return;
-    }
+    if (!validate(showNotice,
+      () => required(clientId, 'Klant'),
+      () => required(deadline, 'Deadline'),
+    )) return;
 
     try {
         const body = { client_id: clientId, type, year, deadline, status, user_id: userId, notes };
