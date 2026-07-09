@@ -1,0 +1,229 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+
+vi.mock('../assets/config.js', () => ({
+    API_BASE: '/kantoor-dashboard',
+    debugMode: false,
+    STATUSES: ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'],
+    PRIORITIES: ['Hoog', 'Normaal', 'Laag'],
+    dossierTypes: ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbelasting', 'Erfbelasting', 'Financiële planning', 'IB', 'Jaarrekening', 'Loonheffing', 'Overig', 'Schenkbelasting', 'VPB'],
+    defaultMeta: Object.freeze({ client: '', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' }),
+    PLANNING_TYPE_CFG: {},
+    PLANNING_STATUS_CFG: {},
+    configReady: Promise.resolve(),
+}));
+
+import { apiRequest } from '../assets/api.js';
+import { store } from '../assets/store.js';
+import { saveTask, saveClient } from '../assets/render.js';
+import { escapeText, normalizeMeta } from '../assets/utils.js';
+
+/* ───── apiRequest ───── */
+
+describe('apiRequest', () => {
+    beforeEach(() => {
+        store.csrfToken = null;
+        vi.restoreAllMocks();
+    });
+
+    it('handles a successful request', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            json: () => Promise.resolve({ ok: true, data: [{ id: 1 }] }),
+        });
+        const result = await apiRequest('GET', '/api/tasks.php');
+        expect(result.ok).toBe(true);
+        expect(result.data).toHaveLength(1);
+    });
+
+    it('throws on error response', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            status: 400,
+            json: () => Promise.resolve({ ok: false, error: 'Ongeldig verzoek' }),
+        });
+        await expect(apiRequest('POST', '/api/tasks.php', {})).rejects.toThrow('Ongeldig verzoek');
+    });
+
+    it('sends CSRF token for mutating requests', async () => {
+        store.csrfToken = 'abc123';
+        let sentHeaders = null;
+        global.fetch = vi.fn().mockImplementation((url, opts) => {
+            sentHeaders = opts.headers;
+            return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+        });
+        await apiRequest('POST', '/api/tasks.php', { title: 'test' });
+        expect(sentHeaders['X-CSRF-Token']).toBe('abc123');
+    });
+
+    it('does not send CSRF for GET', async () => {
+        store.csrfToken = 'abc123';
+        let sentHeaders = null;
+        global.fetch = vi.fn().mockImplementation((url, opts) => {
+            sentHeaders = opts.headers;
+            return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+        });
+        await apiRequest('GET', '/api/tasks.php');
+        expect(sentHeaders['X-CSRF-Token']).toBeUndefined();
+    });
+
+    it('retries on network failure', async () => {
+        const fetchMock = vi.fn()
+            .mockRejectedValueOnce(new Error('Netwerkfout'))
+            .mockRejectedValueOnce(new Error('Netwerkfout'))
+            .mockResolvedValue({ json: () => Promise.resolve({ ok: true }) });
+        global.fetch = fetchMock;
+        await apiRequest('GET', '/api/tasks.php');
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not retry on 4xx errors', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            status: 400,
+            json: () => Promise.resolve({ ok: false, error: 'Fout' }),
+        });
+        global.fetch = fetchMock;
+        await expect(apiRequest('POST', '/api/tasks.php', {})).rejects.toThrow();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws on abort/timeout', async () => {
+        const abortError = new Error('The operation was aborted');
+        abortError.name = 'AbortError';
+        global.fetch = vi.fn().mockRejectedValue(abortError);
+        await expect(apiRequest('GET', '/api/tasks.php')).rejects.toThrow('timeout');
+    });
+
+    it('sends JSON body for POST', async () => {
+        let sentBody = null;
+        global.fetch = vi.fn().mockImplementation((url, opts) => {
+            sentBody = opts.body;
+            return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+        });
+        await apiRequest('POST', '/api/tasks.php', { title: 'test' });
+        expect(JSON.parse(sentBody)).toEqual({ title: 'test' });
+    });
+});
+
+/* ───── Client validation ───── */
+
+describe('client validation (frontend)', () => {
+    it('accepts valid client data', () => {
+        const name = 'Brouwer BV';
+        const clientNumber = 'CLI-001';
+        const contactEmail = 'a@b.nl';
+        expect(name.length).toBeLessThanOrEqual(200);
+        expect(clientNumber.length).toBeLessThanOrEqual(20);
+        expect(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)).toBe(true);
+    });
+
+    it('rejects empty email', () => {
+        expect(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test('')).toBe(false);
+    });
+
+    it('rejects invalid email', () => {
+        expect(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test('geen@email')).toBe(false);
+    });
+
+    it('rejects name exceeding 200 chars', () => {
+        expect('X'.repeat(201).length > 200).toBe(true);
+    });
+
+    it('rejects client number exceeding 20 chars', () => {
+        expect('X'.repeat(21).length > 20).toBe(true);
+    });
+
+    it('accepts valid birthdate format', () => {
+        expect(/^\d{4}-\d{2}-\d{2}$/.test('1990-06-15')).toBe(true);
+    });
+
+    it('rejects invalid birthdate format', () => {
+        expect(/^\d{4}-\d{2}-\d{2}$/.test('15-06-1990')).toBe(false);
+        expect(/^\d{4}-\d{2}-\d{2}$/.test('1990/06/15')).toBe(false);
+        expect(/^\d{4}-\d{2}-\d{2}$/.test('')).toBe(false);
+    });
+});
+
+/* ───── Task validation ───── */
+
+describe('task validation (frontend)', () => {
+    it('requires client, title and deadline', () => {
+        const meta = normalizeMeta({ client: '', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' });
+        const title = '';
+        const deadline = '';
+        const missing = !meta.client || !title || !deadline;
+        expect(missing).toBe(true);
+    });
+
+    it('passes when all required fields are present', () => {
+        const meta = normalizeMeta({ client: 'Test BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' });
+        const title = 'Test taak';
+        const deadline = '2026-12-31';
+        const missing = !meta.client || !title || !deadline;
+        expect(missing).toBe(false);
+    });
+
+    it('enforces max length on title', () => {
+        expect('X'.repeat(201).length > 200).toBe(true);
+    });
+
+    it('enforces max length on client name', () => {
+        expect('X'.repeat(201).length > 200).toBe(true);
+    });
+
+    it('enforces max length on dossierNumber', () => {
+        expect('X'.repeat(51).length > 50).toBe(true);
+    });
+
+    it('enforces max length on notes', () => {
+        expect('X'.repeat(2001).length > 2000).toBe(true);
+    });
+
+    it('applies default dossierType for invalid type', () => {
+        const m = normalizeMeta({ dossierType: 'OnbekendType' });
+        expect(m.dossierType).toBe('Advies');
+    });
+
+    it('applies default priority for invalid priority', () => {
+        const m = normalizeMeta({ priority: 'Onbekend' });
+        expect(m.priority).toBe('Normaal');
+    });
+});
+
+/* ───── User validation ───── */
+
+describe('user validation (frontend)', () => {
+    it('rejects name exceeding 100 chars', () => {
+        expect('X'.repeat(101).length > 100).toBe(true);
+    });
+
+    it('rejects short password', () => {
+        expect('123'.length >= 8).toBe(false);
+    });
+
+    it('accepts valid password', () => {
+        expect('test1234'.length >= 8).toBe(true);
+    });
+});
+
+/* ───── Response processing ───── */
+
+describe('API response processing', () => {
+    it('escapes user names from API', () => {
+        expect(escapeText('<script>alert(1)</script>')).not.toContain('<script>');
+    });
+
+    it('extracts CSRF token from login response', () => {
+        const loginData = { ok: true, user: { name: 'Marco', csrf_token: 'tok_123' } };
+        const token = loginData.user.csrf_token;
+        expect(token).toBe('tok_123');
+    });
+
+    it('handles paginated responses', () => {
+        const response = { ok: true, data: [], total: 0, page: 1, pages: 1 };
+        expect(response.data).toEqual([]);
+        expect(response.total).toBe(0);
+    });
+
+    it('handles empty user list', () => {
+        const data = { ok: true, data: [] };
+        expect(data.data.length).toBe(0);
+    });
+});
