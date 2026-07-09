@@ -75,7 +75,7 @@ export async function checkAuth() {
     document.getElementById('logout-btn').style.display = '';
     hideModal('login-modal');
     if (_onLogin) await _onLogin();
-  } catch (e) {
+  } catch {
     showModal('login-modal');
   }
 }

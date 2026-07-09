@@ -1,7 +1,7 @@
-import { API_BASE, debugMode, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.js';
+import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.js';
 import { escapeText, formatDateNL, getDueMeta, getSortedUsers } from './utils.js';
 import { store } from './store.js';
-import { showNotice, showModal, hideModal, askConfirm } from './render.js';
+import { showNotice, showModal, hideModal, askConfirm, apiCall } from './render.js';
 import { required, maxLength, email, dateFormat, validate } from './validate.js';
 import { apiRequest } from './api.js';
 
@@ -11,11 +11,6 @@ function getMonthFromDeadline(deadline) {
     if (!deadline) return -1;
     const m = deadline.split('-')[1];
     return m ? parseInt(m, 10) - 1 : -1;
-}
-
-function planningTypeLabel(type) {
-    const cfg = PLANNING_TYPE_CFG[type];
-    return cfg ? cfg.code : type;
 }
 
 function planningStatusHTML(status) {
@@ -33,15 +28,12 @@ export function planningCard(pi) {
 
 async function refreshPlanningData() {
     const year = store.planningYear;
-    try {
+    await apiCall(async () => {
         const cd = await apiRequest('GET', `${API_BASE}/api/clients.php`);
         store.planningClients = cd.data || [];
-
         const pd = await apiRequest('GET', `${API_BASE}/api/planning.php?action=list&year=${year}`);
         store.planningItems = (pd.data || []).map(planningCard);
-    } catch (e) {
-        showNotice('Fout bij laden planning: ' + e.message, 'error');
-    }
+    }, 'laden planning');
 }
 
 export function refreshPlanningViews() {
@@ -322,7 +314,7 @@ async function saveClient() {
       () => dateFormat(birthdate, 'Geboortedatum'),
     )) return;
 
-    try {
+    await apiCall(async () => {
         const body = { name, client_number: clientNumber || null, birthdate };
         if (id) {
             await apiRequest('PUT', `${API_BASE}/api/clients.php?id=${id}`, body);
@@ -334,10 +326,7 @@ async function saveClient() {
         }
         await refreshPlanning();
         hideModal('client-modal');
-        showNotice('Klant opgeslagen.', 'success');
-    } catch (e) {
-        showNotice('Fout bij opslaan klant: ' + e.message, 'error');
-    }
+    }, 'opslaan klant', 'Klant opgeslagen.');
 }
 
 async function viewClient(clientId, skipShow) {
@@ -451,7 +440,7 @@ async function savePlanningItem() {
       () => required(deadline, 'Deadline'),
     )) return;
 
-    try {
+    await apiCall(async () => {
         const body = { client_id: clientId, type, year, deadline, status, user_id: userId, notes };
         if (id) {
             await apiRequest('PUT', `${API_BASE}/api/planning.php?id=${id}`, body);
@@ -464,10 +453,7 @@ async function savePlanningItem() {
             viewClient(Number(document.getElementById('planning-client').value), true);
         }
         hideModal('planning-modal');
-        showNotice('Planningitem opgeslagen.', 'success');
-    } catch (e) {
-        showNotice('Fout bij opslaan: ' + e.message, 'error');
-    }
+    }, 'opslaan', 'Planningitem opgeslagen.');
 }
 
 function editPlanningItem(id) {
@@ -477,7 +463,7 @@ function editPlanningItem(id) {
 async function deletePlanningItem(id) {
     const ok = await askConfirm('Weet je zeker dat je dit planningitem wilt verwijderen?', { okText: 'Verwijderen' });
     if (!ok) return;
-    try {
+    await apiCall(async () => {
         await apiRequest('DELETE', `${API_BASE}/api/planning.php?id=${id}`);
         await refreshPlanning();
         const detailModal = document.getElementById('client-detail-modal');
@@ -485,10 +471,7 @@ async function deletePlanningItem(id) {
             const btn = detailModal.querySelector('[data-on="add-planning"]');
             if (btn) viewClient(Number(btn.dataset.client), true);
         }
-        showNotice('Planningitem verwijderd.', 'success');
-    } catch (e) {
-        showNotice('Fout bij verwijderen: ' + e.message, 'error');
-    }
+    }, 'verwijderen', 'Planningitem verwijderd.');
 }
 
 export function initPlanning() {

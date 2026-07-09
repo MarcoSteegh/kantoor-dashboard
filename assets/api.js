@@ -1,4 +1,3 @@
-import { API_BASE, debugMode } from './config.js';
 import { store } from './store.js';
 
 export async function apiRequest(method, url, body = null, retries = 2) {
@@ -26,7 +25,7 @@ export async function apiRequest(method, url, body = null, retries = 2) {
     } catch (e) {
       clearTimeout(timeout);
       if (e.name === 'AbortError') {
-        throw new Error('Verzoek duurde te lang (timeout)');
+        throw new Error('Verzoek duurde te lang (timeout)', { cause: e });
       }
       if (e.status && e.status >= 400 && e.status < 500) {
         throw e;

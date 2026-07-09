@@ -14,7 +14,7 @@ vi.mock('../assets/config.js', () => ({
 
 import { apiRequest } from '../assets/api.js';
 import { store } from '../assets/store.js';
-import { saveTask, saveClient } from '../assets/render.js';
+
 import { escapeText, normalizeMeta } from '../assets/utils.js';
 
 /* ───── apiRequest ───── */

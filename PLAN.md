@@ -102,6 +102,6 @@ Opties:
 2. ✅ API-integratietests — 30 tests i.p.v. PowerShell
 3. ✅ OpenAPI spec — 19 endpoints, 15 schemas
 4. ✅ Centrale validatie — `validate.js` met lazy rule evaluation
-5. ⬜ **ESLint + Prettier config** — 1 uur werk, direct effect op code-kwaliteit
-6. ⬜ **Centrale error wrapper** — `apiCall()` vervangt 8× try/catch, 30 minuten
-7. ⬜ **`tsconfig.json` + `type: module` checks** — basis voor TS migratie, 15 minuten
+5. ✅ **ESLint + Prettier config** — `eslint.config.mjs`, `.prettierrc`, npm scripts, CI check
+6. ✅ **Centrale error wrapper** — `apiCall(fn, context, successMsg)`, 10+ try/catch vervangen
+7. ✅ **`tsconfig.json`** — `allowJs`, `strict: false`, `checkJs: false`, klaar voor TS-migratie

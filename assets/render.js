@@ -16,6 +16,18 @@ export function showNotice(message, type = 'info') {
   setTimeout(() => { if (toast.parentNode) toast.remove(); }, ms);
 }
 
+export async function apiCall(fn, context, successMessage) {
+  try {
+    const result = await fn();
+    if (successMessage) showNotice(successMessage, 'success');
+    return result;
+  } catch (e) {
+    showNotice(`Fout bij ${context}: ${e.message}`, 'error');
+    if (debugMode) console.error(`Fout bij ${context}:`, e);
+    return null;
+  }
+}
+
 export function askConfirm(message, options = {}) {
   document.getElementById('confirm-title').textContent = options.title || 'Bevestigen';
   document.getElementById('confirm-text').textContent = message;
@@ -410,7 +422,6 @@ export function hideModal(modalId) {
 export function closeModal() { hideModal('task-modal'); }
 
 export function openModal(task = null) {
-  const modal = document.getElementById('task-modal');
   const titleEl = document.getElementById('modal-title');
   const meta = task ? normalizeMeta(task.meta) : normalizeMeta(defaultMeta);
   const inputs = {
@@ -486,31 +497,23 @@ export async function saveTask() {
   const data = { title, status, deadline, user_id: userId, notes: encodeTaskNotes(meta) };
   const isEdit = store.editingId != null;
 
-  try {
+  await apiCall(async () => {
     await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`, data);
     const { refreshAll } = await import('./app.js');
     await refreshAll();
     closeModal();
-    showNotice('Dossier opgeslagen.', 'success');
-  } catch (e) {
-    showNotice('Fout bij opslaan: ' + e.message, 'error');
-    if (debugMode) console.error('Fout bij saveTask:', e);
-  }
+  }, 'opslaan', 'Dossier opgeslagen.');
 }
 
 export async function deleteTask(id) {
   const ok = await askConfirm('Weet je zeker dat je dit dossier wilt verwijderen?', { okText: 'Verwijderen' });
   if (!ok) return;
 
-  try {
+  await apiCall(async () => {
     await apiRequest('DELETE', `${API_BASE}/api/tasks.php?id=${id}`);
     const { refreshAll } = await import('./app.js');
     await refreshAll();
-    showNotice('Dossier verwijderd.', 'success');
-  } catch (e) {
-    showNotice('Fout bij verwijderen: ' + e.message, 'error');
-    if (debugMode) console.error('Fout bij deleteTask:', e);
-  }
+  }, 'verwijderen dossiers', 'Dossier verwijderd.');
 }
 
 export function openUsersModal() {
@@ -576,14 +579,11 @@ export async function clearAuditLog() {
   if (!store.currentUser || store.currentUser.role !== 'beheerder') return;
   const ok = await askConfirm('Weet je zeker dat je het volledige auditlogboek wilt wissen? Dit kan niet ongedaan worden gemaakt.', { okText: 'Wis logboek' });
   if (!ok) return;
-  try {
+  await apiCall(async () => {
     await apiRequest('DELETE', `${API_BASE}/api/audit.php`);
     store.currentAuditPage = 1;
     loadAudit(1);
-    showNotice('Auditlogboek gewist.', 'success');
-  } catch (e) {
-    showNotice('Fout bij wissen: ' + e.message, 'error');
-  }
+  }, 'wissen auditlog', 'Auditlogboek gewist.');
 }
 
 export function closeAuditModal() { hideModal('audit-modal'); }
@@ -599,18 +599,14 @@ export async function addUserFromModule() {
     () => minLength(password, 8, 'Wachtwoord'),
   )) return;
 
-  try {
+  await apiCall(async () => {
     await apiRequest('POST', `${API_BASE}/api/users.php`, { name, password, role });
     document.getElementById('new-user-name').value = '';
     document.getElementById('new-user-password').value = '';
     const { refreshAll } = await import('./app.js');
     await refreshAll();
     closeUsersModal();
-    showNotice('Medewerker toegevoegd.', 'success');
-  } catch (e) {
-    showNotice('Fout bij toevoegen: ' + e.message, 'error');
-    if (debugMode) console.error('Fout bij addUserFromModule:', e);
-  }
+  }, 'toevoegen medewerker', 'Medewerker toegevoegd.');
 }
 
 export async function removeUserFromModule(withReassign) {
@@ -635,17 +631,13 @@ export async function removeUserFromModule(withReassign) {
     const ok = await askConfirm(`Verwijder "${removeUser.name}" en koppel dossiers naar "${reassignUser.name}"?`, { okText: 'Verwijderen & herkoppelen' });
     if (!ok) return;
 
-    try {
+    await apiCall(async () => {
       await apiRequest('POST', `${API_BASE}/api/reassign.php`, { from_user_id: removeUser.id, to_user_id: reassignUser.id });
       await apiRequest('DELETE', `${API_BASE}/api/users.php?id=${removeUser.id}`);
       const { refreshAll } = await import('./app.js');
       await refreshAll();
       closeUsersModal();
-      showNotice('Medewerker verwijderd en dossiers overgedragen.', 'success');
-    } catch (e) {
-      showNotice('Fout bij herkoppelen: ' + e.message, 'error');
-      if (debugMode) console.error('Fout bij removeUserFromModule:', e);
-    }
+    }, 'herkoppelen', 'Medewerker verwijderd en dossiers overgedragen.');
     return;
   }
 
@@ -658,14 +650,10 @@ export async function removeUserFromModule(withReassign) {
   const ok = await askConfirm(`Verwijder "${removeUser.name}"?`, { okText: 'Verwijderen' });
   if (!ok) return;
 
-  try {
+  await apiCall(async () => {
     await apiRequest('DELETE', `${API_BASE}/api/users.php?id=${removeUser.id}`);
     const { refreshAll } = await import('./app.js');
     await refreshAll();
     closeUsersModal();
-    showNotice('Medewerker verwijderd.', 'success');
-  } catch (e) {
-    showNotice('Fout bij verwijderen: ' + e.message, 'error');
-    if (debugMode) console.error('Fout bij removeUserFromModule:', e);
-  }
+  }, 'verwijderen medewerker', 'Medewerker verwijderd.');
 }
