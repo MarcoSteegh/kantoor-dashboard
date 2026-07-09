@@ -1,71 +1,107 @@
 # Actieplan — Kantoor-Dashboard
 
-Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag
+Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2026.
 
-## 🔴 Fase 1 — Basis op orde (week 1-2)
+## 📊 Huidige score: 6,5/10
 
-### 1.1 CI/CD
-- Zet GitHub Actions op: `npm test` bij elke push + PR
-- Voeg PHP lint (PHPStan level 1-2) toe
-- Automatische deploy naar staging bij merge naar `main`
+| Dimensie | Score | Toelichting |
+|---|---|---|
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 61 tests |
+| Security | 🟢 8/10 | password_hash, prepared statements, sessions, CORS |
+| API-design | 🟡 7/10 | RESTful, consistent, maar geen contract-validatie |
+| ESLint/consistentie | 🟡 6/10 | Geen ESLint, geen Prettier, code-stijl is informeel |
+| Backend-architectuur | 🟡 6/10 | Raw SQL in handlers, geen query builder, geen DI |
+| Testdekking | 🟡 5/10 | 61 tests maar **0 frontend-rendering tests**, dekking scheef |
+| Frontend-architectuur | 🔴 4/10 | `render.js` spaghetti, geen component-model, dynamische imports |
+| Type safety | 🔴 2/10 | Geen TypeScript in 2026 — grootste risico bij teamgroei |
 
-### 1.2 Code reviews verplichten
-- Branch protection op `main`: geen direct pushes, min. 1 approval
-- Schrijf een kleine `CONTRIBUTING.md` met pull request richtlijnen
+## ✅ Gereed
 
-### 1.3 Testdekking uitbreiden
-- **Integratietests voor API**: haal `test.ps1` uit PowerShell en herschrijf naar Vitest met `fetch` mock — test niet alleen 200, maar ook response body, edge cases (ongeldige input, unauthorized)
-- **Component-tests**: test de `render.js` functies (openModal, showModal, hideModal) met jsdom — laaghangend fruit, groot rendement
-- Stel een minimale dekkingsdrempel in (bv. 40% lijnen)
-
-## 🟡 Fase 2 — Stabiliteit & kwaliteit (week 3-6)
-
-### 2.1 OpenAPI contract
-- Schrijf een `openapi.yaml` voor de REST API
-- Genereer TypeScript types uit het contract (via `openapi-typescript`)
-- Valideer requests/responses tegen het contract in tests
-- **Voordeel**: frontend en backend zijn ontkoppeld; wijzigingen in API zijn direct zichtbaar in de frontend types
-
-### 2.2 PHP kwaliteit
-- Vervang raw SQL door een query builder (gebruik `latte/language` of `doctrine/dbal` — minimale footprint)
-- Voeg input validatie toe in een centrale laag i.p.v. per endpoint
-- PHPStan level 5 als harde eis in CI
-
-### 2.3 TypeScript migratie (frontend)
-- Begin met `assets/store.js` en `assets/api.js` — die hebben de minste DOM-koppeling en zijn het makkelijkst te converteren
-- Zet `strict: true` in tsconfig
-- Gebruik JSDoc als tussenstap waar volledige TS-conversie te groot is
-
-## 🟢 Fase 3 — Schaalbaarheid (week 7-12)
-
-### 3.1 Dockerize
-- `Dockerfile` voor de frontend (nginx + built assets)
-- `Dockerfile` voor de backend (PHP-FPM + nginx)
-- `docker-compose.yml` voor lokale ontwikkeling (app + mysql)
-- **Voordeel**: iedereen draait dezelfde omgeving, geen "maar bij mij werkt het"
-
-### 3.2 API contract server
-- Optioneel: gebruik een library zoals `league/openapi-psr7-validator` om requests/responses te valideren op basis van OpenAPI spec
-- Voeg response caching toe voor read-only endpoints (planning config, users)
-
-### 3.3 Monitoring
-- Error tracking (Sentry of soortgelijk)
-- Request logging met timing per endpoint
-- Eenvoudige healthcheck (`/api/ping`)
+- CI/CD: GitHub Actions (`npm test`, `npm run build`, PHPStan level 2)
+- API-integratietests: 30 tests, edge cases, auth, validatie
+- OpenAPI spec: 19 endpoints, 15 schemas (`openapi.yaml`)
+- Centrale frontend validatie: `validate.js` (required, maxLength, email, etc.)
+- KVK-nummer verwijderd, geboortedatum toegevoegd
+- UI polish: dark toggle, loading spinner, modal fade-in
 
 ---
 
-## Samenvatting per rol
+## 🔴 Fase 1 — Korte termijn (week 1-2)
 
-| Rol | Actie |
-|---|---|
-| **Jij (ontwikkelaar)** | Fase 1 is laaghangend fruit — CI/CD + test.ps1 naar Vitest porten kost een dag |
-| **Jij (architect)** | Fase 2 — OpenAPI en TypeScript bepalen de structuur voor alles wat nog komt |
-| **Jij (beheerder)** | Fase 3 — Docker en monitoring maken de app onderhoudbaar door anderen |
+### 1.1 TypeScript migratie
+Begin bij de laag met minste DOM-koppeling:
+- `assets/store.js` — data types (Task, Client, PlanningItem, User)
+- `assets/api.js` — response types, typed `apiRequest<T>()`
+- `assets/config.js` — typed config object
+- Gebruik JSDoc als tussenstap; `tsc --noEmit --allowJs --checkJs` in CI
+- `tsconfig.json` met `strict: true`
 
-## Quick wins (deze week)
+### 1.2 Centrale error handler
+- Vervang 8× `try { ... } catch (e) { showNotice('Fout bij ...', 'error') }`
+- Door één `apiCall<T>(fn, contextLabel)` wrapper
+- Optioneel: voeg Sentry/toast-error-logging toe
+- Retry-logic hergebruiken uit `api.js` (bestaat al, maar zit verspreid)
 
-1. Zet GitHub Actions aan → `npm test` en `composer lint` (PHPStan) op elke push
-2. Port `test.ps1` naar Vitest → 14 extra tests die écht de response body checken
-3. Schrijf OpenAPI spec voor 3 belangrijkste endpoints (`/api/tasks`, `/api/planning`, `/api/clients`)
-4. Voeg `validate.js` toe aan frontend — centrale validatie i.p.v. inline checks
+### 1.3 Frontend-rendering tests
+- `renderTasks()`, `openModal()`, `showModal()`, `hideModal()` testen met jsdom
+- Modal stacking, toast-notices, calendar/summary/Kanban rendering
+- Dekkingsdrempel: minimaal 40% regels (uitgezonderd `main.js`)
+
+### 1.4 ESLint + Prettier
+- `eslint.config.js` (flat config) met `@eslint/js` + `typescript-eslint`
+- `prettierrc` — consistentie zonder discussie
+- CI check: `npm run lint` faalt bij warnings
+
+---
+
+## 🟡 Fase 2 — Stabiliteit & kwaliteit (week 3-6)
+
+### 2.1 PHP laag opschonen
+- Vervang raw SQL door Doctrine DBAL (minimale footprint, prepared statements ingebouwd)
+- Centrale input-validatie laag ipv per endpoint
+- PHPStan level 5 als harde eis
+- Response format afdwingen via trait/base class (`ok: bool`, `error?: string`)
+
+### 2.2 Component-model (frontend)
+Opties:
+- **Aanbevolen:** Lit (web components, geen framework-lock-in, werkt met elk backend)
+- **Alternatief:** Svelte (minder boilerplate, kleinere bundle)
+- **Niet:** React (te zwaar voor deze schaal)
+- Begin met 1 component (task-modal), evalueer, rol uit
+
+### 2.3 API-contract validatie
+- Genereer TypeScript types uit `openapi.yaml` via `openapi-typescript`
+- Valideer responses in tests tegen schema (bv. `@serenity-js/assertions`)
+- Optioneel: server-side validatie via `league/openapi-psr7-validator`
+
+---
+
+## 🟢 Fase 3 — Lange termijn (week 7-12)
+
+### 3.1 Dockerize
+- `Dockerfile` frontend (nginx + built assets)
+- `Dockerfile` backend (PHP-FPM + nginx of Caddy)
+- `docker-compose.yml` voor lokale dev (app + mysql)
+- Herhaalbaar, geen "maar bij mij werkt het"
+
+### 3.2 Monitoring & observability
+- Healthcheck: `GET /api/ping` → `{ ok: true, timestamp }`
+- Request-logging per endpoint met timing
+- Sentry voor frontend + backend error tracking
+
+### 3.3 Automatische deploys
+- GitHub Actions deploy naar staging bij merge naar `main`
+- Staging = preview-omgeving, productie = handmatige release
+- Database migraties draaien automatisch in pipeline (via `update.php`)
+
+---
+
+## 🔍 Quick wins (voor morgen)
+
+1. ✅ GitHub Actions — `npm test`, `npm run build`, PHPStan
+2. ✅ API-integratietests — 30 tests i.p.v. PowerShell
+3. ✅ OpenAPI spec — 19 endpoints, 15 schemas
+4. ✅ Centrale validatie — `validate.js` met lazy rule evaluation
+5. ⬜ **ESLint + Prettier config** — 1 uur werk, direct effect op code-kwaliteit
+6. ⬜ **Centrale error wrapper** — `apiCall()` vervangt 8× try/catch, 30 minuten
+7. ⬜ **`tsconfig.json` + `type: module` checks** — basis voor TS migratie, 15 minuten
