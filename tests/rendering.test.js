@@ -13,7 +13,7 @@ vi.mock('../assets/config.js', () => ({
   configReady: Promise.resolve(),
 }));
 
-import { showNotice, showModal, hideModal, askConfirm, resolveConfirm, trapFocus } from '../assets/render.js';
+import { showNotice, showModal, hideModal, askConfirm, resolveConfirm, trapFocus, renderKanban, renderCalendar, renderSummary } from '../assets/render.js';
 import { store } from '../assets/store.js';
 
 function setupDOM() {
@@ -38,6 +38,25 @@ function setupDOM() {
         <button id="confirm-ok-button"></button>
       </div>
     </div>
+    <div class="filter-bar">
+      <input id="search-input" type="search">
+      <select id="filter-user"><option value="">Alle</option><option value="1">Anna</option></select>
+      <select id="filter-status"><option value="">Alle</option></select>
+      <select id="filter-type"><option value="">Alle</option></select>
+      <select id="filter-priority"><option value="">Alle</option></select>
+    </div>
+    <div id="view-kanban"><div id="kanban-columns"></div></div>
+    <div id="view-calendar" style="display:none"><div id="calendar-list"></div></div>
+    <div id="view-summary" style="display:none">
+      <strong id="open-dossiers-count">0</strong>
+      <strong id="overdue-count" style="color:var(--overdue)">0</strong>
+      <strong id="overdue-week-count" style="color:var(--overdue)">0</strong>
+      <strong id="due-soon-count" style="color:var(--warning)">0</strong>
+      <strong id="client-wait-count">0</strong>
+      <strong id="avg-progress-count">0%</strong>
+      <ul id="summary-users"></ul>
+      <ul id="summary-types"></ul>
+    </div>
     <button id="outside-btn">Outside</button>
   `;
 }
@@ -45,6 +64,8 @@ function setupDOM() {
 beforeEach(() => {
   setupDOM();
   store.pendingConfirmResolve = null;
+  store.tasks = [];
+  store.users = [];
 });
 
 describe('showModal / hideModal', () => {
@@ -118,8 +139,8 @@ describe('showNotice', () => {
 });
 
 describe('askConfirm / resolveConfirm', () => {
-  it('shows confirm modal and returns promise', async () => {
-    const promise = askConfirm('Weet je het zeker?', { okText: 'Ja' });
+  it('shows confirm modal and returns promise', () => {
+    askConfirm('Weet je het zeker?', { okText: 'Ja' });
     expect(document.getElementById('confirm-modal').style.display).toBe('flex');
     expect(document.getElementById('confirm-text').textContent).toBe('Weet je het zeker?');
     expect(document.getElementById('confirm-ok-button').textContent).toBe('Ja');
@@ -144,6 +165,191 @@ describe('askConfirm / resolveConfirm', () => {
     askConfirm('test');
     resolveConfirm(true);
     expect(store.pendingConfirmResolve).toBeNull();
+  });
+});
+
+function makeTask(overrides = {}) {
+  return {
+    id: overrides.id ?? 1,
+    title: overrides.title ?? 'Test taak',
+    status: overrides.status ?? 'In voorbereiding',
+    deadline: overrides.deadline ?? null,
+    userId: overrides.userId ?? null,
+    notes: overrides.notes ?? '[[DOSSIER_META]]{"client":"X BV"}',
+    user: overrides.user ?? '',
+    meta: overrides.meta ?? { client: 'X BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 50, note: '' },
+  };
+}
+
+describe('renderKanban', () => {
+  it('shows empty message when no tasks exist', () => {
+    renderKanban();
+    const el = document.getElementById('kanban-columns');
+    expect(el.querySelector('.empty-state')).toBeTruthy();
+    expect(el.textContent).toContain('Nog geen dossiers');
+  });
+
+  it('shows filter message when tasks exist but none match', () => {
+    store.tasks = [makeTask({ id: 1 })];
+    document.getElementById('search-input').value = 'onmogelijk-filter';
+    renderKanban();
+    const el = document.getElementById('kanban-columns');
+    expect(el.querySelector('.empty-state')).toBeTruthy();
+    expect(el.textContent).toContain('Geen dossiers gevonden');
+  });
+
+  it('renders columns for each status with correct count', () => {
+    store.tasks = [
+      makeTask({ id: 1, status: 'In voorbereiding' }),
+      makeTask({ id: 2, status: 'In voorbereiding' }),
+      makeTask({ id: 3, status: 'Uitvoeren' }),
+    ];
+    renderKanban();
+    const columns = document.querySelectorAll('.column');
+    expect(columns.length).toBe(4);
+    const h3s = Array.from(columns).map(c => c.querySelector('h3').textContent);
+    expect(h3s.find(h => h.startsWith('In voorbereiding'))).toContain('(2)');
+    expect(h3s.find(h => h.startsWith('Uitvoeren'))).toContain('(1)');
+    expect(h3s.find(h => h.startsWith('Afgerond'))).toContain('(0)');
+  });
+
+  it('sorts tasks by deadline within a column', () => {
+    store.tasks = [
+      makeTask({ id: 1, deadline: '2026-12-31', meta: { client: 'C', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
+      makeTask({ id: 2, deadline: '2026-06-01', meta: { client: 'A', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
+      makeTask({ id: 3, deadline: '2026-09-15', meta: { client: 'B', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
+    ];
+    renderKanban();
+    const cards = document.querySelectorAll('.column:first-child .card-title');
+    const clients = Array.from(cards).map(c => c.textContent.trim());
+    expect(clients).toEqual(['A', 'B', 'C']);
+  });
+
+  it('renders card details: title, dossierType, priority, buttons', () => {
+    store.tasks = [makeTask({ id: 42 })];
+    renderKanban();
+    const card = document.querySelector('.card');
+    expect(card).toBeTruthy();
+    expect(card.innerHTML).toContain('Test taak');
+    expect(card.innerHTML).toContain('Advies');
+    expect(card.innerHTML).toContain('Normaal');
+    expect(card.querySelector('[data-on="edit-task"][data-id="42"]')).toBeTruthy();
+    expect(card.querySelector('[data-on="delete-task"][data-id="42"]')).toBeTruthy();
+  });
+
+  it('shows user name and note on card', () => {
+    store.users = [{ id: 1, name: 'Anna' }];
+    store.tasks = [makeTask({ id: 1, userId: 1, user: 'Anna', meta: { client: 'X BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: 'Let op deadline' } })];
+    renderKanban();
+    const card = document.querySelector('.card');
+    expect(card.textContent).toContain('Anna');
+    expect(card.textContent).toContain('Let op deadline');
+  });
+});
+
+describe('renderCalendar', () => {
+  it('shows empty message when no tasks', () => {
+    renderCalendar();
+    const list = document.getElementById('calendar-list');
+    expect(list.textContent).toContain('Geen termijnen gevonden');
+  });
+
+  it('excludes completed tasks', () => {
+    store.tasks = [
+      makeTask({ id: 1, status: 'Afgerond', deadline: '2026-06-01', meta: { client: 'Afgerond BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
+      makeTask({ id: 2, status: 'In voorbereiding', deadline: '2026-06-15', meta: { client: 'Actief BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
+    ];
+    renderCalendar();
+    const list = document.getElementById('calendar-list');
+    expect(list.textContent).not.toContain('Afgerond');
+    expect(list.textContent).toContain('Actief BV');
+  });
+
+  it('sorts tasks by deadline ascending', () => {
+    vi.setSystemTime(new Date('2026-06-01'));
+    store.tasks = [
+      makeTask({ id: 1, deadline: '2026-06-15', meta: { client: 'Late BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
+      makeTask({ id: 2, deadline: '2026-06-01', meta: { client: 'Early BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
+    ];
+    renderCalendar();
+    const items = document.querySelectorAll('#calendar-list .card');
+    expect(items[0].textContent).toContain('Early BV');
+    expect(items[1].textContent).toContain('Late BV');
+    vi.useRealTimers();
+  });
+
+  it('renders deadline, client, title, user, type, priority', () => {
+    vi.setSystemTime(new Date('2026-06-01'));
+    store.tasks = [makeTask({ id: 1, deadline: '2026-06-15', userId: 1, user: 'Anna', meta: { client: 'BV X', dossierNumber: '', dossierType: 'Advies', priority: 'Hoog', progress: 0, note: '' } })];
+    renderCalendar();
+    const html = document.getElementById('calendar-list').innerHTML;
+    expect(html).toContain('BV X');
+    expect(html).toContain('Test taak');
+    expect(html).toContain('Anna');
+    expect(html).toContain('Advies');
+    expect(html).toContain('Hoog');
+    vi.useRealTimers();
+  });
+});
+
+describe('renderSummary', () => {
+  it('shows zeros when no tasks', () => {
+    renderSummary();
+    expect(Number(document.getElementById('open-dossiers-count').innerText)).toBe(0);
+    expect(Number(document.getElementById('overdue-count').innerText)).toBe(0);
+    expect(document.getElementById('avg-progress-count').innerText).toBe('0%');
+  });
+
+  it('counts open and overdue tasks', () => {
+    vi.setSystemTime(new Date('2026-06-15'));
+    store.tasks = [
+      makeTask({ id: 1, status: 'Afgerond', deadline: '2026-01-01' }),
+      makeTask({ id: 2, status: 'In voorbereiding', deadline: '2026-06-16' }),
+      makeTask({ id: 3, status: 'In voorbereiding', deadline: '2026-06-25' }),
+      makeTask({ id: 4, status: 'Uitvoeren', deadline: '2026-05-01' }),
+    ];
+    renderSummary();
+    expect(Number(document.getElementById('open-dossiers-count').innerText)).toBe(3);
+    expect(Number(document.getElementById('overdue-count').innerText)).toBe(1);
+    expect(Number(document.getElementById('due-soon-count').innerText)).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('counts tasks waiting at client', () => {
+    store.tasks = [
+      makeTask({ id: 1, status: 'Bij klant' }),
+      makeTask({ id: 2, status: 'In voorbereiding' }),
+    ];
+    renderSummary();
+    expect(Number(document.getElementById('client-wait-count').innerText)).toBe(1);
+  });
+
+  it('shows average progress', () => {
+    store.tasks = [
+      makeTask({ id: 1, status: 'In voorbereiding', meta: { client: '', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 40, note: '' } }),
+      makeTask({ id: 2, status: 'Uitvoeren', meta: { client: '', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 80, note: '' } }),
+    ];
+    renderSummary();
+    expect(document.getElementById('avg-progress-count').innerText).toBe('60%');
+  });
+
+  it('counts tasks per user and dossier type', () => {
+    store.tasks = [
+      makeTask({ id: 1, status: 'In voorbereiding', user: 'Anna', meta: { client: '', dossierNumber: '', dossierType: 'IB', priority: 'Normaal', progress: 0, note: '' } }),
+      makeTask({ id: 2, status: 'In voorbereiding', user: 'Anna', meta: { client: '', dossierNumber: '', dossierType: 'VPB', priority: 'Normaal', progress: 0, note: '' } }),
+      makeTask({ id: 3, status: 'In voorbereiding', user: 'Bram', meta: { client: '', dossierNumber: '', dossierType: 'IB', priority: 'Normaal', progress: 0, note: '' } }),
+    ];
+    renderSummary();
+    const usersHtml = document.getElementById('summary-users').innerHTML;
+    const typesHtml = document.getElementById('summary-types').innerHTML;
+    expect(usersHtml).toContain('Anna');
+    expect(usersHtml).toContain('Bram');
+    const annaCount = usersHtml.match(/Anna<\/span><strong>(\d+)/);
+    expect(annaCount).toBeTruthy();
+    expect(Number(annaCount[1])).toBe(2);
+    const ibCount = typesHtml.match(/IB<\/span><strong>(\d+)/);
+    expect(ibCount).toBeTruthy();
+    expect(Number(ibCount[1])).toBe(2);
   });
 });
 
