@@ -130,16 +130,16 @@ body {
 }
 .user-dropdown-trigger:hover { opacity: 1; background: rgba(255,255,255,0.1); }
 .dropdown-menu {
-  display: none; position: absolute; right: 0; top: calc(100% + 4px);
+  display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px);
   background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-  min-width: 140px; z-index: 100; overflow: hidden;
+  z-index: 100; overflow: hidden;
 }
 .dropdown-menu.open { display: block; }
 .dropdown-item {
   display: block; width: 100%; padding: 8px 16px;
   background: none; border: none; color: var(--text);
-  font-size: var(--font-sm); cursor: pointer; text-align: left;
+  font-size: var(--font-sm); cursor: pointer; text-align: center;
 }
 .dropdown-item:hover { background: var(--hover-bg); }
 
