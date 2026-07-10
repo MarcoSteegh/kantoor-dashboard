@@ -1,15 +1,26 @@
+/** @type {string} */
 export const API_BASE = '/kantoor-dashboard';
+/** @type {boolean} */
 export const debugMode = new URLSearchParams(window.location.search).has('debug');
 
+/** @type {string[]} */
 export let STATUSES = [];
+/** @type {string[]} */
 export let PRIORITIES = [];
+/** @type {string[]} */
 export let dossierTypes = [];
+/** @type {string[]} */
 export let planningTypes = [];
+/** @type {string[]} */
 export let planningStatuses = [];
+/** @type {import('./store.js').TaskMeta} */
 export let defaultMeta = Object.freeze({ client: '', dossierNumber: '', dossierType: '', priority: '', progress: 0, note: '' });
+/** @type {Object<string, {code: string, label: string}>} */
 export let PLANNING_TYPE_CFG = {};
+/** @type {Object<string, {label: string, class: string}>} */
 export let PLANNING_STATUS_CFG = {};
 
+/** @type {Promise<void>} */
 export const configReady = (async () => {
   try {
     const res = await fetch(API_BASE + '/api/app-config.php');

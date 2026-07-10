@@ -5,10 +5,11 @@
     "moduleResolution": "bundler",
     "strict": false,
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["assets/**/*.js", "tests/**/*.js"],
   "exclude": ["dist", "coverage", "node_modules"]

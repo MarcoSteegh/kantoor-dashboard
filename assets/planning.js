@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.js';
 import { escapeText, formatDateNL, getDueMeta, getSortedUsers } from './utils.js';
 import { store } from './store.js';

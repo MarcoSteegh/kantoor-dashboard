@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { API_BASE, configReady } from './config.js';
 import { store } from './store.js';
 import { showNotice, hideModal, closeModal, closeUsersModal, closeAboutModal, closeAuditModal, resolveConfirm, hydrateTask, fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, renderKanban, renderCalendar, renderSummary, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, openAuditModal, clearAuditLog, loadAudit, addUserFromModule, removeUserFromModule, trapFocus, rebuildReassignSelect } from './render.js';

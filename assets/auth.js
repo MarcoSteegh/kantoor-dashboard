@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { API_BASE } from './config.js';
 import { store } from './store.js';
 import { showModal, hideModal } from './render.js';

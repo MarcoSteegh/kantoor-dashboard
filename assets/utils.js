@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { dossierTypes, PRIORITIES, debugMode } from './config.js';
 import { store } from './store.js';
 

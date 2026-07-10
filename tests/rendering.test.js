@@ -1,3 +1,4 @@
+// @ts-nocheck
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { API_BASE, debugMode, STATUSES, PRIORITIES, dossierTypes, defaultMeta } from './config.js';
 import { escapeText, formatDateNL, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, normalizeSearchText, getSortedUsers, parseDateOnly } from './utils.js';
 import { required, maxLength, minLength, validate } from './validate.js';
