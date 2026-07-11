@@ -73,7 +73,6 @@ Begin bij de laag met minste DOM-koppeling:
 ## 🟡 Fase 2 — Stabiliteit & kwaliteit (week 3-6)
 
 ### 2.1 PHP laag opschonen
-- Vervang raw SQL door Doctrine DBAL (minimale footprint, prepared statements ingebouwd)
 - Centrale input-validatie laag ipv per endpoint
 - PHPStan level 5 als harde eis
 - Response format afdwingen via trait/base class (`ok: bool`, `error?: string`)

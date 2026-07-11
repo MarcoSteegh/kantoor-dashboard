@@ -40,3 +40,24 @@ jobs:
 
       - run: composer install --no-interaction --no-progress
       - run: vendor/bin/phpstan analyse --no-progress
+
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate backup PowerShell scripts
+        run: |
+          sudo apt-get update && sudo apt-get install -y pwsh
+          pwsh -NoProfile -Command "
+            \$errors = 0
+            foreach (\$file in @('backup.ps1', 'scripts/test_restore.ps1')) {
+              try {
+                \$ast = [System.Management.Automation.Language.Parser]::ParseFile(\$file, [ref] \$null, [ref] \$null)
+                Write-Output \"OK: \$file\"
+              } catch {
+                Write-Error \"PARSE ERROR: \$file — \$_\"
+                \$errors++
+              }
+            }
+            if (\$errors -gt 0) { exit 1 }
+          "
