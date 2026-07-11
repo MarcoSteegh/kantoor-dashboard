@@ -20,11 +20,11 @@ handleApiRequest(function($method, $query, $body) {
         if ($method === 'POST') {
             $error = collectErrors([
                 validateString($body['title'] ?? null, 'Titel', TITLE_MAX),
-                validateString($body['dossier_id'] ?? '', 'Dossiernummer', 50),
+                validateString($body['dossier_id'] ?? '', 'Dossiernummer', 50, false),
                 validateDateFormat($body['deadline'] ?? null, 'Y-m-d', 'Deadline'),
                 validateInArray($body['status'] ?? null, VALID_STATUSES, 'Status'),
             ]);
-            if ($error) return ['ok' => false, 'error' => $error];
+            if ($error) return error($error);
 
             $title = mb_substr(trim($body['title']), 0, TITLE_MAX);
             $status = $body['status'];
@@ -50,24 +50,22 @@ handleApiRequest(function($method, $query, $body) {
 
             logAudit($pdo, 'create', 'task', $id, "Dossier '$title' aangemaakt (status: $status)");
 
-            return ['ok' => true, 'data' => $newTask];
+            return ok($newTask);
         }
 
         // PUT — dossier bijwerken
         if ($method === 'PUT') {
             $id = $query['id'] ?? null;
-            if (!$id) {
-                return ['ok' => false, 'error' => 'ID ontbreekt.'];
-            }
+            if (!$id) return error('ID ontbreekt.');
 
             if (array_key_exists('status', $body)) {
-                $error = validateInArray($body['status'], VALID_STATUSES, 'status');
-                if ($error) return ['ok' => false, 'error' => $error];
+                $error = validateInArray($body['status'], VALID_STATUSES, 'Status');
+                if ($error) return error($error);
             }
 
             if (array_key_exists('deadline', $body)) {
-                $error = validateDateFormat($body['deadline'], 'Y-m-d', 'deadline');
-                if ($error) return ['ok' => false, 'error' => $error];
+                $error = validateDateFormat($body['deadline'], 'Y-m-d', 'Deadline');
+                if ($error) return error($error);
             }
 
             $fields = [];
@@ -75,7 +73,7 @@ handleApiRequest(function($method, $query, $body) {
 
             if (array_key_exists('title', $body)) {
                 $error = validateString($body['title'] ?? '', 'Titel', TITLE_MAX);
-                if ($error) return ['ok' => false, 'error' => $error];
+                if ($error) return error($error);
                 $fields[] = 'title = ?';
                 $params[] = trim($body['title']);
             }
@@ -102,9 +100,7 @@ handleApiRequest(function($method, $query, $body) {
                 $params[] = $body['dossier_id'];
             }
 
-            if (empty($fields)) {
-                return ['ok' => false, 'error' => 'Geen velden om bij te werken.'];
-            }
+            if (empty($fields)) return error('Geen velden om bij te werken.');
 
             // Oude waarden ophalen voor audit-log
             $oldStmt = $pdo->prepare('SELECT title, status, deadline, user_id, notes, dossier_id FROM tasks WHERE id = ?');
@@ -131,15 +127,13 @@ handleApiRequest(function($method, $query, $body) {
             $summary = $changed ? 'Dossier #' . $id . ' gewijzigd: ' . implode(', ', $changed) : 'Dossier #' . $id . ' bijgewerkt (geen zichtbare wijziging)';
             logAudit($pdo, 'update', 'task', (int)$id, $summary);
 
-            return ['ok' => true];
+            return ok();
         }
 
         // DELETE — dossier verwijderen
         if ($method === 'DELETE') {
             $id = $query['id'] ?? null;
-            if (!$id) {
-                return ['ok' => false, 'error' => 'ID ontbreekt.'];
-            }
+            if (!$id) return error('ID ontbreekt.');
 
             $titleStmt = $pdo->prepare('SELECT title FROM tasks WHERE id = ?');
             $titleStmt->execute([(int)$id]);
@@ -149,12 +143,12 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute([(int)$id]);
 
             if ($stmt->rowCount() === 0) {
-                return ['ok' => false, 'error' => 'Taak niet gevonden.'];
+                return error('Taak niet gevonden.');
             }
 
             $delTitle = $delTask ? $delTask['title'] : 'onbekend';
             logAudit($pdo, 'delete', 'task', (int)$id, "Dossier '$delTitle' verwijderd");
-            return ['ok' => true];
+            return ok();
         }
 
         // GET — taken ophalen (met medewerkernaam via JOIN, met paginatie)
@@ -202,9 +196,9 @@ handleApiRequest(function($method, $query, $body) {
         }
         unset($row);
 
-        return ['ok' => true, 'data' => $rows, 'total' => $total, 'page' => $page, 'limit' => $limit];
+        return paginated($rows, $total, $page, $limit);
     } catch (PDOException $e) {
         error_log('tasks.php DB-fout: ' . $e->getMessage());
-        return ['ok' => false, 'error' => 'Databasefout.'];
+        return error('Databasefout.');
     }
 });

@@ -8,6 +8,6 @@
         "phpstan/phpstan": "^2.0"
     },
     "scripts": {
-        "lint": "phpstan analyse api --level 2"
+        "lint": "phpstan analyse api --level 5"
     }
 }

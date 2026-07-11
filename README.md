@@ -136,7 +136,7 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (31)
+npm test          # Vitest unit tests (93)
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump
 ```

@@ -6,23 +6,39 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 61 tests |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 93 tests |
 | Security | 🟢 8/10 | password_hash, prepared statements, sessions, CORS |
 | API-design | 🟡 7/10 | RESTful, consistent, maar geen contract-validatie |
 | ESLint/consistentie | 🟡 6/10 | Geen ESLint, geen Prettier, code-stijl is informeel |
-| Backend-architectuur | 🟡 6/10 | Raw SQL in handlers, geen query builder, geen DI |
-| Testdekking | 🟡 5/10 | 61 tests maar **0 frontend-rendering tests**, dekking scheef |
-| Frontend-architectuur | 🔴 4/10 | `render.js` spaghetti, geen component-model, dynamische imports |
+| Backend-architectuur | 🟡 6/10 | PHPStan level 5, response helpers (`ok()`/`error()`/`paginated()`), centrale validatie |
+| Testdekking | 🟡 7/10 | 93 tests (31 app + 32 rendering + 30 api) — frontend-rendering tests toegevoegd |
+| Frontend-architectuur | 🟡 6/10 | Lit componenten (`kc-task-modal`, `kc-kanban-board`, `kc-calendar-list`, `kc-summary-panel`, `kc-clients-list`, `kc-client-detail`), `render.js` gereduceerd |
 | Type safety | 🔴 2/10 | Geen TypeScript in 2026 — grootste risico bij teamgroei |
 
-## ✅ Gereed
+## ✅ Gereed — Fase 1 & 2
 
-- CI/CD: GitHub Actions (`npm test`, `npm run build`, PHPStan level 2)
-- API-integratietests: 30 tests, edge cases, auth, validatie
-- OpenAPI spec: 19 endpoints, 15 schemas (`openapi.yaml`)
-- Centrale frontend validatie: `validate.js` (required, maxLength, email, etc.)
-- KVK-nummer verwijderd, geboortedatum toegevoegd
-- UI polish: dark toggle, loading spinner, modal fade-in
+### Fase 1 — Korte termijn
+- ✅ CI/CD: GitHub Actions (`npm test`, `npm run build`, PHPStan level 2 → level 5)
+- ✅ API-integratietests: 30 tests, edge cases, auth, validatie
+- ✅ OpenAPI spec: 19 endpoints, 15 schemas (`openapi.yaml`)
+- ✅ Centrale frontend validatie: `validate.js` (required, maxLength, email, etc.)
+- ✅ KVK-nummer verwijderd, geboortedatum toegevoegd
+- ✅ UI polish: dark toggle, loading spinner, modal fade-in
+- ✅ ESLint + Prettier config — `eslint.config.mjs`, `.prettierrc`, npm scripts, CI check
+- ✅ Centrale error wrapper — `apiCall(fn, context, successMsg)`, 10+ try/catch vervangen
+- ✅ `tsconfig.json` — `allowJs`, `strict: false`, `checkJs: true`, klaar voor TS-migratie
+- ✅ Frontend-rendering tests — 32 tests voor Kanban, calendar, summary, modals, focus trap
+
+### Fase 2 — Stabiliteit & kwaliteit
+- ✅ **2.1 PHP laag opschonen** — response helpers (`ok()`/`error()`/`paginated()`) in `apiRequest.php`, centrale `validate.php` functies (`validateEmail`, `validatePassword`, `validateExists`), alle 10 endpoints gerefactored, audit logging toegevoegd aan `planning.php`, PHPStan level 5
+- ✅ **2.2 Component-model (frontend)** — Lit geïnstalleerd, 6 componenten gebouwd:
+  - `kc-task-modal` — vervangt task-modal CRUD logica
+  - `kc-kanban-board` — vervangt kanban rendering met drag-and-drop
+  - `kc-calendar-list` — vervangt calendar rendering
+  - `kc-summary-panel` — vervangt managementoverzicht metrics
+  - `kc-clients-list` — vervangt client list rendering
+  - `kc-client-detail` — vervangt client detail modal rendering
+  - Oude `render.js` functies gereduceerd tot delegatie-wrappers per component
 
 ---
 
@@ -73,6 +89,13 @@ Opties:
 - Genereer TypeScript types uit `openapi.yaml` via `openapi-typescript`
 - Valideer responses in tests tegen schema (bv. `@serenity-js/assertions`)
 - Optioneel: server-side validatie via `league/openapi-psr7-validator`
+
+### 2.4 Planning view migreren
+- `planning.js` functies migreren naar Lit componenten
+- Planninglijst, jaaroverzicht, planning-modal
+
+### 2.5 Oude render functies definitief opruimen
+- `render.js` functies die nu pure delegatie zijn kunnen worden geïnlined in `app.js`
 
 ---
 

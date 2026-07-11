@@ -24,13 +24,7 @@ handleApiRequest(function($method, $query, $body) {
 
             $count = $pdo->query('SELECT COUNT(*) FROM audit_log')->fetchColumn();
 
-            return [
-                'ok' => true,
-                'data' => $rows,
-                'total' => (int)$count,
-                'page' => $page,
-                'limit' => $limit
-            ];
+            return paginated($rows, (int)$count, $page, $limit);
         }
 
         if ($method === 'DELETE') {
@@ -44,12 +38,12 @@ handleApiRequest(function($method, $query, $body) {
 
             logAudit($pdo, 'delete', 'audit_log', null, "Auditlogboek gewist door $adminName ($oldCount regels verwijderd)");
 
-            return ['ok' => true, 'data' => ['verwijderd' => $oldCount]];
+            return ok(['verwijderd' => $oldCount]);
         }
 
-        return ['ok' => false, 'error' => 'Methode niet toegestaan.'];
+        return error('Methode niet toegestaan.');
     } catch (PDOException $e) {
         error_log('audit.php DB-fout: ' . $e->getMessage());
-        return ['ok' => false, 'error' => 'Databasefout.'];
+        return error('Databasefout.');
     }
 });

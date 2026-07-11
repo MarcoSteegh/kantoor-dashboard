@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { API_BASE, debugMode, STATUSES, PRIORITIES, dossierTypes, defaultMeta } from './config.js';
-import { escapeText, formatDateNL, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, normalizeSearchText, getSortedUsers, parseDateOnly } from './utils.js';
-import { required, maxLength, minLength, validate } from './validate.js';
+import { escapeText, formatDateNL, getDueMeta, normalizeMeta, parseTaskMeta, normalizeSearchText, parseDateOnly, getSortedUsers } from './utils.js';
+import { maxLength, minLength, validate } from './validate.js';
 import { store } from './store.js';
 import { apiRequest } from './api.js';
 
@@ -203,184 +203,29 @@ function getFilteredTasks() {
 }
 
 export function renderKanban() {
-  const container = document.getElementById('kanban-columns');
-  const fragment = document.createDocumentFragment();
+  const el = document.getElementById('kanban-columns');
+  if (!el) return;
   const filtered = getFilteredTasks();
-  const now = new Date();
-
-  if (!filtered.length) {
-    const msg = document.createElement('p');
-    msg.className = 'empty-state';
-    msg.textContent = store.tasks.length
-      ? 'Geen dossiers gevonden. Pas de filters aan.'
-      : 'Nog geen dossiers. Klik op "+ Nieuw dossier" om te beginnen.';
-    container.replaceChildren(msg);
-    return;
-  }
-
-  const tasksByStatus = {};
-  STATUSES.forEach(s => { tasksByStatus[s] = []; });
-  filtered.forEach(t => {
-    if (!tasksByStatus[t.status]) tasksByStatus[t.status] = [];
-    tasksByStatus[t.status].push(t);
-  });
-
-  STATUSES.forEach(status => {
-    const col = document.createElement('div');
-    col.className = 'column';
-    col.dataset.status = status;
-    const colTasks = tasksByStatus[status] || [];
-    colTasks.sort((a, b) => (parseDateOnly(a.deadline) || 0) - (parseDateOnly(b.deadline) || 0));
-    col.innerHTML = `<h3>${escapeText(status)} (${colTasks.length})</h3>`;
-
-    col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drag-over'); });
-    col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
-    col.addEventListener('drop', async (e) => {
-      e.preventDefault();
-      col.classList.remove('drag-over');
-      const taskId = Number(e.dataTransfer.getData('text/plain'));
-      const newStatus = col.dataset.status;
-      const task = store.tasks.find(t => t.id === taskId);
-      if (!task || task.status === newStatus) return;
-      const oldStatus = task.status;
-      task.status = newStatus;
-      (await import('./app.js')).refreshViews();
-      try {
-        await apiRequest('PUT', `${API_BASE}/api/tasks.php?id=${taskId}`, { title: task.title, status: newStatus, deadline: task.deadline, user_id: task.userId, notes: task.notes });
-      } catch (e) {
-        task.status = oldStatus;
-        (await import('./app.js')).refreshViews();
-        showNotice('Fout bij status wijzigen: ' + e.message, 'error');
-      }
-    });
-
-    colTasks.forEach(t => {
-      const due = getDueMeta(t, now);
-      const meta = normalizeMeta(t.meta);
-      const card = document.createElement('div');
-      card.className = `card ${due.stateClass || ''} priority-${meta.priority}`;
-      card.draggable = true;
-      card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(t.id)); card.classList.add('dragging'); });
-      card.addEventListener('dragend', () => card.classList.remove('dragging'));
-      card.innerHTML = `
-        <div class="card-header">
-          <div>
-            <div class="card-title">${escapeText(meta.client || t.title)}</div>
-            <div class="card-subtitle">${escapeText(t.title)}</div>
-          </div>
-          <small>${escapeText(t.user || 'Ongekoppeld')}</small>
-        </div>
-        <div class="pill-row">
-          <span class="pill">${escapeText(meta.dossierType)}</span>
-          <span class="pill priority-${escapeText(meta.priority)}">${escapeText(meta.priority)}</span>
-          ${meta.dossierNumber ? `<span class="pill">${escapeText(meta.dossierNumber)}</span>` : ''}
-        </div>
-        <div class="card-meta"><strong>Deadline:</strong> ${escapeText(due.formattedDeadline || 'geen datum')} ${due.message ? `- ${escapeText(due.message)}` : ''}</div>
-        <div class="card-meta"><strong>Notitie:</strong> ${escapeText(meta.note || 'geen')}</div>
-        <div class="card-actions">
-          <button class="btn-sm" data-on="edit-task" data-id="${t.id}">Bewerken</button>
-          <button class="btn-sm" data-on="delete-task" data-id="${t.id}">Verwijderen</button>
-        </div>
-      `;
-      col.appendChild(card);
-    });
-
-    fragment.appendChild(col);
-  });
-
-  container.replaceChildren(fragment);
+  el.tasks = filtered;
+  if (el.requestUpdate) return el.requestUpdate();
 }
 
 export function renderCalendar() {
-  const list = document.getElementById('calendar-list');
+  const el = document.getElementById('calendar-list');
+  if (!el) return;
   const dueTasks = getFilteredTasks()
     .filter(t => t.status !== 'Afgerond')
     .sort((a, b) => (parseDateOnly(a.deadline) || 0) - (parseDateOnly(b.deadline) || 0));
-
-  if (!dueTasks.length) {
-    list.replaceChildren();
-    const p = document.createElement('p');
-    p.textContent = 'Geen termijnen gevonden.';
-    list.appendChild(p);
-    return;
-  }
-
-  const now = new Date();
-  const ul = document.createElement('ul');
-  ul.style.listStyle = 'none';
-  ul.style.padding = '0';
-  const fragment = document.createDocumentFragment();
-
-  dueTasks.forEach(t => {
-    const due = getDueMeta(t, now);
-    const meta = normalizeMeta(t.meta);
-    const li = document.createElement('li');
-    li.className = `card ${due.stateClass || ''}`;
-    li.innerHTML = `
-      <div class="card-header">
-        <span><strong>${escapeText(due.formattedDeadline)}</strong> - ${escapeText(meta.client || t.title)}</span>
-        <small>${escapeText(due.message)}</small>
-      </div>
-      <div class="card-meta">${escapeText(t.title)} - ${escapeText(t.user || 'Ongekoppeld')} - ${escapeText(meta.dossierType)} - ${escapeText(meta.priority)}</div>
-    `;
-    fragment.appendChild(li);
-  });
-
-  ul.appendChild(fragment);
-  list.replaceChildren(ul);
-}
-
-function renderCountList(id, counts) {
-  const el = document.getElementById(id);
-  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'nl'));
-  if (!entries.length) entries.push(['Geen gegevens', 0]);
-  const fragment = document.createDocumentFragment();
-  entries.forEach(([label, count]) => {
-    const li = document.createElement('li');
-    const span = document.createElement('span');
-    span.textContent = label;
-    const strong = document.createElement('strong');
-    strong.textContent = String(count);
-    li.appendChild(span);
-    li.appendChild(strong);
-    fragment.appendChild(li);
-  });
-  el.replaceChildren(fragment);
+  el.tasks = dueTasks;
+  if (el.requestUpdate) return el.requestUpdate();
 }
 
 export function renderSummary() {
-  const today = new Date();
+  const el = document.getElementById('summary-panel');
+  if (!el) return;
   const active = getFilteredTasks().filter(t => t.status !== 'Afgerond');
-  let overdueCount = 0, overdueWeekCount = 0, dueSoonCount = 0, clientWaitCount = 0;
-  let totalProgress = 0;
-  const userCounts = {};
-  const typeCounts = {};
-
-  active.forEach(t => {
-    const due = getDueMeta(t, today);
-    if (due.daysLeft != null) {
-      if (due.daysLeft < 0) {
-        overdueCount++;
-        if (due.daysLeft < -7) overdueWeekCount++;
-      } else if (due.daysLeft <= 3) {
-        dueSoonCount++;
-      }
-    }
-    if (t.status === 'Bij klant') clientWaitCount++;
-    totalProgress += normalizeMeta(t.meta).progress;
-    userCounts[t.user] = (userCounts[t.user] || 0) + 1;
-    const dt = normalizeMeta(t.meta).dossierType;
-    typeCounts[dt] = (typeCounts[dt] || 0) + 1;
-  });
-
-  document.getElementById('open-dossiers-count').innerText = active.length;
-  document.getElementById('overdue-count').innerText = overdueCount;
-  document.getElementById('overdue-week-count').innerText = overdueWeekCount;
-  document.getElementById('due-soon-count').innerText = dueSoonCount;
-  document.getElementById('client-wait-count').innerText = clientWaitCount;
-  document.getElementById('avg-progress-count').innerText = `${active.length ? Math.round(totalProgress / active.length) : 0}%`;
-  renderCountList('summary-users', userCounts);
-  renderCountList('summary-types', typeCounts);
+  el.tasks = active;
+  if (el.requestUpdate) return el.requestUpdate();
 }
 
 let lastFocusedEl = null;
@@ -420,101 +265,30 @@ export function hideModal(modalId) {
   if (lastFocusedEl && !topModal) { lastFocusedEl.focus(); lastFocusedEl = null; }
 }
 
-export function closeModal() { hideModal('task-modal'); }
+export function closeModal() {
+  const el = document.getElementById('task-modal');
+  if (el && el.close) el.close();
+  else hideModal('task-modal');
+}
 
 export function openModal(task = null) {
-  const titleEl = document.getElementById('modal-title');
-  const meta = task ? normalizeMeta(task.meta) : normalizeMeta(defaultMeta);
-  const inputs = {
-    client: document.getElementById('dossier-client'),
-    dossierNumber: document.getElementById('dossier-number'),
-    dossierType: document.getElementById('dossier-type'),
-    priority: document.getElementById('task-priority'),
-    title: document.getElementById('task-title'),
-    status: document.getElementById('task-status'),
-    deadline: document.getElementById('task-deadline'),
-    user: document.getElementById('task-user'),
-    notes: document.getElementById('task-notes')
-  };
-
-  if (task) {
-    store.editingId = task.id;
-    titleEl.textContent = 'Dossier bewerken';
-    inputs.title.value = task.title;
-    inputs.status.value = task.status;
-    inputs.deadline.value = task.deadline || '';
-    inputs.user.value = String(task.userId || '');
-  } else {
-    store.editingId = null;
-    titleEl.textContent = 'Nieuw dossier';
-    inputs.title.value = '';
-    inputs.status.value = 'In voorbereiding';
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    inputs.deadline.value = tomorrow.toISOString().split('T')[0];
-    const defaultUser = store.users.find(u => u.name === (store.currentUser?.name || '')) || store.users[0];
-    inputs.user.value = defaultUser ? String(defaultUser.id) : '';
-  }
-
-  inputs.client.value = meta.client;
-  inputs.dossierNumber.value = meta.dossierNumber;
-  inputs.dossierType.value = meta.dossierType;
-  inputs.priority.value = meta.priority;
-  inputs.notes.value = meta.note;
-  showModal('task-modal');
+  const el = document.getElementById('task-modal');
+  if (el && el.show) { el.show(task); }
 }
 
 export function editTask(id) {
-  const task = store.tasks.find(t => t.id === id);
-  if (!task) return;
-  openModal(task);
+  const el = document.getElementById('task-modal');
+  if (el && el.editTask) el.editTask(id);
 }
 
 export async function saveTask() {
-  const title = document.getElementById('task-title').value.trim();
-  const status = document.getElementById('task-status').value;
-  const deadline = document.getElementById('task-deadline').value;
-  const userId = Number(document.getElementById('task-user').value);
-  const existingMeta = store.editingId != null ? normalizeMeta(store.tasks.find(t => t.id === store.editingId)?.meta || {}) : defaultMeta;
-  const meta = normalizeMeta({
-    client: document.getElementById('dossier-client').value,
-    dossierNumber: document.getElementById('dossier-number').value,
-    dossierType: document.getElementById('dossier-type').value,
-    priority: document.getElementById('task-priority').value,
-    progress: existingMeta.progress,
-    note: document.getElementById('task-notes').value
-  });
-
-  if (!validate(showNotice,
-    () => required(meta.client, 'Klant'),
-    () => required(title, 'Taak'),
-    () => required(deadline, 'Deadline'),
-    () => maxLength(title, 200, 'Taak'),
-    () => maxLength(meta.client, 200, 'Klant'),
-    () => maxLength(meta.dossierNumber, 50, 'Dossiernummer'),
-    () => maxLength(meta.note, 2000, 'Notitie'),
-  )) return;
-
-  const data = { title, status, deadline, user_id: userId, notes: encodeTaskNotes(meta) };
-  const isEdit = store.editingId != null;
-
-  await apiCall(async () => {
-    await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`, data);
-    const { refreshAll } = await import('./app.js');
-    await refreshAll();
-    closeModal();
-  }, 'opslaan', 'Dossier opgeslagen.');
+  const el = document.getElementById('task-modal');
+  if (el && el.save) return el.save();
 }
 
 export async function deleteTask(id) {
-  const ok = await askConfirm('Weet je zeker dat je dit dossier wilt verwijderen?', { okText: 'Verwijderen' });
-  if (!ok) return;
-
-  await apiCall(async () => {
-    await apiRequest('DELETE', `${API_BASE}/api/tasks.php?id=${id}`);
-    const { refreshAll } = await import('./app.js');
-    await refreshAll();
-  }, 'verwijderen dossiers', 'Dossier verwijderd.');
+  const el = document.getElementById('task-modal');
+  if (el && el.deleteTask) return el.deleteTask(id);
 }
 
 export function openUsersModal() {

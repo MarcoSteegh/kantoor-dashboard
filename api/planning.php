@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/validate.php';
+require_once __DIR__ . '/log.php';
 
 handleApiRequest(function($method, $query, $body) {
     $pdo = db();
@@ -43,7 +44,7 @@ handleApiRequest(function($method, $query, $body) {
                 $item['user_id'] = $item['user_id'] ? (int)$item['user_id'] : null;
                 $item['year'] = (int)$item['year'];
             }
-            return ['ok' => true, 'data' => $items];
+            return ok($items);
         }
 
         if ($action === 'users') {
@@ -61,7 +62,7 @@ handleApiRequest(function($method, $query, $body) {
                 $u['id'] = (int)$u['id'];
                 $u['count'] = (int)$u['count'];
             }
-            return ['ok' => true, 'data' => $users];
+            return ok($users);
         }
 
         if ($action === 'clients') {
@@ -82,10 +83,10 @@ handleApiRequest(function($method, $query, $body) {
             foreach ($clients as &$c) {
                 $c['id'] = (int)$c['id'];
             }
-            return ['ok' => true, 'data' => $clients];
+            return ok($clients);
         }
 
-        return ['ok' => false, 'error' => 'Onbekende action.'];
+        return error('Onbekende action.');
     }
 
     if ($method === 'POST') {
@@ -97,23 +98,33 @@ handleApiRequest(function($method, $query, $body) {
         $deadline = trim($body['deadline'] ?? '');
         $status = $body['status'] ?? 'open';
 
-        if (!in_array($type, VALID_PLANNING_TYPES)) return ['ok' => false, 'error' => 'Ongeldig type.'];
-        if (!in_array($status, VALID_PLANNING_STATUSES)) return ['ok' => false, 'error' => 'Ongeldige status.'];
-        if ($clientId <= 0) return ['ok' => false, 'error' => 'Ongeldige klant.'];
-        if ($deadline === '') return ['ok' => false, 'error' => 'Deadline is verplicht.'];
+        $errors = collectErrors([
+            $clientId > 0 ? null : 'Klant is verplicht.',
+            validateInArray($type, VALID_PLANNING_TYPES, 'Type'),
+            validateInArray($status, VALID_PLANNING_STATUSES, 'Status'),
+            $deadline !== '' ? null : 'Deadline is verplicht.',
+        ]);
+        if ($errors) return error($errors);
 
         $stmt = $pdo->prepare("INSERT INTO planning_items (client_id, year, type, user_id, deadline, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$clientId, $year, $type, $userId, $deadline, $status, $body['notes'] ?? '']);
-        return ['ok' => true, 'id' => (int)$pdo->lastInsertId()];
+        $id = (int)$pdo->lastInsertId();
+
+        logAudit($pdo, 'create', 'planning', $id, "Planningitem $type voor client $clientId ($year) aangemaakt");
+
+        return ok(['id' => $id]);
     }
 
     if ($method === 'PUT') {
         requireAuth();
         $id = (int)($query['id'] ?? 0);
-        if ($id <= 0) return ['ok' => false, 'error' => 'Ongeldig ID.'];
+        if ($id <= 0) return error('Ongeldig ID.');
 
-        if (isset($body['type']) && !in_array($body['type'], VALID_PLANNING_TYPES)) return ['ok' => false, 'error' => 'Ongeldig type.'];
-        if (isset($body['status']) && !in_array($body['status'], VALID_PLANNING_STATUSES)) return ['ok' => false, 'error' => 'Ongeldige status.'];
+        $errors = collectErrors([
+            isset($body['type']) ? validateInArray($body['type'], VALID_PLANNING_TYPES, 'Type') : null,
+            isset($body['status']) ? validateInArray($body['status'], VALID_PLANNING_STATUSES, 'Status') : null,
+        ]);
+        if ($errors) return error($errors);
 
         $fields = [];
         $params = [];
@@ -123,21 +134,27 @@ handleApiRequest(function($method, $query, $body) {
                 $params[] = $body[$f];
             }
         }
-        if (empty($fields)) return ['ok' => false, 'error' => 'Geen velden om te wijzigen.'];
+        if (empty($fields)) return error('Geen velden om te wijzigen.');
         $params[] = $id;
         $stmt = $pdo->prepare("UPDATE planning_items SET " . implode(', ', $fields) . " WHERE id = ?");
         $stmt->execute($params);
-        return ['ok' => true];
+
+        logAudit($pdo, 'update', 'planning', $id, "Planningitem #$id gewijzigd");
+
+        return ok();
     }
 
     if ($method === 'DELETE') {
         requireAuth();
         $id = (int)($query['id'] ?? 0);
-        if ($id <= 0) return ['ok' => false, 'error' => 'Ongeldig ID.'];
+        if ($id <= 0) return error('Ongeldig ID.');
         $stmt = $pdo->prepare("DELETE FROM planning_items WHERE id = ?");
         $stmt->execute([$id]);
-        return ['ok' => true];
+
+        logAudit($pdo, 'delete', 'planning', $id, "Planningitem #$id verwijderd");
+
+        return ok();
     }
 
-    return ['ok' => false, 'error' => 'Methode niet toegestaan.'];
+    return error('Methode niet toegestaan.');
 });

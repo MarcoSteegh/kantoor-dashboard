@@ -3,6 +3,21 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 
+/** @return array{ok: true, data?: mixed} */
+function ok(mixed $data = null): array {
+    return $data !== null ? ['ok' => true, 'data' => $data] : ['ok' => true];
+}
+
+/** @return array{ok: false, error: string} */
+function error(string $msg): array {
+    return ['ok' => false, 'error' => $msg];
+}
+
+/** @return array{ok: true, data: array, total: int, page: int, limit: int} */
+function paginated(array $data, int $total, int $page, int $limit): array {
+    return ['ok' => true, 'data' => $data, 'total' => $total, 'page' => $page, 'limit' => $limit];
+}
+
 function handleApiRequest(callable $callback, bool $skipCsrf = false) {
     header('Content-Type: application/json; charset=utf-8');
     header('X-Frame-Options: DENY');

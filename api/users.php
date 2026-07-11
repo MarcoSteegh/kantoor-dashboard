@@ -13,23 +13,20 @@ handleApiRequest(function($method, $query, $body) {
 
         if ($method === 'GET') {
             $stmt = $pdo->query('SELECT id, name FROM users ORDER BY name');
-            return ['ok' => true, 'data' => $stmt->fetchAll()];
+            return ok($stmt->fetchAll());
         }
 
         if ($method === 'POST') {
             requireAdmin();
 
-            $error = collectErrors([
+            $errors = collectErrors([
                 validateString($body['name'] ?? null, 'Naam', 100),
+                validatePassword($body['password'] ?? null),
             ]);
-            if ($error) return ['ok' => false, 'error' => $error];
+            if ($errors) return error($errors);
 
             $name = trim($body['name']);
-            $password = $body['password'] ?? '';
-            if (strlen($password) < 8) {
-                return ['ok' => false, 'error' => 'Wachtwoord moet minimaal 8 tekens bevatten.'];
-            }
-            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+            $passwordHash = password_hash($body['password'], PASSWORD_DEFAULT);
             $role = in_array($body['role'] ?? '', VALID_ROLES, true) ? $body['role'] : 'medewerker';
 
             $stmt = $pdo->prepare('INSERT INTO users (name, password_hash, role) VALUES (?, ?, ?)');
@@ -38,15 +35,13 @@ handleApiRequest(function($method, $query, $body) {
 
             logAudit($pdo, 'create', 'user', $userId, "Gebruiker '$name' ($role) toegevoegd");
 
-            return ['ok' => true];
+            return ok();
         }
 
         if ($method === 'DELETE') {
             requireAdmin();
             $id = $query['id'] ?? null;
-            if (!$id || !is_numeric($id)) {
-                return ['ok' => false, 'error' => 'ID ontbreekt of is ongeldig.'];
-            }
+            if (!$id || !is_numeric($id)) return error('ID ontbreekt of is ongeldig.');
 
             $nameStmt = $pdo->prepare('SELECT name FROM users WHERE id = ?');
             $nameStmt->execute([(int)$id]);
@@ -55,18 +50,16 @@ handleApiRequest(function($method, $query, $body) {
             $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
             $stmt->execute([(int)$id]);
 
-            if ($stmt->rowCount() === 0) {
-                return ['ok' => false, 'error' => 'Medewerker niet gevonden.'];
-            }
+            if ($stmt->rowCount() === 0) return error('Medewerker niet gevonden.');
 
             $delName = $delUser ? $delUser['name'] : 'onbekend';
             logAudit($pdo, 'delete', 'user', (int)$id, "Gebruiker '$delName' verwijderd");
-            return ['ok' => true];
+            return ok();
         }
 
-        return ['ok' => false, 'error' => 'Methode niet toegestaan.'];
+        return error('Methode niet toegestaan.');
     } catch (PDOException $e) {
         error_log('users.php DB-fout: ' . $e->getMessage());
-        return ['ok' => false, 'error' => 'Databasefout.'];
+        return error('Databasefout.');
     }
 });

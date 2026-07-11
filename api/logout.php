@@ -6,9 +6,7 @@ require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
 
 handleApiRequest(function($method, $query, $body) {
-    if ($method !== 'POST') {
-        return ['ok' => false, 'error' => 'Methode niet toegestaan.'];
-    }
+    if ($method !== 'POST') return error('Methode niet toegestaan.');
 
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
@@ -20,5 +18,5 @@ handleApiRequest(function($method, $query, $body) {
     }
     session_destroy();
 
-    return ['ok' => true];
+    return ok();
 }, true);

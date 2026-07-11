@@ -10,14 +10,20 @@ Gebouwd voor Windows Server + IIS + PHP.
 ### Frontend (SPA)
 | Bestand | Functie |
 |---|---|
-| `index.html` | Hoofdpagina — header, navigatie (Dossiers/Planning), filterbalk, 8 modals |
+| `index.html` | Hoofdpagina — header, navigatie (Dossiers/Planning), filterbalk, modals (met Lit component-tags) |
 | `assets/config.js` | Laadt config via `api/app-config.php` (statuses, types, prioriteiten) |
 | `assets/utils.js` | Helpers: XSS-escape, datumnotatie, meta-parsing, sorteren |
-| `assets/render.js` | Kanban (drag & drop), kalender, managementoverzicht, modals |
-| `assets/planning.js` | Planninglijst, jaaroverzicht per medewerker, klantbeheer |
+| `assets/render.js` | Delegatie-wrappers naar Lit componenten + modals, toasts, audit |
+| `assets/planning.js` | Planninglijst, jaaroverzicht per medewerker, klantbeheer (deelt naar Lit) |
 | `assets/auth.js` | Login/logout/sessieherstel |
 | `assets/app.js` | State management, tab/mode switching, event delegation, keyboard shortcuts |
 | `assets/style.css` | Volledige styling met CSS custom properties (light/dark mode) |
+| `assets/components/task-modal.js` | Lit component — taak-modal CRUD |
+| `assets/components/kanban-board.js` | Lit component — kanban colums + drag-and-drop |
+| `assets/components/calendar-list.js` | Lit component — kalenderlijst |
+| `assets/components/summary-panel.js` | Lit component — managementoverzicht |
+| `assets/components/clients-list.js` | Lit component — klantenlijst met zoeken |
+| `assets/components/client-detail.js` | Lit component — klantdetail modal
 
 ### Backend (REST API)
 | Bestand | Functie |
@@ -103,16 +109,19 @@ Gebouwd voor Windows Server + IIS + PHP.
 
 ### Tests
 - 14 PowerShell smoke tests (API endpoints + edge cases)
-- 23 Vitest unit tests (util-functies: escape, datum, meta-parsing, sorteren)
+- 93 Vitest tests (31 app + 32 rendering + 30 api):
+  - Util-functies, API-mocks, validatie
+  - Kanban rendering, calendar, summary, modals, focus trap
+  - API edge cases: auth, validatie, CRUD, rate limiting, 404
 
 ### Validatie
 - Centrale validatieconstanten in `api/validate.php`
 - Frontend haalt validatieregels op via API (geen dubbele config)
-- Server-side: stringlengte, datumformaat, enum-waardes, client-formaat (KVK, e-mail)
+- Server-side: stringlengte, datumformaat, enum-waardes, e-mail, wachtwoord, bestaat-validatie (`validateExists`)
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.3.0 — Juli 2026
+1.4.0 — Juli 2026
 
 ## Eerdere fases
 
@@ -138,3 +147,16 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - `npm run dev` (Vite dev server op poort 5173, proxy naar `/api`)
 - `npm run build` (Vite build naar `dist/`, geschikt voor deploy)
 - Tests aangepast op ESM-structuur (alle 31 passen)
+
+### 1.4 — PHP opschonen + Lit componenten
+- **Fase 2.1**: Response helpers (`ok()`/`error()`/`paginated()`) in `apiRequest.php`
+- Centrale validatie uitgebreid: `validateEmail()`, `validatePassword()`, `validateExists()`
+- Alle 10 endpoint-files gerefactored naar helpers
+- Audit logging toegevoegd aan `planning.php`
+- PHPStan level 2 → level 5
+- **Fase 2.2**: Lit component-model (6 componenten)
+- `kc-task-modal`, `kc-kanban-board`, `kc-calendar-list`, `kc-summary-panel`
+- `kc-clients-list`, `kc-client-detail`
+- render.js functies gereduceerd tot delegatie-wrappers
+- Test count: 31 → 93 tests
+- $@ts-nocheck$ toegevoegd aan alle component-files

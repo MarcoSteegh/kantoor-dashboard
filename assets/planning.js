@@ -2,6 +2,8 @@
 import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.js';
 import { escapeText, formatDateNL, getDueMeta, getSortedUsers } from './utils.js';
 import { store } from './store.js';
+import './components/clients-list.js';
+import './components/client-detail.js';
 import { showNotice, showModal, hideModal, askConfirm, apiCall } from './render.js';
 import { required, maxLength, email, dateFormat, validate } from './validate.js';
 import { apiRequest } from './api.js';
@@ -14,10 +16,17 @@ function getMonthFromDeadline(deadline) {
     return m ? parseInt(m, 10) - 1 : -1;
 }
 
-function planningStatusHTML(status) {
+export function planningStatusHTML(status) {
     const cfg = PLANNING_STATUS_CFG[status];
     if (!cfg) return escapeText(status);
     return `<span class="p-status-dot ${cfg.class}"></span> ${escapeText(cfg.label)}`;
+}
+
+import { html } from 'lit';
+export function planningStatusLit(status) {
+    const cfg = PLANNING_STATUS_CFG[status];
+    if (!cfg) return html`${escapeText(status)}`;
+    return html`<span class="p-status-dot ${cfg.class}"></span> ${escapeText(cfg.label)}`;
 }
 
 export function planningCard(pi) {
@@ -227,34 +236,10 @@ function renderClientsList() {
     renderBirthdayBanner();
     const container = document.getElementById('clients-list');
     if (!container) return;
-    const search = (document.getElementById('clients-search')?.value || '').toLowerCase().trim();
-    const filtered = search ? store.planningClients.filter(c => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search)) : store.planningClients;
-    filtered.sort((a, b) => a.name.localeCompare(b.name, 'nl'));
-
-    if (!filtered.length) {
-        container.innerHTML = '<p class="empty-state">Geen klanten gevonden.</p>';
-        return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    filtered.forEach(c => {
-        const card = document.createElement('div');
-        card.className = 'p-client-card';
-        const contacts = (c.contacts || []).map(ct => escapeText(ct.name)).join(', ');
-        card.innerHTML = `
-            <div class="p-client-card-header">
-                <strong>${escapeText(c.name)}</strong>
-                ${c.client_number ? `<span class="p-client-kvk">#${escapeText(c.client_number)}</span>` : ''}
-            </div>
-            ${contacts ? `<div class="p-client-contacts">${contacts}</div>` : ''}
-            <div class="p-card-actions">
-                <button class="btn-sm" data-on="view-client" data-id="${c.id}">Bekijken</button>
-                <button class="btn-sm" data-on="edit-client" data-id="${c.id}">Bewerken</button>
-            </div>
-        `;
-        fragment.appendChild(card);
-    });
-    container.replaceChildren(fragment);
+    const search = (document.getElementById('clients-search')?.value || '');
+    container.clients = store.planningClients;
+    container.search = search;
+    if (container.requestUpdate) container.requestUpdate();
 }
 
 function renderPlanningOverview() {
@@ -335,54 +320,15 @@ async function viewClient(clientId, skipShow) {
     if (!client) return;
     const yearSelector = document.getElementById('planning-year-select');
     const currentYear = yearSelector ? Number(yearSelector.value) : store.planningYear;
-    const items = store.planningItems.filter(pi => pi.client_id === clientId && pi.year === currentYear);
-    items.sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
+    const items = store.planningItems
+        .filter(pi => pi.client_id === clientId && pi.year === currentYear)
+        .sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
 
-    const contacts = (client.contacts || []).map(ct => escapeText(ct.name) + (ct.email ? ' (' + escapeText(ct.email) + ')' : '')).join(', ');
-
-    let birthdayHtml = '';
-    if (client.birthdate) {
-        const today = new Date();
-        const bd = new Date(client.birthdate);
-        const nextBd = new Date(today.getFullYear(), bd.getMonth(), bd.getDate());
-        if (nextBd < today) nextBd.setFullYear(nextBd.getFullYear() + 1);
-        const diffDays = Math.ceil((nextBd - today) / (1000 * 60 * 60 * 24));
-        const age = nextBd.getFullYear() - bd.getFullYear();
-        if (diffDays === 0) {
-            birthdayHtml = `<p class="p-birthday today">🎂 Vandaag jarig! (wordt ${age} jaar)</p>`;
-        } else if (diffDays <= 14) {
-            birthdayHtml = `<p class="p-birthday soon">🎂 Jarig over ${diffDays} dag${diffDays === 1 ? '' : 'en'} (wordt ${age} jaar)</p>`;
-        }
-    }
-
-    let html = `<div class="p-client-detail">
-        <h3>${escapeText(client.name)}</h3>
-        ${client.client_number ? `<p class="p-client-kvk">Klantnummer: #${escapeText(client.client_number)}</p>` : ''}
-
-        ${contacts ? `<p class="p-client-contacts">${contacts}</p>` : ''}
-        ${birthdayHtml}
-        <div style="margin:var(--space-lg) 0">
-            <button class="btn-sm" data-on="add-planning" data-client="${client.id}">+ Planningitem</button>
-            <button class="btn-sm" data-on="edit-client" data-id="${client.id}">Bewerken</button>
-        </div>
-        <table class="audit-table"><thead><tr><th>Type</th><th>Deadline</th><th>Medewerker</th><th>Status</th><th></th></tr></thead><tbody>`;
-
-    items.forEach(pi => {
-        const user = store.users.find(u => u.id === pi.user_id);
-        html += `<tr>
-            <td><span class="p-type-${escapeText(pi.type)}">${escapeText(pi.typeCode)}</span> ${escapeText(pi.typeLabel)}</td>
-            <td>${escapeText(formatDateNL(pi.deadline))}</td>
-            <td>${user ? escapeText(user.name) : '-'}</td>
-            <td>${planningStatusHTML(pi.status)}</td>
-            <td><button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button></td>
-        </tr>`;
-    });
-
-    html += '</tbody></table></div>';
-    if (!items.length) html += '<p class="empty-state">Geen planningitems voor dit jaar.</p>';
-    html += '</div>';
-
-    document.getElementById('client-detail-content').innerHTML = html;
+    const el = document.getElementById('client-detail-content');
+    el.client = client;
+    el.planningItems = items;
+    el.planningYear = currentYear;
+    if (el.requestUpdate) el.requestUpdate();
     if (!skipShow) showModal('client-detail-modal');
 }
 

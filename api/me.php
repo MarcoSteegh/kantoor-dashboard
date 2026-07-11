@@ -10,7 +10,7 @@ handleApiRequest(function($method, $query, $body) {
     ensureCsrfToken();
 
     if ($user === null) {
-        return ['ok' => false, 'error' => 'Niet ingelogd.'];
+        return error('Niet ingelogd.');
     }
 
     return [

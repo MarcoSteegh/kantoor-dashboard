@@ -1,0 +1,127 @@
+// @ts-nocheck
+import { LitElement, html } from 'lit';
+import { STATUSES } from '../config.js';
+import { store } from '../store.js';
+import { apiRequest } from '../api.js';
+import { API_BASE } from '../config.js';
+import { getDueMeta, normalizeMeta, escapeText, parseDateOnly } from '../utils.js';
+import { showNotice } from '../render.js';
+
+export class KcKanbanBoard extends LitElement {
+  static properties = {
+    tasks: { type: Array },
+  };
+
+  createRenderRoot() { return this; }
+
+  constructor() {
+    super();
+    this.tasks = [];
+    this._now = new Date();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._tick = setInterval(() => { this._now = new Date(); this.requestUpdate(); }, 60000);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._tick);
+  }
+
+  _onDragStart(e, taskId) {
+    e.dataTransfer.setData('text/plain', String(taskId));
+    const card = e.currentTarget;
+    if (card) card.classList.add('dragging');
+  }
+
+  _onDragEnd(e) {
+    const card = e.currentTarget;
+    if (card) card.classList.remove('dragging');
+  }
+
+  async _onDrop(e, colStatus) {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+    const taskId = Number(e.dataTransfer.getData('text/plain'));
+    const task = store.tasks.find(t => t.id === taskId);
+    if (!task || task.status === colStatus) return;
+    const oldStatus = task.status;
+    task.status = colStatus;
+    const { refreshViews } = await import('../app.js');
+    refreshViews();
+    try {
+      const data = { title: task.title, status: colStatus, deadline: task.deadline, user_id: task.userId, notes: task.notes };
+      await apiRequest('PUT', `${API_BASE}/api/tasks.php?id=${taskId}`, data);
+    } catch (e) {
+      task.status = oldStatus;
+      refreshViews();
+      showNotice('Fout bij status wijzigen: ' + e.message, 'error');
+    }
+  }
+
+  _cardHTML(t) {
+    const due = getDueMeta(t, this._now);
+    const meta = normalizeMeta(t.meta);
+    return html`
+      <div class="card ${due.stateClass || ''} priority-${meta.priority}" draggable="true"
+        @dragstart=${e => this._onDragStart(e, t.id)}
+        @dragend=${this._onDragEnd}>
+        <div class="card-header">
+          <div>
+            <div class="card-title">${escapeText(meta.client || t.title)}</div>
+            <div class="card-subtitle">${escapeText(t.title)}</div>
+          </div>
+          <small>${escapeText(t.user || 'Ongekoppeld')}</small>
+        </div>
+        <div class="pill-row">
+          <span class="pill">${escapeText(meta.dossierType)}</span>
+          <span class="pill priority-${meta.priority}">${escapeText(meta.priority)}</span>
+          ${meta.dossierNumber ? html`<span class="pill">${escapeText(meta.dossierNumber)}</span>` : ''}
+        </div>
+        <div class="card-meta"><strong>Deadline:</strong> ${escapeText(due.formattedDeadline || 'geen datum')} ${due.message ? html`- ${escapeText(due.message)}` : ''}</div>
+        <div class="card-meta"><strong>Notitie:</strong> ${escapeText(meta.note || 'geen')}</div>
+        <div class="card-actions">
+          <button class="btn-sm" data-on="edit-task" data-id="${t.id}">Bewerken</button>
+          <button class="btn-sm" data-on="delete-task" data-id="${t.id}">Verwijderen</button>
+        </div>
+      </div>
+    `;
+  }
+
+  render() {
+    if (!this.tasks.length) {
+      const msg = store.tasks.length
+        ? 'Geen dossiers gevonden. Pas de filters aan.'
+        : 'Nog geen dossiers. Klik op "+ Nieuw dossier" om te beginnen.';
+      return html`<p class="empty-state">${msg}</p>`;
+    }
+
+    const tasksByStatus = {};
+    STATUSES.forEach(s => { tasksByStatus[s] = []; });
+    this.tasks.forEach(t => {
+      if (!tasksByStatus[t.status]) tasksByStatus[t.status] = [];
+      tasksByStatus[t.status].push(t);
+    });
+
+    return html`
+      ${STATUSES.map(status => {
+        const colTasks = (tasksByStatus[status] || []).slice().sort(
+          (a, b) => (parseDateOnly(a.deadline) || 0) - (parseDateOnly(b.deadline) || 0)
+        );
+        return html`
+          <div class="column" data-status="${status}"
+            @dragover=${e => { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }}
+            @dragleave=${e => e.currentTarget.classList.remove('drag-over')}
+            @drop=${e => this._onDrop(e, status)}>
+            <h3>${escapeText(status)} (${colTasks.length})</h3>
+            ${colTasks.map(t => this._cardHTML(t))}
+          </div>
+        `;
+      })}
+    `;
+  }
+}
+
+customElements.define('kc-kanban-board', KcKanbanBoard);

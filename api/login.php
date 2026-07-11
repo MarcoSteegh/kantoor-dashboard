@@ -7,22 +7,18 @@ require_once __DIR__ . '/auth.php';
 
 handleApiRequest(function($method, $query, $body) {
     try {
-        if ($method !== 'POST') {
-            return ['ok' => false, 'error' => 'Methode niet toegestaan.'];
-        }
+        if ($method !== 'POST') return error('Methode niet toegestaan.');
 
         $name = trim($body['name'] ?? '');
         $password = $body['password'] ?? '';
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
         if (!$name || !$password) {
-            return ['ok' => false, 'error' => 'Naam en wachtwoord zijn verplicht.'];
+            return error('Naam en wachtwoord zijn verplicht.');
         }
 
         $rateError = checkRateLimit($ip);
-        if ($rateError) {
-            return ['ok' => false, 'error' => $rateError];
-        }
+        if ($rateError) return error($rateError);
 
         $pdo = db();
         cleanupOldRecords($pdo, 'login_attempts');
@@ -40,11 +36,11 @@ handleApiRequest(function($method, $query, $body) {
             $attempts = (int)$stmt->fetchColumn();
             $remaining = max(0, $max - $attempts);
 
-            $error = 'Ongeldige combinatie van naam en wachtwoord.';
+            $errorMsg = 'Ongeldige combinatie van naam en wachtwoord.';
             if ($remaining > 0) {
-                $error .= " Nog $remaining poging" . ($remaining === 1 ? '' : 'en') . ".";
+                $errorMsg .= " Nog $remaining poging" . ($remaining === 1 ? '' : 'en') . ".";
             }
-            return ['ok' => false, 'error' => $error];
+            return error($errorMsg);
         }
 
         clearLoginAttempts($ip);
@@ -67,6 +63,6 @@ handleApiRequest(function($method, $query, $body) {
         ];
     } catch (PDOException $e) {
         error_log('login.php DB-fout: ' . $e->getMessage());
-        return ['ok' => false, 'error' => 'Databasefout.'];
+        return error('Databasefout.');
     }
 }, true);

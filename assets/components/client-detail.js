@@ -1,0 +1,80 @@
+// @ts-nocheck
+import { LitElement, html } from 'lit';
+import { escapeText, formatDateNL } from '../utils.js';
+import { store } from '../store.js';
+import { planningStatusLit } from '../planning.js';
+
+export class KcClientDetail extends LitElement {
+  static properties = {
+    client: { type: Object },
+    planningItems: { type: Array },
+    planningYear: { type: Number },
+  };
+
+  createRenderRoot() { return this; }
+
+  constructor() {
+    super();
+    this.client = null;
+    this.planningItems = [];
+    this.planningYear = new Date().getFullYear();
+  }
+
+  render() {
+    if (!this.client) {
+      return html`<kc-not-found></kc-not-found>`;
+    }
+
+    const client = this.client;
+    const items = this.planningItems;
+    const contacts = (client.contacts || []).map(ct => escapeText(ct.name) + (ct.email ? ' (' + escapeText(ct.email) + ')' : '')).join(', ');
+
+    let birthdayHtml = '';
+    if (client.birthdate) {
+      const today = new Date();
+      const bd = new Date(client.birthdate);
+      const nextBd = new Date(today.getFullYear(), bd.getMonth(), bd.getDate());
+      if (nextBd < today) nextBd.setFullYear(nextBd.getFullYear() + 1);
+      const diffDays = Math.ceil((nextBd - today) / (1000 * 60 * 60 * 24));
+      const age = nextBd.getFullYear() - bd.getFullYear();
+      if (diffDays === 0) {
+        birthdayHtml = html`<p class="p-birthday today">Vandaag jarig! (wordt ${age} jaar)</p>`;
+      } else if (diffDays <= 14) {
+        birthdayHtml = html`<p class="p-birthday soon">Jarig over ${diffDays} dag${diffDays === 1 ? '' : 'en'} (wordt ${age} jaar)</p>`;
+      }
+    }
+
+    return html`
+      <div class="p-client-detail">
+        <h3>${escapeText(client.name)}</h3>
+        ${client.client_number ? html`<p class="p-client-kvk">Klantnummer: #${escapeText(client.client_number)}</p>` : ''}
+        ${contacts ? html`<p class="p-client-contacts">${contacts}</p>` : ''}
+        ${birthdayHtml}
+        <div style="margin:var(--space-lg) 0">
+          <button class="btn-sm" data-on="add-planning" data-client="${client.id}">+ Planningitem</button>
+          <button class="btn-sm" data-on="edit-client" data-id="${client.id}">Bewerken</button>
+        </div>
+        <table class="audit-table">
+          <thead><tr><th>Type</th><th>Deadline</th><th>Medewerker</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            ${items.map(pi => {
+              const user = store.users.find(u => u.id === pi.user_id);
+              return html`
+                <tr>
+                  <td><span class="p-type-${escapeText(pi.type)}">${escapeText(pi.typeCode)}</span> ${escapeText(pi.typeLabel)}</td>
+                  <td>${escapeText(formatDateNL(pi.deadline))}</td>
+                  <td>${user ? escapeText(user.name) : '-'}</td>
+                  <td>${planningStatusLit(pi.status)}</td>
+                  <td><button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button></td>
+                </tr>
+              `;
+            })}
+            ${!items.length ? html`<tr><td colspan="5"><p class="empty-state">Geen planningitems voor dit jaar.</p></td></tr>` : ''}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+}
+
+customElements.define('kc-client-detail', KcClientDetail);

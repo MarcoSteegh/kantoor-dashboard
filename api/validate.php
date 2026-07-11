@@ -67,6 +67,33 @@ function validateDateFormat(mixed $value, string $format = 'Y-m-d', string $name
     return null;
 }
 
+function validateEmail(mixed $value, string $name = 'E-mail'): ?string {
+    if (!is_string($value) || trim($value) === '') return null;
+    if (!filter_var(trim($value), FILTER_VALIDATE_EMAIL)) {
+        return "$name is geen geldig e-mailadres.";
+    }
+    return null;
+}
+
+function validatePassword(mixed $value, string $name = 'Wachtwoord', int $minLength = 8): ?string {
+    if (!is_string($value) || trim($value) === '') {
+        return "$name is verplicht.";
+    }
+    if (strlen($value) < $minLength) {
+        return "$name moet minimaal $minLength tekens bevatten.";
+    }
+    return null;
+}
+
+function validateExists(PDO $pdo, string $table, string $column, mixed $value, string $name): ?string {
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM $table WHERE $column = ?");
+    $stmt->execute([$value]);
+    if ((int)$stmt->fetchColumn() === 0) {
+        return "$name bestaat niet.";
+    }
+    return null;
+}
+
 function collectErrors(array $checks): ?string {
     $errors = array_values(array_filter($checks));
     if (empty($errors)) return null;
