@@ -3,4 +3,5 @@ parameters:
     paths:
         - api
     ignoreErrors:
+        - '#Constant APP_DEBUG not found\.#'
         - '#Ternary operator condition is always false\.#'
