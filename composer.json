@@ -8,6 +8,6 @@
         "phpstan/phpstan": "^2.0"
     },
     "scripts": {
-        "lint": "phpstan analyse api --level 5"
+        "lint": "phpstan analyse --configuration phpstan.neon"
     }
 }
