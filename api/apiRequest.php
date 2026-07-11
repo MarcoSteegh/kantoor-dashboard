@@ -65,19 +65,20 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
 
     } catch (JsonException $e) {
         http_response_code(400);
+        $details = APP_DEBUG ? $e->getMessage() : null;
         echo json_encode([
             'ok' => false,
             'error' => 'Fout bij JSON-parsing',
-            'details' => APP_DEBUG ? $e->getMessage() : null,
+            'details' => $details,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
     } catch (Exception $e) {
         http_response_code(500);
+        $details = APP_DEBUG ? $e->getMessage() : null;
         echo json_encode([
             'ok' => false,
             'error' => 'Interne fout',
-            // @phpstan-ignore ternary.alwaysFalse
-            'details' => APP_DEBUG ? $e->getMessage() : null,
+            'details' => $details,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     }
 
