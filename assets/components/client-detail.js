@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { LitElement, html } from 'lit';
 import { escapeText, formatDateNL } from '../utils.js';
-import { store } from '../store.js';
+import { store } from '../store.ts';
 import { planningStatusLit } from '../planning.js';
 
 export class KcClientDetail extends LitElement {

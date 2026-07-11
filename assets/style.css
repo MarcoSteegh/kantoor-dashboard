@@ -212,7 +212,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .tabs { margin: var(--space-lg) var(--space-2xl) 0; display: flex; gap: var(--space-sm); }
 .tab { padding: 0.6rem 1.2rem; background: var(--surface); border-radius: var(--radius-md) var(--radius-md) 0 0; cursor: pointer; }
 .tab.active { background: var(--panel); border-bottom: 2px solid var(--panel); }
-.view { padding: var(--space-lg) var(--space-2xl) var(--space-2xl); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.view { padding: var(--space-lg) var(--space-2xl) var(--space-2xl); flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-lg); }
+.view h2 { margin: 0; }
 
 /* ==================== Kanban columns ==================== */
 .columns { display: flex; gap: var(--space-lg); overflow-x: auto; overflow-y: hidden; padding-bottom: var(--space-sm); flex: 1; min-height: 0; }
@@ -400,8 +401,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 }
 
 /* ==================== Planning module ==================== */
-.planning-toolbar { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; }
-.planning-toolbar h2 { margin-right: auto; }
+.planning-toolbar { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-md); }
 
 /* Planning cards (list view) */
 .p-card { background: var(--panel); padding: var(--space-lg); margin-bottom: var(--space-md); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05); border-left: 4px solid var(--surface); }

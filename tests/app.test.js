@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../assets/config.js', () => ({
+vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
   debugMode: false,
   STATUSES: ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'],
@@ -15,7 +15,7 @@ vi.mock('../assets/config.js', () => ({
 
 import { escapeText, formatDateNL, parseDateOnly, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, inferTypeFromText, inferLegacyMeta, normalizeSearchText, getSortedUsers } from '../assets/utils.js';
 import { hydrateTask } from '../assets/render.js';
-import { store } from '../assets/store.js';
+import { store } from '../assets/store.ts';
 
 describe('escapeText', () => {
   it('handles null/undefined', () => {

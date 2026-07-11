@@ -6,7 +6,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 93 tests |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 108 tests |
 | Security | 🟢 8/10 | password_hash, prepared statements, sessions, CORS |
 | API-design | 🟡 7/10 | RESTful, consistent, maar geen contract-validatie |
 | ESLint/consistentie | 🟡 6/10 | Geen ESLint, geen Prettier, code-stijl is informeel |

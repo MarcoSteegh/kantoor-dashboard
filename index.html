@@ -70,37 +70,39 @@
 
 <div id="view-planning" class="view" style="display:none;">
   <div class="planning-toolbar">
-    <h2 style="margin:0">Planning</h2>
+    <h2>Planning</h2>
     <select id="planning-year-select" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
     <select id="planning-filter-user" style="width:auto"><option value="">Alle medewerkers</option></select>
     <select id="planning-filter-status" style="width:auto"><option value="">Alle statussen</option></select>
     <button data-on="add-planning">+ Nieuw item</button>
   </div>
-  <div id="planning-list" style="margin-top:var(--space-lg);flex:1;overflow-y:auto"></div>
+  <kc-planning-list id="planning-list" style="flex:1;overflow-y:auto"></kc-planning-list>
 </div>
 
 <div id="view-planning-year" class="view" style="display:none;">
   <div class="planning-toolbar">
-    <h2 id="planning-year-title" style="margin:0">Naam — 2026</h2>
+    <h2 id="planning-year-title"></h2>
     <select id="planning-year-year" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
   </div>
-  <div id="planning-year-grid" style="margin-top:var(--space-lg);flex:1;overflow:auto"></div>
+  <kc-planning-year-grid id="planning-year-grid" style="flex:1;overflow:auto"></kc-planning-year-grid>
 </div>
 
 <div id="view-clients" class="view" style="display:none;">
   <div class="planning-toolbar">
-    <h2 style="margin:0">Klanten</h2>
+    <h2>Klanten</h2>
     <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px">
     <button data-on="add-client">+ Nieuwe klant</button>
   </div>
     <div id="birthday-banner" style="display:none"></div>
-    <kc-clients-list id="clients-list" style="margin-top:var(--space-lg);flex:1;overflow-y:auto"></kc-clients-list>
+    <kc-clients-list id="clients-list" style="flex:1;overflow-y:auto"></kc-clients-list>
 </div>
 
 <div id="view-planning-overview" class="view" style="display:none;">
-  <h2>Overzicht per onderwerp</h2>
-  <select id="planning-year-ovw" style="width:auto;margin-bottom:var(--space-lg)"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
-  <div id="planning-overview-content"></div>
+  <div class="planning-toolbar">
+    <h2>Overzicht per onderwerp</h2>
+    <select id="planning-year-ovw" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
+  </div>
+  <kc-planning-overview id="planning-overview-content"></kc-planning-overview>
 </div>
 
 <kc-task-modal id="task-modal" class="modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="modal-title"></kc-task-modal>
@@ -160,12 +162,8 @@
 <div id="audit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="audit-title">
   <div class="modal-content wide">
     <h2 id="audit-title">Auditlogboek</h2>
-    <div id="audit-entries" style="max-height:60vh;overflow-y:auto;"></div>
-    <div class="audit-pagination">
-      <button id="audit-prev" class="cancel" data-on="audit-prev">← Vorige</button>
-      <span id="audit-page-info"></span>
-      <button id="audit-next" class="cancel" data-on="audit-next">Volgende →</button>
-    </div>
+    <kc-audit-log id="audit-entries" style="max-height:60vh;overflow-y:auto;"></kc-audit-log>
+    <div class="audit-pagination"></div>
     <div class="actions">
       <button id="btn-clear-audit" class="danger-button" data-on="clear-audit" style="display:none">Wis logboek</button>
       <button class="cancel" data-on="close-audit-modal">Sluiten</button>

@@ -1,6 +1,6 @@
 // @ts-nocheck
-import { API_BASE } from './config.js';
-import { store } from './store.js';
+import { API_BASE } from './config.ts';
+import { store } from './store.ts';
 import { showModal, hideModal } from './render.js';
 
 let _onLogin = null;

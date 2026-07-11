@@ -13,7 +13,7 @@ export let dossierTypes = [];
 export let planningTypes = [];
 /** @type {string[]} */
 export let planningStatuses = [];
-/** @type {import('./store.js').TaskMeta} */
+/** @type {import('./store.ts').TaskMeta} */
 export let defaultMeta = Object.freeze({ client: '', dossierNumber: '', dossierType: '', priority: '', progress: 0, note: '' });
 /** @type {Object<string, {code: string, label: string}>} */
 export let PLANNING_TYPE_CFG = {};

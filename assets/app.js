@@ -1,7 +1,7 @@
 // @ts-nocheck
-import { API_BASE, configReady } from './config.js';
-import { store } from './store.js';
-import { showNotice, showModal, hideModal, closeModal, closeUsersModal, closeAboutModal, closeAuditModal, resolveConfirm, hydrateTask, fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, renderKanban, renderCalendar, renderSummary, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, openAuditModal, clearAuditLog, loadAudit, addUserFromModule, removeUserFromModule, trapFocus, rebuildReassignSelect } from './render.js';
+import { API_BASE, configReady } from './config.ts';
+import { store } from './store.ts';
+import { showNotice, hideModal, closeModal, closeUsersModal, closeAboutModal, closeAuditModal, resolveConfirm, hydrateTask, fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, renderKanban, renderCalendar, renderSummary, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, openAuditModal, clearAuditLog, loadAudit, addUserFromModule, removeUserFromModule, trapFocus, rebuildReassignSelect } from './render.js';
 import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid } from './planning.js';
 import { login, logout, checkAuth, setOnLogin } from './auth.js';
 import './components/task-modal.js';
@@ -70,7 +70,8 @@ export async function refreshAll() {
     store.planningClients = (cResult.value && cResult.value.data) || [];
   }
   if (pResult.status === 'fulfilled') {
-    store.planningItems = (pResult.value && pResult.value.data || []).map(planningCard);
+    const raw = (pResult.value && pResult.value.data || []).map(planningCard);
+    store.planningItems = raw.filter((item, i, arr) => arr.findIndex(x => x.id === item.id) === i);
   }
   buildPlanningTabs();
   refreshViews();

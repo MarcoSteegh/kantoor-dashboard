@@ -1,9 +1,9 @@
 // @ts-nocheck
 import { LitElement, html } from 'lit';
-import { STATUSES } from '../config.js';
-import { store } from '../store.js';
-import { apiRequest } from '../api.js';
-import { API_BASE } from '../config.js';
+import { STATUSES } from '../config.ts';
+import { store } from '../store.ts';
+import { apiRequest } from '../api.ts';
+import { API_BASE } from '../config.ts';
 import { getDueMeta, normalizeMeta, escapeText, parseDateOnly } from '../utils.js';
 import { showNotice } from '../render.js';
 

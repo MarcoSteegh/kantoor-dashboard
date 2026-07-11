@@ -1,9 +1,10 @@
 // @ts-nocheck
-import { API_BASE, debugMode, STATUSES, PRIORITIES, dossierTypes, defaultMeta } from './config.js';
-import { escapeText, formatDateNL, getDueMeta, normalizeMeta, parseTaskMeta, normalizeSearchText, parseDateOnly, getSortedUsers } from './utils.js';
+import { API_BASE, debugMode, STATUSES, PRIORITIES, dossierTypes } from './config.ts';
+import { escapeText, formatDateNL, normalizeMeta, parseTaskMeta, normalizeSearchText, parseDateOnly, getSortedUsers } from './utils.js';
 import { maxLength, minLength, validate } from './validate.js';
-import { store } from './store.js';
-import { apiRequest } from './api.js';
+import { store } from './store.ts';
+import { apiRequest } from './api.ts';
+import './components/audit-log.js';
 
 export function showNotice(message, type = 'info') {
   const container = document.getElementById('toast-container');
@@ -107,71 +108,62 @@ export function fillUserSelects() {
   if (taskUserSel) taskUserSel.value = matches(taskUserSel, prevTaskVal) ? prevTaskVal : sortedUsers[0]?.id || '';
   if (filterUserSel) filterUserSel.value = matches(filterUserSel, prevFilterVal) ? prevFilterVal : '';
   if (removeSel) removeSel.value = matches(removeSel, prevRemoveVal) ? prevRemoveVal : '';
-  rebuildReassignSelect();
 }
 
+/**
+ * @param {string} selectId
+ * @param {Array<{value: string, label: string}>} items
+ * @param {string} [placeholder]
+ */
+function fillSelect(selectId, items, placeholder) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  sel.innerHTML = '';
+  if (placeholder) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = placeholder;
+    sel.appendChild(opt);
+  }
+  items.forEach(({ value, label }) => {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = label;
+    sel.appendChild(opt);
+  });
+}
+
+/** Filter the remove-user-select to not show the currently assigned user */
 export function rebuildReassignSelect() {
-  const removeId = Number(document.getElementById('remove-user-select').value);
-  const reassignSel = document.getElementById('reassign-user-select');
-  const currentVal = reassignSel.value;
-  reassignSel.innerHTML = '<option value="">Kies een medewerker</option>';
-  const sortedUsers = getSortedUsers().filter(u => u.id !== removeId);
-  sortedUsers.forEach(u => {
+  const userSel = document.getElementById('remove-user-select');
+  if (!userSel) return;
+  const current = userSel.value;
+  userSel.innerHTML = '<option value="">Kies een medewerker</option>';
+  getSortedUsers().forEach(u => {
     const opt = document.createElement('option');
     opt.value = u.id;
     opt.textContent = u.name;
-    reassignSel.appendChild(opt);
+    userSel.appendChild(opt);
   });
-  if (sortedUsers.length && currentVal && [...reassignSel.options].some(o => o.value === currentVal)) {
-    reassignSel.value = currentVal;
-  }
+  userSel.value = current;
 }
 
 export function fillDossierTypeSelects() {
-  const filterSel = document.getElementById('filter-type');
-  const formSel = document.getElementById('dossier-type');
-  filterSel.innerHTML = '<option value="">Alle types</option>';
-  formSel.innerHTML = '';
-  dossierTypes.forEach(type => {
-    const filterOpt = document.createElement('option');
-    filterOpt.value = type;
-    filterOpt.textContent = type;
-    filterSel.appendChild(filterOpt);
-    const formOpt = document.createElement('option');
-    formOpt.value = type;
-    formOpt.textContent = type;
-    formSel.appendChild(formOpt);
-  });
+  const items = dossierTypes.map(t => ({ value: t, label: t }));
+  fillSelect('filter-type', items, 'Alle types');
+  fillSelect('dossier-type', items);
 }
 
 export function fillStatusSelects() {
-  const filterSel = document.getElementById('filter-status');
-  const formSel = document.getElementById('task-status');
-  while (filterSel.options.length > 1) filterSel.remove(1);
-  formSel.innerHTML = '';
-  STATUSES.forEach(s => {
-    const opt1 = document.createElement('option');
-    opt1.value = s; opt1.textContent = s;
-    filterSel.appendChild(opt1);
-    const opt2 = document.createElement('option');
-    opt2.value = s; opt2.textContent = s;
-    formSel.appendChild(opt2);
-  });
+  const items = STATUSES.map(s => ({ value: s, label: s }));
+  fillSelect('filter-status', items, 'Alle statussen');
+  fillSelect('task-status', items);
 }
 
 export function fillPrioritySelects() {
-  const filterSel = document.getElementById('filter-priority');
-  const formSel = document.getElementById('task-priority');
-  while (filterSel.options.length > 1) filterSel.remove(1);
-  formSel.innerHTML = '';
-  PRIORITIES.forEach(p => {
-    const opt1 = document.createElement('option');
-    opt1.value = p; opt1.textContent = p;
-    filterSel.appendChild(opt1);
-    const opt2 = document.createElement('option');
-    opt2.value = p; opt2.textContent = p;
-    formSel.appendChild(opt2);
-  });
+  const items = PRIORITIES.map(p => ({ value: p, label: p }));
+  fillSelect('filter-priority', items, 'Alle prioriteiten');
+  fillSelect('task-priority', items);
 }
 
 function getTaskSearchText(task) {

@@ -1,6 +1,7 @@
+
+/** @type {import('lit').LitElement} */
 import { LitElement, html } from 'lit';
-import { escapeText, getDueMeta, normalizeMeta, parseDateOnly } from '../utils.js';
-import { store } from '../store.js';
+import { escapeText, getDueMeta, normalizeMeta } from '../utils.js';
 
 export class KcKanbanCard extends LitElement {
   static properties = {
@@ -12,6 +13,7 @@ export class KcKanbanCard extends LitElement {
 
   constructor() {
     super();
+    /** @type {import('../store.ts').Task|null} */
     this.task = null;
     this.now = new Date();
   }
@@ -48,14 +50,20 @@ export class KcKanbanCard extends LitElement {
     `;
   }
 
+  /**
+   * @param {DragEvent} e
+   */
   _onDragStart(e) {
+    if (!e.dataTransfer || !this.task) return;
     e.dataTransfer.setData('text/plain', String(this.task.id));
-    const card = this.querySelector('.card') || this.renderRoot?.querySelector('.card');
+    const root = /** @type {Element|null} */(this.renderRoot);
+    const card = this.querySelector('.card') || root?.querySelector('.card');
     if (card) card.classList.add('dragging');
   }
 
   _onDragEnd() {
-    const card = this.querySelector('.card') || this.renderRoot?.querySelector('.card');
+    const root = /** @type {Element|null} */(this.renderRoot);
+    const card = this.querySelector('.card') || root?.querySelector('.card');
     if (card) card.classList.remove('dragging');
   }
 }

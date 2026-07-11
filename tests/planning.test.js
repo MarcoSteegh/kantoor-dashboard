@@ -1,0 +1,246 @@
+// @ts-nocheck
+// @vitest-environment jsdom
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+
+vi.mock('../assets/config.ts', () => ({
+  API_BASE: '/kantoor-dashboard',
+  PLANNING_TYPE_CFG: {
+    jaarrekening: { code: 'JRK', label: 'Jaarrekening' },
+    ib: { code: 'IB', label: 'Aangifte IB' },
+    vpb: { code: 'VPB', label: 'Aangifte VPB' },
+    btw_q1: { code: 'BTW Q1', label: 'BTW Q1' },
+  },
+  PLANNING_STATUS_CFG: {
+    open: { label: 'Open', class: 'p-status-open' },
+    bezig: { label: 'Bezig', class: 'p-status-bezig' },
+    gereed: { label: 'Gereed', class: 'p-status-gereed' },
+  },
+}));
+
+vi.mock('../assets/render.js', () => ({
+  showNotice: vi.fn(),
+  showModal: vi.fn(),
+  hideModal: vi.fn(),
+  askConfirm: vi.fn(),
+  apiCall: vi.fn(),
+}));
+
+vi.mock('../assets/api.ts', () => ({
+  apiRequest: vi.fn(),
+}));
+
+import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews } from '../assets/planning.js';
+import '../assets/components/planning-list.js';
+import '../assets/components/planning-overview.js';
+import '../assets/components/planning-year-grid.js';
+import { store } from '../assets/store.ts';
+
+function setupDOM() {
+  document.body.innerHTML = `
+    <div id="planning-year-title"></div>
+    <kc-planning-year-grid id="planning-year-grid"></kc-planning-year-grid>
+    <div id="planning-year-select" style="width:auto"><option value="2026" selected>2026</option></div>
+    <kc-planning-list id="planning-list"></kc-planning-list>
+    <div id="planning-filter-user"><option value="">Alle</option></div>
+    <div id="planning-filter-status"><option value="">Alle</option></div>
+    <select id="planning-year-year"><option value="2026">2026</option></select>
+    <select id="planning-year-ovw"><option value="2026">2026</option></select>
+    <div id="birthday-banner" style="display:none"></div>
+    <kc-clients-list id="clients-list"></kc-clients-list>
+    <div id="client-detail-content"></div>
+    <kc-planning-overview id="planning-overview-content"></kc-planning-overview>
+    <select id="planning-client"></select>
+    <div id="planning-type"></div>
+    <div id="planning-status"></div>
+    <div id="client-modal-id"></div>
+    <div id="client-name"></div>
+    <div id="client-number"></div>
+    <div id="client-birthdate"></div>
+    <div id="client-contact-name"></div>
+    <div id="client-contact-email"></div>
+    <div id="client-contact-role"></div>
+    <div id="client-modal-title"></div>
+    <div id="planning-modal-id"></div>
+    <div id="planning-modal-title"></div>
+    <div id="planning-deadline"></div>
+    <div id="planning-notes"></div>
+    <div id="planning-user"></div>
+    <div id="client-detail-modal" class="modal" style="display:none"></div>
+  `;
+}
+
+beforeEach(() => {
+  setupDOM();
+  store.users = [{ id: 1, name: 'Marco' }, { id: 2, name: 'Anna' }];
+  store.planningClients = [
+    { id: 1, name: 'Brouwer BV', client_number: 'CLI-001' },
+    { id: 2, name: 'Dijkstra & Zn', client_number: null },
+  ];
+  store.planningItems = [];
+  store.planningYear = 2026;
+  store.currentViewId = 'planning-year';
+});
+
+describe('planningCard', () => {
+  it('adds typeCode, typeLabel, statusLabel and month', () => {
+    const result = planningCard({ id: 1, type: 'jaarrekening', status: 'bezig', deadline: '2026-03-31' });
+    expect(result.typeCode).toBe('JRK');
+    expect(result.typeLabel).toBe('Jaarrekening');
+    expect(result.statusLabel).toBe('Bezig');
+    expect(result.month).toBe(2);
+  });
+
+  it('falls back to raw values for unknown type/status', () => {
+    const result = planningCard({ id: 2, type: 'onbekend', status: 'onbekend', deadline: null });
+    expect(result.typeCode).toBe('onbekend');
+    expect(result.typeLabel).toBe('onbekend');
+    expect(result.month).toBe(-1);
+  });
+});
+
+describe('planningStatusHTML', () => {
+  it('returns HTML span for known status', () => {
+    const html = planningStatusHTML('open');
+    expect(html).toContain('p-status-dot');
+    expect(html).toContain('p-status-open');
+    expect(html).toContain('Open');
+  });
+
+  it('escapes unknown status text', () => {
+    expect(planningStatusHTML('status&quot;')).toContain('status&amp;quot;');
+  });
+});
+
+describe('planningStatusLit', () => {
+  it('returns Lit template for known status', () => {
+    const result = planningStatusLit('bezig');
+    expect(result.strings).toBeDefined();
+    expect(result.values).toBeDefined();
+  });
+});
+
+describe('renderPlanningYearGrid', () => {
+  it('shows empty state when no items for user', async () => {
+    renderPlanningYearGrid(1, 'Marco');
+    const grid = document.getElementById('planning-year-grid');
+    await grid.updateComplete;
+    expect(grid.innerHTML).toContain('Geen klanten');
+  });
+
+  it('renders grid rows for clients with planning items', async () => {
+    store.planningItems = [
+      { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' },
+      { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open' },
+    ];
+    renderPlanningYearGrid(1, 'Marco');
+    const grid = document.getElementById('planning-year-grid');
+    await grid.updateComplete;
+    expect(grid.innerHTML).toContain('Brouwer');
+    expect(grid.innerHTML).not.toContain('Dijkstra');
+    expect(grid.innerHTML).toContain('JRK');
+    expect(grid.innerHTML).toContain('p-grid-cell');
+  });
+
+  it('shows year in title', async () => {
+    store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
+    renderPlanningYearGrid(1, 'Marco');
+    const grid = document.getElementById('planning-year-grid');
+    await grid.updateComplete;
+    expect(grid.innerHTML).toContain('Brouwer');
+    const title = document.getElementById('planning-year-title');
+    expect(title?.textContent).toContain('Marco');
+    expect(title?.textContent).toContain('2026');
+  });
+});
+
+describe('buildPlanningTabs', () => {
+  it('creates tab buttons for each user', () => {
+    document.body.innerHTML += '<div id="tabs-planning"></div>';
+    buildPlanningTabs();
+    const tabs = document.getElementById('tabs-planning');
+    // 1 separator + 3 view tabs + 1 separator + 2 user tabs = 7 children
+    expect(tabs.children.length).toBeGreaterThanOrEqual(2);
+    const userTabs = [...tabs.children].filter(el => el.dataset.on === 'planning-user-tab');
+    expect(userTabs.length).toBe(2);
+    expect(userTabs[0].textContent).toBe('Anna');
+    expect(userTabs[1].textContent).toBe('Marco');
+  });
+});
+
+describe('refreshPlanningViews', () => {
+  it('renders planning year grid when viewId is planning-year', async () => {
+    document.body.innerHTML = `
+      <div id="view-planning-year" data-user-id="1" data-user-name="Marco">
+        <kc-planning-year-grid id="planning-year-grid"></kc-planning-year-grid>
+      </div>
+    `;
+    store.currentViewId = 'planning-year';
+    store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
+    refreshPlanningViews();
+    const grid = document.getElementById('planning-year-grid');
+    await grid.updateComplete;
+    expect(grid.innerHTML).toContain('Brouwer');
+  });
+});
+
+describe('kc-planning-list', () => {
+  it('shows empty state when no items', async () => {
+    const el = document.getElementById('planning-list');
+    el.userId = 0;
+    el.statusFilter = '';
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('Geen planningitems');
+  });
+
+  it('renders items with correct data', async () => {
+    store.planningItems = [{
+      id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31',
+      status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig',
+      client_name: 'Brouwer BV',
+    }];
+    const el = document.getElementById('planning-list');
+    el.userId = 0;
+    el.statusFilter = '';
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('Brouwer BV');
+    expect(el.innerHTML).toContain('JRK');
+  });
+
+  it('filters by userId', async () => {
+    store.planningItems = [
+      { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig', client_name: 'Brouwer BV' },
+      { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'Dijkstra & Zn' },
+    ];
+    const el = document.getElementById('planning-list');
+    el.userId = 1;
+    el.statusFilter = '';
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('Brouwer');
+    expect(el.innerHTML).not.toContain('Dijkstra');
+  });
+});
+
+describe('kc-planning-overview', () => {
+  it('shows empty state when no items', async () => {
+    const el = document.getElementById('planning-overview-content');
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('Geen planningitems');
+  });
+
+  it('renders totals table', async () => {
+    store.planningItems = [
+      { id: 1, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' },
+      { id: 2, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' },
+      { id: 3, type: 'ib', status: 'open', typeCode: 'IB', statusLabel: 'Open' },
+    ];
+    const el = document.getElementById('planning-overview-content');
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('JRK');
+    expect(el.innerHTML).toContain('IB');
+    expect(el.innerHTML).toContain('2');
+    expect(el.innerHTML).toContain('1');
+  });
+});

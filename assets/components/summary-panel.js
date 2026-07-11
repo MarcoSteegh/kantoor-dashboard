@@ -1,8 +1,6 @@
 // @ts-nocheck
 import { LitElement, html } from 'lit';
-import { getDueMeta, normalizeMeta } from '../utils.js';
-import { store } from '../store.js';
-import { escapeText } from '../utils.js';
+import { getDueMeta, normalizeMeta, escapeText } from '../utils.js';
 
 export class KcSummaryPanel extends LitElement {
   static properties = {

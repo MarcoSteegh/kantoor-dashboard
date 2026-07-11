@@ -1,0 +1,105 @@
+export interface TaskMeta {
+  client: string;
+  dossierNumber: string;
+  dossierType: string;
+  priority: string;
+  progress: number;
+  note: string;
+}
+
+export interface RawTask {
+  id: number | string;
+  title: string;
+  status: string;
+  deadline: string | null;
+  user_id: number | string | null;
+  notes: string;
+}
+
+export interface Task {
+  id: number;
+  title: string;
+  status: string;
+  deadline: string | null;
+  userId: number | null;
+  notes: string;
+  meta: TaskMeta;
+  user: string;
+}
+
+export interface User {
+  id: number;
+  name: string;
+  role?: string;
+}
+
+export interface Contact {
+  name: string;
+  email: string;
+  role: string;
+}
+
+export interface Client {
+  id: number;
+  name: string;
+  client_number?: string | null;
+  birthdate?: string | null;
+  contacts?: Contact[];
+}
+
+export interface PlanningItem {
+  id: number;
+  client_id: number;
+  user_id: number | null;
+  type: string;
+  year: number;
+  deadline: string;
+  status: string;
+  notes: string;
+  client_name?: string;
+  typeCode?: string;
+  typeLabel?: string;
+  statusLabel?: string;
+  month?: number;
+}
+
+export interface AuditEntry {
+  created_at: string;
+  action: string;
+  entity_type: string;
+  entity_id: number | null;
+  summary: string;
+  ip_address: string | null;
+}
+
+export interface Store {
+  users: User[];
+  tasks: Task[];
+  editingId: number | null;
+  pendingConfirmResolve: ((value: boolean) => void) | null;
+  currentViewId: string;
+  currentMode: string;
+  csrfToken: string | null;
+  currentUser: User | null;
+  planningItems: PlanningItem[];
+  planningClients: Client[];
+  planningYear: number;
+  currentAuditPage: number;
+  currentAuditTotal: number;
+}
+
+export const store: Store = {
+  users: [],
+  tasks: [],
+  editingId: null,
+  pendingConfirmResolve: null,
+  currentViewId: 'kanban',
+  currentMode: 'dossiers',
+  csrfToken: null,
+  currentUser: null,
+  planningItems: [],
+  planningClients: [],
+  planningYear: new Date().getFullYear(),
+  currentAuditPage: 1,
+  currentAuditTotal: 0,
+};

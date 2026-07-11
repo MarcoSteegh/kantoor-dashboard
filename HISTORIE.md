@@ -160,3 +160,18 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - render.js functies gereduceerd tot delegatie-wrappers
 - Test count: 31 → 93 tests
 - $@ts-nocheck$ toegevoegd aan alle component-files
+
+### 1.5 — Planning Lit migratie + CSS spacing
+- **Planning Lit componenten**: `kc-planning-list`, `kc-planning-year-grid`, `kc-planning-overview`, `kc-audit-log`, `kc-select-options`
+- `renderPlanningList()`/`renderPlanningOverview()` verwijderd uit `planning.js`
+- `renderPlanningYearGrid` is nu wrapper die Lit component properties set
+- `rebuildReassignSelect` hersteld in `render.js` (was verwijderd, veroorzaakte runtime error)
+- **TypeScript opschoning**: `@ts-nocheck` verwijderd uit `validate.js` en `kanban-card.js`, JSDoc types toegevoegd
+- **API-contract validatie**: `scripts/validate_api_contract.py` — checkt schema resolve, required velden, frontend path coverage
+- **Bugfixes**:
+  - Status-dot werd als platte tekst getoond: `planningStatusHTML()` → `planningStatusLit()` in `planning-overview.js` en `planning-list.js`
+  - Dubbele "Naam — 2026" titel: statische h2 uit `index.html` verwijderd, `renderPlanningYearGrid` update nu toolbar h2
+  - Duplicate planning items: dedup op `id` in `app.js` en `planning.js`
+- **CSS**: `.view` kreeg `gap: var(--space-lg)`, `.view h2 { margin: 0 }`, `.planning-toolbar` kreeg `margin-bottom: var(--space-md)`
+- **Test count**: 93 → 108 tests
+- `npm run validate:api` in CI (GitHub Actions test.yml)

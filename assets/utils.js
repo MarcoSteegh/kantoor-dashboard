@@ -1,6 +1,6 @@
 // @ts-nocheck
-import { dossierTypes, PRIORITIES, debugMode } from './config.js';
-import { store } from './store.js';
+import { dossierTypes, PRIORITIES, debugMode } from './config.ts';
+import { store } from './store.ts';
 
 export function escapeText(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({

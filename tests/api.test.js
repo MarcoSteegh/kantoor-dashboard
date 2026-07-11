@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-vi.mock('../assets/config.js', () => ({
+vi.mock('../assets/config.ts', () => ({
     API_BASE: '/kantoor-dashboard',
     debugMode: false,
     STATUSES: ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'],
@@ -13,8 +13,8 @@ vi.mock('../assets/config.js', () => ({
     configReady: Promise.resolve(),
 }));
 
-import { apiRequest } from '../assets/api.js';
-import { store } from '../assets/store.js';
+import { apiRequest } from '../assets/api.ts';
+import { store } from '../assets/store.ts';
 
 import { escapeText, normalizeMeta } from '../assets/utils.js';
 

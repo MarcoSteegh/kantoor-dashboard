@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-vi.mock('../assets/config.js', () => ({
+vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
   debugMode: false,
   STATUSES: ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'],
@@ -15,7 +15,7 @@ vi.mock('../assets/config.js', () => ({
 }));
 
 import { showNotice, showModal, hideModal, askConfirm, resolveConfirm, trapFocus, renderKanban, renderCalendar, renderSummary } from '../assets/render.js';
-import { store } from '../assets/store.js';
+import { store } from '../assets/store.ts';
 import '../assets/components/kanban-board.js';
 import '../assets/components/calendar-list.js';
 import '../assets/components/summary-panel.js';

@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { LitElement, html } from 'lit';
-import { store } from '../store.js';
-import { apiRequest } from '../api.js';
-import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.js';
+import { store } from '../store.ts';
+import { apiRequest } from '../api.ts';
+import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.ts';
 import { validate, required, maxLength } from '../validate.js';
 import { normalizeMeta, encodeTaskNotes } from '../utils.js';
 import { showModal } from '../render.js';
