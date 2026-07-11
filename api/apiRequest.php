@@ -68,7 +68,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
         echo json_encode([
             'ok' => false,
             'error' => 'Fout bij JSON-parsing',
-            'details' => APP_DEBUG ? $e->getMessage() : null
+            'details' => APP_DEBUG ? $e->getMessage() : null,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
     } catch (Exception $e) {
@@ -76,7 +76,8 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
         echo json_encode([
             'ok' => false,
             'error' => 'Interne fout',
-            'details' => APP_DEBUG ? $e->getMessage() : null
+            // @phpstan-ignore ternary.alwaysFalse
+            'details' => APP_DEBUG ? $e->getMessage() : null,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     }
 

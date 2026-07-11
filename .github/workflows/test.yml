@@ -48,16 +48,4 @@ jobs:
       - name: Validate backup PowerShell scripts
         run: |
           sudo apt-get update && sudo apt-get install -y pwsh
-          pwsh -NoProfile -Command "
-            \$errors = 0
-            foreach (\$file in @('backup.ps1', 'scripts/test_restore.ps1')) {
-              try {
-                \$ast = [System.Management.Automation.Language.Parser]::ParseFile(\$file, [ref] \$null, [ref] \$null)
-                Write-Output \"OK: \$file\"
-              } catch {
-                Write-Error \"PARSE ERROR: \$file — \$_\"
-                \$errors++
-              }
-            }
-            if (\$errors -gt 0) { exit 1 }
-          "
+          pwsh -NoProfile -File scripts/validate_ps1.ps1
