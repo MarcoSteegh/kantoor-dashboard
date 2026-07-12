@@ -10,6 +10,9 @@ export class KcPlanningYearGrid extends LitElement {
     userName: { type: String },
   };
 
+  declare userId: number;
+  declare userName: string;
+
   createRenderRoot() { return this; }
 
   constructor() {

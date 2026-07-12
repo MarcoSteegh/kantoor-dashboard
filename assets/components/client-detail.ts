@@ -1,6 +1,7 @@
-import { LitElement, html } from 'lit';
+import { LitElement, html, TemplateResult } from 'lit';
 import { escapeText, formatDateNL } from '../utils.ts';
 import { store } from '../store.ts';
+import type { Client, PlanningItem } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
 
 export class KcClientDetail extends LitElement {
@@ -9,6 +10,10 @@ export class KcClientDetail extends LitElement {
     planningItems: { type: Array },
     planningYear: { type: Number },
   };
+
+  declare client: Client | null;
+  declare planningItems: PlanningItem[];
+  declare planningYear: number;
 
   createRenderRoot() { return this; }
 
@@ -26,15 +31,15 @@ export class KcClientDetail extends LitElement {
 
     const client = this.client;
     const items = this.planningItems;
-    const contacts = (client.contacts || []).map(ct => escapeText(ct.name) + (ct.email ? ' (' + escapeText(ct.email) + ')' : '')).join(', ');
+    const contacts = (client.contacts || []).map((ct: { name: string; email?: string }) => escapeText(ct.name) + (ct.email ? ' (' + escapeText(ct.email) + ')' : '')).join(', ');
 
-    let birthdayHtml = '';
+    let birthdayHtml: TemplateResult | string = '';
     if (client.birthdate) {
       const today = new Date();
       const bd = new Date(client.birthdate);
       const nextBd = new Date(today.getFullYear(), bd.getMonth(), bd.getDate());
       if (nextBd < today) nextBd.setFullYear(nextBd.getFullYear() + 1);
-      const diffDays = Math.ceil((nextBd - today) / (1000 * 60 * 60 * 24));
+      const diffDays = Math.ceil((nextBd.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
       const age = nextBd.getFullYear() - bd.getFullYear();
       if (diffDays === 0) {
         birthdayHtml = html`<p class="p-birthday today">Vandaag jarig! (wordt ${age} jaar)</p>`;

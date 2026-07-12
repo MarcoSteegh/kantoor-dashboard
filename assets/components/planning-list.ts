@@ -9,6 +9,9 @@ export class KcPlanningList extends LitElement {
     statusFilter: { type: String },
   };
 
+  declare userId: number;
+  declare statusFilter: string;
+
   createRenderRoot() { return this; }
 
   constructor() {

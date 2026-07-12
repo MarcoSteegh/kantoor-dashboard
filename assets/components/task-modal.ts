@@ -1,5 +1,6 @@
 import { LitElement, html } from 'lit';
 import { store } from '../store.ts';
+import type { Task } from '../store.ts';
 import { apiRequest } from '../api.ts';
 import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.ts';
 import { validate, required, maxLength } from '../validate.ts';
@@ -10,6 +11,8 @@ export class KcTaskModal extends LitElement {
   static properties = {
     open: { type: Boolean, reflect: true },
   };
+
+  declare open: boolean;
 
   createRenderRoot() { return this; }
 
@@ -23,22 +26,22 @@ export class KcTaskModal extends LitElement {
     configReady.then(() => this.requestUpdate());
   }
 
-  updated(changed) {
+  updated(changed: Map<string, unknown>) {
     if (changed.has('open')) {
       this.style.display = this.open ? 'flex' : 'none';
     }
   }
 
-  _onOverlayClick(e) {
+  _onOverlayClick(e: Event) {
     if (e.target === this) this.close();
   }
 
-  show(task = null) {
+  show(task: Task | null = null) {
     this._populateForm(task);
     this.open = true;
   }
 
-  editTask(id) {
+  editTask(id: number) {
     const task = store.tasks.find(t => t.id === id);
     if (task) this.show(task);
   }
@@ -49,16 +52,16 @@ export class KcTaskModal extends LitElement {
   }
 
   _populateSelects() {
-    const map = (id, items) => {
-      const sel = this.querySelector(id);
+    const map = (id: string, items: string[]) => {
+      const sel = this.querySelector(id) as HTMLSelectElement | null;
       if (!sel || sel.options.length) return;
-      items.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+      items.forEach((v: string) => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
     };
     map('#dossier-type', dossierTypes);
     map('#task-priority', PRIORITIES);
     map('#task-status', STATUSES);
 
-    const userSel = this.querySelector('#task-user');
+    const userSel = this.querySelector('#task-user') as HTMLSelectElement | null;
     if (userSel && !userSel.options.length) {
       userSel.innerHTML = '<option value="">Niemand</option>';
       store.users.forEach(u => {
@@ -70,22 +73,22 @@ export class KcTaskModal extends LitElement {
     }
   }
 
-  _populateForm(task) {
+  _populateForm(task: Task | null) {
     this._populateSelects();
 
-    const meta = task ? normalizeMeta(task.meta) : normalizeMeta(defaultMeta);
+    const meta = task ? normalizeMeta(task.meta as Record<string, unknown>) : normalizeMeta(defaultMeta);
     const titleEl = this.querySelector('#modal-title');
 
     if (task) {
       store.editingId = task.id;
-      titleEl.textContent = 'Dossier bewerken';
+      if (titleEl) titleEl.textContent = 'Dossier bewerken';
       this._val('task-title', task.title);
       this._val('task-status', task.status);
       this._val('task-deadline', task.deadline || '');
       this._val('task-user', String(task.userId || ''));
     } else {
       store.editingId = null;
-      titleEl.textContent = 'Nieuw dossier';
+      if (titleEl) titleEl.textContent = 'Nieuw dossier';
       this._val('task-title', '');
       this._val('task-status', 'In voorbereiding');
       const tomorrow = new Date();
@@ -140,11 +143,11 @@ export class KcTaskModal extends LitElement {
       await refreshAll();
       this.close();
     } catch (e) {
-      window.showNotice(`Fout bij opslaan: ${e.message}`, 'error');
+      window.showNotice(`Fout bij opslaan: ${(e as Error).message}`, 'error');
     }
   }
 
-  async deleteTask(id) {
+  async deleteTask(id: number) {
     const ok = await new Promise(resolve => {
       const confirmEl = document.getElementById('confirm-modal');
       if (confirmEl) confirmEl.style.display = 'flex';
@@ -164,14 +167,14 @@ export class KcTaskModal extends LitElement {
       await refreshAll();
       this.close();
     } catch (e) {
-      window.showNotice(`Fout bij verwijderen: ${e.message}`, 'error');
+      window.showNotice(`Fout bij verwijderen: ${(e as Error).message}`, 'error');
     }
   }
 
-  _val(id, value) {
-    const el = this.querySelector(`#${id}`);
-    if (!el) return value;
-    if (value !== undefined) { el.value = value; return; }
+  _val(id: string, value?: string): string {
+    const el = this.querySelector(`#${id}`) as HTMLInputElement | HTMLSelectElement | null;
+    if (!el) return value ?? '';
+    if (value !== undefined) { el.value = value; return value; }
     return el.value;
   }
 

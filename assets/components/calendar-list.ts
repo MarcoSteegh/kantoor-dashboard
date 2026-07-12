@@ -1,10 +1,13 @@
 import { LitElement, html } from 'lit';
 import { escapeText, getDueMeta, normalizeMeta } from '../utils.ts';
+import type { Task } from '../store.ts';
 
 export class KcCalendarList extends LitElement {
   static properties = {
     tasks: { type: Array },
   };
+
+  declare tasks: Task[];
 
   createRenderRoot() { return this; }
 
@@ -21,7 +24,7 @@ export class KcCalendarList extends LitElement {
     const now = new Date();
     return html`
       <ul style="list-style:none;padding:0">
-        ${this.tasks.map(t => {
+        ${this.tasks.map((t: Task) => {
           const due = getDueMeta(t, now);
           const meta = normalizeMeta(t.meta);
           return html`

@@ -7,6 +7,10 @@ class KcSelectOptions extends LitElement {
     placeholder: { type: String },
   };
 
+  declare options: Array<{ value: string; label: string }>;
+  declare value: string;
+  declare placeholder: string;
+
   createRenderRoot() { return this; }
 
   constructor() {
@@ -19,7 +23,7 @@ class KcSelectOptions extends LitElement {
   render() {
     return html`
       ${this.placeholder ? html`<option value="">${this.placeholder}</option>` : ''}
-      ${this.options.map(o => html`
+      ${this.options.map((o: { value: string; label: string }) => html`
         <option value="${o.value}" ?selected=${this.value === o.value}>${o.label}</option>
       `)}
     `;

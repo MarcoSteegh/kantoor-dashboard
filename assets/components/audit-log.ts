@@ -9,6 +9,11 @@ export class KcAuditLog extends LitElement {
     loading: { type: Boolean },
   };
 
+  declare rows: any[];
+  declare page: number;
+  declare total: number;
+  declare loading: boolean;
+
   createRenderRoot() { return this; }
 
   constructor() {
@@ -58,7 +63,7 @@ export class KcAuditLog extends LitElement {
     `;
   }
 
-  _changePage(delta) {
+  _changePage(delta: number) {
     this.dispatchEvent(new CustomEvent('page-change', { detail: { page: this.page + delta }, bubbles: true, composed: true }));
   }
 }

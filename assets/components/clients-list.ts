@@ -1,11 +1,15 @@
 import { LitElement, html } from 'lit';
 import { escapeText } from '../utils.ts';
+import type { Client } from '../store.ts';
 
 export class KcClientsList extends LitElement {
   static properties = {
     clients: { type: Array },
     search: { type: String },
   };
+
+  declare clients: Client[];
+  declare search: string;
 
   createRenderRoot() { return this; }
 
@@ -18,7 +22,7 @@ export class KcClientsList extends LitElement {
   render() {
     const search = this.search.toLowerCase().trim();
     const filtered = search
-      ? this.clients.filter(c => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search))
+      ? this.clients.filter((c: Client) => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search))
       : this.clients;
 
     if (!filtered.length) {
@@ -29,7 +33,7 @@ export class KcClientsList extends LitElement {
 
     return html`
       ${sorted.map(c => {
-        const contacts = (c.contacts || []).map(ct => escapeText(ct.name)).join(', ');
+        const contacts = (c.contacts || []).map((ct: { name: string; email?: string }) => escapeText(ct.name)).join(', ');
         return html`
           <div class="p-client-card">
             <div class="p-client-card-header">

@@ -1,10 +1,13 @@
 import { LitElement, html } from 'lit';
 import { getDueMeta, normalizeMeta, escapeText } from '../utils.ts';
+import type { Task } from '../store.ts';
 
 export class KcSummaryPanel extends LitElement {
   static properties = {
     tasks: { type: Array },
   };
+
+  declare tasks: Task[];
 
   createRenderRoot() { return this; }
 
@@ -15,13 +18,13 @@ export class KcSummaryPanel extends LitElement {
 
   render() {
     const today = new Date();
-    const active = this.tasks.filter(t => t.status !== 'Afgerond');
+    const active = this.tasks.filter((t: Task) => t.status !== 'Afgerond');
     let overdue = 0, overdueWeek = 0, dueSoon = 0, clientWait = 0;
     let totalProgress = 0;
-    const userCounts = {};
-    const typeCounts = {};
+    const userCounts: Record<string, number> = {};
+    const typeCounts: Record<string, number> = {};
 
-    active.forEach(t => {
+    active.forEach((t: Task) => {
       const due = getDueMeta(t, today);
       if (due.daysLeft != null) {
         if (due.daysLeft < 0) {
@@ -41,8 +44,8 @@ export class KcSummaryPanel extends LitElement {
 
     const avgProgress = active.length ? Math.round(totalProgress / active.length) : 0;
 
-    const sortedUsers = Object.entries(userCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'nl'));
-    const sortedTypes = Object.entries(typeCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'nl'));
+    const sortedUsers = Object.entries(userCounts).sort((a, b) => (b[1] as number) - (a[1] as number) || a[0].localeCompare(b[0], 'nl'));
+    const sortedTypes = Object.entries(typeCounts).sort((a, b) => (b[1] as number) - (a[1] as number) || a[0].localeCompare(b[0], 'nl'));
 
     return html`
       <div class="summary-grid">

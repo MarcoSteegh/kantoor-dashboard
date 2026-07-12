@@ -1,32 +1,32 @@
 import { dossierTypes, PRIORITIES, debugMode } from './config.ts';
 import { store } from './store.ts';
 
-export function escapeText(s) {
+export function escapeText(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
+  }[c] ?? ''));
 }
 
-export function formatDateNL(dateStr) {
+export function formatDateNL(dateStr: string | null | undefined): string {
   if (!dateStr) return 'geen datum';
   const [year, month, day] = dateStr.split('-');
   if (!year || !month || !day) return 'geen datum';
   return `${day}-${month}-${year}`;
 }
 
-export function parseDateOnly(dateStr) {
+export function parseDateOnly(dateStr: string | null | undefined): Date | null {
   if (!dateStr) return null;
   const [year, month, day] = dateStr.split('-').map(Number);
   if (!year || !month || !day) return null;
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-export function getDueMeta(task, now = new Date()) {
+export function getDueMeta(task: any, now = new Date()) {
   if (task?.status === 'Afgerond' || task?.status === 'gereed') return { stateClass: 'done', message: '', formattedDeadline: formatDateNL(task.deadline), daysLeft: null };
   const deadline = parseDateOnly(task?.deadline);
   if (!deadline) return { stateClass: '', message: 'Geen deadline', formattedDeadline: '', daysLeft: null };
   const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-  const diffTime = deadline - today;
+  const diffTime = deadline.getTime() - today.getTime();
   const daysLeft = Math.floor(diffTime / (1000 * 60 * 60 * 24));
   let stateClass = '';
   if (daysLeft < 0) stateClass = 'overdue';
@@ -39,18 +39,20 @@ export function getDueMeta(task, now = new Date()) {
   return { stateClass, message, formattedDeadline: formatDateNL(task.deadline), daysLeft };
 }
 
-export function normalizeMeta(rawMeta = {}) {
+export function normalizeMeta(rawMeta: Record<string, unknown> = {}) {
+  const dossierType = String(rawMeta.dossierType || '');
+  const priority = String(rawMeta.priority || '');
   return {
     client: String(rawMeta.client || '').trim(),
     dossierNumber: String(rawMeta.dossierNumber || '').trim(),
-    dossierType: dossierTypes.includes(rawMeta.dossierType) ? rawMeta.dossierType : 'Advies',
-    priority: PRIORITIES.includes(rawMeta.priority) ? rawMeta.priority : 'Normaal',
+    dossierType: dossierTypes.includes(dossierType) ? dossierType : 'Advies',
+    priority: PRIORITIES.includes(priority) ? priority : 'Normaal',
     progress: Math.max(0, Math.min(100, Number(rawMeta.progress) || 0)),
     note: String(rawMeta.note || rawMeta.notes || '').trim()
   };
 }
 
-export function parseTaskMeta(notes, title = '') {
+export function parseTaskMeta(notes: string | null | undefined, title = '') {
   if (!notes) return inferLegacyMeta('', title);
   const marker = '[[DOSSIER_META]]';
   if (notes.startsWith(marker)) {
@@ -66,7 +68,7 @@ export function parseTaskMeta(notes, title = '') {
   return inferLegacyMeta(notes, title);
 }
 
-export function inferLegacyMeta(notes, title) {
+export function inferLegacyMeta(notes: string | null | undefined, title: string) {
   const clientMatch = String(notes || title || '').match(/(?:Klant:\s*)?([A-Z][\w .&-]+(?:BV|B\.V\.|NV|N\.V\.|Holding|Stichting|Vof|VOF)?)/);
   return normalizeMeta({
     client: clientMatch ? clientMatch[1].trim() : '',
@@ -78,7 +80,7 @@ export function inferLegacyMeta(notes, title) {
   });
 }
 
-export function inferTypeFromText(text) {
+export function inferTypeFromText(text: string) {
   const upper = String(text || '').toUpperCase();
   if (upper.includes('VPB')) return 'VPB';
   if (upper.includes('BTW')) return 'BTW';
@@ -90,13 +92,13 @@ export function inferTypeFromText(text) {
   return 'Advies';
 }
 
-export function encodeTaskNotes(meta) {
+export function encodeTaskNotes(meta: Record<string, unknown>) {
   const cleanMeta = normalizeMeta(meta);
   const payload = { client: cleanMeta.client, dossierNumber: cleanMeta.dossierNumber, dossierType: cleanMeta.dossierType, priority: cleanMeta.priority, progress: cleanMeta.progress };
   return '[[DOSSIER_META]]' + JSON.stringify(payload) + '\n' + cleanMeta.note;
 }
 
-export function normalizeSearchText(value) {
+export function normalizeSearchText(value: unknown): string {
   return String(value ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

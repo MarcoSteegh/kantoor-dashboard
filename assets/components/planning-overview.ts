@@ -7,7 +7,8 @@ export class KcPlanningOverview extends LitElement {
   createRenderRoot() { return this; }
 
   get _totals() {
-    const totals = {};
+    type TotalEntry = { type: string; status: string; count: number; typeCode?: string; statusLabel?: string };
+    const totals: Record<string, TotalEntry> = {};
     store.planningItems.forEach(pi => {
       const key = `${pi.type}|${pi.status}`;
       if (!totals[key]) totals[key] = { type: pi.type, status: pi.status, count: 0, typeCode: pi.typeCode, statusLabel: pi.statusLabel };

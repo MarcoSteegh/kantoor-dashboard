@@ -1,6 +1,7 @@
 import { LitElement, html } from 'lit';
 import { STATUSES } from '../config.ts';
 import { store } from '../store.ts';
+import type { Task } from '../store.ts';
 import { apiRequest } from '../api.ts';
 import { API_BASE } from '../config.ts';
 import { getDueMeta, normalizeMeta, escapeText, parseDateOnly } from '../utils.ts';
@@ -10,6 +11,10 @@ export class KcKanbanBoard extends LitElement {
   static properties = {
     tasks: { type: Array },
   };
+
+  declare tasks: Task[];
+  _now: Date;
+  _tick!: number;
 
   createRenderRoot() { return this; }
 
@@ -29,21 +34,21 @@ export class KcKanbanBoard extends LitElement {
     clearInterval(this._tick);
   }
 
-  _onDragStart(e, taskId) {
-    e.dataTransfer.setData('text/plain', String(taskId));
-    const card = e.currentTarget;
+  _onDragStart(e: DragEvent, taskId: number) {
+    (e.dataTransfer as DataTransfer).setData('text/plain', String(taskId));
+    const card = e.currentTarget as HTMLElement;
     if (card) card.classList.add('dragging');
   }
 
-  _onDragEnd(e) {
-    const card = e.currentTarget;
+  _onDragEnd(e: DragEvent) {
+    const card = e.currentTarget as HTMLElement;
     if (card) card.classList.remove('dragging');
   }
 
-  async _onDrop(e, colStatus) {
+  async _onDrop(e: DragEvent, colStatus: string) {
     e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
-    const taskId = Number(e.dataTransfer.getData('text/plain'));
+    (e.currentTarget as HTMLElement).classList.remove('drag-over');
+    const taskId = Number((e.dataTransfer as DataTransfer).getData('text/plain'));
     const task = store.tasks.find(t => t.id === taskId);
     if (!task || task.status === colStatus) return;
     const oldStatus = task.status;
@@ -56,16 +61,16 @@ export class KcKanbanBoard extends LitElement {
     } catch (e) {
       task.status = oldStatus;
       refreshViews();
-      showNotice('Fout bij status wijzigen: ' + e.message, 'error');
+      showNotice('Fout bij status wijzigen: ' + (e as Error).message, 'error');
     }
   }
 
-  _cardHTML(t) {
+  _cardHTML(t: Task) {
     const due = getDueMeta(t, this._now);
     const meta = normalizeMeta(t.meta);
     return html`
       <div class="card ${due.stateClass || ''} priority-${meta.priority}" draggable="true"
-        @dragstart=${e => this._onDragStart(e, t.id)}
+        @dragstart=${(e: DragEvent) => this._onDragStart(e, t.id)}
         @dragend=${this._onDragEnd}>
         <div class="card-header">
           <div>
@@ -97,9 +102,9 @@ export class KcKanbanBoard extends LitElement {
       return html`<p class="empty-state">${msg}</p>`;
     }
 
-    const tasksByStatus = {};
+    const tasksByStatus: Record<string, Task[]> = {};
     STATUSES.forEach(s => { tasksByStatus[s] = []; });
-    this.tasks.forEach(t => {
+    this.tasks.forEach((t: Task) => {
       if (!tasksByStatus[t.status]) tasksByStatus[t.status] = [];
       tasksByStatus[t.status].push(t);
     });
@@ -107,15 +112,15 @@ export class KcKanbanBoard extends LitElement {
     return html`
       ${STATUSES.map(status => {
         const colTasks = (tasksByStatus[status] || []).slice().sort(
-          (a, b) => (parseDateOnly(a.deadline) || 0) - (parseDateOnly(b.deadline) || 0)
+          (a: Task, b: Task) => (parseDateOnly(a.deadline)?.getTime() ?? 0) - (parseDateOnly(b.deadline)?.getTime() ?? 0)
         );
         return html`
           <div class="column" data-status="${status}"
-            @dragover=${e => { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }}
-            @dragleave=${e => e.currentTarget.classList.remove('drag-over')}
-            @drop=${e => this._onDrop(e, status)}>
+            @dragover=${(e: DragEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).classList.add('drag-over'); }}
+            @dragleave=${(e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove('drag-over')}
+            @drop=${(e: DragEvent) => this._onDrop(e, status)}>
             <h3>${escapeText(status)} (${colTasks.length})</h3>
-            ${colTasks.map(t => this._cardHTML(t))}
+            ${colTasks.map((t: Task) => this._cardHTML(t))}
           </div>
         `;
       })}
