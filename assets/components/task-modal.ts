@@ -1,11 +1,10 @@
-// @ts-nocheck
 import { LitElement, html } from 'lit';
 import { store } from '../store.ts';
 import { apiRequest } from '../api.ts';
 import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.ts';
-import { validate, required, maxLength } from '../validate.js';
-import { normalizeMeta, encodeTaskNotes } from '../utils.js';
-import { showModal } from '../render.js';
+import { validate, required, maxLength } from '../validate.ts';
+import { normalizeMeta, encodeTaskNotes } from '../utils.ts';
+import { showModal } from '../render.ts';
 
 export class KcTaskModal extends LitElement {
   static properties = {
@@ -137,7 +136,7 @@ export class KcTaskModal extends LitElement {
 
     try {
       await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`, data);
-      const { refreshAll } = await import('../app.js');
+      const { refreshAll } = await import('../app.ts');
       await refreshAll();
       this.close();
     } catch (e) {
@@ -161,7 +160,7 @@ export class KcTaskModal extends LitElement {
 
     try {
       await apiRequest('DELETE', `${API_BASE}/api/tasks.php?id=${id}`);
-      const { refreshAll } = await import('../app.js');
+      const { refreshAll } = await import('../app.ts');
       await refreshAll();
       this.close();
     } catch (e) {

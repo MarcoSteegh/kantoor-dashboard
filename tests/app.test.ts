@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../assets/config.ts', () => ({
@@ -13,8 +12,8 @@ vi.mock('../assets/config.ts', () => ({
   configReady: Promise.resolve(),
 }));
 
-import { escapeText, formatDateNL, parseDateOnly, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, inferTypeFromText, inferLegacyMeta, normalizeSearchText, getSortedUsers } from '../assets/utils.js';
-import { hydrateTask } from '../assets/render.js';
+import { escapeText, formatDateNL, parseDateOnly, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, inferTypeFromText, inferLegacyMeta, normalizeSearchText, getSortedUsers } from '../assets/utils.ts';
+import { hydrateTask } from '../assets/render.ts';
 import { store } from '../assets/store.ts';
 
 describe('escapeText', () => {

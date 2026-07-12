@@ -1,6 +1,5 @@
-// @ts-nocheck
 import { LitElement, html } from 'lit';
-import { escapeText, getDueMeta, normalizeMeta } from '../utils.js';
+import { escapeText, getDueMeta, normalizeMeta } from '../utils.ts';
 
 export class KcCalendarList extends LitElement {
   static properties = {

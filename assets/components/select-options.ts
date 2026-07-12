@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { LitElement, html } from 'lit';
 
 class KcSelectOptions extends LitElement {

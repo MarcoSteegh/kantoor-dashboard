@@ -1,6 +1,5 @@
-// @ts-nocheck
 import { LitElement, html } from 'lit';
-import { escapeText } from '../utils.js';
+import { escapeText } from '../utils.ts';
 import { store } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
 

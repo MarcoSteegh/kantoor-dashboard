@@ -1,11 +1,10 @@
-// @ts-nocheck
 import { LitElement, html } from 'lit';
 import { STATUSES } from '../config.ts';
 import { store } from '../store.ts';
 import { apiRequest } from '../api.ts';
 import { API_BASE } from '../config.ts';
-import { getDueMeta, normalizeMeta, escapeText, parseDateOnly } from '../utils.js';
-import { showNotice } from '../render.js';
+import { getDueMeta, normalizeMeta, escapeText, parseDateOnly } from '../utils.ts';
+import { showNotice } from '../render.ts';
 
 export class KcKanbanBoard extends LitElement {
   static properties = {
@@ -49,7 +48,7 @@ export class KcKanbanBoard extends LitElement {
     if (!task || task.status === colStatus) return;
     const oldStatus = task.status;
     task.status = colStatus;
-    const { refreshViews } = await import('../app.js');
+    const { refreshViews } = await import('../app.ts');
     refreshViews();
     try {
       const data = { title: task.title, status: colStatus, deadline: task.deadline, user_id: task.userId, notes: task.notes };

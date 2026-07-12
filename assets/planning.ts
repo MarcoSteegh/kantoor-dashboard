@@ -1,13 +1,13 @@
 import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.ts';
-import { escapeText, getSortedUsers } from './utils.js';
+import { escapeText, getSortedUsers } from './utils.ts';
 import { store, PlanningItem, Client } from './store.ts';
-import './components/clients-list.js';
-import './components/client-detail.js';
-import './components/planning-list.js';
-import './components/planning-year-grid.js';
-import './components/planning-overview.js';
-import { showNotice, showModal, hideModal, askConfirm, apiCall } from './render.js';
-import { required, maxLength, email, dateFormat, validate } from './validate.js';
+import './components/clients-list.ts';
+import './components/client-detail.ts';
+import './components/planning-list.ts';
+import './components/planning-year-grid.ts';
+import './components/planning-overview.ts';
+import { showNotice, showModal, hideModal, askConfirm, apiCall } from './render.ts';
+import { required, maxLength, email, dateFormat, validate } from './validate.ts';
 import { apiRequest } from './api.ts';
 import { html } from 'lit';
 

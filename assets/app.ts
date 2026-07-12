@@ -1,0 +1,300 @@
+import { API_BASE, configReady } from './config.ts';
+import { store, User } from './store.ts';
+import { showNotice, hideModal, closeModal, closeUsersModal, closeAboutModal, closeAuditModal, resolveConfirm, hydrateTask, fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, renderKanban, renderCalendar, renderSummary, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, openAuditModal, clearAuditLog, loadAudit, addUserFromModule, removeUserFromModule, trapFocus, rebuildReassignSelect } from './render.ts';
+import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid } from './planning.ts';
+import { login, logout, checkAuth, setOnLogin } from './auth.ts';
+import './components/task-modal.ts';
+import './components/kanban-board.ts';
+import './components/calendar-list.ts';
+import './components/summary-panel.ts';
+
+declare global {
+  interface Window {
+    openModal: typeof openModal;
+    closeModal: typeof closeModal;
+    editTask: typeof editTask;
+    deleteTask: typeof deleteTaskFunc;
+    saveTask: typeof saveTask;
+    switchTab: (tabName: string, el: HTMLElement | null) => void;
+    openUsersModal: typeof openUsersModal;
+    closeUsersModal: typeof closeUsersModal;
+    openAboutModal: typeof openAboutModal;
+    closeAboutModal: typeof closeAboutModal;
+    openAuditModal: typeof openAuditModal;
+    closeAuditModal: typeof closeAuditModal;
+    clearAuditLog: typeof clearAuditLog;
+    addUserFromModule: typeof addUserFromModule;
+    removeUserFromModule: typeof removeUserFromModule;
+    showNotice: typeof showNotice;
+    resolveConfirm: typeof resolveConfirm;
+  }
+}
+
+export function refreshViews(): void {
+  if (store.currentMode === 'dossiers') {
+    renderKanban();
+    renderCalendar();
+    renderSummary();
+  } else {
+    refreshPlanningViews();
+  }
+}
+
+function switchTab(tabName: string, el: HTMLElement | null): void {
+  store.currentViewId = tabName;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  if (el) el.classList.add('active');
+  document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
+  const view = document.getElementById(`view-${tabName}`);
+  if (view) view.style.display = 'block';
+  refreshViews();
+}
+
+function switchMode(mode: string): void {
+  store.currentMode = mode;
+  document.body.classList.toggle('mode-planning', mode === 'planning');
+  document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
+  const mainTab = document.querySelector(`.main-tab[data-mode="${mode}"]`);
+  if (mainTab) mainTab.classList.add('active');
+  if (mode === 'dossiers') {
+    const tabs = document.getElementById('tabs-dossiers');
+    if (tabs) tabs.style.display = '';
+    const planningTabs = document.getElementById('tabs-planning');
+    if (planningTabs) planningTabs.style.display = 'none';
+    const firstTab = document.querySelector<HTMLElement>('#tabs-dossiers .tab');
+    if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
+    else switchTab('kanban', null);
+  } else {
+    const tabs = document.getElementById('tabs-dossiers');
+    if (tabs) tabs.style.display = 'none';
+    const planningTabs = document.getElementById('tabs-planning');
+    if (planningTabs) planningTabs.style.display = '';
+    const firstTab = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab]');
+    if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
+    else switchTab('planning', null);
+  }
+}
+
+export async function refreshAll(): Promise<void> {
+  const ac = new AbortController();
+  const tid = setTimeout(() => ac.abort(), 15000);
+  const results = await Promise.allSettled([
+    fetch(`${API_BASE}/api/users.php`, { signal: ac.signal }).then(r => r.json()),
+    fetch(`${API_BASE}/api/tasks.php`, { signal: ac.signal }).then(r => r.json()),
+    fetch(`${API_BASE}/api/clients.php`, { signal: ac.signal }).then(r => r.json()),
+    fetch(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`, { signal: ac.signal }).then(r => r.json())
+  ]);
+  clearTimeout(tid);
+  const [uResult, tResult, cResult, pResult] = results;
+  if (uResult.status === 'fulfilled') {
+    const rawUsers = (uResult.value && uResult.value.data) || [];
+    store.users = rawUsers.map((u: Record<string, unknown>) => ({ id: Number(u.id), name: u.name as string } as User));
+    fillUserSelects();
+  }
+  const rawTasks = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
+  store.tasks = rawTasks.map(hydrateTask);
+  if (cResult.status === 'fulfilled') {
+    store.planningClients = (cResult.value && cResult.value.data) || [];
+  }
+  if (pResult.status === 'fulfilled') {
+    const raw = ((pResult.value && pResult.value.data) || []).map(planningCard);
+    store.planningItems = raw.filter((item: { id: number }, i: number, arr: { id: number }[]) => arr.findIndex(x => x.id === item.id) === i);
+  }
+  buildPlanningTabs();
+  refreshViews();
+  if (uResult.status === 'rejected') {
+    showNotice('Fout bij ophalen gebruikers: ' + ((uResult.reason as Error)?.message || String(uResult.reason)), 'error');
+  }
+  if (tResult.status === 'rejected') {
+    showNotice('Fout bij ophalen dossiers: ' + ((tResult.reason as Error)?.message || String(tResult.reason)), 'error');
+  }
+  if (cResult.status === 'rejected') {
+    showNotice('Fout bij ophalen klanten: ' + ((cResult.reason as Error)?.message || String(cResult.reason)), 'error');
+  }
+  if (pResult.status === 'rejected') {
+    showNotice('Fout bij ophalen planning: ' + ((pResult.reason as Error)?.message || String(pResult.reason)), 'error');
+  }
+  document.getElementById('loading')?.classList.add('hidden');
+}
+
+window.openModal = openModal;
+window.closeModal = closeModal;
+window.editTask = editTask;
+window.deleteTask = deleteTaskFunc;
+window.saveTask = saveTask;
+window.switchTab = switchTab;
+window.openUsersModal = openUsersModal;
+window.closeUsersModal = closeUsersModal;
+window.openAboutModal = openAboutModal;
+window.closeAboutModal = closeAboutModal;
+window.openAuditModal = openAuditModal;
+window.closeAuditModal = closeAuditModal;
+window.clearAuditLog = clearAuditLog;
+window.addUserFromModule = addUserFromModule;
+window.removeUserFromModule = removeUserFromModule;
+window.showNotice = showNotice;
+window.resolveConfirm = resolveConfirm;
+
+(function initDarkMode(): void {
+  const stored = localStorage.getItem('dark-mode');
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  if (stored === 'true' || (!stored && prefersDark)) {
+    document.documentElement.classList.add('dark-mode');
+    document.documentElement.classList.remove('light-mode');
+  } else if (stored === 'false') {
+    document.documentElement.classList.add('light-mode');
+  }
+  const btn = document.getElementById('dark-toggle');
+  if (btn) {
+    const updateBtn = () => {
+      btn.textContent = document.documentElement.classList.contains('dark-mode') ? 'Licht' : 'Donker';
+    };
+    updateBtn();
+    btn.addEventListener('click', () => {
+      const html = document.documentElement;
+      html.classList.toggle('dark-mode');
+      const isDark = html.classList.contains('dark-mode');
+      html.classList.toggle('light-mode', !isDark);
+      localStorage.setItem('dark-mode', String(isDark));
+      updateBtn();
+    });
+  }
+})();
+
+setOnLogin(refreshAll);
+
+(function init(): void {
+  void configReady.then(() => {
+    fillDossierTypeSelects();
+    fillStatusSelects();
+    fillPrioritySelects();
+    initPlanning();
+
+    function debounce<T extends (...args: unknown[]) => void>(fn: T, ms: number): (...args: Parameters<T>) => void {
+      let timer: ReturnType<typeof setTimeout>;
+      return (...args: Parameters<T>) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+    }
+
+    ['filter-user', 'filter-status', 'filter-type', 'filter-priority', 'search-input'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const handler = id === 'search-input' ? debounce(refreshViews, 200) : refreshViews;
+      el.addEventListener(id === 'search-input' ? 'input' : 'change', handler);
+    });
+
+    document.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (!store.currentUser) {
+          const loginModal = document.getElementById('login-modal');
+          if (loginModal && loginModal.style.display === 'flex') return;
+        }
+        closeModal(); closeUsersModal(); closeAboutModal(); closeAuditModal(); resolveConfirm(false);
+      }
+      if (e.key === 'Tab') trapFocus(e);
+      if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyN') { e.preventDefault(); openModal(); }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF') { e.preventDefault(); document.getElementById('search-input')?.focus(); }
+      if (e.key === 'Enter') {
+        const loginModal = document.getElementById('login-modal');
+        if (loginModal && loginModal.style.display === 'flex') { login(); }
+      }
+    });
+
+    document.getElementById('remove-user-select')?.addEventListener('change', rebuildReassignSelect);
+
+    document.querySelectorAll('.modal').forEach(modal => {
+      modal.addEventListener('click', (e: Event) => {
+        if (e.target === modal) {
+          if (modal.id === 'task-modal') closeModal();
+          else if (modal.id === 'users-modal') closeUsersModal();
+          else if (modal.id === 'confirm-modal') resolveConfirm(false);
+          else if (modal.id === 'about-modal') closeAboutModal();
+          else if (modal.id === 'audit-modal') closeAuditModal();
+        }
+      });
+    });
+
+    const dateInput = document.getElementById('task-deadline') as HTMLInputElement | null;
+    if (dateInput) {
+      dateInput.addEventListener('change', () => {
+        const val = dateInput.value;
+        if (val) {
+          const [y, m, d] = val.split('-');
+          dateInput.setAttribute('aria-label', `Gekozen datum: ${d}-${m}-${y}`);
+        }
+      });
+    }
+
+    document.body.addEventListener('click', (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      const el = target.closest('[data-on]') as HTMLElement | null;
+      if (!el) return;
+      const action = el.dataset.on;
+      if (!action) return;
+      switch (action) {
+        case 'about': openAboutModal(); break;
+        case 'audit': openAuditModal(); break;
+        case 'logout': logout(); break;
+        case 'new-dossier': openModal(); break;
+        case 'users': openUsersModal(); break;
+        case 'main-tab': switchMode(el.dataset.mode || ''); break;
+        case 'tab': switchTab(el.dataset.tab || '', el); break;
+        case 'planning-user-tab': {
+          store.currentMode = 'planning';
+          document.body.classList.add('mode-planning');
+          document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
+          const mt = document.querySelector('.main-tab[data-mode="planning"]');
+          if (mt) mt.classList.add('active');
+          store.currentViewId = 'planning-year';
+          const uid = Number(el.dataset.userId);
+          const uname = el.dataset.userName || '';
+          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+          el.classList.add('active');
+          document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
+          const v = document.getElementById('view-planning-year');
+          if (v) {
+            v.style.display = 'block';
+            v.dataset.userId = String(uid);
+            v.dataset.userName = uname;
+          }
+          renderPlanningYearGrid(uid, uname);
+        } break;
+        case 'close-task-modal': closeModal(); break;
+        case 'save-task': void saveTask(); break;
+        case 'close-users-modal': closeUsersModal(); break;
+        case 'add-user': void addUserFromModule(); break;
+        case 'remove-user': void removeUserFromModule(false); break;
+        case 'reassign-user': void removeUserFromModule(true); break;
+        case 'close-about-modal': closeAboutModal(); break;
+        case 'login': login(); break;
+        case 'edit-task': { const id = Number(el.dataset.id); if (id) editTask(id); } break;
+        case 'delete-task': { const id = Number(el.dataset.id); if (id) void deleteTaskFunc(id); } break;
+        case 'audit-prev': void loadAudit(store.currentAuditPage - 1); break;
+        case 'audit-next': void loadAudit(store.currentAuditPage + 1); break;
+        case 'clear-audit': void clearAuditLog(); break;
+        case 'close-audit-modal': closeAuditModal(); break;
+        case 'confirm-false': resolveConfirm(false); break;
+        case 'confirm-true': resolveConfirm(true); break;
+        case 'add-client': window.openClientModal(); break;
+        case 'edit-client': { const id = Number(el.dataset.id); if (id) window.openClientModal(id); } break;
+        case 'view-client': { const id = Number(el.dataset.id); if (id) window.viewClient(id); } break;
+        case 'close-client-modal': hideModal('client-modal'); break;
+        case 'save-client': void window.saveClient(); break;
+        case 'close-client-detail': hideModal('client-detail-modal'); break;
+        case 'add-planning': {
+          const clientId = Number(el.dataset.client) || 0;
+          window.openPlanningModal();
+          if (clientId) {
+            const pc = document.getElementById('planning-client') as HTMLSelectElement | null;
+            if (pc) pc.value = String(clientId);
+          }
+        } break;
+        case 'edit-planning': { const id = Number(el.dataset.id); if (id) window.editPlanningItem(id); } break;
+        case 'delete-planning': { const id = Number(el.dataset.id); if (id) void window.deletePlanningItem(id); } break;
+        case 'close-planning-modal': hideModal('planning-modal'); break;
+        case 'save-planning': void window.savePlanningItem(); break;
+      }
+    });
+
+    checkAuth();
+  });
+})();

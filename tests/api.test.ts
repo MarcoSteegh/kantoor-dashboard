@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 vi.mock('../assets/config.ts', () => ({
@@ -16,7 +15,7 @@ vi.mock('../assets/config.ts', () => ({
 import { apiRequest } from '../assets/api.ts';
 import { store } from '../assets/store.ts';
 
-import { escapeText, normalizeMeta } from '../assets/utils.js';
+import { escapeText, normalizeMeta } from '../assets/utils.ts';
 
 /* ───── apiRequest ───── */
 

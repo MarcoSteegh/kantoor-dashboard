@@ -1,4 +1,3 @@
-// @ts-nocheck
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
@@ -14,7 +13,7 @@ vi.mock('../assets/config.ts', () => ({
   configReady: Promise.resolve(),
 }));
 
-import { showNotice, showModal, hideModal, askConfirm, resolveConfirm, trapFocus, renderKanban, renderCalendar, renderSummary } from '../assets/render.js';
+import { showNotice, showModal, hideModal, askConfirm, resolveConfirm, trapFocus, renderKanban, renderCalendar, renderSummary } from '../assets/render.ts';
 import { store } from '../assets/store.ts';
 import '../assets/components/kanban-board.js';
 import '../assets/components/calendar-list.js';

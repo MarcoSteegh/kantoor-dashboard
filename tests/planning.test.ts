@@ -1,4 +1,3 @@
-// @ts-nocheck
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
@@ -83,7 +82,7 @@ beforeEach(() => {
 
 describe('planningCard', () => {
   it('adds typeCode, typeLabel, statusLabel and month', () => {
-    const result = planningCard({ id: 1, type: 'jaarrekening', status: 'bezig', deadline: '2026-03-31' });
+    const result = planningCard({ id: 1, type: 'jaarrekening', status: 'bezig', deadline: '2026-03-31' } as any);
     expect(result.typeCode).toBe('JRK');
     expect(result.typeLabel).toBe('Jaarrekening');
     expect(result.statusLabel).toBe('Bezig');
@@ -91,7 +90,7 @@ describe('planningCard', () => {
   });
 
   it('falls back to raw values for unknown type/status', () => {
-    const result = planningCard({ id: 2, type: 'onbekend', status: 'onbekend', deadline: null });
+    const result = planningCard({ id: 2, type: 'onbekend', status: 'onbekend', deadline: null } as any);
     expect(result.typeCode).toBe('onbekend');
     expect(result.typeLabel).toBe('onbekend');
     expect(result.month).toBe(-1);
@@ -122,18 +121,18 @@ describe('planningStatusLit', () => {
 describe('renderPlanningYearGrid', () => {
   it('shows empty state when no items for user', async () => {
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid');
+    const grid = document.getElementById('planning-year-grid') as any;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Geen klanten');
   });
 
   it('renders grid rows for clients with planning items', async () => {
     store.planningItems = [
-      { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' },
-      { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open' },
+      { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' },
+      { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', notes: '', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open' },
     ];
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid');
+    const grid = document.getElementById('planning-year-grid') as any;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Brouwer');
     expect(grid.innerHTML).not.toContain('Dijkstra');
@@ -142,9 +141,9 @@ describe('renderPlanningYearGrid', () => {
   });
 
   it('shows year in title', async () => {
-    store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
+    store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid');
+    const grid = document.getElementById('planning-year-grid') as any;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Brouwer');
     const title = document.getElementById('planning-year-title');
@@ -157,10 +156,10 @@ describe('buildPlanningTabs', () => {
   it('creates tab buttons for each user', () => {
     document.body.innerHTML += '<div id="tabs-planning"></div>';
     buildPlanningTabs();
-    const tabs = document.getElementById('tabs-planning');
+    const tabs = document.getElementById('tabs-planning') as any;
     // 1 separator + 3 view tabs + 1 separator + 2 user tabs = 7 children
     expect(tabs.children.length).toBeGreaterThanOrEqual(2);
-    const userTabs = [...tabs.children].filter(el => el.dataset.on === 'planning-user-tab');
+    const userTabs = [...tabs.children].filter((el: HTMLElement) => el.dataset.on === 'planning-user-tab');
     expect(userTabs.length).toBe(2);
     expect(userTabs[0].textContent).toBe('Anna');
     expect(userTabs[1].textContent).toBe('Marco');
@@ -175,9 +174,9 @@ describe('refreshPlanningViews', () => {
       </div>
     `;
     store.currentViewId = 'planning-year';
-    store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
+    store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
     refreshPlanningViews();
-    const grid = document.getElementById('planning-year-grid');
+    const grid = document.getElementById('planning-year-grid') as any;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Brouwer');
   });
@@ -185,7 +184,7 @@ describe('refreshPlanningViews', () => {
 
 describe('kc-planning-list', () => {
   it('shows empty state when no items', async () => {
-    const el = document.getElementById('planning-list');
+    const el = document.getElementById('planning-list') as any;
     el.userId = 0;
     el.statusFilter = '';
     await el.updateComplete;
@@ -195,10 +194,10 @@ describe('kc-planning-list', () => {
   it('renders items with correct data', async () => {
     store.planningItems = [{
       id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31',
-      status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig',
+      status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig',
       client_name: 'Brouwer BV',
     }];
-    const el = document.getElementById('planning-list');
+    const el = document.getElementById('planning-list') as any;
     el.userId = 0;
     el.statusFilter = '';
     el.requestUpdate();
@@ -209,10 +208,10 @@ describe('kc-planning-list', () => {
 
   it('filters by userId', async () => {
     store.planningItems = [
-      { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig', client_name: 'Brouwer BV' },
-      { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'Dijkstra & Zn' },
+      { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig', client_name: 'Brouwer BV' },
+      { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', notes: '', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'Dijkstra & Zn' },
     ];
-    const el = document.getElementById('planning-list');
+    const el = document.getElementById('planning-list') as any;
     el.userId = 1;
     el.statusFilter = '';
     el.requestUpdate();
@@ -224,18 +223,18 @@ describe('kc-planning-list', () => {
 
 describe('kc-planning-overview', () => {
   it('shows empty state when no items', async () => {
-    const el = document.getElementById('planning-overview-content');
+    const el = document.getElementById('planning-overview-content') as any;
     await el.updateComplete;
     expect(el.innerHTML).toContain('Geen planningitems');
   });
 
   it('renders totals table', async () => {
     store.planningItems = [
-      { id: 1, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' },
-      { id: 2, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' },
-      { id: 3, type: 'ib', status: 'open', typeCode: 'IB', statusLabel: 'Open' },
+      { id: 1, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' } as any,
+      { id: 2, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' } as any,
+      { id: 3, type: 'ib', status: 'open', typeCode: 'IB', statusLabel: 'Open' } as any,
     ];
-    const el = document.getElementById('planning-overview-content');
+    const el = document.getElementById('planning-overview-content') as any;
     el.requestUpdate();
     await el.updateComplete;
     expect(el.innerHTML).toContain('JRK');
