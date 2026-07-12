@@ -35,6 +35,27 @@ export function dateFormat(value: string, label: string): string | null {
   return null;
 }
 
+const COMMON_PASSWORDS = [
+  'password1', 'password12', 'password123', 'password1234',
+  'wachtwoord1', 'wachtwoord12', 'welkom123', 'welkom1234',
+  'admin1234', 'admin12345', 'administrator1',
+  'qwerty12345', 'qwerty123456', 'letmein123', 'changeme12',
+  'iloveyou12', 'welcome123', 'welcome1234', 'master1234',
+  'passw0rd12', 'passw0rd123', 'sunshine12', 'dragon1234',
+  'monkey1234', 'abc123456', 'test123456', 'login12345',
+  'gebruiker1', 'medewerker1',
+];
+
+export function password(value: string, label = 'Wachtwoord'): string | null {
+  if (!value || value.length < 10) return `${label} moet minimaal 10 tekens bevatten.`;
+  if (!/[A-Z]/.test(value)) return `${label} moet minimaal één hoofdletter bevatten.`;
+  if (!/[0-9]/.test(value)) return `${label} moet minimaal één cijfer bevatten.`;
+  if (COMMON_PASSWORDS.includes(value.toLowerCase())) {
+    return `${label} is te voorspelbaar. Kies een uniek wachtwoord.`;
+  }
+  return null;
+}
+
 type Rule = () => string | null;
 type NoticeFn = (msg: string, type: string) => void;
 

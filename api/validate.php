@@ -75,12 +75,32 @@ function validateEmail(mixed $value, string $name = 'E-mail'): ?string {
     return null;
 }
 
-function validatePassword(mixed $value, string $name = 'Wachtwoord', int $minLength = 8): ?string {
+/** Validates password strength: min 10 chars, 1 uppercase, 1 digit, not in common list. */
+function validatePassword(mixed $value, string $name = 'Wachtwoord', int $minLength = 10): ?string {
     if (!is_string($value) || trim($value) === '') {
         return "$name is verplicht.";
     }
     if (strlen($value) < $minLength) {
         return "$name moet minimaal $minLength tekens bevatten.";
+    }
+    if (!preg_match('/[A-Z]/', $value)) {
+        return "$name moet minimaal één hoofdletter bevatten.";
+    }
+    if (!preg_match('/[0-9]/', $value)) {
+        return "$name moet minimaal één cijfer bevatten.";
+    }
+    $common = [
+        'password1', 'password12', 'password123', 'password1234',
+        'wachtwoord1', 'wachtwoord12', 'welkom123', 'welkom1234',
+        'admin1234', 'admin12345', 'administrator1',
+        'qwerty12345', 'qwerty123456', 'letmein123', 'changeme12',
+        'iloveyou12', 'welcome123', 'welcome1234', 'master1234',
+        'passw0rd12', 'passw0rd123', 'sunshine12', 'dragon1234',
+        'monkey1234', 'abc123456', 'test123456', 'login12345',
+        'gebruiker1', 'medewerker1',
+    ];
+    if (in_array(strtolower($value), $common, true)) {
+        return "$name is te voorspelbaar. Kies een uniek wachtwoord.";
     }
     return null;
 }

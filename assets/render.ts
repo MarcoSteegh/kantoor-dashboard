@@ -1,6 +1,6 @@
 import { API_BASE, debugMode, STATUSES, PRIORITIES, dossierTypes } from './config.ts';
 import { escapeText, formatDateNL, normalizeMeta, parseTaskMeta, normalizeSearchText, parseDateOnly, getSortedUsers } from './utils.ts';
-import { maxLength, minLength, validate } from './validate.ts';
+import { maxLength, minLength, validate, password as validatePassword } from './validate.ts';
 import { store, User, Task, RawTask } from './store.ts';
 import { apiRequest } from './api.ts';
 import './components/audit-log.ts';
@@ -365,7 +365,7 @@ export async function addUserFromModule(): Promise<void> {
   if (!name) return;
   if (!validate(showNotice,
     () => maxLength(name, 100, 'Naam'),
-    () => minLength(password, 8, 'Wachtwoord'),
+    () => validatePassword(password),
   )) return;
 
   await apiCall(async () => {

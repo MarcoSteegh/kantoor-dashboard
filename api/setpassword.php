@@ -5,6 +5,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/validate.php';
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
@@ -20,8 +21,9 @@ if ($name === '' || $password === '') {
     echo "Gebruik: php api/setpassword.php <naam> <wachtwoord> [rol]\n";
     exit(1);
 }
-if (strlen($password) < 8) {
-    echo "Wachtwoord moet minimaal 8 tekens.\n";
+$pwError = validatePassword($password);
+if ($pwError !== null) {
+    echo $pwError . "\n";
     exit(1);
 }
 
