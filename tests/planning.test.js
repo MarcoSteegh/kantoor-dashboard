@@ -29,7 +29,7 @@ vi.mock('../assets/api.ts', () => ({
   apiRequest: vi.fn(),
 }));
 
-import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews } from '../assets/planning.js';
+import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews } from '../assets/planning.ts';
 import '../assets/components/planning-list.js';
 import '../assets/components/planning-overview.js';
 import '../assets/components/planning-year-grid.js';

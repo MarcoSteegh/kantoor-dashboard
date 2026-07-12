@@ -1,7 +1,6 @@
-// @ts-nocheck
 import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.ts';
 import { escapeText, getSortedUsers } from './utils.js';
-import { store } from './store.ts';
+import { store, PlanningItem, Client } from './store.ts';
 import './components/clients-list.js';
 import './components/client-detail.js';
 import './components/planning-list.js';
@@ -10,27 +9,31 @@ import './components/planning-overview.js';
 import { showNotice, showModal, hideModal, askConfirm, apiCall } from './render.js';
 import { required, maxLength, email, dateFormat, validate } from './validate.js';
 import { apiRequest } from './api.ts';
+import { html } from 'lit';
 
-function getMonthFromDeadline(deadline) {
+function byId<T extends HTMLElement>(id: string): T | null {
+  return document.getElementById(id) as T | null;
+}
+
+function getMonthFromDeadline(deadline: string | null | undefined): number {
     if (!deadline) return -1;
     const m = deadline.split('-')[1];
     return m ? parseInt(m, 10) - 1 : -1;
 }
 
-export function planningStatusHTML(status) {
+export function planningStatusHTML(status: string): string {
     const cfg = PLANNING_STATUS_CFG[status];
     if (!cfg) return escapeText(status);
     return `<span class="p-status-dot ${cfg.class}"></span> ${escapeText(cfg.label)}`;
 }
 
-import { html } from 'lit';
-export function planningStatusLit(status) {
+export function planningStatusLit(status: string) {
     const cfg = PLANNING_STATUS_CFG[status];
     if (!cfg) return html`${escapeText(status)}`;
     return html`<span class="p-status-dot ${cfg.class}"></span> ${escapeText(cfg.label)}`;
 }
 
-export function planningCard(pi) {
+export function planningCard(pi: PlanningItem) {
     const typeCfg = PLANNING_TYPE_CFG[pi.type] || { code: pi.type, label: pi.type };
     const statCfg = PLANNING_STATUS_CFG[pi.status] || { label: pi.status };
     const month = getMonthFromDeadline(pi.deadline);
@@ -40,40 +43,41 @@ export function planningCard(pi) {
 async function refreshPlanningData() {
     const year = store.planningYear;
     await apiCall(async () => {
-        const cd = await apiRequest('GET', `${API_BASE}/api/clients.php`);
+        const cd = await apiRequest<Client[]>('GET', `${API_BASE}/api/clients.php`);
         store.planningClients = cd.data || [];
-        const pd = await apiRequest('GET', `${API_BASE}/api/planning.php?action=list&year=${year}`);
+        const pd = await apiRequest<PlanningItem[]>('GET', `${API_BASE}/api/planning.php?action=list&year=${year}`);
         const raw = (pd.data || []).map(planningCard);
         store.planningItems = raw.filter((item, i, arr) => arr.findIndex(x => x.id === item.id) === i);
     }, 'laden planning');
 }
 
 export function refreshPlanningViews() {
+    const getList = () => byId<HTMLKcPlanningListElement>('planning-list');
+    const getYearView = () => byId<HTMLDivElement>('view-planning-year');
+    const getOverview = () => byId<HTMLKcPlanningOverviewElement>('planning-overview-content');
+
     if (store.currentViewId === 'planning') {
-        const container = document.getElementById('planning-list');
+        const container = getList();
         if (container) {
-            const userId = Number(document.getElementById('planning-filter-user')?.value) || 0;
-            const statusFilter = document.getElementById('planning-filter-status')?.value || '';
-            container.userId = userId;
-            container.statusFilter = statusFilter;
-            if (container.requestUpdate) container.requestUpdate();
+            container.userId = Number(byId<HTMLSelectElement>('planning-filter-user')?.value) || 0;
+            container.statusFilter = byId<HTMLSelectElement>('planning-filter-status')?.value || '';
+            container.requestUpdate?.();
         }
     }
     if (store.currentViewId === 'planning-year') {
-        const v = document.getElementById('view-planning-year');
+        const v = getYearView();
         const userId = v?.dataset.userId;
         const userName = v?.dataset.userName;
         if (userId) renderPlanningYearGrid(Number(userId), userName);
     }
     if (store.currentViewId === 'clients') renderClientsList();
     if (store.currentViewId === 'planning-overview') {
-        const container = document.getElementById('planning-overview-content');
-        if (container && container.requestUpdate) container.requestUpdate();
+        getOverview()?.requestUpdate?.();
     }
 }
 
 export function buildPlanningTabs() {
-    const container = document.getElementById('tabs-planning');
+    const container = byId<HTMLDivElement>('tabs-planning');
     if (!container) return;
     container.innerHTML = '';
 
@@ -85,20 +89,20 @@ export function buildPlanningTabs() {
     sep.style.opacity = '0.3';
     container.appendChild(sep);
 
-    const tabNames = {
+    const tabNames: Record<string, string> = {
         planning: 'Planning',
         clients: 'Klanten',
-        'planning-overview': 'Overzicht'
+        'planning-overview': 'Overzicht',
     };
 
-    Object.entries(tabNames).forEach(([key, label]) => {
+    for (const [key, label] of Object.entries(tabNames)) {
         const t = document.createElement('div');
         t.className = 'tab planning-tab';
         t.dataset.on = 'tab';
         t.dataset.tab = key;
         t.textContent = label;
         container.appendChild(t);
-    });
+    }
 
     const sep2 = document.createElement('span');
     sep2.className = 'tab planning-sep';
@@ -111,7 +115,7 @@ export function buildPlanningTabs() {
         const t = document.createElement('div');
         t.className = 'tab planning-tab';
         t.dataset.on = 'planning-user-tab';
-        t.dataset.userId = u.id;
+        t.dataset.userId = String(u.id);
         t.dataset.userName = u.name;
         t.textContent = u.name;
         container.appendChild(t);
@@ -124,23 +128,23 @@ async function refreshPlanning() {
     refreshPlanningViews();
 }
 
-export function renderPlanningYearGrid(userId, userName) {
-    const container = document.getElementById('planning-year-grid');
+export function renderPlanningYearGrid(userId: number, userName?: string) {
+    const container = byId<HTMLKcPlanningYearGridElement>('planning-year-grid');
     if (!container) return;
-    container.dataset.userId = userId;
+    container.dataset.userId = String(userId);
     container.userId = userId;
     container.userName = userName || '';
-    const title = document.getElementById('planning-year-title');
+    const title = byId<HTMLHeadingElement>('planning-year-title');
     if (title) title.textContent = `${userName || 'Naam'} — ${store.planningYear}`;
-    if (container.requestUpdate) container.requestUpdate();
+    container.requestUpdate?.();
 }
 
 function renderBirthdayBanner() {
-    const banner = document.getElementById('birthday-banner');
+    const banner = byId<HTMLDivElement>('birthday-banner');
     if (!banner) return;
     const now = new Date();
     const todayStr = String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-    const sevenDays = [];
+    const sevenDays: string[] = [];
     for (let i = 0; i <= 7; i++) {
         const d = new Date(now);
         d.setDate(d.getDate() + i);
@@ -152,18 +156,19 @@ function renderBirthdayBanner() {
         return sevenDays.includes(mmdd);
     });
     if (!upcomings.length) { banner.style.display = 'none'; banner.innerHTML = ''; return; }
-    const todayMMDD = todayStr;
     const items = upcomings.map(c => {
+        if (!c.birthdate) return '';
         const mmdd = c.birthdate.slice(5);
-        const isToday = mmdd === todayMMDD;
+        const isToday = mmdd === todayStr;
         const bd = new Date(c.birthdate);
         const nextBd = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
         if (nextBd < now) nextBd.setFullYear(nextBd.getFullYear() + 1);
         const age = nextBd.getFullYear() - bd.getFullYear();
-        const label = isToday ? 'Vandaag jarig' : 'Jarig over ' + (sevenDays.indexOf(mmdd)) + ' dag' + (sevenDays.indexOf(mmdd) === 1 ? '' : 'en');
+        const dayIndex = sevenDays.indexOf(mmdd);
+        const label = isToday ? 'Vandaag jarig' : 'Jarig over ' + dayIndex + ' dag' + (dayIndex === 1 ? '' : 'en');
         return `<a href="#" data-on="view-client" data-id="${c.id}">${escapeText(c.name)}</a> ${label} (wordt ${age} jaar)`;
     });
-    const hasToday = upcomings.some(c => c.birthdate.slice(5) === todayMMDD);
+    const hasToday = upcomings.some(c => c.birthdate && c.birthdate.slice(5) === todayStr);
     banner.className = 'birthday-banner' + (hasToday ? ' today' : ' soon');
     banner.innerHTML = '🎂 ' + items.join('<br>🎂 ');
     banner.style.display = '';
@@ -171,47 +176,53 @@ function renderBirthdayBanner() {
 
 function renderClientsList() {
     renderBirthdayBanner();
-    const container = document.getElementById('clients-list');
+    const container = byId<HTMLKcClientsListElement>('clients-list');
     if (!container) return;
-    const search = (document.getElementById('clients-search')?.value || '');
     container.clients = store.planningClients;
-    container.search = search;
-    if (container.requestUpdate) container.requestUpdate();
+    container.search = byId<HTMLInputElement>('clients-search')?.value || '';
+    container.requestUpdate?.();
 }
 
-function openClientModal(clientId) {
+function openClientModal(clientId?: number) {
     const client = clientId ? store.planningClients.find(c => c.id === clientId) : null;
-    document.getElementById('client-modal-id').value = client ? client.id : '';
-    document.getElementById('client-name').value = client ? client.name : '';
-    document.getElementById('client-number').value = client ? (client.client_number || '') : '';
-
-    document.getElementById('client-birthdate').value = client ? (client.birthdate || '') : '';
-    document.getElementById('client-contact-name').value = '';
-    document.getElementById('client-contact-email').value = '';
-    document.getElementById('client-contact-role').value = '';
-    document.getElementById('client-modal-title').textContent = client ? 'Klant bewerken' : 'Nieuwe klant';
+    const idEl = byId<HTMLInputElement>('client-modal-id');
+    if (idEl) idEl.value = client ? String(client.id) : '';
+    const nameEl = byId<HTMLInputElement>('client-name');
+    if (nameEl) nameEl.value = client ? client.name : '';
+    const numEl = byId<HTMLInputElement>('client-number');
+    if (numEl) numEl.value = client?.client_number || '';
+    const bdEl = byId<HTMLInputElement>('client-birthdate');
+    if (bdEl) bdEl.value = client?.birthdate || '';
+    const cnEl = byId<HTMLInputElement>('client-contact-name');
+    if (cnEl) cnEl.value = '';
+    const ceEl = byId<HTMLInputElement>('client-contact-email');
+    if (ceEl) ceEl.value = '';
+    const crEl = byId<HTMLInputElement>('client-contact-role');
+    if (crEl) crEl.value = '';
+    const titleEl = byId<HTMLHeadingElement>('client-modal-title');
+    if (titleEl) titleEl.textContent = client ? 'Klant bewerken' : 'Nieuwe klant';
     showModal('client-modal');
 }
 
 async function saveClient() {
-    const id = document.getElementById('client-modal-id').value;
-    const name = document.getElementById('client-name').value.trim();
-    const clientNumber = document.getElementById('client-number').value.trim();
-    const contactName = document.getElementById('client-contact-name').value.trim();
-    const contactEmail = document.getElementById('client-contact-email').value.trim();
-    const contactRole = document.getElementById('client-contact-role').value.trim();
-    const birthdate = document.getElementById('client-birthdate').value || null;
+    const id = byId<HTMLInputElement>('client-modal-id')?.value || '';
+    const name = byId<HTMLInputElement>('client-name')?.value.trim() || '';
+    const clientNumber = byId<HTMLInputElement>('client-number')?.value.trim() || '';
+    const contactName = byId<HTMLInputElement>('client-contact-name')?.value.trim() || '';
+    const contactEmail = byId<HTMLInputElement>('client-contact-email')?.value.trim() || '';
+    const contactRole = byId<HTMLInputElement>('client-contact-role')?.value.trim() || '';
+    const birthdate = byId<HTMLInputElement>('client-birthdate')?.value || null;
 
     if (!validate(showNotice,
       () => required(name, 'Klantnaam'),
       () => maxLength(name, 200, 'Klantnaam'),
       () => maxLength(clientNumber, 20, 'Klantnummer'),
       () => email(contactEmail, 'Contactpersoon'),
-      () => dateFormat(birthdate, 'Geboortedatum'),
+      () => dateFormat(birthdate || '', 'Geboortedatum'),
     )) return;
 
     await apiCall(async () => {
-        const body = { name, client_number: clientNumber || null, birthdate };
+        const body: Record<string, unknown> = { name, client_number: clientNumber || null, birthdate };
         if (id) {
             await apiRequest('PUT', `${API_BASE}/api/clients.php?id=${id}`, body);
         } else {
@@ -225,75 +236,87 @@ async function saveClient() {
     }, 'opslaan klant', 'Klant opgeslagen.');
 }
 
-async function viewClient(clientId, skipShow) {
+async function viewClient(clientId: number, skipShow?: boolean) {
     const client = store.planningClients.find(c => c.id === clientId);
     if (!client) return;
-    const yearSelector = document.getElementById('planning-year-select');
+    const yearSelector = byId<HTMLSelectElement>('planning-year-select');
     const currentYear = yearSelector ? Number(yearSelector.value) : store.planningYear;
     const items = store.planningItems
         .filter(pi => pi.client_id === clientId && pi.year === currentYear)
         .sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
 
-    const el = document.getElementById('client-detail-content');
+    const el = byId<HTMLKcClientDetailElement>('client-detail-content');
+    if (!el) return;
     el.client = client;
     el.planningItems = items;
     el.planningYear = currentYear;
-    if (el.requestUpdate) el.requestUpdate();
+    el.requestUpdate?.();
     if (!skipShow) showModal('client-detail-modal');
 }
 
-function openPlanningModal(planningId) {
+function openPlanningModal(planningId?: number) {
     const item = planningId ? store.planningItems.find(pi => pi.id === planningId) : null;
-    document.getElementById('planning-modal-id').value = item ? item.id : '';
-    document.getElementById('planning-modal-title').textContent = item ? 'Planningitem bewerken' : 'Nieuw planningitem';
+    const idEl = byId<HTMLInputElement>('planning-modal-id');
+    if (idEl) idEl.value = item ? String(item.id) : '';
+    const titleEl = byId<HTMLHeadingElement>('planning-modal-title');
+    if (titleEl) titleEl.textContent = item ? 'Planningitem bewerken' : 'Nieuw planningitem';
 
-    const clientSel = document.getElementById('planning-client');
-    if (!item) clientSel.innerHTML = '<option value="">Kies klant</option>';
-    store.planningClients.forEach(c => {
-        const opt = document.createElement('option');
-        opt.value = c.id;
-        opt.textContent = c.name;
-        if (item && item.client_id === c.id) opt.selected = true;
-        if (!item) clientSel.appendChild(opt);
-    });
-    if (item) {
-        clientSel.value = item.client_id;
-        clientSel.disabled = true;
-    } else {
-        clientSel.disabled = false;
+    const clientSel = byId<HTMLSelectElement>('planning-client');
+    if (clientSel) {
+        clientSel.innerHTML = item ? '' : '<option value="">Kies klant</option>';
+        store.planningClients.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = String(c.id);
+            opt.textContent = c.name;
+            if (item && item.client_id === c.id) opt.selected = true;
+            clientSel.appendChild(opt);
+        });
+        if (item) {
+            clientSel.value = String(item.client_id);
+            clientSel.disabled = true;
+        } else {
+            clientSel.disabled = false;
+        }
     }
 
-    document.getElementById('planning-type').value = item ? item.type : 'jaarrekening';
-    document.getElementById('planning-year').value = item ? item.year : store.planningYear;
-    document.getElementById('planning-deadline').value = item ? item.deadline : '';
-    document.getElementById('planning-status').value = item ? item.status : 'open';
-    document.getElementById('planning-notes').value = item ? (item.notes || '') : '';
+    const typeEl = byId<HTMLSelectElement>('planning-type');
+    if (typeEl) typeEl.value = item ? item.type : 'jaarrekening';
+    const yearEl = byId<HTMLSelectElement>('planning-year');
+    if (yearEl) yearEl.value = item ? String(item.year) : String(store.planningYear);
+    const dlEl = byId<HTMLInputElement>('planning-deadline');
+    if (dlEl) dlEl.value = item ? item.deadline : '';
+    const statEl = byId<HTMLSelectElement>('planning-status');
+    if (statEl) statEl.value = item ? item.status : 'open';
+    const notesEl = byId<HTMLTextAreaElement>('planning-notes');
+    if (notesEl) notesEl.value = item?.notes || '';
 
-    const userSel = document.getElementById('planning-user');
-    userSel.innerHTML = '<option value="">Niet toegewezen</option>';
-    getSortedUsers().forEach(u => {
-        const opt = document.createElement('option');
-        opt.value = u.id;
-        opt.textContent = u.name;
-        if (item && item.user_id === u.id) opt.selected = true;
-        userSel.appendChild(opt);
-    });
+    const userSel = byId<HTMLSelectElement>('planning-user');
+    if (userSel) {
+        userSel.innerHTML = '<option value="">Niet toegewezen</option>';
+        getSortedUsers().forEach(u => {
+            const opt = document.createElement('option');
+            opt.value = String(u.id);
+            opt.textContent = u.name;
+            if (item && item.user_id === u.id) opt.selected = true;
+            userSel.appendChild(opt);
+        });
+    }
 
     showModal('planning-modal');
 }
 
 async function savePlanningItem() {
-    const id = document.getElementById('planning-modal-id').value;
-    const clientId = Number(document.getElementById('planning-client').value);
-    const type = document.getElementById('planning-type').value;
-    const year = Number(document.getElementById('planning-year').value);
-    const deadline = document.getElementById('planning-deadline').value;
-    const status = document.getElementById('planning-status').value;
-    const userId = Number(document.getElementById('planning-user').value) || null;
-    const notes = document.getElementById('planning-notes').value.trim();
+    const id = byId<HTMLInputElement>('planning-modal-id')?.value || '';
+    const clientId = Number(byId<HTMLSelectElement>('planning-client')?.value) || 0;
+    const type = byId<HTMLSelectElement>('planning-type')?.value || '';
+    const year = Number(byId<HTMLSelectElement>('planning-year')?.value) || store.planningYear;
+    const deadline = byId<HTMLInputElement>('planning-deadline')?.value || '';
+    const status = byId<HTMLSelectElement>('planning-status')?.value || 'open';
+    const userId = Number(byId<HTMLSelectElement>('planning-user')?.value) || null;
+    const notes = byId<HTMLTextAreaElement>('planning-notes')?.value.trim() || '';
 
     if (!validate(showNotice,
-      () => required(clientId, 'Klant'),
+      () => required(String(clientId || 0), 'Klant'),
       () => required(deadline, 'Deadline'),
     )) return;
 
@@ -305,35 +328,36 @@ async function savePlanningItem() {
             await apiRequest('POST', `${API_BASE}/api/planning.php`, body);
         }
         await refreshPlanning();
-        const detailModal = document.getElementById('client-detail-modal');
-        if (detailModal.style.display === 'flex') {
-            viewClient(Number(document.getElementById('planning-client').value), true);
+        const detailModal = byId<HTMLDivElement>('client-detail-modal');
+        if (detailModal && detailModal.style.display === 'flex') {
+            const pid = Number(byId<HTMLSelectElement>('planning-client')?.value);
+            if (pid) viewClient(pid, true);
         }
         hideModal('planning-modal');
     }, 'opslaan', 'Planningitem opgeslagen.');
 }
 
-function editPlanningItem(id) {
+function editPlanningItem(id: number) {
     openPlanningModal(id);
 }
 
-async function deletePlanningItem(id) {
+async function deletePlanningItem(id: number) {
     const ok = await askConfirm('Weet je zeker dat je dit planningitem wilt verwijderen?', { okText: 'Verwijderen' });
     if (!ok) return;
     await apiCall(async () => {
         await apiRequest('DELETE', `${API_BASE}/api/planning.php?id=${id}`);
         await refreshPlanning();
-        const detailModal = document.getElementById('client-detail-modal');
-        if (detailModal.style.display === 'flex') {
-            const btn = detailModal.querySelector('[data-on="add-planning"]');
+        const detailModal = byId<HTMLDivElement>('client-detail-modal');
+        if (detailModal && detailModal.style.display === 'flex') {
+            const btn = detailModal.querySelector<HTMLButtonElement>('[data-on="add-planning"]');
             if (btn) viewClient(Number(btn.dataset.client), true);
         }
     }, 'verwijderen', 'Planningitem verwijderd.');
 }
 
 export function initPlanning() {
-    ['planning-year-select', 'planning-year-year', 'planning-year-ovw'].forEach(id => {
-        const sel = document.getElementById(id);
+    (['planning-year-select', 'planning-year-year', 'planning-year-ovw'] as const).forEach(id => {
+        const sel = byId<HTMLSelectElement>(id);
         if (sel) {
             sel.addEventListener('change', () => {
                 store.planningYear = Number(sel.value);
@@ -342,32 +366,32 @@ export function initPlanning() {
         }
     });
 
-    const clientSearch = document.getElementById('clients-search');
+    const clientSearch = byId<HTMLInputElement>('clients-search');
     if (clientSearch) {
-        let timer;
+        let timer: ReturnType<typeof setTimeout>;
         clientSearch.addEventListener('input', () => {
             clearTimeout(timer);
             timer = setTimeout(renderClientsList, 200);
         });
     }
 
-    const planFilterUser = document.getElementById('planning-filter-user');
+    const planFilterUser = byId<HTMLSelectElement>('planning-filter-user');
     if (planFilterUser) {
         planFilterUser.addEventListener('change', () => {
-            const container = document.getElementById('planning-list');
+            const container = byId<HTMLKcPlanningListElement>('planning-list');
             if (container) {
                 container.userId = Number(planFilterUser.value) || 0;
-                if (container.requestUpdate) container.requestUpdate();
+                container.requestUpdate?.();
             }
         });
     }
-    const planFilterStatus = document.getElementById('planning-filter-status');
+    const planFilterStatus = byId<HTMLSelectElement>('planning-filter-status');
     if (planFilterStatus) {
         planFilterStatus.addEventListener('change', () => {
-            const container = document.getElementById('planning-list');
+            const container = byId<HTMLKcPlanningListElement>('planning-list');
             if (container) {
                 container.statusFilter = planFilterStatus.value;
-                if (container.requestUpdate) container.requestUpdate();
+                container.requestUpdate?.();
             }
         });
     }
@@ -376,7 +400,7 @@ export function initPlanning() {
 }
 
 function populatePlanningSelects() {
-    const typeEl = document.getElementById('planning-type');
+    const typeEl = byId<HTMLSelectElement>('planning-type');
     if (typeEl) {
         typeEl.innerHTML = '';
         for (const [key, cfg] of Object.entries(PLANNING_TYPE_CFG)) {
@@ -386,7 +410,7 @@ function populatePlanningSelects() {
             typeEl.appendChild(opt);
         }
     }
-    const statusEl = document.getElementById('planning-status');
+    const statusEl = byId<HTMLSelectElement>('planning-status');
     if (statusEl) {
         statusEl.innerHTML = '';
         for (const [key, cfg] of Object.entries(PLANNING_STATUS_CFG)) {
@@ -396,7 +420,7 @@ function populatePlanningSelects() {
             statusEl.appendChild(opt);
         }
     }
-    const filterStatusEl = document.getElementById('planning-filter-status');
+    const filterStatusEl = byId<HTMLSelectElement>('planning-filter-status');
     if (filterStatusEl) {
         const currentVal = filterStatusEl.value;
         filterStatusEl.innerHTML = '<option value="">Alle statussen</option>';
@@ -409,6 +433,25 @@ function populatePlanningSelects() {
         filterStatusEl.value = currentVal || '';
     }
 }
+
+declare global {
+  interface Window {
+    openClientModal: (id?: number) => void;
+    saveClient: () => Promise<void>;
+    viewClient: (id: number, skip?: boolean) => Promise<void>;
+    openPlanningModal: (id?: number) => void;
+    savePlanningItem: () => Promise<void>;
+    editPlanningItem: (id: number) => void;
+    deletePlanningItem: (id: number) => Promise<void>;
+  }
+}
+
+/* eslint-disable @typescript-eslint/no-empty-interface */
+interface HTMLKcPlanningListElement extends HTMLElement { userId: number; statusFilter: string; requestUpdate?: () => void }
+interface HTMLKcPlanningOverviewElement extends HTMLElement { requestUpdate?: () => void }
+interface HTMLKcPlanningYearGridElement extends HTMLElement { userId: number; userName: string; requestUpdate?: () => void }
+interface HTMLKcClientsListElement extends HTMLElement { clients: Client[]; search: string; requestUpdate?: () => void }
+interface HTMLKcClientDetailElement extends HTMLElement { client: Client; planningItems: PlanningItem[]; planningYear: number; requestUpdate?: () => void }
 
 window.openClientModal = openClientModal;
 window.saveClient = saveClient;

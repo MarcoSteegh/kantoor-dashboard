@@ -2,7 +2,7 @@
 import { LitElement, html } from 'lit';
 import { escapeText, formatDateNL, getDueMeta } from '../utils.js';
 import { store } from '../store.ts';
-import { planningStatusLit } from '../planning.js';
+import { planningStatusLit } from '../planning.ts';
 
 export class KcPlanningList extends LitElement {
   static properties = {
