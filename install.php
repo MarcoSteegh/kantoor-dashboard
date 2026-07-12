@@ -49,8 +49,12 @@ if ($step === 'install') {
         $error = 'Vul alle database-velden in.';
     } elseif ($adminName === '' || $adminPass === '') {
         $error = 'Vul een beheerdersnaam en -wachtwoord in.';
-    } elseif (strlen($adminPass) < 4) {
-        $error = 'Wachtwoord moet minimaal 8 tekens bevatten.';
+    } elseif (strlen($adminPass) < 10) {
+        $error = 'Wachtwoord moet minimaal 10 tekens bevatten.';
+    } elseif (!preg_match('/[A-Z]/', $adminPass)) {
+        $error = 'Wachtwoord moet minimaal één hoofdletter bevatten.';
+    } elseif (!preg_match('/[0-9]/', $adminPass)) {
+        $error = 'Wachtwoord moet minimaal één cijfer bevatten.';
     } else {
         try {
             // Test connectie zonder database (CREATE DATABASE kan nodig zijn)
