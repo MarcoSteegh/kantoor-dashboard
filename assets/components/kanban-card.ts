@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { escapeText, getDueMeta, normalizeMeta } from '../utils.ts';
+import { getDueMeta, normalizeMeta } from '../utils.ts';
 import { Task } from '../store.ts';
 
 export class KcKanbanCard extends LitElement {
@@ -25,18 +25,18 @@ export class KcKanbanCard extends LitElement {
         @dragstart=${this._onDragStart} @dragend=${this._onDragEnd}>
         <div class="card-header">
           <div>
-            <div class="card-title">${escapeText(meta.client || this.task.title)}</div>
-            <div class="card-subtitle">${escapeText(this.task.title)}</div>
+            <div class="card-title">${meta.client || this.task.title}</div>
+            <div class="card-subtitle">${this.task.title}</div>
           </div>
-          <small>${escapeText(this.task.user || 'Ongekoppeld')}</small>
+          <small>${this.task.user || 'Ongekoppeld'}</small>
         </div>
         <div class="pill-row">
-          <span class="pill">${escapeText(meta.dossierType)}</span>
-          <span class="pill priority-${prio}">${escapeText(prio)}</span>
-          ${meta.dossierNumber ? html`<span class="pill">${escapeText(meta.dossierNumber)}</span>` : ''}
+          <span class="pill">${meta.dossierType}</span>
+          <span class="pill priority-${prio}">${prio}</span>
+          ${meta.dossierNumber ? html`<span class="pill">${meta.dossierNumber}</span>` : ''}
         </div>
-        <div class="card-meta"><strong>Deadline:</strong> ${escapeText(due.formattedDeadline || 'geen datum')} ${due.message ? `- ${escapeText(due.message)}` : ''}</div>
-        <div class="card-meta"><strong>Notitie:</strong> ${escapeText(meta.note || 'geen')}</div>
+        <div class="card-meta"><strong>Deadline:</strong> ${due.formattedDeadline || 'geen datum'} ${due.message ? `- ${due.message}` : ''}</div>
+        <div class="card-meta"><strong>Notitie:</strong> ${meta.note || 'geen'}</div>
         <div class="card-actions">
           <button class="btn-sm" data-on="edit-task" data-id="${this.task.id}">Bewerken</button>
           <button class="btn-sm" data-on="delete-task" data-id="${this.task.id}">Verwijderen</button>

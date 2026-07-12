@@ -4,7 +4,7 @@ import { store } from '../store.ts';
 import type { Task } from '../store.ts';
 import { apiRequest } from '../api.ts';
 import { API_BASE } from '../config.ts';
-import { getDueMeta, normalizeMeta, escapeText, parseDateOnly } from '../utils.ts';
+import { getDueMeta, normalizeMeta, parseDateOnly } from '../utils.ts';
 import { showNotice } from '../render.ts';
 
 export class KcKanbanBoard extends LitElement {
@@ -74,18 +74,18 @@ export class KcKanbanBoard extends LitElement {
         @dragend=${this._onDragEnd}>
         <div class="card-header">
           <div>
-            <div class="card-title">${escapeText(meta.client || t.title)}</div>
-            <div class="card-subtitle">${escapeText(t.title)}</div>
+            <div class="card-title">${meta.client || t.title}</div>
+            <div class="card-subtitle">${t.title}</div>
           </div>
-          <small>${escapeText(t.user || 'Ongekoppeld')}</small>
+          <small>${t.user || 'Ongekoppeld'}</small>
         </div>
         <div class="pill-row">
-          <span class="pill">${escapeText(meta.dossierType)}</span>
-          <span class="pill priority-${meta.priority}">${escapeText(meta.priority)}</span>
-          ${meta.dossierNumber ? html`<span class="pill">${escapeText(meta.dossierNumber)}</span>` : ''}
+          <span class="pill">${meta.dossierType}</span>
+          <span class="pill priority-${meta.priority}">${meta.priority}</span>
+          ${meta.dossierNumber ? html`<span class="pill">${meta.dossierNumber}</span>` : ''}
         </div>
-        <div class="card-meta"><strong>Deadline:</strong> ${escapeText(due.formattedDeadline || 'geen datum')} ${due.message ? html`- ${escapeText(due.message)}` : ''}</div>
-        <div class="card-meta"><strong>Notitie:</strong> ${escapeText(meta.note || 'geen')}</div>
+        <div class="card-meta"><strong>Deadline:</strong> ${due.formattedDeadline || 'geen datum'} ${due.message ? html`- ${due.message}` : ''}</div>
+        <div class="card-meta"><strong>Notitie:</strong> ${meta.note || 'geen'}</div>
         <div class="card-actions">
           <button class="btn-sm" data-on="edit-task" data-id="${t.id}">Bewerken</button>
           <button class="btn-sm" data-on="delete-task" data-id="${t.id}">Verwijderen</button>
@@ -119,7 +119,7 @@ export class KcKanbanBoard extends LitElement {
             @dragover=${(e: DragEvent) => { e.preventDefault(); (e.currentTarget as HTMLElement).classList.add('drag-over'); }}
             @dragleave=${(e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove('drag-over')}
             @drop=${(e: DragEvent) => this._onDrop(e, status)}>
-            <h3>${escapeText(status)} (${colTasks.length})</h3>
+            <h3>${status} (${colTasks.length})</h3>
             ${colTasks.map((t: Task) => this._cardHTML(t))}
           </div>
         `;

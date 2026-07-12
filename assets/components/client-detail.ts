@@ -1,5 +1,5 @@
 import { LitElement, html, TemplateResult } from 'lit';
-import { escapeText, formatDateNL } from '../utils.ts';
+import { formatDateNL } from '../utils.ts';
 import { store } from '../store.ts';
 import type { Client, PlanningItem } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
@@ -31,7 +31,7 @@ export class KcClientDetail extends LitElement {
 
     const client = this.client;
     const items = this.planningItems;
-    const contacts = (client.contacts || []).map((ct: { name: string; email?: string }) => escapeText(ct.name) + (ct.email ? ' (' + escapeText(ct.email) + ')' : '')).join(', ');
+    const contacts = (client.contacts || []).map((ct: { name: string; email?: string }) => ct.name + (ct.email ? ' (' + ct.email + ')' : '')).join(', ');
 
     let birthdayHtml: TemplateResult | string = '';
     if (client.birthdate) {
@@ -50,8 +50,8 @@ export class KcClientDetail extends LitElement {
 
     return html`
       <div class="p-client-detail">
-        <h3>${escapeText(client.name)}</h3>
-        ${client.client_number ? html`<p class="p-client-kvk">Klantnummer: #${escapeText(client.client_number)}</p>` : ''}
+        <h3>${client.name}</h3>
+        ${client.client_number ? html`<p class="p-client-kvk">Klantnummer: #${client.client_number}</p>` : ''}
         ${contacts ? html`<p class="p-client-contacts">${contacts}</p>` : ''}
         ${birthdayHtml}
         <div style="margin:var(--space-lg) 0">
@@ -65,9 +65,9 @@ export class KcClientDetail extends LitElement {
               const user = store.users.find(u => u.id === pi.user_id);
               return html`
                 <tr>
-                  <td><span class="p-type-${escapeText(pi.type)}">${escapeText(pi.typeCode)}</span> ${escapeText(pi.typeLabel)}</td>
-                  <td>${escapeText(formatDateNL(pi.deadline))}</td>
-                  <td>${user ? escapeText(user.name) : '-'}</td>
+                  <td><span class="p-type-${pi.type}">${pi.typeCode}</span> ${pi.typeLabel}</td>
+                  <td>${formatDateNL(pi.deadline)}</td>
+                  <td>${user ? user.name : '-'}</td>
                   <td>${planningStatusLit(pi.status)}</td>
                   <td><button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button></td>
                 </tr>

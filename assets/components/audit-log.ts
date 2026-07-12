@@ -1,5 +1,4 @@
 import { LitElement, html } from 'lit';
-import { escapeText } from '../utils.ts';
 
 export class KcAuditLog extends LitElement {
   static properties = {
@@ -45,12 +44,12 @@ export class KcAuditLog extends LitElement {
         <tbody>
           ${this.rows.map(r => html`
             <tr>
-              <td>${escapeText(r.created_at)}</td>
-              <td>${escapeText(r.action)}</td>
-              <td>${escapeText(r.entity_type)}</td>
+              <td>${r.created_at}</td>
+              <td>${r.action}</td>
+              <td>${r.entity_type}</td>
               <td>${r.entity_id ?? '-'}</td>
-              <td>${escapeText(r.summary)}</td>
-              <td>${escapeText(r.ip_address ?? '-')}</td>
+              <td>${r.summary}</td>
+              <td>${r.ip_address ?? '-'}</td>
             </tr>
           `)}
         </tbody>

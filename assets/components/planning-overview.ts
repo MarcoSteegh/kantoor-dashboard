@@ -1,5 +1,4 @@
 import { LitElement, html } from 'lit';
-import { escapeText } from '../utils.ts';
 import { store } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
 
@@ -32,7 +31,7 @@ export class KcPlanningOverview extends LitElement {
         <tbody>
           ${types.map(t => html`
             <tr>
-              <td>${escapeText(t.typeCode)}</td>
+              <td>${t.typeCode}</td>
               <td>${planningStatusLit(t.status)}</td>
               <td>${t.count}</td>
             </tr>

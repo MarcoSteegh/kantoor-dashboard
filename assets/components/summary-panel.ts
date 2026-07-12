@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { getDueMeta, normalizeMeta, escapeText } from '../utils.ts';
+import { getDueMeta, normalizeMeta } from '../utils.ts';
 import type { Task } from '../store.ts';
 
 export class KcSummaryPanel extends LitElement {
@@ -61,7 +61,7 @@ export class KcSummaryPanel extends LitElement {
           <h3>Per medewerker</h3>
           <ul class="panel-list">
             ${sortedUsers.length ? sortedUsers.map(([label, count]) => html`
-              <li><span>${escapeText(label)}</span><strong>${count}</strong></li>
+              <li><span>${label}</span><strong>${count}</strong></li>
             `) : html`<li><span>Geen gegevens</span><strong>0</strong></li>`}
           </ul>
         </div>
@@ -69,7 +69,7 @@ export class KcSummaryPanel extends LitElement {
           <h3>Per dossiertype</h3>
           <ul class="panel-list">
             ${sortedTypes.length ? sortedTypes.map(([label, count]) => html`
-              <li><span>${escapeText(label)}</span><strong>${count}</strong></li>
+              <li><span>${label}</span><strong>${count}</strong></li>
             `) : html`<li><span>Geen gegevens</span><strong>0</strong></li>`}
           </ul>
         </div>

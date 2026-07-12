@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { escapeText, getDueMeta, normalizeMeta } from '../utils.ts';
+import { getDueMeta, normalizeMeta } from '../utils.ts';
 import type { Task } from '../store.ts';
 
 export class KcCalendarList extends LitElement {
@@ -30,10 +30,10 @@ export class KcCalendarList extends LitElement {
           return html`
             <li class="card ${due.stateClass || ''}">
               <div class="card-header">
-                <span><strong>${escapeText(due.formattedDeadline)}</strong> - ${escapeText(meta.client || t.title)}</span>
-                <small>${escapeText(due.message)}</small>
+                <span><strong>${due.formattedDeadline}</strong> - ${meta.client || t.title}</span>
+                <small>${due.message}</small>
               </div>
-              <div class="card-meta">${escapeText(t.title)} - ${escapeText(t.user || 'Ongekoppeld')} - ${escapeText(meta.dossierType)} - ${escapeText(meta.priority)}</div>
+              <div class="card-meta">${t.title} - ${t.user || 'Ongekoppeld'} - ${meta.dossierType} - ${meta.priority}</div>
             </li>
           `;
         })}

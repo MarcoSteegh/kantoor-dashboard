@@ -1,5 +1,4 @@
 import { LitElement, html } from 'lit';
-import { escapeText } from '../utils.ts';
 import type { Client } from '../store.ts';
 
 export class KcClientsList extends LitElement {
@@ -33,12 +32,12 @@ export class KcClientsList extends LitElement {
 
     return html`
       ${sorted.map(c => {
-        const contacts = (c.contacts || []).map((ct: { name: string; email?: string }) => escapeText(ct.name)).join(', ');
+        const contacts = (c.contacts || []).map((ct: { name: string; email?: string }) => ct.name).join(', ');
         return html`
           <div class="p-client-card">
             <div class="p-client-card-header">
-              <strong>${escapeText(c.name)}</strong>
-              ${c.client_number ? html`<span class="p-client-kvk">#${escapeText(c.client_number)}</span>` : ''}
+              <strong>${c.name}</strong>
+              ${c.client_number ? html`<span class="p-client-kvk">#${c.client_number}</span>` : ''}
             </div>
             ${contacts ? html`<div class="p-client-contacts">${contacts}</div>` : ''}
             <div class="p-card-actions">

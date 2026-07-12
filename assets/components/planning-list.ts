@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { escapeText, formatDateNL, getDueMeta } from '../utils.ts';
+import { formatDateNL, getDueMeta } from '../utils.ts';
 import { store } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
 
@@ -44,11 +44,11 @@ export class KcPlanningList extends LitElement {
         return html`
           <div class="p-card">
             <div class="p-card-header">
-              <span class="p-card-title">${escapeText(pi.client_name)}</span>
-              <span class="p-card-type p-type-${escapeText(pi.type)}">${escapeText(pi.typeCode)}</span>
+              <span class="p-card-title">${pi.client_name}</span>
+              <span class="p-card-type p-type-${pi.type}">${pi.typeCode}</span>
             </div>
-            <div class="p-card-meta">${escapeText(pi.typeLabel)} · ${escapeText(formatDateNL(pi.deadline))} ${due.message ? html`<span class="${due.stateClass}">${escapeText(due.message)}</span>` : ''}</div>
-            <div class="p-card-meta">${planningStatusLit(pi.status)} · ${escapeText(userName)}</div>
+            <div class="p-card-meta">${pi.typeLabel} · ${formatDateNL(pi.deadline)} ${due.message ? html`<span class="${due.stateClass}">${due.message}</span>` : ''}</div>
+            <div class="p-card-meta">${planningStatusLit(pi.status)} · ${userName}</div>
             <div class="p-card-actions">
               <button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button>
               <button class="btn-sm" data-on="delete-planning" data-id="${pi.id}">Verwijderen</button>

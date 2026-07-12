@@ -1,5 +1,4 @@
 import { LitElement, html } from 'lit';
-import { escapeText } from '../utils.ts';
 import { store } from '../store.ts';
 
 const MONTHS_NL = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
@@ -45,7 +44,7 @@ export class KcPlanningYearGrid extends LitElement {
           <tbody>
             ${this._clients.map(c => {
               const userItems = store.planningItems.filter(pi => pi.client_id === c.id && pi.user_id === this.userId);
-              const label = c.client_number ? `#${escapeText(c.client_number)} ${escapeText(c.name)}` : escapeText(c.name);
+              const label = c.client_number ? `#${c.client_number} ${c.name}` : c.name;
               return html`
                 <tr>
                   <td class="p-grid-client"><a href="#" data-on="view-client" data-id="${c.id}">${label}</a></td>
@@ -59,7 +58,7 @@ export class KcPlanningYearGrid extends LitElement {
                     return html`
                       <td class="p-grid-cell p-cell-${worst}">
                         ${cellItems.map(pi => html`
-                          <span class="p-grid-tag p-tag-${pi.status}" title="${escapeText(pi.typeLabel)}" data-on="edit-planning" data-id="${pi.id}">${escapeText(pi.typeCode)}</span>
+                          <span class="p-grid-tag p-tag-${pi.status}" title="${pi.typeLabel}" data-on="edit-planning" data-id="${pi.id}">${pi.typeCode}</span>
                         `)}
                       </td>
                     `;
