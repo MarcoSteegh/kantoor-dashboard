@@ -5,10 +5,7 @@ import { apiRequest } from './api.ts';
 import { showModal, hideModal, getOpenModalId } from './modal.ts';
 import { askConfirm } from './confirm.ts';
 import { apiCall } from './render.ts';
-
-function byId<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
+import { byId } from './dom.ts';
 
 export async function loadAudit(page: number = 1): Promise<void> {
   const container = byId<HTMLDivElement>('audit-entries');

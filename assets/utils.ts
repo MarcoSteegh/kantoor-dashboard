@@ -1,5 +1,6 @@
 import { dossierTypes, PRIORITIES, debugMode } from './config.ts';
 import { store } from './store.ts';
+import type { TaskMeta } from './store.ts';
 
 export function escapeText(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -21,7 +22,12 @@ export function parseDateOnly(dateStr: string | null | undefined): Date | null {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-export function getDueMeta(task: any, now = new Date()) {
+export interface TaskRef {
+  deadline: string | null;
+  status: string;
+}
+
+export function getDueMeta(task: TaskRef, now = new Date()) {
   if (task?.status === 'Afgerond' || task?.status === 'gereed') return { stateClass: 'done', message: '', formattedDeadline: formatDateNL(task.deadline), daysLeft: null };
   const deadline = parseDateOnly(task?.deadline);
   if (!deadline) return { stateClass: '', message: 'Geen deadline', formattedDeadline: '', daysLeft: null };
@@ -39,7 +45,9 @@ export function getDueMeta(task: any, now = new Date()) {
   return { stateClass, message, formattedDeadline: formatDateNL(task.deadline), daysLeft };
 }
 
-export function normalizeMeta(rawMeta: Record<string, unknown> = {}) {
+type TaskMetaInput = Partial<TaskMeta> & { notes?: unknown };
+
+export function normalizeMeta(rawMeta: TaskMetaInput = {}) {
   const dossierType = String(rawMeta.dossierType || '');
   const priority = String(rawMeta.priority || '');
   return {

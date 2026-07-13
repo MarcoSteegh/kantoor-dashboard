@@ -68,7 +68,8 @@ describe('showModal / hideModal', () => {
   it('shows a modal by setting display flex', () => {
     showModal('modal-a');
     const modal = document.getElementById('modal-a');
-    expect(modal.style.display).toBe('flex');
+    expect(modal).not.toBeNull();
+    expect(modal!.style.display).toBe('flex');
   });
 
   it('hides a modal by setting display none', () => {

@@ -1,9 +1,6 @@
 import { store } from './store.ts';
 import { showModal, hideModal } from './modal.ts';
-
-function byId<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
+import { byId } from './dom.ts';
 
 interface ConfirmOptions {
   title?: string;

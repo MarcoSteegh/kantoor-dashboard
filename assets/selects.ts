@@ -1,12 +1,9 @@
 import { STATUSES, PRIORITIES, dossierTypes } from './config.ts';
+import { byId } from './dom.ts';
 import { getSortedUsers } from './utils.ts';
 import type { User } from './store.ts';
 
 type OptionItem = { value: string; label: string };
-
-function byId<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
 
 function fillSelect(selectId: string, items: OptionItem[], placeholder?: string): void {
   const sel = byId<HTMLSelectElement>(selectId);

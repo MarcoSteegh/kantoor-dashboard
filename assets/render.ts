@@ -1,13 +1,10 @@
 import { API_BASE, debugMode } from './config.ts';
+import { byId } from './dom.ts';
 import { formatDateNL, normalizeMeta, normalizeSearchText, parseDateOnly } from './utils.ts';
 import { minLength } from './validate.ts';
 import { store, Task } from './store.ts';
 import { showModal, hideModal } from './modal.ts';
 import './components/audit-log.ts';
-
-function byId<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
 
 export function showNotice(message: string, type: string = 'info'): void {
   const container = byId<HTMLDivElement>('toast-container');

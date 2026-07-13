@@ -77,7 +77,7 @@ export class KcTaskModal extends LitElement {
   _populateForm(task: Task | null) {
     this._populateSelects();
 
-    const meta = task ? normalizeMeta(task.meta as Record<string, unknown>) : normalizeMeta(defaultMeta);
+    const meta = task ? normalizeMeta(task.meta) : normalizeMeta(defaultMeta);
     const titleEl = this.querySelector('#modal-title');
 
     if (task) {

@@ -1,5 +1,4 @@
 export interface TaskMeta {
-  [key: string]: unknown;
   client: string;
   dossierNumber: string;
   dossierType: string;

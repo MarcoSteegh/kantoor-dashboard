@@ -2,6 +2,13 @@ import { API_BASE } from './config.ts';
 import { store, User } from './store.ts';
 import { showModal, hideModal } from './modal.ts';
 
+interface SessionApiUser {
+  id: number;
+  name: string;
+  role: string;
+  csrf_token?: string;
+}
+
 let _onLogin: (() => Promise<void>) | null = null;
 
 function showGreeting(name: string): void {
@@ -56,9 +63,9 @@ export async function login(): Promise<void> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, password })
     });
-    const data = await res.json() as { ok: boolean; error?: string; user?: { name: string; role: string; csrf_token?: string } };
+    const data = await res.json() as { ok: boolean; error?: string; user?: SessionApiUser };
     if (!data.ok) throw new Error(data.error);
-    store.currentUser = (data.user ? { id: 0, name: data.user.name, role: data.user.role } : null) as unknown as User;
+    store.currentUser = data.user ? ({ id: data.user.id, name: data.user.name, role: data.user.role } as User) : null;
     store.csrfToken = data.user?.csrf_token || null;
     showGreeting(data.user!.name);
     hideModal('login-modal');
@@ -89,9 +96,9 @@ export async function checkAuth(): Promise<void> {
   try {
     const res = await fetch(`${API_BASE}/api/me.php`);
     if (!res.ok) { showModal('login-modal'); if (!store.currentUser) (document.getElementById('login-name') as HTMLInputElement | null)?.focus(); return; }
-    const data = await res.json() as { ok: boolean; user?: { name: string; role: string; csrf_token?: string } };
+    const data = await res.json() as { ok: boolean; user?: SessionApiUser };
     if (!data.ok || !data.user) { showModal('login-modal'); if (!store.currentUser) (document.getElementById('login-name') as HTMLInputElement | null)?.focus(); return; }
-    store.currentUser = { id: 0, name: data.user.name, role: data.user.role } as User;
+    store.currentUser = { id: data.user.id, name: data.user.name, role: data.user.role } as User;
     store.csrfToken = data.user.csrf_token || null;
     showGreeting(data.user.name);
     hideModal('login-modal');

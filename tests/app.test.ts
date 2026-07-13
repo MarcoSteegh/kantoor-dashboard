@@ -50,9 +50,10 @@ describe('parseDateOnly', () => {
   it('parses valid date', () => {
     const d = parseDateOnly('2026-06-27');
     expect(d).toBeInstanceOf(Date);
-    expect(d.getUTCFullYear()).toBe(2026);
-    expect(d.getUTCMonth()).toBe(5);
-    expect(d.getUTCDate()).toBe(27);
+    expect(d).not.toBeNull();
+    expect(d!.getUTCFullYear()).toBe(2026);
+    expect(d!.getUTCMonth()).toBe(5);
+    expect(d!.getUTCDate()).toBe(27);
   });
 
   it('returns null for invalid date', () => {

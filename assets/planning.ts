@@ -12,10 +12,7 @@ import { showNotice, apiCall } from './render.ts';
 import { required, maxLength, email, dateFormat, validate } from './validate.ts';
 import { apiRequest } from './api.ts';
 import { html } from 'lit';
-
-function byId<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
+import { byId } from './dom.ts';
 
 function getMonthFromDeadline(deadline: string | null | undefined): number {
     if (!deadline) return -1;

@@ -27,7 +27,7 @@ describe('apiRequest', () => {
     });
 
     it('handles a successful request', async () => {
-        global.fetch = vi.fn().mockResolvedValue({
+        globalThis.fetch = vi.fn().mockResolvedValue({
             json: () => Promise.resolve({ ok: true, data: [{ id: 1 }] }),
         });
         const result = await apiRequest('GET', '/api/tasks.php');
@@ -36,7 +36,7 @@ describe('apiRequest', () => {
     });
 
     it('throws on error response', async () => {
-        global.fetch = vi.fn().mockResolvedValue({
+        globalThis.fetch = vi.fn().mockResolvedValue({
             status: 400,
             json: () => Promise.resolve({ ok: false, error: 'Ongeldig verzoek' }),
         });
@@ -45,24 +45,24 @@ describe('apiRequest', () => {
 
     it('sends CSRF token for mutating requests', async () => {
         store.csrfToken = 'abc123';
-        let sentHeaders = null;
-        global.fetch = vi.fn().mockImplementation((url, opts) => {
-            sentHeaders = opts.headers;
+        let sentHeaders: Record<string, string> | null = null;
+        globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
+            sentHeaders = opts.headers as Record<string, string>;
             return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
         });
         await apiRequest('POST', '/api/tasks.php', { title: 'test' });
-        expect(sentHeaders['X-CSRF-Token']).toBe('abc123');
+        expect(sentHeaders?.['X-CSRF-Token']).toBe('abc123');
     });
 
     it('does not send CSRF for GET', async () => {
         store.csrfToken = 'abc123';
-        let sentHeaders = null;
-        global.fetch = vi.fn().mockImplementation((url, opts) => {
-            sentHeaders = opts.headers;
+        let sentHeaders: Record<string, string> | null = null;
+        globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
+            sentHeaders = opts.headers as Record<string, string>;
             return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
         });
         await apiRequest('GET', '/api/tasks.php');
-        expect(sentHeaders['X-CSRF-Token']).toBeUndefined();
+        expect(sentHeaders?.['X-CSRF-Token']).toBeUndefined();
     });
 
     it('retries on network failure', async () => {
@@ -70,7 +70,7 @@ describe('apiRequest', () => {
             .mockRejectedValueOnce(new Error('Netwerkfout'))
             .mockRejectedValueOnce(new Error('Netwerkfout'))
             .mockResolvedValue({ json: () => Promise.resolve({ ok: true }) });
-        global.fetch = fetchMock;
+        globalThis.fetch = fetchMock;
         await apiRequest('GET', '/api/tasks.php');
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
@@ -80,7 +80,7 @@ describe('apiRequest', () => {
             status: 400,
             json: () => Promise.resolve({ ok: false, error: 'Fout' }),
         });
-        global.fetch = fetchMock;
+        globalThis.fetch = fetchMock;
         await expect(apiRequest('POST', '/api/tasks.php', {})).rejects.toThrow();
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
@@ -88,17 +88,19 @@ describe('apiRequest', () => {
     it('throws on abort/timeout', async () => {
         const abortError = new Error('The operation was aborted');
         abortError.name = 'AbortError';
-        global.fetch = vi.fn().mockRejectedValue(abortError);
+        globalThis.fetch = vi.fn().mockRejectedValue(abortError);
         await expect(apiRequest('GET', '/api/tasks.php')).rejects.toThrow('timeout');
     });
 
     it('sends JSON body for POST', async () => {
-        let sentBody = null;
-        global.fetch = vi.fn().mockImplementation((url, opts) => {
-            sentBody = opts.body;
+        let sentBody: string | null = null;
+        globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
+            sentBody = (opts.body ?? null) as string | null;
             return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
         });
         await apiRequest('POST', '/api/tasks.php', { title: 'test' });
+        expect(sentBody).not.toBeNull();
+        if (sentBody === null) throw new Error('Body ontbreekt');
         expect(JSON.parse(sentBody)).toEqual({ title: 'test' });
     });
 });

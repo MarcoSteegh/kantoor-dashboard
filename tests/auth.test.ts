@@ -58,7 +58,7 @@ describe('auth', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       json: async () => ({
         ok: true,
-        user: { name: 'Marco', role: 'beheerder', csrf_token: 'csrf-123' },
+        user: { id: 1, name: 'Marco', role: 'beheerder', csrf_token: 'csrf-123' },
       }),
     })));
 
@@ -106,7 +106,7 @@ describe('auth', () => {
       ok: true,
       json: async () => ({
         ok: true,
-        user: { name: 'Marco', role: 'beheerder', csrf_token: 'csrf-999' },
+        user: { id: 1, name: 'Marco', role: 'beheerder', csrf_token: 'csrf-999' },
       }),
     })));
 

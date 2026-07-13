@@ -12,6 +12,6 @@
     "allowImportingTsExtensions": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
-  "include": ["assets/**/*.js", "assets/**/*.ts", "tests/**/*.js"],
+  "include": ["assets/**/*.js", "assets/**/*.ts"],
   "exclude": ["dist", "coverage", "node_modules"]
 }

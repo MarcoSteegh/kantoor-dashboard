@@ -5,10 +5,7 @@ import { maxLength, validate, password as validatePassword } from './validate.ts
 import { closeUsersModal } from './modal.ts';
 import { askConfirm } from './confirm.ts';
 import { showNotice, apiCall } from './render.ts';
-
-function byId<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
+import { byId } from './dom.ts';
 
 export async function addUserFromModule(): Promise<void> {
   const name = (byId<HTMLInputElement>('new-user-name')?.value || '').trim();

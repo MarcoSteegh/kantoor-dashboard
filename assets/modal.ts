@@ -1,8 +1,5 @@
 import type { Task } from './store.ts';
-
-function byId<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
+import { byId } from './dom.ts';
 
 interface HTMLTaskModalElement extends HTMLElement {
   close?: () => void;
