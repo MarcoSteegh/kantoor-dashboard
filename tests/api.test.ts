@@ -16,6 +16,7 @@ import { apiRequest } from '../assets/api.ts';
 import { store } from '../assets/store.ts';
 
 import { escapeText, normalizeMeta } from '../assets/utils.ts';
+import { password as validatePassword } from '../assets/validate.ts';
 
 /* ───── apiRequest ───── */
 
@@ -194,12 +195,24 @@ describe('user validation (frontend)', () => {
         expect('X'.repeat(101).length > 100).toBe(true);
     });
 
-    it('rejects short password', () => {
-        expect('123'.length >= 8).toBe(false);
+    it('rejects passwords shorter than 10 characters', () => {
+        expect(validatePassword('Kort123')).toBe('Wachtwoord moet minimaal 10 tekens bevatten.');
     });
 
-    it('accepts valid password', () => {
-        expect('test1234'.length >= 8).toBe(true);
+    it('rejects passwords without an uppercase letter', () => {
+        expect(validatePassword('sterkwachtwoord1')).toBe('Wachtwoord moet minimaal één hoofdletter bevatten.');
+    });
+
+    it('rejects passwords without a digit', () => {
+        expect(validatePassword('SterkWoordZonderCijfer')).toBe('Wachtwoord moet minimaal één cijfer bevatten.');
+    });
+
+    it('rejects common passwords even with required shape', () => {
+        expect(validatePassword('Welcome123')).toBe('Wachtwoord is te voorspelbaar. Kies een uniek wachtwoord.');
+    });
+
+    it('accepts a strong password', () => {
+        expect(validatePassword('SterkWachtwoord1')).toBeNull();
     });
 });
 
