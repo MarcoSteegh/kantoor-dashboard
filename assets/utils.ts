@@ -63,6 +63,7 @@ export function parseTaskMeta(notes: string | null | undefined, title = '') {
       return normalizeMeta({ ...JSON.parse(jsonText), note });
     } catch (e) {
       if (debugMode) console.warn('Kon dossiermetadata niet lezen:', e);
+      return inferLegacyMeta(note, title);
     }
   }
   return inferLegacyMeta(notes, title);

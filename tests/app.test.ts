@@ -119,6 +119,13 @@ describe('normalizeMeta', () => {
     expect(normalizeMeta({ note: 'a' }).note).toBe('a');
     expect(normalizeMeta({ notes: 'b' }).note).toBe('b');
   });
+
+  it('trims client, dossier number and note fields', () => {
+    const m = normalizeMeta({ client: '  ACME BV  ', dossierNumber: '  D-100 ', note: '  Bel terug  ' });
+    expect(m.client).toBe('ACME BV');
+    expect(m.dossierNumber).toBe('D-100');
+    expect(m.note).toBe('Bel terug');
+  });
 });
 
 describe('inferTypeFromText', () => {
@@ -153,6 +160,22 @@ describe('parseTaskMeta', () => {
     const m = parseTaskMeta('', 'VPB aangifte 2025');
     expect(m.dossierType).toBe('VPB');
   });
+
+  it('falls back to legacy parsing when DOSSIER_META JSON is invalid', () => {
+    const notes = '[[DOSSIER_META]]{ongeldig json}\nKlant: Delta BV';
+    const m = parseTaskMeta(notes, 'BTW suppletie Delta BV');
+    expect(m.client).toContain('Delta');
+    expect(m.dossierType).toBe('BTW');
+  });
+
+  it('parses DOSSIER_META without a trailing newline note', () => {
+    const notes = '[[DOSSIER_META]]{"client":"Solo BV","priority":"Laag","progress":15}';
+    const m = parseTaskMeta(notes, '');
+    expect(m.client).toBe('Solo BV');
+    expect(m.priority).toBe('Laag');
+    expect(m.progress).toBe(15);
+    expect(m.note).toBe('');
+  });
 });
 
 describe('encodeTaskNotes', () => {
@@ -167,6 +190,26 @@ describe('encodeTaskNotes', () => {
   it('normalizes before encoding', () => {
     const result = encodeTaskNotes({ progress: 999 });
     expect(result).toContain('"progress":100');
+  });
+
+  it('round-trips cleanly through parseTaskMeta', () => {
+    const notes = encodeTaskNotes({
+      client: 'Orbit BV',
+      dossierNumber: 'ORB-7',
+      dossierType: 'IB',
+      priority: 'Hoog',
+      progress: 40,
+      note: 'Concept gereed',
+    });
+    const meta = parseTaskMeta(notes, '');
+    expect(meta).toMatchObject({
+      client: 'Orbit BV',
+      dossierNumber: 'ORB-7',
+      dossierType: 'IB',
+      priority: 'Hoog',
+      progress: 40,
+      note: 'Concept gereed',
+    });
   });
 });
 
@@ -189,6 +232,10 @@ describe('normalizeSearchText', () => {
   it('handles null/undefined', () => {
     expect(normalizeSearchText(null)).toBe('');
     expect(normalizeSearchText(undefined)).toBe('');
+  });
+
+  it('collapses punctuation and repeated whitespace to single spaces', () => {
+    expect(normalizeSearchText(' ACME---B.V.   2026 ')).toBe('acme b v 2026');
   });
 });
 
@@ -216,6 +263,20 @@ describe('hydrateTask', () => {
     const raw = { id: 1, title: 'VPB aangifte 2025', status: 'In voorbereiding', deadline: '2026-01-01', user_id: null, notes: '' };
     const t = hydrateTask(raw, store.users);
     expect(t.meta.dossierType).toBe('VPB');
+  });
+
+  it('uses Onbekend when the assigned user no longer exists', () => {
+    const raw = { id: '9', title: 'Taak', status: 'Uitvoeren', deadline: '2026-01-01', user_id: '99', notes: '' };
+    const t = hydrateTask(raw, [{ id: 1, name: 'Anna' }]);
+    expect(t.userId).toBe(99);
+    expect(t.user).toBe('Onbekend');
+  });
+
+  it('normalizes empty notes to an empty string on the hydrated task', () => {
+    const raw = { id: 3, title: 'Advies memo', status: 'In voorbereiding', deadline: null, user_id: null, notes: null as unknown as string };
+    const t = hydrateTask(raw, []);
+    expect(t.notes).toBe('');
+    expect(t.meta.dossierType).toBe('Advies');
   });
 });
 
