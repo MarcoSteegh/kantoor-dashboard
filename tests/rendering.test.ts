@@ -13,7 +13,9 @@ vi.mock('../assets/config.ts', () => ({
   configReady: Promise.resolve(),
 }));
 
-import { showNotice, showModal, hideModal, askConfirm, resolveConfirm, trapFocus, renderKanban, renderCalendar, renderSummary } from '../assets/render.ts';
+import { showNotice, renderKanban, renderCalendar, renderSummary } from '../assets/render.ts';
+import { showModal, hideModal, trapFocus } from '../assets/modal.ts';
+import { askConfirm, resolveConfirm } from '../assets/confirm.ts';
 import { store } from '../assets/store.ts';
 import '../assets/components/kanban-board.js';
 import '../assets/components/calendar-list.js';
@@ -239,6 +241,27 @@ describe('renderKanban', () => {
     expect(card.textContent).toContain('Anna');
     expect(card.textContent).toContain('Let op deadline');
   });
+
+  it('filters by user, status, type, priority and search text together', async () => {
+    store.tasks = [
+      makeTask({ id: 1, title: 'VPB dossier', status: 'Uitvoeren', userId: 1, user: 'Anna', meta: { client: 'Alpha BV', dossierNumber: '', dossierType: 'VPB', priority: 'Hoog', progress: 0, note: '' } }),
+      makeTask({ id: 2, title: 'IB dossier', status: 'In voorbereiding', userId: 2, user: 'Bram', meta: { client: 'Beta BV', dossierNumber: '', dossierType: 'IB', priority: 'Laag', progress: 0, note: '' } }),
+    ];
+    (document.getElementById('filter-user') as HTMLSelectElement).value = '1';
+    (document.getElementById('filter-status') as HTMLSelectElement).innerHTML = '<option value="">Alle</option><option value="Uitvoeren">Uitvoeren</option>';
+    (document.getElementById('filter-status') as HTMLSelectElement).value = 'Uitvoeren';
+    (document.getElementById('filter-type') as HTMLSelectElement).innerHTML = '<option value="">Alle</option><option value="VPB">VPB</option>';
+    (document.getElementById('filter-type') as HTMLSelectElement).value = 'VPB';
+    (document.getElementById('filter-priority') as HTMLSelectElement).innerHTML = '<option value="">Alle</option><option value="Hoog">Hoog</option>';
+    (document.getElementById('filter-priority') as HTMLSelectElement).value = 'Hoog';
+    (document.getElementById('search-input') as HTMLInputElement).value = 'alpha';
+
+    await renderKanban();
+
+    const html = document.getElementById('kanban-columns')?.textContent || '';
+    expect(html).toContain('Alpha BV');
+    expect(html).not.toContain('Beta BV');
+  });
 });
 
 describe('renderCalendar', () => {
@@ -283,6 +306,22 @@ describe('renderCalendar', () => {
     expect(html).toContain('Advies');
     expect(html).toContain('Hoog');
     vi.useRealTimers();
+  });
+
+  it('applies filters before sorting calendar tasks', async () => {
+    store.tasks = [
+      makeTask({ id: 1, status: 'In voorbereiding', deadline: '2026-06-20', userId: 1, user: 'Anna', meta: { client: 'Match BV', dossierNumber: '', dossierType: 'BTW', priority: 'Hoog', progress: 0, note: '' } }),
+      makeTask({ id: 2, status: 'In voorbereiding', deadline: '2026-06-10', userId: 2, user: 'Bram', meta: { client: 'Geen Match BV', dossierNumber: '', dossierType: 'IB', priority: 'Normaal', progress: 0, note: '' } }),
+    ];
+    (document.getElementById('filter-user') as HTMLSelectElement).value = '1';
+    (document.getElementById('filter-type') as HTMLSelectElement).innerHTML = '<option value="">Alle</option><option value="BTW">BTW</option>';
+    (document.getElementById('filter-type') as HTMLSelectElement).value = 'BTW';
+
+    await renderCalendar();
+
+    const text = document.getElementById('calendar-list')?.textContent || '';
+    expect(text).toContain('Match BV');
+    expect(text).not.toContain('Geen Match BV');
   });
 });
 
@@ -344,6 +383,22 @@ describe('renderSummary', () => {
     const ibCount = typesText.match(/IB(\d+)/);
     expect(ibCount).toBeTruthy();
     expect(Number(ibCount[1])).toBe(2);
+  });
+
+  it('applies filters before calculating summary metrics', async () => {
+    store.tasks = [
+      makeTask({ id: 1, status: 'In voorbereiding', userId: 1, user: 'Anna', meta: { client: 'X', dossierNumber: '', dossierType: 'IB', priority: 'Hoog', progress: 20, note: '' } }),
+      makeTask({ id: 2, status: 'Uitvoeren', userId: 2, user: 'Bram', meta: { client: 'Y', dossierNumber: '', dossierType: 'VPB', priority: 'Normaal', progress: 80, note: '' } }),
+    ];
+    (document.getElementById('filter-user') as HTMLSelectElement).value = '1';
+
+    await renderSummary();
+
+    expect(Number(document.getElementById('open-dossiers-count')?.textContent)).toBe(1);
+    expect(document.getElementById('avg-progress-count')?.textContent).toBe('20%');
+    const usersText = document.querySelector('#summary-panel .panel-list')?.textContent || '';
+    expect(usersText).toContain('Anna');
+    expect(usersText).not.toContain('Bram');
   });
 });
 
