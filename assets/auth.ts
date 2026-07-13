@@ -1,6 +1,6 @@
 import { API_BASE } from './config.ts';
 import { store, User } from './store.ts';
-import { showModal, hideModal } from './render.ts';
+import { showModal, hideModal } from './modal.ts';
 
 let _onLogin: (() => Promise<void>) | null = null;
 

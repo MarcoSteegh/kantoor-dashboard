@@ -3,9 +3,10 @@ import { store } from '../store.ts';
 import type { Task } from '../store.ts';
 import { apiRequest } from '../api.ts';
 import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.ts';
+import { askConfirm } from '../confirm.ts';
 import { validate, required, maxLength } from '../validate.ts';
 import { normalizeMeta, encodeTaskNotes } from '../utils.ts';
-import { showModal } from '../render.ts';
+import { showModal } from '../modal.ts';
 
 export class KcTaskModal extends LitElement {
   static properties = {
@@ -148,17 +149,7 @@ export class KcTaskModal extends LitElement {
   }
 
   async deleteTask(id: number) {
-    const ok = await new Promise(resolve => {
-      const confirmEl = document.getElementById('confirm-modal');
-      if (confirmEl) confirmEl.style.display = 'flex';
-      const title = document.getElementById('confirm-title');
-      const text = document.getElementById('confirm-text');
-      const btn = document.getElementById('confirm-ok-button');
-      if (title) title.textContent = 'Bevestigen';
-      if (text) text.textContent = 'Weet je zeker dat je dit dossier wilt verwijderen?';
-      if (btn) btn.textContent = 'Verwijderen';
-      store.pendingConfirmResolve = resolve;
-    });
+    const ok = await askConfirm('Weet je zeker dat je dit dossier wilt verwijderen?', { okText: 'Verwijderen' });
     if (!ok) return;
 
     try {

@@ -13,7 +13,7 @@ vi.mock('../assets/config.ts', () => ({
 }));
 
 import { escapeText, formatDateNL, parseDateOnly, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, inferTypeFromText, inferLegacyMeta, normalizeSearchText, getSortedUsers } from '../assets/utils.ts';
-import { hydrateTask } from '../assets/render.ts';
+import { hydrateTask } from '../assets/hydrate.ts';
 import { store } from '../assets/store.ts';
 
 describe('escapeText', () => {
@@ -196,7 +196,7 @@ describe('hydrateTask', () => {
   it('parses raw task with DOSSIER_META notes', () => {
     store.users = [{ id: 1, name: 'Anna' }];
     const raw = { id: 42, title: 'Test taak', status: 'Uitvoeren', deadline: '2026-12-31', user_id: '1', notes: '[[DOSSIER_META]]{"client":"X BV"}\nNotitie' };
-    const t = hydrateTask(raw);
+    const t = hydrateTask(raw, store.users);
     expect(t.id).toBe(42);
     expect(t.title).toBe('Test taak');
     expect(t.meta.client).toBe('X BV');
@@ -207,14 +207,14 @@ describe('hydrateTask', () => {
 
   it('handles null user_id', () => {
     const raw = { id: 1, title: 'x', status: 'In voorbereiding', deadline: '2026-01-01', user_id: null, notes: '' };
-    const t = hydrateTask(raw);
+    const t = hydrateTask(raw, store.users);
     expect(t.userId).toBeNull();
     expect(t.user).toBe('');
   });
 
   it('falls back to legacy meta for plain notes', () => {
     const raw = { id: 1, title: 'VPB aangifte 2025', status: 'In voorbereiding', deadline: '2026-01-01', user_id: null, notes: '' };
-    const t = hydrateTask(raw);
+    const t = hydrateTask(raw, store.users);
     expect(t.meta.dossierType).toBe('VPB');
   });
 });

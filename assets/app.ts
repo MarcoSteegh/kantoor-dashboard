@@ -1,6 +1,14 @@
 import { API_BASE, configReady } from './config.ts';
 import { store, User } from './store.ts';
-import { showNotice, hideModal, closeModal, closeUsersModal, closeAboutModal, closeAuditModal, resolveConfirm, hydrateTask, fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, renderKanban, renderCalendar, renderSummary, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, openAuditModal, clearAuditLog, loadAudit, addUserFromModule, removeUserFromModule, trapFocus, rebuildReassignSelect } from './render.ts';
+import type { RawTask } from './store.ts';
+import { hydrateTask } from './hydrate.ts';
+import { fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, rebuildReassignSelect } from './selects.ts';
+import { hideModal } from './modal.ts';
+import { closeModal, closeUsersModal, closeAboutModal, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, trapFocus } from './modal.ts';
+import { closeAuditModal, openAuditModal, clearAuditLog, loadAudit } from './audit.ts';
+import { resolveConfirm } from './confirm.ts';
+import { addUserFromModule, removeUserFromModule } from './users-admin.ts';
+import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
 import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid } from './planning.ts';
 import { login, logout, checkAuth, setOnLogin } from './auth.ts';
 import './components/task-modal.ts';
@@ -91,8 +99,8 @@ export async function refreshAll(): Promise<void> {
     store.users = rawUsers.map((u: Record<string, unknown>) => ({ id: Number(u.id), name: u.name as string } as User));
     fillUserSelects();
   }
-  const rawTasks = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
-  store.tasks = rawTasks.map(hydrateTask);
+  const rawTasks: RawTask[] = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
+  store.tasks = rawTasks.map(rawTask => hydrateTask(rawTask, store.users));
   if (cResult.status === 'fulfilled') {
     store.planningClients = (cResult.value && cResult.value.data) || [];
   }
