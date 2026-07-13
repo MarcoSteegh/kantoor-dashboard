@@ -37,6 +37,8 @@ if ($step === 'form' && isInstalled($envPath)) {
 
 // Verwerk installatie
 if ($step === 'install') {
+    require_once __DIR__ . '/api/validate.php';
+
     $dbHost = trim($_POST['db_host'] ?? '');
     $dbPort = trim($_POST['db_port'] ?? '');
     $dbName = trim($_POST['db_name'] ?? '');
@@ -49,12 +51,8 @@ if ($step === 'install') {
         $error = 'Vul alle database-velden in.';
     } elseif ($adminName === '' || $adminPass === '') {
         $error = 'Vul een beheerdersnaam en -wachtwoord in.';
-    } elseif (strlen($adminPass) < 10) {
-        $error = 'Wachtwoord moet minimaal 10 tekens bevatten.';
-    } elseif (!preg_match('/[A-Z]/', $adminPass)) {
-        $error = 'Wachtwoord moet minimaal één hoofdletter bevatten.';
-    } elseif (!preg_match('/[0-9]/', $adminPass)) {
-        $error = 'Wachtwoord moet minimaal één cijfer bevatten.';
+    } elseif (($passwordError = validatePassword($adminPass, 'Wachtwoord')) !== null) {
+        $error = $passwordError;
     } else {
         try {
             // Test connectie zonder database (CREATE DATABASE kan nodig zijn)
@@ -173,8 +171,8 @@ input:focus { border-color: #2563eb; outline: none; box-shadow: 0 0 0 3px rgba(3
         <input id="admin_name" name="admin_name" required>
       </div>
       <div>
-        <label for="admin_pass">Wachtwoord (min. 8 tekens)</label>
-        <input id="admin_pass" name="admin_pass" type="password" minlength="8" required>
+        <label for="admin_pass">Wachtwoord (min. 10 tekens, hoofdletter en cijfer)</label>
+        <input id="admin_pass" name="admin_pass" type="password" minlength="10" required>
       </div>
     </div>
 
