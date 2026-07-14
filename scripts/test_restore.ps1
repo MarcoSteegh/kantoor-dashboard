@@ -1,14 +1,12 @@
 #!/usr/bin/env pwsh
-<#
-.SYNOPSIS
-  Test of de meest recente backup hersteld kan worden.
-  Aanroepen via: pwsh scripts\test_restore.ps1
-  Optioneel: -BackupFile pad naar specifiek .zip bestand
-.PARAMETER BackupFile
-  Pad naar een specifiek backup .zip bestand. Default: meest recente in backups/
-.PARAMETER KeepTestDb
-  Zet deze flag om de testdatabase te behouden na de test
-#>
+# .SYNOPSIS
+#   Test of de meest recente backup hersteld kan worden.
+#   Aanroepen via: pwsh scripts\test_restore.ps1
+#   Optioneel: -BackupFile pad naar specifiek .zip bestand
+# .PARAMETER BackupFile
+#     Pad naar een specifiek backup .zip bestand. Default: meest recente in de backup-map buiten de webroot
+# .PARAMETER KeepTestDb
+#   Zet deze flag om de testdatabase te behouden na de test
 
 param(
     [string]$BackupFile,
@@ -47,9 +45,9 @@ if (-not $database) { Write-Error "DB_NAME niet gevonden in .env"; exit 1 }
 
 # Vind backup bestand
 if (-not $BackupFile) {
-    $backupDir = Join-Path $projectDir 'backups'
+    $backupDir = Join-Path (Split-Path (Split-Path $projectDir -Parent) -Parent) 'backups'
     if (-not (Test-Path $backupDir)) {
-        Write-Error "Geen backups/ directory gevonden. Maak eerst een backup met backup.ps1"
+        Write-Error "Geen backups-directory gevonden buiten de webroot. Maak eerst een backup met backup.ps1"
         exit 1
     }
     $latest = Get-ChildItem (Join-Path $backupDir 'kantoor_dashboard_*.zip') | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -103,12 +101,12 @@ password="$pass"
 
     try {
         # Database droppen als die nog bestaat, dan opnieuw aanmaken
-        & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS \`$testDb\`; CREATE DATABASE \`$testDb\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+        & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS ``$testDb``; CREATE DATABASE ``$testDb`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
         if ($LASTEXITCODE -ne 0) { throw "Aanmaken test database mislukt" }
         Write-Output "   Test database '$testDb' aangemaakt"
 
         Write-Output "3. Backups SQL importeren in test database..."
-        & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port $testDb < $sqlFile.FullName
+        Get-Content -LiteralPath $sqlFile.FullName | & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port $testDb
         if ($LASTEXITCODE -ne 0) { throw "Importeren backup mislukt" }
         Write-Output "   SQL geimporteerd"
 
@@ -139,7 +137,7 @@ user="$user"
 password="$pass"
 "@ | Set-Content -Path $tempCnf -Encoding ASCII
         try {
-            & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS \`$testDb\`;"
+            & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS ``$testDb``;"
         } finally {
             Remove-Item -LiteralPath $tempCnf -ErrorAction SilentlyContinue
         }

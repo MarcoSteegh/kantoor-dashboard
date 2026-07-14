@@ -106,10 +106,10 @@ function checkAccountLockout(int $userId): ?string {
 }
 
 function cleanupOldRecords(PDO $pdo, string $table): void {
-    $allowed = ['login_attempts', 'audit_log'];
+    $allowed = ['login_attempts', 'audit_log', 'api_requests'];
     if (!in_array($table, $allowed, true)) return;
     $cutoff = date('Y-m-d H:i:s', strtotime('-'.CLEANUP_RETENTION.' days'));
-    $col = $table === 'login_attempts' ? 'attempted_at' : 'created_at';
+    $col = $table === 'login_attempts' ? 'attempted_at' : ($table === 'api_requests' ? 'requested_at' : 'created_at');
     $stmt = $pdo->prepare("DELETE FROM $table WHERE $col < ?");
     $stmt->execute([$cutoff]);
 }
@@ -136,6 +136,7 @@ define('API_RATE_LIMIT_WINDOW', 60);
 
 function checkApiRateLimit(int $userId): ?string {
     $pdo = db();
+    cleanupOldRecords($pdo, 'api_requests');
     $cutoff = date('Y-m-d H:i:s', time() - API_RATE_LIMIT_WINDOW);
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM api_requests WHERE user_id = ? AND requested_at >= ?');
     $stmt->execute([$userId, $cutoff]);
@@ -151,4 +152,5 @@ function recordApiRequest(int $userId): void {
     $pdo = db();
     $stmt = $pdo->prepare('INSERT INTO api_requests (user_id) VALUES (?)');
     $stmt->execute([$userId]);
+    cleanupOldRecords($pdo, 'api_requests');
 }

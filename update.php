@@ -30,7 +30,7 @@ if ($action !== '') {
 }
 
 if ($action === 'backup') {
-    $backupDir = __DIR__ . '/backups';
+    $backupDir = dirname(__DIR__, 2) . '/backups';
     if (!is_dir($backupDir)) mkdir($backupDir, 0777, true);
     $ts = date('Y-m-d_Hi');
     $file = $backupDir . "/pre_update_{$ts}.sql";
@@ -63,8 +63,6 @@ if ($action === 'backup') {
         if ($output === null) {
             $backupError = 'mysqldump commando mislukt.';
         } else {
-            // Verwijder password_hash waarden uit backup (beveiliging)
-            $output = preg_replace("/('password_hash',\s*)'[^']*'/", "\\1'*EXCLUDED*'", $output);
             file_put_contents($file, $output);
         }
     }

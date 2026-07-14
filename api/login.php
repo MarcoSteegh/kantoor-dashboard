@@ -11,7 +11,7 @@ handleApiRequest(function($method, $query, $body) {
 
         $name = trim($body['name'] ?? '');
         $password = $body['password'] ?? '';
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $ip = getClientIp();
 
         if (!$name || !$password) {
             return error('Naam en wachtwoord zijn verplicht.');
@@ -29,13 +29,13 @@ handleApiRequest(function($method, $query, $body) {
         if (!$user || !$user['password_hash'] || !password_verify($password, $user['password_hash'])) {
             $userId = $user ? (int)$user['id'] : null;
 
+            recordLoginAttempt($ip, $name, $userId);
+
             // Account lockout check (10 mislukte pogingen in 30 min)
             if ($userId !== null) {
                 $lockErr = checkAccountLockout($userId);
                 if ($lockErr) return error($lockErr);
             }
-
-            recordLoginAttempt($ip, $name, $userId);
 
             $max = RATE_LIMIT_MAX;
             $window = RATE_LIMIT_WINDOW;

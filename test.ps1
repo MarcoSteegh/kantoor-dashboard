@@ -50,7 +50,7 @@ Write-Host "Base URL: $BaseUrl`n" -ForegroundColor Gray
 
 # --- Login ---
 Write-Host "[Login]" -ForegroundColor Yellow
-$login = Test-Endpoint -Name "POST login" -Method POST -Url "/api/login.php" -Body @{ name = "Marco"; password = "test123" }
+$login = Test-Endpoint -Name "POST login" -Method POST -Url "/api/login.php" -Body @{ name = "Marco"; password = "Test123456" }
 if (-not $login) {
     Write-Host "Kan niet inloggen — testen gestaakt." -ForegroundColor Red
     exit 1
@@ -59,23 +59,22 @@ $csrfToken = $login.user.csrf_token
 
 # --- Users ---
 Write-Host "`n[Users]" -ForegroundColor Yellow
-$users = Test-Endpoint -Name "GET users" -Method GET -Url "/api/users.php"
+Test-Endpoint -Name "GET users" -Method GET -Url "/api/users.php" | Out-Null
 $newUser = Test-Endpoint -Name "POST user" -Method POST -Url "/api/users.php" -Body @{
     name = "Test Medewerker $([DateTime]::Now.Ticks)"
-    password = "test123"
+    password = "Test123456"
     role = "medewerker"
 }
 if ($newUser -and $newUser.ok) {
-    $users2 = Test-Endpoint -Name "GET users (after POST)" -Method GET -Url "/api/users.php"
-    if ($users2) {
-        $deleteId = ($users2.data | Sort-Object id -Descending | Select-Object -First 1).id
-        Test-Endpoint -Name "DELETE user" -Method DELETE -Url "/api/users.php?id=$deleteId"
+    $latestUser = (Test-Endpoint -Name "GET users (after POST)" -Method GET -Url "/api/users.php").data | Sort-Object id -Descending | Select-Object -First 1
+    if ($latestUser) {
+        Test-Endpoint -Name "DELETE user" -Method DELETE -Url "/api/users.php?id=$($latestUser.id)"
     }
 }
 
 # --- Tasks CRUD ---
 Write-Host "`n[Tasks]" -ForegroundColor Yellow
-$tasks = Test-Endpoint -Name "GET tasks" -Method GET -Url "/api/tasks.php"
+Test-Endpoint -Name "GET tasks" -Method GET -Url "/api/tasks.php" | Out-Null
 $newTask = Test-Endpoint -Name "POST task" -Method POST -Url "/api/tasks.php" -Body @{
     title = "Test taak"
     status = "In voorbereiding"
@@ -107,14 +106,14 @@ Test-Endpoint -Name "POST task ongeldige status" -Method POST -Url "/api/tasks.p
 
 Test-Endpoint -Name "POST user lege naam" -Method POST -Url "/api/users.php" -Body @{
     name = "   "
-    password = "test123"
+    password = "Test123456"
 } -ExpectOk $false
 
 Test-Endpoint -Name "DELETE task zonder ID" -Method DELETE -Url "/api/tasks.php" -ExpectOk $false
 
 Test-Endpoint -Name "POST user naam te lang" -Method POST -Url "/api/users.php" -Body @{
     name = "X" * 101
-    password = "test123"
+    password = "Test123456"
 } -ExpectOk $false
 
 # --- Summary ---

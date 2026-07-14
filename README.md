@@ -13,6 +13,8 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
 - **Web Updater** — `update.php` voor schema-migraties met backup vooraf
 
+> Backups worden buiten de webroot opgeslagen om directe HTTP-toegang te voorkomen.
+
 ## Vereisten
 
 - PHP 8.0+ met `pdo_mysql` extensie
@@ -126,6 +128,7 @@ http://server/kantoor-dashboard/
 | `DB_USER` | `kantoor` | MySQL-gebruiker |
 | `DB_PASS` | `...` | MySQL-wachtwoord |
 | `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
+| `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
 
 ## Ontwikkeling
 

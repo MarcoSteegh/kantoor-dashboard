@@ -1,10 +1,8 @@
 #!/usr/bin/env pwsh
-<#
-.SYNOPSIS
-  Maakt een MySQL-dump van de kantoor_dashboard database.
-  Aanroepen via: pwsh backup.ps1
-  Instellen in Taakplanner: dagelijks herhalen.
-#>
+# .SYNOPSIS
+#   Maakt een MySQL-dump van de kantoor_dashboard database.
+#   Aanroepen via: pwsh backup.ps1
+#   Instellen in Taakplanner: dagelijks herhalen.
 
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path $PSCommandPath -Parent
@@ -35,7 +33,7 @@ $pass     = $envVars['DB_PASS']
 
 if (-not $database) { Write-Error "DB_NAME niet gevonden in .env"; exit 1 }
 
-$backupDir = Join-Path $scriptDir 'backups'
+$backupDir = Join-Path (Split-Path (Split-Path $scriptDir -Parent) -Parent) 'backups'
 if (-not (Test-Path $backupDir)) { New-Item -ItemType Directory -Path $backupDir -Force | Out-Null }
 
 $timestamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
