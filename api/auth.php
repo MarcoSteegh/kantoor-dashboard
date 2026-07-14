@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/log.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
@@ -65,16 +66,17 @@ function checkRateLimit(string $ip): ?string {
     $count = (int)$stmt->fetchColumn();
 
     if ($count >= RATE_LIMIT_MAX) {
+        logAudit($pdo, 'rate_limit', 'login', null, "IP $ip geblokkeerd na $count inlogpogingen");
         $retryAfter = RATE_LIMIT_WINDOW;
         return "Te veel inlogpogingen. Probeer het over " . ceil($retryAfter / 60) . " minuten opnieuw.";
     }
     return null;
 }
 
-function recordLoginAttempt(string $ip, string $username): void {
+function recordLoginAttempt(string $ip, string $username, ?int $userId = null): void {
     $pdo = db();
-    $stmt = $pdo->prepare('INSERT INTO login_attempts (ip_address, username) VALUES (?, ?)');
-    $stmt->execute([$ip, $username]);
+    $stmt = $pdo->prepare('INSERT INTO login_attempts (ip_address, username, user_id) VALUES (?, ?, ?)');
+    $stmt->execute([$ip, $username, $userId]);
 }
 
 function clearLoginAttempts(string $ip): void {
@@ -82,6 +84,25 @@ function clearLoginAttempts(string $ip): void {
     $stmt = $pdo->prepare('DELETE FROM login_attempts WHERE ip_address = ?');
     $stmt->execute([$ip]);
     cleanupOldRecords($pdo, 'login_attempts');
+}
+
+function clearLoginAttemptsForUser(int $userId): void {
+    $pdo = db();
+    $stmt = $pdo->prepare('DELETE FROM login_attempts WHERE user_id = ?');
+    $stmt->execute([$userId]);
+}
+
+function checkAccountLockout(int $userId): ?string {
+    $pdo = db();
+    $cutoff = date('Y-m-d H:i:s', time() - 1800); // 30 minuten
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE user_id = ? AND attempted_at >= ?');
+    $stmt->execute([$userId, $cutoff]);
+    $count = (int)$stmt->fetchColumn();
+    if ($count >= 10) {
+        logAudit($pdo, 'account_lockout', 'user', $userId, "Account #$userId geblokkeerd na $count mislukte pogingen");
+        return 'Dit account is tijdelijk geblokkeerd na te veel mislukte pogingen. Probeer het over 30 minuten opnieuw.';
+    }
+    return null;
 }
 
 function cleanupOldRecords(PDO $pdo, string $table): void {
@@ -107,4 +128,27 @@ function requireCsrfToken(): void {
         echo json_encode(['ok' => false, 'error' => 'Ongeldig CSRF-token.']);
         exit;
     }
+}
+
+// API rate limiting: max 30 muterende requests per gebruiker per minuut
+define('API_RATE_LIMIT_MAX', 30);
+define('API_RATE_LIMIT_WINDOW', 60);
+
+function checkApiRateLimit(int $userId): ?string {
+    $pdo = db();
+    $cutoff = date('Y-m-d H:i:s', time() - API_RATE_LIMIT_WINDOW);
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM api_requests WHERE user_id = ? AND requested_at >= ?');
+    $stmt->execute([$userId, $cutoff]);
+    $count = (int)$stmt->fetchColumn();
+    if ($count >= API_RATE_LIMIT_MAX) {
+        logAudit($pdo, 'rate_limit', 'api', $userId, "Gebruiker #$userId geblokkeerd na $count API-verzoeken");
+        return 'Te veel verzoeken. Probeer het over een minuut opnieuw.';
+    }
+    return null;
+}
+
+function recordApiRequest(int $userId): void {
+    $pdo = db();
+    $stmt = $pdo->prepare('INSERT INTO api_requests (user_id) VALUES (?)');
+    $stmt->execute([$userId]);
 }

@@ -1,0 +1,12 @@
+# Bescherm gevoelige bestanden tegen directe HTTP-toegang
+<FilesMatch "\.(env|bak|sql|log)$">
+    Require all denied
+</FilesMatch>
+
+# Blokkeer directe toegang tot installatie/update als ze bestaan
+<Files "install.php.bak">
+    Require all denied
+</Files>
+<Files "install.php">
+    Require all denied
+</Files>

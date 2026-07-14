@@ -38,10 +38,12 @@ CREATE TABLE IF NOT EXISTS tasks (
 
 CREATE TABLE IF NOT EXISTS login_attempts (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NULL,
     ip_address VARCHAR(45) NOT NULL,
     username VARCHAR(100) NOT NULL,
     attempted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_login_ip_time (ip_address, attempted_at)
+    INDEX idx_login_ip_time (ip_address, attempted_at),
+    INDEX idx_login_user (user_id, attempted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -103,4 +105,11 @@ CREATE TABLE IF NOT EXISTS db_version (
     version INT PRIMARY KEY,
     applied_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     name VARCHAR(255) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS api_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    requested_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_api_requests_user (user_id, requested_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

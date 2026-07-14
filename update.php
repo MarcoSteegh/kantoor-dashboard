@@ -14,6 +14,7 @@ require_once __DIR__ . '/api/auth.php';
 require_once __DIR__ . '/api/migrate.php';
 
 $user = requireAdmin();
+ensureCsrfToken();
 $pdo = db();
 
 $currentVersion = getDbVersion($pdo);
@@ -23,6 +24,10 @@ $backupError = '';
 
 // Verwerk actie
 $action = $_POST['action'] ?? '';
+
+if ($action !== '') {
+    requireCsrfToken();
+}
 
 if ($action === 'backup') {
     $backupDir = __DIR__ . '/backups';
@@ -58,6 +63,8 @@ if ($action === 'backup') {
         if ($output === null) {
             $backupError = 'mysqldump commando mislukt.';
         } else {
+            // Verwijder password_hash waarden uit backup (beveiliging)
+            $output = preg_replace("/('password_hash',\s*)'[^']*'/", "\\1'*EXCLUDED*'", $output);
             file_put_contents($file, $output);
         }
     }
@@ -138,10 +145,12 @@ th { font-weight: 600; }
     </table>
 
     <form method="post" style="display:inline">
+      <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
       <input type="hidden" name="action" value="backup">
       <button class="btn btn-warning">💾 Eerst back-up maken</button>
     </form>
     <form method="post" style="display:inline">
+      <input type="hidden" name="_csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
       <input type="hidden" name="action" value="migrate">
       <button class="btn btn-primary">Updates uitvoeren</button>
     </form>

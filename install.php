@@ -91,6 +91,9 @@ if ($step === 'install') {
             $envContent = "DB_HOST={$dbHost}\nDB_PORT={$dbPort}\nDB_NAME={$dbName}\nDB_USER={$dbUser}\nDB_PASS={$dbPass}\nAPP_DEBUG=false\n";
             file_put_contents($envPath, $envContent);
 
+            // Installer beschermen tegen hergebruik
+            rename(__DIR__ . '/install.php', __DIR__ . '/install.php.bak');
+
             // Klaar — redirect naar login
             header('Location: index.html');
             exit;

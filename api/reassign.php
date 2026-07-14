@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/log.php';
+require_once __DIR__ . '/validate.php';
 
 handleApiRequest(function($method, $query, $body) {
     try {
@@ -23,6 +24,12 @@ handleApiRequest(function($method, $query, $body) {
         }
 
         $pdo = db();
+
+        $fromErr = validateExists($pdo, 'users', 'id', $fromId, 'Brongebruiker');
+        $toErr = validateExists($pdo, 'users', 'id', $toId, 'Doelgebruiker');
+        if ($fromErr || $toErr) {
+            return error(trim(($fromErr ?? '') . ' ' . ($toErr ?? '')));
+        }
 
         $stmt = $pdo->prepare('UPDATE tasks SET user_id = ? WHERE user_id = ?');
         $stmt->execute([$toId, $fromId]);

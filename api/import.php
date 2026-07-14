@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
 // api/import.php — importeert JSON-data uit data/ (of via git) naar MySQL
-// Aanroep: php api/import.php (CLI-only, of als ingelogde beheerder via HTTP)
+// Aanroep: php api/import.php (alleen CLI)
 
 if (PHP_SAPI !== 'cli') {
-    require_once __DIR__ . '/apiRequest.php';
-    require_once __DIR__ . '/auth.php';
-    requireAdmin();
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => 'Alleen toegankelijk via CLI.']);
+    exit;
 }
 
 require_once __DIR__ . '/db.php';

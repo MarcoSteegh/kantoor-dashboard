@@ -47,6 +47,21 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
             requireCsrfToken();
         }
 
+        // Rate limiting op muterende requests
+        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            require_once __DIR__ . '/auth.php';
+            $sessionUser = getSessionUser();
+            if ($sessionUser) {
+                $rateErr = checkApiRateLimit($sessionUser['id']);
+                if ($rateErr) {
+                    http_response_code(429);
+                    echo json_encode(['ok' => false, 'error' => $rateErr]);
+                    exit;
+                }
+                recordApiRequest($sessionUser['id']);
+            }
+        }
+
         $result = $callback($method, $query, $body);
 
         if (!is_array($result)) {

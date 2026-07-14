@@ -27,7 +27,15 @@ handleApiRequest(function($method, $query, $body) {
         $user = $stmt->fetch();
 
         if (!$user || !$user['password_hash'] || !password_verify($password, $user['password_hash'])) {
-            recordLoginAttempt($ip, $name);
+            $userId = $user ? (int)$user['id'] : null;
+
+            // Account lockout check (10 mislukte pogingen in 30 min)
+            if ($userId !== null) {
+                $lockErr = checkAccountLockout($userId);
+                if ($lockErr) return error($lockErr);
+            }
+
+            recordLoginAttempt($ip, $name, $userId);
 
             $max = RATE_LIMIT_MAX;
             $window = RATE_LIMIT_WINDOW;
@@ -44,6 +52,7 @@ handleApiRequest(function($method, $query, $body) {
         }
 
         clearLoginAttempts($ip);
+        clearLoginAttemptsForUser((int)$user['id']);
 
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int)$user['id'];
