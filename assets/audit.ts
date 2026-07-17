@@ -34,7 +34,7 @@ export async function loadAudit(page: number = 1): Promise<void> {
     const tbody = document.createElement('tbody');
     rows.forEach((r: Record<string, unknown>) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${escapeText(String(r.created_at))}</td><td>${escapeText(String(r.action))}</td><td>${escapeText(String(r.entity_type))}</td><td>${r.entity_id ?? '-'}</td><td>${escapeText(String(r.summary))}</td><td>${escapeText(String(r.ip_address ?? '-'))}</td>`;
+      tr.innerHTML = `<td>${escapeText(String(r.created_at))}</td><td>${escapeText(String(r.action))}</td><td>${escapeText(String(r.entity_type))}</td><td>${r.entity_id ?? '-'}</td><td>${escapeText(String(r.summary))}</td><td>${escapeText(r.ip_address === '::1' || r.ip_address === '127.0.0.1' ? 'lokaal' : String(r.ip_address ?? '-'))}</td>`;
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);

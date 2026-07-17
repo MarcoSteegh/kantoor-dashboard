@@ -49,7 +49,7 @@ export class KcAuditLog extends LitElement {
               <td>${r.entity_type}</td>
               <td>${r.entity_id ?? '-'}</td>
               <td>${r.summary}</td>
-              <td>${r.ip_address ?? '-'}</td>
+              <td>${r.ip_address === '::1' || r.ip_address === '127.0.0.1' ? 'lokaal' : (r.ip_address ?? '-')}</td>
             </tr>
           `)}
         </tbody>
