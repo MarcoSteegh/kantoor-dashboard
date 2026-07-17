@@ -244,6 +244,20 @@ setOnLogin(refreshAll);
         case 'logout': logout(); break;
         case 'new-dossier': openModal(); break;
         case 'users': openUsersModal(); break;
+        case 'toggle-filters': {
+          const fields = document.querySelector('.filter-bar-fields');
+          if (fields) fields.classList.toggle('open');
+          break;
+        }
+        case 'clear-filters': {
+          const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
+          if (searchInput) searchInput.value = '';
+          document.querySelectorAll('.filter-bar select').forEach(sel => {
+            (sel as HTMLSelectElement).value = '';
+          });
+          refreshViews();
+          break;
+        }
         case 'main-tab': switchMode(el.dataset.mode || ''); break;
         case 'tab': switchTab(el.dataset.tab || '', el); break;
         case 'planning-user-tab': {

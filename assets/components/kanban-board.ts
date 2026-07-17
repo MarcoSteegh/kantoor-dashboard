@@ -49,14 +49,27 @@ export class KcKanbanBoard extends LitElement {
     e.preventDefault();
     (e.currentTarget as HTMLElement).classList.remove('drag-over');
     const taskId = Number((e.dataTransfer as DataTransfer).getData('text/plain'));
+    await this._changeStatus(taskId, colStatus);
+  }
+
+  async _onStatusChange(e: Event, task: Task) {
+    const select = e.currentTarget as HTMLSelectElement;
+    const newStatus = select.value;
+    if (newStatus === task.status) return;
+    select.disabled = true;
+    await this._changeStatus(task.id, newStatus);
+    select.disabled = false;
+  }
+
+  async _changeStatus(taskId: number, newStatus: string) {
     const task = store.tasks.find(t => t.id === taskId);
-    if (!task || task.status === colStatus) return;
+    if (!task || task.status === newStatus) return;
     const oldStatus = task.status;
-    task.status = colStatus;
+    task.status = newStatus;
     const { refreshViews } = await import('../app.ts');
     refreshViews();
     try {
-      const data = { title: task.title, status: colStatus, deadline: task.deadline, user_id: task.userId, notes: task.notes };
+      const data = { title: task.title, status: newStatus, deadline: task.deadline, user_id: task.userId, notes: task.notes };
       await apiRequest('PUT', `${API_BASE}/api/tasks.php?id=${taskId}`, data);
     } catch (e) {
       task.status = oldStatus;
@@ -87,6 +100,9 @@ export class KcKanbanBoard extends LitElement {
         <div class="card-meta"><strong>Deadline:</strong> ${due.formattedDeadline || 'geen datum'} ${due.message ? html`- ${due.message}` : ''}</div>
         <div class="card-meta"><strong>Notitie:</strong> ${meta.note || 'geen'}</div>
         <div class="card-actions">
+          <select class="card-status-select" data-task-id="${t.id}" @change=${(e: Event) => this._onStatusChange(e, t)}>
+            ${STATUSES.map(s => html`<option value="${s}" ?selected=${s === t.status}>${s}</option>`)}
+          </select>
           <button class="btn-sm" data-on="edit-task" data-id="${t.id}">Bewerken</button>
           <button class="btn-sm" data-on="delete-task" data-id="${t.id}">Verwijderen</button>
         </div>

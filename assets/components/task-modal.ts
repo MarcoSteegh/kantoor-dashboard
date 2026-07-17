@@ -135,6 +135,9 @@ export class KcTaskModal extends LitElement {
       () => maxLength(meta.note, 2000, 'Notitie'),
     )) return;
 
+    const saveBtn = this.querySelector('[data-on="save-task"]') as HTMLButtonElement | null;
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Opslaan...'; }
+
     const isEdit = store.editingId != null;
     const data = { title, status, deadline, user_id: userId, notes: encodeTaskNotes(meta) };
 
@@ -145,6 +148,8 @@ export class KcTaskModal extends LitElement {
       this.close();
     } catch (e) {
       window.showNotice(`Fout bij opslaan: ${(e as Error).message}`, 'error');
+    } finally {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Opslaan'; }
     }
   }
 

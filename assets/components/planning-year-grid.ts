@@ -20,6 +20,22 @@ export class KcPlanningYearGrid extends LitElement {
     this.userName = '';
   }
 
+  updated() {
+    requestAnimationFrame(() => {
+      const wrap = this.querySelector('.p-grid-wrap') as HTMLElement | null;
+      if (!wrap) return;
+      const isScrollable = wrap.scrollWidth > wrap.clientWidth;
+      wrap.classList.toggle('scrollable', isScrollable);
+      if (!isScrollable) return;
+      const onScroll = () => {
+        const atEnd = wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 4;
+        wrap.classList.toggle('scrollable', !atEnd);
+      };
+      wrap.removeEventListener('scroll', onScroll);
+      wrap.addEventListener('scroll', onScroll, { passive: true });
+    });
+  }
+
   get _clients() {
     const userItems = store.planningItems.filter(pi => pi.user_id === this.userId);
     const clientIds = [...new Set(userItems.map(pi => pi.client_id))];

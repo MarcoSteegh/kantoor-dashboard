@@ -53,10 +53,12 @@ export async function login(): Promise<void> {
   const name = (document.getElementById('login-name') as HTMLInputElement | null)?.value.trim();
   const password = (document.getElementById('login-password') as HTMLInputElement | null)?.value;
   const errorEl = document.getElementById('login-error');
+  const btn = document.getElementById('login-btn') as HTMLButtonElement | null;
   if (!name || !password) {
     if (errorEl) { errorEl.textContent = 'Vul naam en wachtwoord in.'; errorEl.style.display = 'block'; }
     return;
   }
+  if (btn) btn.disabled = true;
   try {
     const res = await fetch(`${API_BASE}/api/login.php`, {
       method: 'POST',
@@ -72,6 +74,8 @@ export async function login(): Promise<void> {
     if (_onLogin) await _onLogin();
   } catch (e: unknown) {
     if (errorEl) { errorEl.textContent = e instanceof Error ? e.message : String(e); errorEl.style.display = 'block'; }
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
