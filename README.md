@@ -7,7 +7,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
 - **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen, overzicht per type/status
 - **Gebruikersbeheer** — Aanmaken, verwijderen; rollen: `medewerker` en `beheerder`; bulk herkoppelen dossiers + planning
-- **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (5× per 15 min per IP)
+- **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (30 muterende requests per gebruiker per minuut)
 - **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer); raadpleegbaar met paginering
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
@@ -157,12 +157,13 @@ Backups bevatten `password_hash` waarden in plaintext. Berg backupbestanden veil
 | Maatregel | Beschrijving |
 |---|---|
 | CSRF | Token per sessie, gevalideerd op alle mutating requests |
-| Rate limiting | Login: 5 pogingen per IP per 15 min; API: 30 muterende requests per gebruiker per minuut |
+| Rate limiting | Login: 10 pogingen per IP per 30 min; API: 30 muterende requests per gebruiker per minuut |
 | Account lockout | Na 10 mislukte pogingen in 30 min: geblokkeerd |
 | Session | `httponly`, `samesite=Strict`, `secure` bij HTTPS, 8 uur timeout |
 | Wachtwoorden | Min 10 tekens, hoofdletter, cijfer, common password blacklist |
 | Headers | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, CSP |
 | Bestanden | `.env`, `.bak`, `.sql`, `.log` geblokkeerd via `.htaccess` + `web.config` |
+| Trusted proxies | `TRUSTED_PROXY_IPS` in `.env` voor reverse proxy configuratie |
 
 ### HTTPS (optioneel)
 
@@ -181,7 +182,7 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (108)
+npm test          # Vitest unit tests (142)
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump
 ```
