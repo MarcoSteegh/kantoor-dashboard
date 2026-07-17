@@ -23,7 +23,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+    header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; worker-src blob:; connect-src 'self' ws: wss:");
 
     try {
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
