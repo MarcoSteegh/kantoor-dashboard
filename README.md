@@ -130,6 +130,48 @@ http://server/kantoor-dashboard/
 | `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
 
+## Onderhoud
+
+### Gegevensopschoning
+
+Oude records worden automatisch opgeruimd bij het aanroepen van betreffende endpoints:
+- **`login_attempts`**: pogingen ouder dan 90 dagen worden verwijderd
+- **`audit_log`**: logs ouder dan 90 dagen worden verwijderd
+- **`api_requests`**: rate-limit tellingen ouder dan 90 dagen worden verwijderd
+
+Geen handmatige cron job nodig — de opschoning draait mee met normaal gebruik.
+
+### Backups
+
+Backups worden opgeslagen buiten de webroot (bijv. `C:\xampp\backups\`) en zijn niet toegankelijk via HTTP.
+
+```powershell
+.\backup.ps1          # maak backup (max 30 worden bewaard)
+.\scripts\test_restore.ps1   # test of een backup hersteld kan worden
+```
+
+Backups bevatten `password_hash` waarden in plaintext. Berg backupbestanden veilig op.
+
+### Beveiligingsmaatregelen
+
+| Maatregel | Beschrijving |
+|---|---|
+| CSRF | Token per sessie, gevalideerd op alle mutating requests |
+| Rate limiting | Login: 5 pogingen per IP per 15 min; API: 30 muterende requests per gebruiker per minuut |
+| Account lockout | Na 10 mislukte pogingen in 30 min: geblokkeerd |
+| Session | `httponly`, `samesite=Strict`, `secure` bij HTTPS, 8 uur timeout |
+| Wachtwoorden | Min 10 tekens, hoofdletter, cijfer, common password blacklist |
+| Headers | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, CSP |
+| Bestanden | `.env`, `.bak`, `.sql`, `.log` geblokkeerd via `.htaccess` + `web.config` |
+
+### HTTPS (optioneel)
+
+Voor intern gebruik op een veilig LAN is HTTP acceptabel. Voor externe toegang of naleving van beveiligingsnormen:
+
+1. Installeer een reverse proxy (nginx/IIS) met een TLS-certificaat (bijv. Let's Encrypt)
+2. Stel `secure` in op `true` in de session cookie params (automatisch gedetecteerd)
+3. Voeg `TRUSTED_PROXY_IPS` toe aan `.env` als de proxy op een ander IP draait
+
 ## Ontwikkeling
 
 Het project gebruikt **Vite** als dev-server en build tool. Frontend JS is geschreven als ES modules.

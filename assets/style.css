@@ -455,6 +455,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .birthday-banner a:hover { text-decoration: underline; }
 
 /* Planning type badges */
+.p-type-jaarrekening, .p-type-deponering, .p-type-ib, .p-type-vpb, .p-type-btw_q1, .p-type-btw_q2, .p-type-btw_q3, .p-type-btw_q4 { color: #fff; font-weight: 600; }
 .p-type-jaarrekening { background: #2563eb; }
 .p-type-deponering { background: #7c3aed; }
 .p-type-ib { background: #059669; }

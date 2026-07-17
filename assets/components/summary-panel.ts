@@ -39,7 +39,12 @@ export class KcSummaryPanel extends LitElement {
       totalProgress += meta.progress;
       const u = t.user || 'Onbekend';
       userCounts[u] = (userCounts[u] || 0) + 1;
-      typeCounts[meta.dossierType] = (typeCounts[meta.dossierType] || 0) + 1;
+      let typeLabel = meta.dossierType;
+      if (typeLabel === 'BTW') {
+        const qMatch = t.title.toUpperCase().match(/\bQ([1-4])\b/);
+        if (qMatch) typeLabel = `BTW Q${qMatch[1]}`;
+      }
+      typeCounts[typeLabel] = (typeCounts[typeLabel] || 0) + 1;
     });
 
     const avgProgress = active.length ? Math.round(totalProgress / active.length) : 0;

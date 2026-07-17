@@ -53,13 +53,15 @@ if ($action === 'backup') {
             escapeshellarg(DB_PORT),
             escapeshellarg(DB_USER)
         );
+        $tempCnf = null;
         if (DB_PASS !== '') {
-            putenv('MYSQL_PWD=' . DB_PASS);
-            $cmd .= ' --no-tablespaces';
+            $tempCnf = sys_get_temp_dir() . '/kantoor_update_' . uniqid() . '.cnf';
+            file_put_contents($tempCnf, "[client]\nuser=\"" . DB_USER . "\"\npassword=\"" . DB_PASS . "\"\n");
+            $cmd .= ' --defaults-extra-file=' . escapeshellarg($tempCnf) . ' --no-tablespaces';
         }
         $cmd .= ' ' . escapeshellarg(DB_NAME) . ' 2>&1';
         $output = shell_exec($cmd);
-        putenv('MYSQL_PWD');
+        if ($tempCnf !== null) @unlink($tempCnf);
         if ($output === null) {
             $backupError = 'mysqldump commando mislukt.';
         } else {

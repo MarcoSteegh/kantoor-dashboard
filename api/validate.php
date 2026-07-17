@@ -15,10 +15,10 @@ const PLANNING_TYPE_LABELS = [
     'deponering' => ['code' => 'DEP', 'label' => 'Deponering'],
     'ib' => ['code' => 'IB', 'label' => 'Aangifte IB'],
     'vpb' => ['code' => 'VPB', 'label' => 'Aangifte VPB'],
-    'btw_q1' => ['code' => 'BTW', 'label' => 'BTW Q1'],
-    'btw_q2' => ['code' => 'BTW', 'label' => 'BTW Q2'],
-    'btw_q3' => ['code' => 'BTW', 'label' => 'BTW Q3'],
-    'btw_q4' => ['code' => 'BTW', 'label' => 'BTW Q4'],
+    'btw_q1' => ['code' => 'BTW Q1', 'label' => 'BTW Q1'],
+    'btw_q2' => ['code' => 'BTW Q2', 'label' => 'BTW Q2'],
+    'btw_q3' => ['code' => 'BTW Q3', 'label' => 'BTW Q3'],
+    'btw_q4' => ['code' => 'BTW Q4', 'label' => 'BTW Q4'],
 ];
 
 const PLANNING_STATUS_LABELS = [
