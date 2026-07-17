@@ -2,7 +2,7 @@
 
 ## Overzicht
 Intern Dashboard voor een klein team (5–15 medewerkers).  
-Single-page HTML/CSS/JS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
+Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
 ## Huidige architectuur
@@ -11,86 +11,106 @@ Gebouwd voor Windows Server + IIS + PHP.
 | Bestand | Functie |
 |---|---|
 | `index.html` | Hoofdpagina — header, navigatie (Dossiers/Planning), filterbalk, modals (met Lit component-tags) |
-| `assets/config.js` | Laadt config via `api/app-config.php` (statuses, types, prioriteiten) |
-| `assets/utils.js` | Helpers: XSS-escape, datumnotatie, meta-parsing, sorteren |
-| `assets/render.js` | Delegatie-wrappers naar Lit componenten + modals, toasts, audit |
-| `assets/planning.js` | Planninglijst, jaaroverzicht per medewerker, klantbeheer (deelt naar Lit) |
-| `assets/auth.js` | Login/logout/sessieherstel |
-| `assets/app.js` | State management, tab/mode switching, event delegation, keyboard shortcuts |
+| `assets/config.ts` | Laadt config via `api/app-config.php` (statuses, types, prioriteiten) |
+| `assets/store.ts` | Globale state management |
+| `assets/api.ts` | API-laag met centrale fetch-wrapper |
+| `assets/validate.ts` | Frontend validatie (haalt regels op via API) |
+| `assets/auth.ts` | Login/logout/sessieherstel, button disable tijdens authenticatie |
+| `assets/app.ts` | State management, tab/mode switching, event delegation, keyboard shortcuts |
+| `assets/dom.ts` | DOM-helpers: modal, confirm, audit, selects |
 | `assets/style.css` | Volledige styling met CSS custom properties (light/dark mode) |
-| `assets/components/task-modal.js` | Lit component — taak-modal CRUD |
-| `assets/components/kanban-board.js` | Lit component — kanban colums + drag-and-drop |
-| `assets/components/calendar-list.js` | Lit component — kalenderlijst |
-| `assets/components/summary-panel.js` | Lit component — managementoverzicht |
-| `assets/components/clients-list.js` | Lit component — klantenlijst met zoeken |
-| `assets/components/client-detail.js` | Lit component — klantdetail modal
+| `assets/components/task-modal.ts` | Lit component — taak-modal CRUD met loading-state |
+| `assets/components/kanban-board.ts` | Lit component — kanban columns + drag-and-drop + touch fallback |
+| `assets/components/calendar-list.ts` | Lit component — kalenderlijst |
+| `assets/components/summary-panel.ts` | Lit component — managementoverzicht |
+| `assets/components/clients-list.ts` | Lit component — klantenlijst met zoeken |
+| `assets/components/client-detail.ts` | Lit component — klantdetail modal |
+| `assets/components/planning-list.ts` | Lit component — planninglijst |
+| `assets/components/planning-year-grid.ts` | Lit component — jaaroverzicht per medewerker met scroll-indicator |
+| `assets/components/planning-overview.ts` | Lit component — planningoverzicht per type/status |
+| `assets/components/audit-log.ts` | Lit component — auditlogboek raadplegen |
+| `assets/components/select-options.ts` | Lit component — dynamische select-options |
 
 ### Backend (REST API)
 | Bestand | Functie |
 |---|---|
 | `api/config.php` | `.env` laden, DB-constanten definiëren |
 | `api/db.php` | PDO singleton connector (MySQL) |
-| `api/auth.php` | Sessiebeheer (8u), rate limiting (5×/15min per IP), CSRF-tokens |
-| `api/apiRequest.php` | Centrale request handler met JSON body parsing, CSRF-controle |
+| `api/auth.php` | Sessiebeheer (8u), rate limiting (30 req/min per gebruiker), CSRF-tokens, account lockout (10 pogingen/30 min), trusted proxy support |
+| `api/apiRequest.php` | Centrale request handler met JSON body parsing, CSRF-controle, CSP headers |
 | `api/validate.php` | Centrale validatieconstanten en -functies |
 | `api/app-config.php` | Serveert config aan frontend (één bron van waarheid) |
-| `api/login.php` | Inloggen met bcrypt-verificatie |
+| `api/login.php` | Inloggen met bcrypt-verificatie, rate limiting, login attempt logging |
 | `api/logout.php` | Uitloggen + sessie vernietigen |
 | `api/me.php` | Sessieherstel (wie ben ik?) |
 | `api/users.php` | CRUD gebruikers (alleen beheerder) |
 | `api/tasks.php` | CRUD dossiers met paginering (max 500) |
 | `api/clients.php` | CRUD klanten met contactpersonen (KVK-validatie, uniek klantnummer) |
 | `api/planning.php` | CRUD planningitems met jaar/user/client/status filters |
-| `api/log.php` | Auditlogging |
+| `api/log.php` | Auditlogging met trusted proxy support |
 | `api/audit.php` | Auditlogboek raadplegen/wissen |
-| `api/reassign.php` | Bulk herkoppelen dossiers + planning (admin-only) |
+| `api/reassign.php` | Bulk herkoppelen dossiers + planning (admin-only, met validatie) |
 | `api/migrate.php` | Database migratie-engine |
 | `api/setpassword.php` | CLI: wachtwoord resetten |
-| `api/import.php` | CLI/HTTP: import uit JSON (migratie-hulp) |
+| `api/import.php` | CLI-only: import uit JSON (migratie-hulp) |
+| `api/update.php` | Web-updater met CSRF, backup via temp `.cnf` bestand |
 
 ### Database (MySQL/MariaDB)
-7 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `db_version`
+8 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`
 
 ### Overige
 | Bestand | Functie |
 |---|---|
-| `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven |
+| `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
-| `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen) |
-| `test.ps1` | 14 smoke tests voor API-endpoints |
-| `tests/app.test.js` | 23 Vitest unit tests voor util-functies |
+| `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
+| `test.ps1` | Smoke tests voor API-endpoints |
+| `tests/` | 142 Vitest unit tests |
+| `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
+| `web.config` | IIS request filtering voor gevoelige bestanden |
 
 ## Wat is gerealiseerd
 
 ### Dossiermodule
 - Volledige CRUD voor dossiers met metadata (klant, dossiernummer, type, prioriteit, status, deadline, notities)
-- Kanban-bord met drag & drop (statussen: In voorbereiding / Uitvoeren / Bij klant / Afgerond)
+- Kanban-bord met drag & drop + touch fallback (status dropdown op mobiel)
 - Kalenderweergave met verstreken en aankomende termijnen
 - Managementoverzicht met metrics (open, te laat, bij klant, gemiddelde voortgang, per medewerker, per type)
 - Filteren op medewerker, status, type, prioriteit + vrije tekstzoeker (met diakritiekstripping)
 - Debounced search (200ms)
+- Collapsibele filterbalk op mobiel met wis-filters knop
 
 ### Planningmodule
 - Planninglijst filterbaar op jaar, medewerker, status
-- Jaaroverzicht per medewerker (12-maanden grid per klant)
+- Jaaroverzicht per medewerker (12-maanden grid per klant) met scroll-indicator
 - Klantbeheer met contactpersonen (KVK-validatie, uniek klantnummer)
 - Overzicht per type/status met totalen
 - CRUD voor planningitems met validatie
+- BTW-type codes: Q1/Q2/Q3/Q4
 
 ### Authenticatie & Beveiliging
 - Session-based auth met 8u timeout
-- Bcrypt password hashing (min 8 karakters)
+- Bcrypt password hashing (min 10 tekens, hoofdletter, cijfer, common password blacklist)
 - CSRF-tokens voor alle muterende requests
-- Rate limiting: 5 mislukte pogingen per 15 minuten per IP
+- Rate limiting: 30 muterende requests per gebruiker per minuut
+- Account lockout: 10 mislukte pogingen in 30 min → geblokkeerd
+- Login rate limiting per IP
 - Administratierollen (medewerker / beheerder)
 - Auditlogboek met paginering
-- Content Security Policy headers
-- Automatische opschoning van oude loginpogingen en auditlogs
+- Content Security Policy headers (`default-src 'none'; frame-ancestors 'none'`)
+- `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`
+- Session cookie: `httponly`, `samesite=Strict`, `secure` bij HTTPS
+- Automatische opschoning van oude loginpogingen, auditlogs en api_requests
+- Trusted proxy support (`TRUSTED_PROXY_IPS` in `.env`)
+- `.env`, `.bak`, `.sql`, `.log` geblokkeerd via `.htaccess` + `web.config`
+- `install.php` hernoemt naar `.bak` na installatie
+- `update.php` met CSRF token op formulieren
+- Backup via temp `.cnf` bestand i.p.v. `putenv()`
 
 ### Migraties & Updates
 - Database migratie-engine met versiebeheer
 - Web-gebaseerde updater met backup-voor-migratie (mysqldump)
-- 3 migraties uitgevoerd: initieel schema, planningtabellen, klantnummer
+- Backups buiten webroot opgeslagen
 
 ### Gebruikersbeheer
 - Gebruikers toevoegen/verwijderen
@@ -99,6 +119,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 
 ### UI/UX
 - Dark/light mode met localStorage-persistentie
+- Focus-visible outline voor keyboard-navigatie
 - Focus trap in modals
 - Toasts met slide-in animatie (error/success)
 - Responsive layout (2 breekpunten)
@@ -106,13 +127,13 @@ Gebouwd voor Windows Server + IIS + PHP.
 - Laadindicator bij initiële data
 - Dossiers/Planning modus-splitsing met eigen sub-tabs
 - Filterbalk alleen zichtbaar in Dossiers-modus
+- Loading-state bij opslaan (button disable + "Opslaan…")
+- Login: `<form>` wrapper, `type="submit"`, button disable tijdens authenticatie
+- Jaargrid: sticky gradient fade als scroll-indicator
 
 ### Tests
-- 14 PowerShell smoke tests (API endpoints + edge cases)
-- 93 Vitest tests (31 app + 32 rendering + 30 api):
-  - Util-functies, API-mocks, validatie
-  - Kanban rendering, calendar, summary, modals, focus trap
-  - API edge cases: auth, validatie, CRUD, rate limiting, 404
+- 142 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
+- TypeScript strict mode — 0 fouten
 
 ### Validatie
 - Centrale validatieconstanten in `api/validate.php`
@@ -121,7 +142,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.4.0 — Juli 2026
+1.6.0 — Juli 2026
 
 ## Eerdere fases
 
@@ -149,29 +170,24 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - Tests aangepast op ESM-structuur (alle 31 passen)
 
 ### 1.4 — PHP opschonen + Lit componenten
-- **Fase 2.1**: Response helpers (`ok()`/`error()`/`paginated()`) in `apiRequest.php`
+- Response helpers (`ok()`/`error()`/`paginated()`) in `apiRequest.php`
 - Centrale validatie uitgebreid: `validateEmail()`, `validatePassword()`, `validateExists()`
 - Alle 10 endpoint-files gerefactored naar helpers
 - Audit logging toegevoegd aan `planning.php`
 - PHPStan level 2 → level 5
-- **Fase 2.2**: Lit component-model (6 componenten)
-- `kc-task-modal`, `kc-kanban-board`, `kc-calendar-list`, `kc-summary-panel`
-- `kc-clients-list`, `kc-client-detail`
-- render.js functies gereduceerd tot delegatie-wrappers
-- Test count: 31 → 93 tests
-- $@ts-nocheck$ toegevoegd aan alle component-files
+- Lit component-model (12 componenten)
+- Test count: 31 → 108 tests
 
 ### 1.5 — Planning Lit migratie + CSS spacing
-- **Planning Lit componenten**: `kc-planning-list`, `kc-planning-year-grid`, `kc-planning-overview`, `kc-audit-log`, `kc-select-options`
-- `renderPlanningList()`/`renderPlanningOverview()` verwijderd uit `planning.js`
-- `renderPlanningYearGrid` is nu wrapper die Lit component properties set
-- `rebuildReassignSelect` hersteld in `render.js` (was verwijderd, veroorzaakte runtime error)
-- **TypeScript opschoning**: `@ts-nocheck` verwijderd uit `validate.js` en `kanban-card.js`, JSDoc types toegevoegd
-- **API-contract validatie**: `scripts/validate_api_contract.py` — checkt schema resolve, required velden, frontend path coverage
-- **Bugfixes**:
-  - Status-dot werd als platte tekst getoond: `planningStatusHTML()` → `planningStatusLit()` in `planning-overview.js` en `planning-list.js`
-  - Dubbele "Naam — 2026" titel: statische h2 uit `index.html` verwijderd, `renderPlanningYearGrid` update nu toolbar h2
-  - Duplicate planning items: dedup op `id` in `app.js` en `planning.js`
-- **CSS**: `.view` kreeg `gap: var(--space-lg)`, `.view h2 { margin: 0 }`, `.planning-toolbar` kreeg `margin-bottom: var(--space-md)`
-- **Test count**: 93 → 108 tests
-- `npm run validate:api` in CI (GitHub Actions test.yml)
+- Planning Lit componenten: `kc-planning-list`, `kc-planning-year-grid`, `kc-planning-overview`, `kc-audit-log`, `kc-select-options`
+- TypeScript opschoning: `@ts-nocheck` verwijderd, JSDoc types toegevoegd
+- API-contract validatie: `scripts/validate_api_contract.py`
+- CSS: `.view` kreeg `gap`, `.planning-toolbar` spacing
+- Test count: 93 → 108 tests
+
+### 1.6 — Volledige TS-migratie + Security hardening + UI/UX
+- **TypeScript migratie**: Alle 15+ bestanden gemigreerd naar `.ts` (strict mode, 0 fouten)
+- **Legacy .js verwijderd**: Geen JavaScript bestanden meer in de frontend
+- **Security P0-P3**: install.php hernoemd, update.php CSRF, account lockout, API rate limiting, .htaccess bescherming, trusted proxies, backup veiligheid
+- **UI/UX**: Focus-visible, touch fallback, loading-state, collapsibele filter bar, dark mode kleuren, scroll-indicator, login polish
+- **Test count**: 108 → 142 tests
