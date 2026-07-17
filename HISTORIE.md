@@ -83,7 +83,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 ### Planningmodule
 - Planninglijst filterbaar op jaar, medewerker, status
 - Jaaroverzicht per medewerker (12-maanden grid per klant) met scroll-indicator
-- Klantbeheer met contactpersonen (KVK-validatie, uniek klantnummer)
+- Klantbeheer met contactpersonen (uniek klantnummer)
 - Overzicht per type/status met totalen
 - CRUD voor planningitems met validatie
 - BTW-type codes: Q1/Q2/Q3/Q4
