@@ -1,4 +1,5 @@
 import { LitElement, html, TemplateResult } from 'lit';
+import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { formatDateNL } from '../utils.ts';
 import { store } from '../store.ts';
 import type { Client, PlanningItem } from '../store.ts';
@@ -31,7 +32,12 @@ export class KcClientDetail extends LitElement {
 
     const client = this.client;
     const items = this.planningItems;
-    const contacts = (client.contacts || []).map((ct: { name: string; email?: string }) => ct.name + (ct.email ? ' (' + ct.email + ')' : '')).join(', ');
+    const contacts = (client.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
+      let display = ct.name;
+      if (ct.email) display += ' (' + ct.email + ')';
+      if (ct.phone) display += ' <a href="tel:' + ct.phone.replace(/\s/g, '') + '" title="Bellen via 3CX" style="color:var(--success);text-decoration:none;margin-left:4px">&#128222;</a>';
+      return display;
+    }).join(', ');
 
     let birthdayHtml: TemplateResult | string = '';
     if (client.birthdate) {
@@ -52,7 +58,7 @@ export class KcClientDetail extends LitElement {
       <div class="p-client-detail">
         <h3>${client.name}</h3>
         ${client.client_number ? html`<p class="p-client-kvk">Klantnummer: #${client.client_number}</p>` : ''}
-        ${contacts ? html`<p class="p-client-contacts">${contacts}</p>` : ''}
+        ${contacts ? html`<p class="p-client-contacts">${unsafeHTML(contacts)}</p>` : ''}
         ${birthdayHtml}
         <div style="margin:var(--space-lg) 0">
           <button class="btn-sm" data-on="add-planning" data-client="${client.id}">+ Planningitem</button>

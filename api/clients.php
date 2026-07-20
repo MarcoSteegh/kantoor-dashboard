@@ -17,13 +17,13 @@ handleApiRequest(function($method, $query, $body) {
             $stmt = $pdo->query("SELECT id, name, client_number, birthdate FROM clients ORDER BY name");
         }
         $clients = $stmt->fetchAll();
-        $stmt = $pdo->query("SELECT c.id AS client_id, cc.id AS contact_id, cc.name, cc.email, cc.role FROM clients c LEFT JOIN client_contacts cc ON cc.client_id = c.id ORDER BY c.name, cc.name");
+        $stmt = $pdo->query("SELECT c.id AS client_id, cc.id AS contact_id, cc.name, cc.email, cc.phone, cc.role FROM clients c LEFT JOIN client_contacts cc ON cc.client_id = c.id ORDER BY c.name, cc.name");
         $contacts = [];
         foreach ($stmt as $r) {
             $cid = (int)$r['client_id'];
             if (!isset($contacts[$cid])) $contacts[$cid] = [];
             if ($r['contact_id']) {
-                $contacts[$cid][] = ['id' => (int)$r['contact_id'], 'name' => $r['name'], 'email' => $r['email'], 'role' => $r['role']];
+                $contacts[$cid][] = ['id' => (int)$r['contact_id'], 'name' => $r['name'], 'email' => $r['email'], 'phone' => $r['phone'], 'role' => $r['role']];
             }
         }
         foreach ($clients as &$c) {
@@ -56,14 +56,15 @@ handleApiRequest(function($method, $query, $body) {
         $clientId = (int)$pdo->lastInsertId();
         $contacts = $body['contacts'] ?? [];
         if (!empty($contacts)) {
-            $stmt = $pdo->prepare("INSERT INTO client_contacts (client_id, name, email, role) VALUES (?, ?, ?, ?)");
+            $stmt = $pdo->prepare("INSERT INTO client_contacts (client_id, name, email, phone, role) VALUES (?, ?, ?, ?, ?)");
             foreach ($contacts as $ct) {
                 $cn = trim($ct['name'] ?? '');
                 if ($cn === '') continue;
                 $email = trim($ct['email'] ?? '');
                 $emailError = validateEmail($email);
                 if ($emailError) return error('Ongeldig e-mailadres voor contactpersoon.');
-                $stmt->execute([$clientId, $cn, $email, trim($ct['role'] ?? '')]);
+                $phone = trim($ct['phone'] ?? '');
+                $stmt->execute([$clientId, $cn, $email, $phone ?: null, trim($ct['role'] ?? '')]);
             }
         }
         return ok(['id' => $clientId]);
@@ -79,6 +80,21 @@ handleApiRequest(function($method, $query, $body) {
         }
         $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, birthdate = ? WHERE id = ?");
         $stmt->execute([$name, $num ?: null, $dob ?: null, $id]);
+        $contacts = $body['contacts'] ?? null;
+        if ($contacts !== null) {
+            $stmt = $pdo->prepare("DELETE FROM client_contacts WHERE client_id = ?");
+            $stmt->execute([$id]);
+            if (!empty($contacts)) {
+                $stmt = $pdo->prepare("INSERT INTO client_contacts (client_id, name, email, phone, role) VALUES (?, ?, ?, ?, ?)");
+                foreach ($contacts as $ct) {
+                    $cn = trim($ct['name'] ?? '');
+                    if ($cn === '') continue;
+                    $email = trim($ct['email'] ?? '');
+                    $phone = trim($ct['phone'] ?? '');
+                    $stmt->execute([$id, $cn, $email, $phone ?: null, trim($ct['role'] ?? '')]);
+                }
+            }
+        }
         return ok();
     }
 

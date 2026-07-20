@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS client_contacts (
     client_id INT NOT NULL,
     name VARCHAR(100) NOT NULL,
     email VARCHAR(255) NULL,
+    phone VARCHAR(50) NULL,
     role VARCHAR(50) NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,

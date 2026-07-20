@@ -196,6 +196,8 @@ function openClientModal(clientId?: number) {
     if (cnEl) cnEl.value = '';
     const ceEl = byId<HTMLInputElement>('client-contact-email');
     if (ceEl) ceEl.value = '';
+    const cpEl = byId<HTMLInputElement>('client-contact-phone');
+    if (cpEl) cpEl.value = '';
     const crEl = byId<HTMLInputElement>('client-contact-role');
     if (crEl) crEl.value = '';
     const titleEl = byId<HTMLHeadingElement>('client-modal-title');
@@ -209,6 +211,7 @@ async function saveClient() {
     const clientNumber = byId<HTMLInputElement>('client-number')?.value.trim() || '';
     const contactName = byId<HTMLInputElement>('client-contact-name')?.value.trim() || '';
     const contactEmail = byId<HTMLInputElement>('client-contact-email')?.value.trim() || '';
+    const contactPhone = byId<HTMLInputElement>('client-contact-phone')?.value.trim() || '';
     const contactRole = byId<HTMLInputElement>('client-contact-role')?.value.trim() || '';
     const birthdate = byId<HTMLInputElement>('client-birthdate')?.value || null;
 
@@ -223,10 +226,11 @@ async function saveClient() {
     await apiCall(async () => {
         const body: Record<string, unknown> = { name, client_number: clientNumber || null, birthdate };
         if (id) {
+            body.contacts = contactName ? [{ name: contactName, email: contactEmail, phone: contactPhone, role: contactRole }] : [];
             await apiRequest('PUT', `${API_BASE}/api/clients.php?id=${id}`, body);
         } else {
             if (contactName) {
-                body.contacts = [{ name: contactName, email: contactEmail, role: contactRole }];
+                body.contacts = [{ name: contactName, email: contactEmail, phone: contactPhone, role: contactRole }];
             }
             await apiRequest('POST', `${API_BASE}/api/clients.php`, body);
         }
