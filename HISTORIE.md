@@ -54,9 +54,11 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/setpassword.php` | CLI: wachtwoord resetten |
 | `api/import.php` | CLI-only: import uit JSON (migratie-hulp) |
 | `api/update.php` | Web-updater met CSRF, backup via temp `.cnf` bestand |
+| `api/call.php` | 3CX bellen: POST om te bellen, GET voor belhistorie |
+| `api/ThreeCX.php` | 3CX Call Control API client (makeCall, hangUp, getActiveCalls) |
 
 ### Database (MySQL/MariaDB)
-8 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`
+9 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`
 
 ### Overige
 | Bestand | Functie |
@@ -113,7 +115,8 @@ Gebouwd voor Windows Server + IIS + PHP.
 - Backups buiten webroot opgeslagen
 
 ### Gebruikersbeheer
-- Gebruikers toevoegen/verwijderen
+- Gebruikers toevoegen, bewerken en verwijderen
+- 3CX-extensie per medewerker
 - Bulk herkoppelen van dossiers en planningitems naar andere medewerker
 - Wachtwoord reset via CLI (`api/setpassword.php`)
 
@@ -142,7 +145,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.6.0 — Juli 2026
+1.7.0 — Juli 2026
 
 ## Eerdere fases
 
@@ -190,4 +193,11 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Legacy .js verwijderd**: Geen JavaScript bestanden meer in de frontend
 - **Security P0-P3**: install.php hernoemd, update.php CSRF, account lockout, API rate limiting, .htaccess bescherming, trusted proxies, backup veiligheid
 - **UI/UX**: Focus-visible, touch fallback, loading-state, collapsibele filter bar, dark mode kleuren, scroll-indicator, login polish
+
+### 1.7 — 3CX Telefonie & API stabiliteit
+- **3CX integratie**: `ThreeCX.php` klasse (makeCall, hangUp, getActiveCalls), `call.php` endpoint, bel-icoon in klantdetails + klantenlijst, `call_log` tabel
+- **Gebruikersbeheer uitgebreid**: bewerken (naam, rol, 3CX-extensie), `PUT` endpoint in `users.php`
+- **Klant contactpersonen**: telefoonveld, `mailto:` e-mail links, verticale weergave met iconen (✉/☎), contactvelden vooringevuld bij bewerken
+- **API stabiliteit**: `apiRequest()` refactored — `text()` i.p.v. `json()`, `!res.ok` check, `noRetry` vlag; geen retry bij API-fouten, foutmelding 1× i.p.v. 3×
+- **Bugfixes**: `currentUser()` → `requireAuth()` in call.php, deadline hint aangepast (dd-mm-jjj), dubbele type-label verwijderd
 - **Test count**: 108 → 142 tests

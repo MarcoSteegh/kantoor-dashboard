@@ -5,8 +5,9 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 ## Functionaliteiten
 
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
-- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen, overzicht per type/status
-- **Gebruikersbeheer** — Aanmaken, verwijderen; rollen: `medewerker` en `beheerder`; bulk herkoppelen dossiers + planning
+- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status
+- **3CX Telefonie** — Direct bellen vanuit klantdetails of klantenlijst via 3CX Call Control API; belhistorie per gebruiker
+- **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker` en `beheerder`; 3CX-extensie per medewerker; bulk herkoppelen dossiers + planning
 - **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (30 muterende requests per gebruiker per minuut)
 - **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer); raadpleegbaar met paginering
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner
@@ -129,6 +130,8 @@ http://server/kantoor-dashboard/
 | `DB_PASS` | `...` | MySQL-wachtwoord |
 | `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
+| `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
+| `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
 
 ## Onderhoud
 

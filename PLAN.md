@@ -55,6 +55,13 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Jaargrid**: sticky gradient fade als scroll-indicator
 - ✅ **Login polish**: `<form>` wrapper, `type="submit"`, button disable tijdens authenticatie
 
+### Fase 5 — Telefonie & API stabiliteit
+- ✅ **3CX integratie**: `ThreeCX.php` klasse, `call.php` endpoint, bel-icoon in klantdetails/klantenlijst, `call_log` tabel
+- ✅ **Gebruikersbeheer uitgebreid**: bewerken (naam, rol, extensie), `PUT` endpoint
+- ✅ **Klant contactpersonen**: telefoonveld, `mailto:` links, verticale weergave met iconen
+- ✅ **API stabiliteit**: `apiRequest()` refactored — geen retry bij API-fouten, foutmelding 1× i.p.v. 3×
+- ✅ **Bugfixes**: `currentUser()` → `requireAuth()`, deadline hint aangepast (dd-mm-jjj)
+
 ---
 
 ## 🟡 Toekomstige verbeteringen
