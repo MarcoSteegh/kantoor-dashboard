@@ -39,10 +39,11 @@ export async function apiRequest<T = unknown>(
       }
       const res = await fetch(url, opts);
       clearTimeout(timeout);
-      const data: ApiResponse<T> = await res.json();
-      if (!data.ok) {
-        const err = new Error(data.error || 'Verzoek mislukt') as Error & { status?: number; noRetry?: boolean };
-        err.status = res.status;
+      const text = await res.text();
+      let data: ApiResponse<T>;
+      try { data = JSON.parse(text); } catch { data = { ok: false, error: 'Ongeldig antwoord van server' }; }
+      if (!res.ok || !data.ok) {
+        const err = new Error(data.error || 'Serverfout (HTTP ' + res.status + ')') as Error & { noRetry?: boolean };
         err.noRetry = true;
         throw err;
       }

@@ -28,7 +28,8 @@ describe('apiRequest', () => {
 
     it('handles a successful request', async () => {
         globalThis.fetch = vi.fn().mockResolvedValue({
-            json: () => Promise.resolve({ ok: true, data: [{ id: 1 }] }),
+            ok: true,
+            text: () => Promise.resolve(JSON.stringify({ ok: true, data: [{ id: 1 }] })),
         });
         const result = await apiRequest('GET', '/api/tasks.php');
         expect(result.ok).toBe(true);
@@ -37,8 +38,9 @@ describe('apiRequest', () => {
 
     it('throws on error response', async () => {
         globalThis.fetch = vi.fn().mockResolvedValue({
+            ok: false,
             status: 400,
-            json: () => Promise.resolve({ ok: false, error: 'Ongeldig verzoek' }),
+            text: () => Promise.resolve(JSON.stringify({ ok: false, error: 'Ongeldig verzoek' })),
         });
         await expect(apiRequest('POST', '/api/tasks.php', {})).rejects.toThrow('Ongeldig verzoek');
     });
@@ -48,7 +50,7 @@ describe('apiRequest', () => {
         let sentHeaders: Record<string, string> | null = null;
         globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
             sentHeaders = opts.headers as Record<string, string>;
-            return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+            return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ ok: true })) });
         });
         await apiRequest('POST', '/api/tasks.php', { title: 'test' });
         expect(sentHeaders?.['X-CSRF-Token']).toBe('abc123');
@@ -59,7 +61,7 @@ describe('apiRequest', () => {
         let sentHeaders: Record<string, string> | null = null;
         globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
             sentHeaders = opts.headers as Record<string, string>;
-            return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+            return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ ok: true })) });
         });
         await apiRequest('GET', '/api/tasks.php');
         expect(sentHeaders?.['X-CSRF-Token']).toBeUndefined();
@@ -69,7 +71,7 @@ describe('apiRequest', () => {
         const fetchMock = vi.fn()
             .mockRejectedValueOnce(new Error('Netwerkfout'))
             .mockRejectedValueOnce(new Error('Netwerkfout'))
-            .mockResolvedValue({ json: () => Promise.resolve({ ok: true }) });
+            .mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify({ ok: true })) });
         globalThis.fetch = fetchMock;
         await apiRequest('GET', '/api/tasks.php');
         expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -77,8 +79,9 @@ describe('apiRequest', () => {
 
     it('does not retry on 4xx errors', async () => {
         const fetchMock = vi.fn().mockResolvedValue({
+            ok: false,
             status: 400,
-            json: () => Promise.resolve({ ok: false, error: 'Fout' }),
+            text: () => Promise.resolve(JSON.stringify({ ok: false, error: 'Fout' })),
         });
         globalThis.fetch = fetchMock;
         await expect(apiRequest('POST', '/api/tasks.php', {})).rejects.toThrow();
@@ -96,7 +99,7 @@ describe('apiRequest', () => {
         let sentBody: string | null = null;
         globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
             sentBody = (opts.body ?? null) as string | null;
-            return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+            return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ ok: true })) });
         });
         await apiRequest('POST', '/api/tasks.php', { title: 'test' });
         expect(sentBody).not.toBeNull();
