@@ -9,9 +9,7 @@ handleApiRequest(function($method, $query, $body) {
     $pdo = db();
 
     if ($method === 'POST') {
-        requireAuth();
-        $user = currentUser();
-        if (!$user) return error('Niet ingelogd.');
+        $user = requireAuth();
 
         $phoneNumber = trim($body['phone_number'] ?? '');
         $clientId = (int)($body['client_id'] ?? 0);
@@ -58,9 +56,7 @@ handleApiRequest(function($method, $query, $body) {
     }
 
     if ($method === 'GET') {
-        requireAuth();
-        $user = currentUser();
-        if (!$user) return error('Niet ingelogd.');
+        $user = requireAuth();
 
         $userId = (int)$user['id'];
         $limit = min((int)($query['limit'] ?? 50), 200);
