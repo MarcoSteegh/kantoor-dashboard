@@ -41,8 +41,9 @@ export async function apiRequest<T = unknown>(
       clearTimeout(timeout);
       const data: ApiResponse<T> = await res.json();
       if (!data.ok) {
-        const err = new Error(data.error || 'Verzoek mislukt') as Error & { status?: number };
+        const err = new Error(data.error || 'Verzoek mislukt') as Error & { status?: number; noRetry?: boolean };
         err.status = res.status;
+        err.noRetry = true;
         throw err;
       }
       return data;
@@ -50,6 +51,9 @@ export async function apiRequest<T = unknown>(
       clearTimeout(timeout);
       if ((e as Error).name === 'AbortError') {
         throw new Error('Verzoek duurde te lang (timeout)', { cause: e });
+      }
+      if ((e as Error & { noRetry?: boolean }).noRetry) {
+        throw e;
       }
       if ((e as Error & { status?: number }).status && (e as Error & { status: number }).status >= 400 && (e as Error & { status: number }).status < 500) {
         throw e;

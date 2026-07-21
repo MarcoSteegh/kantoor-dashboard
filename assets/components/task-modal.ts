@@ -205,7 +205,7 @@ export class KcTaskModal extends LitElement {
               <select id="task-status"></select>
             </div>
             <div class="form-group">
-              <label>Deadline <span class="date-hint">(yyyy-mm-dd)</span></label>
+              <label>Deadline <span class="date-hint">(dd-mm-jjj)</span></label>
               <input id="task-deadline" type="date">
             </div>
             <div class="form-group">
