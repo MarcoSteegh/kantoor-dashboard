@@ -11,6 +11,7 @@ export async function addUserFromModule(): Promise<void> {
   const name = (byId<HTMLInputElement>('new-user-name')?.value || '').trim();
   const password = byId<HTMLInputElement>('new-user-password')?.value || '';
   const role = byId<HTMLSelectElement>('new-user-role')?.value || '';
+  const extension = (byId<HTMLInputElement>('new-user-extension')?.value || '').trim();
 
   if (!name) return;
   if (!validate(showNotice,
@@ -19,15 +20,58 @@ export async function addUserFromModule(): Promise<void> {
   )) return;
 
   await apiCall(async () => {
-    await apiRequest('POST', `${API_BASE}/api/users.php`, { name, password, role });
+    await apiRequest('POST', `${API_BASE}/api/users.php`, { name, password, role, extension });
     const nameEl = byId<HTMLInputElement>('new-user-name');
     if (nameEl) nameEl.value = '';
     const passEl = byId<HTMLInputElement>('new-user-password');
     if (passEl) passEl.value = '';
+    const extEl = byId<HTMLInputElement>('new-user-extension');
+    if (extEl) extEl.value = '';
     const { refreshAll } = await import('./app.ts');
     await refreshAll();
     closeUsersModal();
   }, 'toevoegen medewerker', 'Medewerker toegevoegd.');
+}
+
+export function populateEditUserSelect(): void {
+  const sel = byId<HTMLSelectElement>('edit-user-select');
+  if (!sel) return;
+  sel.innerHTML = store.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+  populateEditUserFields();
+}
+
+export function populateEditUserFields(): void {
+  const sel = byId<HTMLSelectElement>('edit-user-select');
+  const userId = Number(sel?.value);
+  const user = store.users.find(u => u.id === userId);
+  if (!user) return;
+  const nameEl = byId<HTMLInputElement>('edit-user-name');
+  const roleEl = byId<HTMLSelectElement>('edit-user-role');
+  const extEl = byId<HTMLInputElement>('edit-user-extension');
+  if (nameEl) nameEl.value = user.name;
+  if (roleEl) roleEl.value = user.role || 'medewerker';
+  if (extEl) extEl.value = user.extension || '';
+}
+
+export async function editUserFromModule(): Promise<void> {
+  const userId = Number(byId<HTMLSelectElement>('edit-user-select')?.value);
+  const name = (byId<HTMLInputElement>('edit-user-name')?.value || '').trim();
+  const role = byId<HTMLSelectElement>('edit-user-role')?.value || 'medewerker';
+  const extension = (byId<HTMLInputElement>('edit-user-extension')?.value || '').trim();
+
+  if (!userId) return;
+  if (!name) return;
+
+  if (!validate(showNotice,
+    () => maxLength(name, 100, 'Naam'),
+  )) return;
+
+  await apiCall(async () => {
+    await apiRequest('PUT', `${API_BASE}/api/users.php?id=${userId}`, { name, role, extension });
+    const { refreshAll } = await import('./app.ts');
+    await refreshAll();
+    closeUsersModal();
+  }, 'bijwerken medewerker', 'Medewerker bijgewerkt.');
 }
 
 export async function removeUserFromModule(withReassign: boolean): Promise<void> {

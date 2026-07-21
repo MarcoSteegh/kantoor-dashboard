@@ -7,10 +7,11 @@ import { hideModal } from './modal.ts';
 import { closeModal, closeUsersModal, closeAboutModal, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, trapFocus } from './modal.ts';
 import { closeAuditModal, openAuditModal, clearAuditLog, loadAudit } from './audit.ts';
 import { resolveConfirm } from './confirm.ts';
-import { addUserFromModule, removeUserFromModule } from './users-admin.ts';
+import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from './users-admin.ts';
 import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
 import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid } from './planning.ts';
 import { login, logout, checkAuth, setOnLogin } from './auth.ts';
+import { callCustomer } from './api.ts';
 import './components/task-modal.ts';
 import './components/kanban-board.ts';
 import './components/calendar-list.ts';
@@ -208,6 +209,7 @@ setOnLogin(refreshAll);
     });
 
     document.getElementById('remove-user-select')?.addEventListener('change', rebuildReassignSelect);
+    document.getElementById('edit-user-select')?.addEventListener('change', () => populateEditUserFields());
 
     document.querySelectorAll('.modal').forEach(modal => {
       modal.addEventListener('click', (e: Event) => {
@@ -258,6 +260,17 @@ setOnLogin(refreshAll);
           refreshViews();
           break;
         }
+        case 'call-customer': {
+          e.preventDefault();
+          const phone = el.dataset.phone || '';
+          const clientId = el.dataset.client ? Number(el.dataset.client) : undefined;
+          if (phone) {
+            callCustomer(phone, clientId).then(result => {
+              if (result.status) showNotice('Gestart: ' + phone, 'success');
+            }).catch(err => showNotice('Fout: ' + (err.message || 'Kon niet bellen'), 'error'));
+          }
+          break;
+        }
         case 'main-tab': switchMode(el.dataset.mode || ''); break;
         case 'tab': switchTab(el.dataset.tab || '', el); break;
         case 'planning-user-tab': {
@@ -284,6 +297,8 @@ setOnLogin(refreshAll);
         case 'save-task': void saveTask(); break;
         case 'close-users-modal': closeUsersModal(); break;
         case 'add-user': void addUserFromModule(); break;
+        case 'edit-user': void editUserFromModule(); break;
+        case 'edit-user-select': populateEditUserFields(); break;
         case 'remove-user': void removeUserFromModule(false); break;
         case 'reassign-user': void removeUserFromModule(true); break;
         case 'close-about-modal': closeAboutModal(); break;

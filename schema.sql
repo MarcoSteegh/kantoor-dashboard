@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NULL,
-    role VARCHAR(50) NOT NULL DEFAULT 'medewerker'
+    role VARCHAR(50) NOT NULL DEFAULT 'medewerker',
+    extension VARCHAR(20) NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS tasks (
@@ -113,4 +114,21 @@ CREATE TABLE IF NOT EXISTS api_requests (
     user_id INT NOT NULL,
     requested_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_api_requests_user (user_id, requested_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS call_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    client_id INT NULL,
+    phone_number VARCHAR(50) NOT NULL,
+    extension VARCHAR(20) NOT NULL,
+    status ENUM('initiated','ringing','connected','completed','failed','cancelled') NOT NULL DEFAULT 'initiated',
+    started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    ended_at DATETIME NULL,
+    duration_seconds INT NULL,
+    notes TEXT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL,
+    INDEX idx_call_log_user (user_id, started_at),
+    INDEX idx_call_log_client (client_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

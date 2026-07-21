@@ -81,6 +81,11 @@ export async function deleteTask(id: number): Promise<void> {
 export function openUsersModal(): void {
   const nameEl = byId<HTMLInputElement>('new-user-name');
   if (nameEl) nameEl.value = '';
+  const passEl = byId<HTMLInputElement>('new-user-password');
+  if (passEl) passEl.value = '';
+  const extEl = byId<HTMLInputElement>('new-user-extension');
+  if (extEl) extEl.value = '';
+  import('./users-admin.ts').then(m => m.populateEditUserSelect());
   showModal('users-modal');
 }
 

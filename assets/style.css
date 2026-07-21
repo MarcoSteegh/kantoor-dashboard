@@ -492,7 +492,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 
 /* Client detail */
 .p-client-detail h3 { margin-top: 0; }
-.p-client-contacts { color: var(--text-secondary); font-size: var(--font-md); }
+.p-client-contacts { color: var(--text-secondary); font-size: var(--font-md); line-height: 1.6; }
 .p-birthday { padding: 0.5rem 0.75rem; border-radius: var(--radius-md); font-size: var(--font-md); font-weight: 500; margin: var(--space-md) 0; }
 .p-birthday.today { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
 .p-birthday.soon { background: color-mix(in srgb, var(--warning) 12%, transparent); color: var(--warning); }

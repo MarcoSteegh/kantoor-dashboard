@@ -1,10 +1,18 @@
 import { store } from './store.ts';
+import { API_BASE } from './config.ts';
 import type { Task, Client, PlanningItem, AuditEntry } from './store.ts';
 
 interface ApiResponse<T> {
   ok: boolean;
   data?: T;
   error?: string;
+}
+
+export async function callCustomer(phoneNumber: string, clientId?: number): Promise<{ callLogId?: number; status?: string }> {
+  const body: Record<string, unknown> = { phone_number: phoneNumber };
+  if (clientId) body.client_id = clientId;
+  const result = await apiRequest<{ call_log_id?: number; status?: string }>('POST', `${API_BASE}/api/call.php`, body);
+  return result.data || {};
 }
 
 export async function apiRequest<T = unknown>(

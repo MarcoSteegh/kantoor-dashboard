@@ -55,6 +55,7 @@ function setupDOM() {
     <input id="new-user-name" value="Anna">
     <input id="new-user-password" value="SterkWachtwoord1">
     <select id="new-user-role"><option value="medewerker" selected>medewerker</option></select>
+    <input id="new-user-extension" value="101">
     <select id="remove-user-select"><option value="1" selected>Marco</option></select>
     <select id="reassign-user-select"><option value="2" selected>Anna</option></select>
   `;
@@ -85,9 +86,11 @@ describe('users-admin', () => {
       name: 'Anna',
       password: 'SterkWachtwoord1',
       role: 'medewerker',
+      extension: '101',
     });
     expect((document.getElementById('new-user-name') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('new-user-password') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('new-user-extension') as HTMLInputElement).value).toBe('');
     expect(appMocks.refreshAll).toHaveBeenCalled();
     expect(modalMocks.closeUsersModal).toHaveBeenCalled();
   });

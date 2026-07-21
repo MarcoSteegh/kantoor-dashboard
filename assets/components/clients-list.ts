@@ -33,11 +33,12 @@ export class KcClientsList extends LitElement {
 
     return html`
       ${sorted.map(c => {
-        const contacts = (c.contacts || []).map((ct: { name: string; phone?: string }) => {
-          let display = ct.name;
-          if (ct.phone) display += ' <a href="tel:' + ct.phone.replace(/\s/g, '') + '" title="Bellen" style="color:var(--success);text-decoration:none;margin-left:4px">&#128222;</a>';
-          return display;
-        }).join(', ');
+        const contacts = (c.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
+          let lines = `<span style="font-weight:500">${ct.name}</span>`;
+          if (ct.email) lines += '<br><a href="mailto:' + ct.email + '" style="color:var(--accent);text-decoration:none;font-size:var(--font-sm)">&#9993; ' + ct.email + '</a>';
+          if (ct.phone) lines += '<br><a href="#" data-on="call-customer" data-phone="' + ct.phone + '" data-client="' + c.id + '" style="color:var(--success);text-decoration:none;font-size:var(--font-sm);cursor:pointer" title="Bellen via 3CX">&#9742; ' + ct.phone + '</a>';
+          return lines;
+        }).join('<br>');
         return html`
           <div class="p-client-card">
             <div class="p-client-card-header">

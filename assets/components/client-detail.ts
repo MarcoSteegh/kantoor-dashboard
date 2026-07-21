@@ -4,6 +4,7 @@ import { formatDateNL } from '../utils.ts';
 import { store } from '../store.ts';
 import type { Client, PlanningItem } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
+import { callCustomer } from '../api.ts';
 
 export class KcClientDetail extends LitElement {
   static properties = {
@@ -33,11 +34,11 @@ export class KcClientDetail extends LitElement {
     const client = this.client;
     const items = this.planningItems;
     const contacts = (client.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
-      let display = ct.name;
-      if (ct.email) display += ' (' + ct.email + ')';
-      if (ct.phone) display += ' <a href="tel:' + ct.phone.replace(/\s/g, '') + '" title="Bellen via 3CX" style="color:var(--success);text-decoration:none;margin-left:4px">&#128222;</a>';
-      return display;
-    }).join(', ');
+      let lines = `<strong>${ct.name}</strong>`;
+      if (ct.email) lines += '<br><a href="mailto:' + ct.email + '" style="color:var(--accent);text-decoration:none">&#9993; ' + ct.email + '</a>';
+      if (ct.phone) lines += '<br><a href="#" data-on="call-customer" data-phone="' + ct.phone + '" data-client="' + client.id + '" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ' + ct.phone + '</a>';
+      return lines;
+    }).join('<br>');
 
     let birthdayHtml: TemplateResult | string = '';
     if (client.birthdate) {
@@ -71,7 +72,7 @@ export class KcClientDetail extends LitElement {
               const user = store.users.find(u => u.id === pi.user_id);
               return html`
                 <tr>
-                  <td><span class="p-type-${pi.type}">${pi.typeCode}</span> ${pi.typeLabel}</td>
+                  <td><span class="p-type-${pi.type}">${pi.typeCode}</span></td>
                   <td>${formatDateNL(pi.deadline)}</td>
                   <td>${user ? user.name : '-'}</td>
                   <td>${planningStatusLit(pi.status)}</td>

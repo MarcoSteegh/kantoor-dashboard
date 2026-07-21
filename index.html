@@ -117,14 +117,29 @@
 <div id="users-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="users-modal-title">
   <div class="modal-content narrow">
     <h2 id="users-modal-title">Medewerkers beheren</h2>
-    <div class="form-group"><label>Nieuwe medewerker naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
+    <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Nieuwe medewerker</h3>
+    <div class="form-group"><label>Naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
     <div class="form-group"><label>Wachtwoord</label><input id="new-user-password" type="password" placeholder="Min. 10 tekens, hoofdletter en cijfer" minlength="10"></div>
     <div class="form-group"><label>Rol</label><select id="new-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select></div>
+    <div class="form-group"><label>3CX Extensie</label><input id="new-user-extension" type="text" placeholder="Bijv. 101" maxlength="20"></div>
+    <div class="actions"><button data-on="add-user">Toevoegen</button></div>
+
+    <hr style="margin:16px 0;border-color:var(--line)">
+
+    <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Medewerker bewerken</h3>
+    <div class="form-group"><label>Medewerker</label><select id="edit-user-select"></select></div>
+    <div class="form-group"><label>Naam</label><input id="edit-user-name" type="text" placeholder="Naam" maxlength="100"></div>
+    <div class="form-group"><label>Rol</label><select id="edit-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select></div>
+    <div class="form-group"><label>3CX Extensie</label><input id="edit-user-extension" type="text" placeholder="Bijv. 101" maxlength="20"></div>
+    <div class="actions"><button data-on="edit-user">Opslaan</button></div>
+
+    <hr style="margin:16px 0;border-color:var(--line)">
+
+    <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Verwijderen</h3>
     <div class="form-group"><label>Medewerker verwijderen</label><select id="remove-user-select"></select></div>
     <div class="form-group"><label>Herkoppel dossiers naar</label><select id="reassign-user-select"></select></div>
     <div class="actions">
       <button class="cancel" data-on="close-users-modal">Sluiten</button>
-      <button data-on="add-user">Toevoegen</button>
       <button class="danger-button" data-on="remove-user">Verwijderen</button>
       <button data-on="reassign-user">Verwijderen & herkoppelen</button>
     </div>

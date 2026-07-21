@@ -227,7 +227,9 @@ async function saveClient() {
     await apiCall(async () => {
         const body: Record<string, unknown> = { name, client_number: clientNumber || null, birthdate };
         if (id) {
-            body.contacts = contactName ? [{ name: contactName, email: contactEmail, phone: contactPhone, role: contactRole }] : [];
+            if (contactName) {
+                body.contacts = [{ name: contactName, email: contactEmail, phone: contactPhone, role: contactRole }];
+            }
             await apiRequest('PUT', `${API_BASE}/api/clients.php?id=${id}`, body);
         } else {
             if (contactName) {

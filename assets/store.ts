@@ -31,6 +31,7 @@ export interface User {
   id: number;
   name: string;
   role?: string;
+  extension?: string;
 }
 
 export interface Contact {
