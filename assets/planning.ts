@@ -165,7 +165,8 @@ function renderBirthdayBanner() {
         const age = nextBd.getFullYear() - bd.getFullYear();
         const dayIndex = sevenDays.indexOf(mmdd);
         const label = isToday ? 'Vandaag jarig' : 'Jarig over ' + dayIndex + ' dag' + (dayIndex === 1 ? '' : 'en');
-        return `<a href="#" data-on="view-client" data-id="${c.id}">${escapeText(c.name)}</a> ${label} (wordt ${age} jaar)`;
+        const contactName = c.contacts?.length ? c.contacts[0].name : c.name;
+        return `<a href="#" data-on="view-client" data-id="${c.id}">${escapeText(contactName)}</a> ${label} (wordt ${age} jaar)`;
     });
     const hasToday = upcomings.some(c => c.birthdate && c.birthdate.slice(5) === todayStr);
     banner.className = 'birthday-banner' + (hasToday ? ' today' : ' soon');
