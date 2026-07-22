@@ -31,3 +31,5 @@ dist/
 *.tmp.*
 
 vendor/
+composer
+composer.lock
