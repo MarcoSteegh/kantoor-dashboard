@@ -38,6 +38,11 @@ export function populateEditUserSelect(): void {
   if (!sel) return;
   sel.innerHTML = store.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
   populateEditUserFields();
+
+  const reassignSel = byId<HTMLSelectElement>('reassign-user-select');
+  if (reassignSel) {
+    reassignSel.innerHTML = store.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+  }
 }
 
 export function populateEditUserFields(): void {
