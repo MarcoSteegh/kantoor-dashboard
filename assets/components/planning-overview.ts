@@ -6,11 +6,15 @@ export class KcPlanningOverview extends LitElement {
   createRenderRoot() { return this; }
 
   get _totals() {
-    type TotalEntry = { type: string; status: string; count: number; typeCode?: string; statusLabel?: string };
+    type TotalEntry = { type: string; status: string; count: number; typeTotal: number; typeCode?: string; statusLabel?: string };
     const totals: Record<string, TotalEntry> = {};
+    const typeCounts: Record<string, number> = {};
+    store.planningItems.forEach(pi => {
+      typeCounts[pi.type] = (typeCounts[pi.type] || 0) + 1;
+    });
     store.planningItems.forEach(pi => {
       const key = `${pi.type}|${pi.status}`;
-      if (!totals[key]) totals[key] = { type: pi.type, status: pi.status, count: 0, typeCode: pi.typeCode, statusLabel: pi.statusLabel };
+      if (!totals[key]) totals[key] = { type: pi.type, status: pi.status, count: 0, typeTotal: typeCounts[pi.type], typeCode: pi.typeCode, statusLabel: pi.statusLabel };
       totals[key].count++;
     });
     return Object.values(totals).sort((a, b) => a.type.localeCompare(b.type) || a.status.localeCompare(b.status));
@@ -26,7 +30,7 @@ export class KcPlanningOverview extends LitElement {
     return html`
       <table class="audit-table">
         <thead>
-          <tr><th>Type</th><th>Status</th><th>Aantal</th></tr>
+          <tr><th>Type</th><th>Status</th><th>Aantal</th><th>Totaal</th><th>%</th></tr>
         </thead>
         <tbody>
           ${types.map(t => html`
@@ -34,6 +38,8 @@ export class KcPlanningOverview extends LitElement {
               <td>${t.typeCode}</td>
               <td>${planningStatusLit(t.status)}</td>
               <td>${t.count}</td>
+              <td>${t.typeTotal}</td>
+              <td>${t.typeTotal > 0 ? Math.round(t.count / t.typeTotal * 100) : 0}%</td>
             </tr>
           `)}
         </tbody>
