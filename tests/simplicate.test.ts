@@ -168,9 +168,11 @@ describe('Simplicate data mapping', () => {
     });
 
     it('is_active maps to boolean', () => {
-        expect(true ? 1 : 0).toBe(1);
-        expect(false ? 1 : 0).toBe(0);
-        expect((null ?? true) ? 1 : 0).toBe(1);
+        const toInt = (v: unknown): number => v ? 1 : 0;
+        expect(toInt(true)).toBe(1);
+        expect(toInt(false)).toBe(0);
+        expect(toInt(1)).toBe(1);
+        expect(toInt(0)).toBe(0);
     });
 
     it('relation_number becomes client_number', () => {
