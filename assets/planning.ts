@@ -164,7 +164,7 @@ function renderBirthdayBanner() {
         if (nextBd < now) nextBd.setFullYear(nextBd.getFullYear() + 1);
         const age = nextBd.getFullYear() - bd.getFullYear();
         const dayIndex = sevenDays.indexOf(mmdd);
-        const label = isToday ? 'Vandaag jarig' : 'Jarig over ' + dayIndex + ' dag' + (dayIndex === 1 ? '' : 'en');
+        const label = isToday ? 'Vandaag jarig' : 'jarig over ' + dayIndex + ' dag' + (dayIndex === 1 ? '' : 'en');
         const contactName = c.contacts?.length ? c.contacts[0].name : c.name;
         return `<a href="#" data-on="view-client" data-id="${c.id}">${escapeText(contactName)}</a> ${label} (wordt ${age} jaar)`;
     });
@@ -291,7 +291,13 @@ function openPlanningModal(planningId?: number) {
     const yearEl = byId<HTMLSelectElement>('planning-year');
     if (yearEl) yearEl.value = item ? String(item.year) : String(store.planningYear);
     const dlEl = byId<HTMLInputElement>('planning-deadline');
-    if (dlEl) dlEl.value = item ? item.deadline : '';
+    if (dlEl) {
+        dlEl.value = item ? item.deadline : '';
+        dlEl.onchange = () => {
+            const yr = dlEl.value?.slice(0, 4);
+            if (yr && yearEl) yearEl.value = yr;
+        };
+    }
     const statEl = byId<HTMLSelectElement>('planning-status');
     if (statEl) statEl.value = item ? item.status : 'open';
     const notesEl = byId<HTMLTextAreaElement>('planning-notes');
