@@ -50,29 +50,28 @@ export function populateEditUserFields(): void {
   const userId = Number(sel?.value);
   const user = store.users.find(u => u.id === userId);
   if (!user) return;
-  const nameEl = byId<HTMLInputElement>('edit-user-name');
   const roleEl = byId<HTMLSelectElement>('edit-user-role');
   const extEl = byId<HTMLInputElement>('edit-user-extension');
-  if (nameEl) nameEl.value = user.name;
   if (roleEl) roleEl.value = user.role || 'medewerker';
   if (extEl) extEl.value = user.extension || '';
 }
 
 export async function editUserFromModule(): Promise<void> {
   const userId = Number(byId<HTMLSelectElement>('edit-user-select')?.value);
-  const name = (byId<HTMLInputElement>('edit-user-name')?.value || '').trim();
   const role = byId<HTMLSelectElement>('edit-user-role')?.value || 'medewerker';
   const extension = (byId<HTMLInputElement>('edit-user-extension')?.value || '').trim();
 
   if (!userId) return;
-  if (!name) return;
+
+  const user = store.users.find(u => u.id === userId);
+  if (!user) return;
 
   if (!validate(showNotice,
-    () => maxLength(name, 100, 'Naam'),
+    () => maxLength(user.name, 100, 'Naam'),
   )) return;
 
   await apiCall(async () => {
-    await apiRequest('PUT', `${API_BASE}/api/users.php?id=${userId}`, { name, role, extension });
+    await apiRequest('PUT', `${API_BASE}/api/users.php?id=${userId}`, { name: user.name, role, extension });
     const { refreshAll } = await import('./app.ts');
     await refreshAll();
     closeUsersModal();
