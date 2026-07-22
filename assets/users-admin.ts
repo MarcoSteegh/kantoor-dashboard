@@ -36,7 +36,7 @@ export async function addUserFromModule(): Promise<void> {
 export function populateEditUserSelect(): void {
   const sel = byId<HTMLSelectElement>('edit-user-select');
   if (!sel) return;
-  sel.innerHTML = store.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+  sel.innerHTML = '<option value="">Kies een medewerker</option>' + store.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
   populateEditUserFields();
 
   const reassignSel = byId<HTMLSelectElement>('reassign-user-select');
