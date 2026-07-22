@@ -70,7 +70,7 @@ handleApiRequest(function($method, $query, $body) {
         $countStmt->execute([$userId]);
         $total = (int)$countStmt->fetchColumn();
 
-        return ok($calls, ['total' => $total]);
+        return paginated($calls, $total, $offset > 0 ? intdiv($offset, $limit) + 1 : 1, $limit);
     }
 
     return error('Methode niet toegestaan.');
