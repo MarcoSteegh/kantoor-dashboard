@@ -15,6 +15,23 @@ vi.mock('../assets/config.ts', () => ({
 import { apiRequest } from '../assets/api.ts';
 import { store } from '../assets/store.ts';
 
+interface SyncResult {
+    sync_log_id: number;
+    records_fetched: number;
+    records_created: number;
+    records_updated: number;
+    records_deactivated: number;
+}
+
+interface SyncLogEntry {
+    id: number;
+    sync_type: string;
+    status: string;
+    records_fetched: number;
+    records_created?: number;
+    error_message?: string;
+}
+
 /* ───── Simplicate sync API ───── */
 
 describe('Simplicate sync', () => {
@@ -37,7 +54,7 @@ describe('Simplicate sync', () => {
                 },
             })),
         });
-        const result = await apiRequest('POST', '/api/sync.php');
+        const result = await apiRequest<SyncResult>('POST', '/api/sync.php');
         expect(result.ok).toBe(true);
         expect(result.data).toMatchObject({
             sync_log_id: 1,
@@ -85,11 +102,11 @@ describe('Simplicate sync', () => {
                 total: 2,
             })),
         });
-        const result = await apiRequest('GET', '/api/sync.php');
+        const result = await apiRequest<SyncLogEntry[]>('GET', '/api/sync.php');
         expect(result.ok).toBe(true);
         expect(result.data).toHaveLength(2);
-        expect(result.data[0].status).toBe('completed');
-        expect(result.data[1].status).toBe('failed');
+        expect(result.data![0].status).toBe('completed');
+        expect(result.data![1].status).toBe('failed');
     });
 
     it('sync response includes all expected fields', async () => {
@@ -106,7 +123,7 @@ describe('Simplicate sync', () => {
                 },
             })),
         });
-        const result = await apiRequest('POST', '/api/sync.php');
+        const result = await apiRequest<SyncResult>('POST', '/api/sync.php');
         expect(result.ok).toBe(true);
         expect(result.data).toHaveProperty('sync_log_id');
         expect(result.data).toHaveProperty('records_fetched');
