@@ -132,6 +132,9 @@ http://server/kantoor-dashboard/
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
 | `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
 | `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
+| `SIMPLICATE_DOMAIN` | `fisc-account` | Simplicate subdomein (voor `.simplicate.nl`) |
+| `SIMPLICATE_API_KEY` | `...` | Simplicate API sleutel |
+| `SIMPLICATE_API_SECRET` | `...` | Simplicate API geheim |
 
 ## Onderhoud
 

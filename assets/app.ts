@@ -11,7 +11,7 @@ import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEd
 import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
 import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid } from './planning.ts';
 import { login, logout, checkAuth, setOnLogin } from './auth.ts';
-import { callCustomer } from './api.ts';
+import { callCustomer, apiRequest } from './api.ts';
 import './components/task-modal.ts';
 import './components/kanban-board.ts';
 import './components/calendar-list.ts';
@@ -316,6 +316,7 @@ setOnLogin(refreshAll);
         case 'view-client': { const id = Number(el.dataset.id); if (id) window.viewClient(id); } break;
         case 'close-client-modal': hideModal('client-modal'); break;
         case 'save-client': void window.saveClient(); break;
+        case 'sync-simplicate': void syncSimplicate(); break;
         case 'close-client-detail': hideModal('client-detail-modal'); break;
         case 'add-planning': {
           const clientId = Number(el.dataset.client) || 0;
@@ -331,6 +332,43 @@ setOnLogin(refreshAll);
         case 'save-planning': void window.savePlanningItem(); break;
       }
     });
+
+    async function syncSimplicate(): Promise<void> {
+      const btn = document.getElementById('sync-simplicate-btn') as HTMLButtonElement | null;
+      const statusEl = document.getElementById('sync-status');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Bezig met synchroniseren...';
+      }
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.textContent = 'Synchronisatie gestart...';
+      }
+
+      try {
+        const result = await apiRequest<{ sync_log_id?: number; records_fetched?: number; records_created?: number; records_updated?: number; records_deactivated?: number }>('POST', `${API_BASE}/api/sync.php`);
+        if (result.ok && result.data) {
+          const d = result.data;
+          const msg = `Sync voltooid: ${d.records_fetched || 0} opgehaald, ${d.records_created || 0} aangemaakt, ${d.records_updated || 0} bijgewerkt, ${d.records_deactivated || 0} gedeactiveerd.`;
+          if (statusEl) statusEl.textContent = msg;
+          showNotice(msg, 'success');
+          await refreshAll();
+        } else {
+          const errorMsg = result.error || 'Onbekende fout';
+          if (statusEl) statusEl.textContent = 'Fout: ' + errorMsg;
+          showNotice('Synchronisatie mislukt: ' + errorMsg, 'error');
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Onbekende fout';
+        if (statusEl) statusEl.textContent = 'Fout: ' + errorMsg;
+        showNotice('Synchronisatie mislukt: ' + errorMsg, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Sync Simplicate';
+        }
+      }
+    }
 
     checkAuth();
   });

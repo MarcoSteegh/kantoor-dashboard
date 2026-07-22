@@ -98,9 +98,11 @@
   <div class="planning-toolbar">
     <h2>Klanten</h2>
     <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px">
+    <button data-on="sync-simplicate" id="sync-simplicate-btn">Sync Simplicate</button>
     <button data-on="add-client">+ Nieuwe klant</button>
   </div>
     <div id="birthday-banner" style="display:none"></div>
+    <div id="sync-status" style="display:none;padding:8px 12px;margin:0 0 8px;background:var(--muted-panel);border-radius:4px;font-size:0.85rem;"></div>
     <kc-clients-list id="clients-list" style="flex:1;overflow-y:auto"></kc-clients-list>
 </div>
 

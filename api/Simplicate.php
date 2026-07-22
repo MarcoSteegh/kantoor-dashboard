@@ -1,0 +1,174 @@
+<?php
+declare(strict_types=1);
+
+class Simplicate {
+    private string $baseUrl;
+    private string $apiKey;
+    private string $apiSecret;
+
+    public function __construct(string $domain, string $apiKey, string $apiSecret) {
+        $this->baseUrl = 'https://' . rtrim($domain, '/') . '.simplicate.nl/api/v2';
+        $this->apiKey = $apiKey;
+        $this->apiSecret = $apiSecret;
+    }
+
+    /**
+     Haal personen op met optionele filtering op updated_at.
+     @param string|null $since ISO datetime string voor incrementele sync
+     @param int $limit Maximaal aantal records per request (max 100)
+     @param int $offset Offset voor paginering
+     */
+    public function getPersons(?string $since = null, int $limit = 100, int $offset = 0): array {
+        $params = [
+            'select' => 'id,relation_type.,first_name,family_name_prefix,family_name,full_name,date_of_birth,email,phone,address.,relation_number,is_active,updated_at',
+            'limit' => $limit,
+            'offset' => $offset,
+            'sort' => '-updated_at',
+        ];
+
+        if ($since !== null) {
+            $params['q[updated_at][ge]'] = $since;
+        }
+
+        return $this->request('GET', '/crm/person', $params);
+    }
+
+    /**
+     Haal organisaties op met optionele filtering op updated_at.
+     */
+    public function getOrganizations(?string $since = null, int $limit = 100, int $offset = 0): array {
+        $params = [
+            'select' => 'id,name,email,phone,visiting_address.,relation_number,is_active,updated_at',
+            'limit' => $limit,
+            'offset' => $offset,
+            'sort' => '-updated_at',
+        ];
+
+        if ($since !== null) {
+            $params['q[updated_at][ge]'] = $since;
+        }
+
+        return $this->request('GET', '/crm/organization', $params);
+    }
+
+    /**
+     Haal alle personen op over meerdere pagina's.
+     */
+    public function getAllPersons(?string $since = null): array {
+        return $this->fetchAllPages('getPersons', $since);
+    }
+
+    /**
+     Haal alle organisaties op over meerdere pagina's.
+     */
+    public function getAllOrganizations(?string $since = null): array {
+        return $this->fetchAllPages('getOrganizations', $since);
+    }
+
+    /**
+     Haal meerdere pagina's op en combineer de resultaten.
+     */
+    private function fetchAllPages(string $method, ?string $since): array {
+        $allData = [];
+        $offset = 0;
+        $limit = 100;
+
+        while (true) {
+            $result = $this->$method($since, $limit, $offset);
+
+            if (!$result['ok']) {
+                return $result;
+            }
+
+            $data = $result['data']['data'] ?? [];
+            $allData = array_merge($allData, $data);
+
+            if (count($data) < $limit) {
+                break;
+            }
+
+            $offset += $limit;
+        }
+
+        return ['ok' => true, 'data' => $allData];
+    }
+
+    /**
+     Voer een HTTP-request uit naar de Simplicate API.
+     */
+    private function request(string $method, string $endpoint, array $params = []): array {
+        $url = $this->baseUrl . $endpoint;
+        if (!empty($params)) {
+            $url .= '?' . http_build_query($params);
+        }
+
+        $ch = curl_init();
+
+        $headers = [
+            'Authentication-Key: ' . $this->apiKey,
+            'Authentication-Secret: ' . $this->apiSecret,
+            'Accept: application/json',
+        ];
+
+        curl_setopt_array($ch, [
+            CURLOPT_URL => $url,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_SSL_VERIFYPEER => true,
+        ]);
+
+        switch ($method) {
+            case 'GET':
+                curl_setopt($ch, CURLOPT_HTTPGET, true);
+                break;
+            case 'POST':
+                curl_setopt($ch, CURLOPT_POST, true);
+                break;
+            case 'PUT':
+                curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PUT');
+                break;
+            case 'DELETE':
+                curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'DELETE');
+                break;
+        }
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($response === false) {
+            return ['ok' => false, 'error' => 'Verbinding met Simplicate mislukt: ' . $error];
+        }
+
+        $data = json_decode($response, true);
+
+        if ($httpCode >= 200 && $httpCode < 300) {
+            return ['ok' => true, 'data' => $data, 'http_code' => $httpCode];
+        }
+
+        return [
+            'ok' => false,
+            'error' => 'Simplicate API fout (HTTP ' . $httpCode . ')',
+            'detail' => $data,
+            'http_code' => $httpCode,
+        ];
+    }
+
+    /**
+     Maak Simplicate instantie vanuit .env configuratie.
+     */
+    public static function fromEnv(): self {
+        $domain = getenv('SIMPLICATE_DOMAIN') ?: '';
+        $apiKey = getenv('SIMPLICATE_API_KEY') ?: '';
+        $apiSecret = getenv('SIMPLICATE_API_SECRET') ?: '';
+
+        if ($domain === '' || $apiKey === '' || $apiSecret === '') {
+            throw new \RuntimeException('SIMPLICATE_DOMAIN, SIMPLICATE_API_KEY en SIMPLICATE_API_SECRET moeten ingesteld worden in .env');
+        }
+
+        return new self($domain, $apiKey, $apiSecret);
+    }
+}
