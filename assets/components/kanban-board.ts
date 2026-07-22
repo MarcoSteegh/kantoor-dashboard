@@ -114,7 +114,7 @@ export class KcKanbanBoard extends LitElement {
     if (!this.tasks.length) {
       const msg = store.tasks.length
         ? 'Geen dossiers gevonden. Pas de filters aan.'
-        : 'Nog geen dossiers. Klik op "+ Nieuw dossier" om te beginnen.';
+        : 'Nog geen taken. Klik op "+ Nieuwe taak" om te beginnen.';
       return html`<p class="empty-state">${msg}</p>`;
     }
 

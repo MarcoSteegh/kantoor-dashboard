@@ -89,7 +89,7 @@ export class KcTaskModal extends LitElement {
       this._val('task-user', String(task.userId || ''));
     } else {
       store.editingId = null;
-      if (titleEl) titleEl.textContent = 'Nieuw dossier';
+      if (titleEl) titleEl.textContent = 'Nieuwe taak';
       this._val('task-title', '');
       this._val('task-status', 'In voorbereiding');
       const tomorrow = new Date();
@@ -177,7 +177,7 @@ export class KcTaskModal extends LitElement {
   render() {
     return html`
       <div class="modal-content">
-        <h2 id="modal-title">Nieuw dossier</h2>
+        <h2 id="modal-title">Nieuwe taak</h2>
         <form id="task-form">
           <div class="form-grid">
             <div class="form-group">

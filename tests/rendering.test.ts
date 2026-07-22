@@ -183,7 +183,7 @@ describe('renderKanban', () => {
     await renderKanban();
     const el = document.getElementById('kanban-columns');
     expect(el.querySelector('.empty-state')).toBeTruthy();
-    expect(el.textContent).toContain('Nog geen dossiers');
+    expect(el.textContent).toContain('Nog geen taken');
   });
 
   it('shows filter message when tasks exist but none match', async () => {
