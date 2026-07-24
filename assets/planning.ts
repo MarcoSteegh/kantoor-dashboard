@@ -124,6 +124,7 @@ export function buildPlanningTabs() {
 async function refreshPlanning() {
     await refreshPlanningData();
     buildPlanningTabs();
+    populatePlanningSelects();
     refreshPlanningViews();
 }
 
