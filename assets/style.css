@@ -376,6 +376,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .audit-table th, .audit-table td { padding: 0.4rem 0.5rem; text-align: left; border-bottom: 1px solid var(--line); }
 .audit-table th { position: sticky; top: 0; background: var(--panel); font-weight: 600; }
 .audit-table tr:hover { background: var(--surface); }
+.overview-type-link { color: var(--accent); cursor: pointer; text-decoration: none; }
+.overview-type-link:hover { text-decoration: underline; }
 .audit-pagination { display: flex; justify-content: space-between; align-items: center; margin: var(--space-md) 0; }
 .audit-pagination button:disabled { opacity: 0.4; cursor: default; }
 

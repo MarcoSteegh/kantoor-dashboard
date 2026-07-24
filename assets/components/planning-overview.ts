@@ -20,6 +20,11 @@ export class KcPlanningOverview extends LitElement {
     return Object.values(totals).sort((a, b) => a.type.localeCompare(b.type) || a.status.localeCompare(b.status));
   }
 
+  private _onTypeClick(type: string) {
+    const event = new CustomEvent('filter-by-type', { detail: { type }, bubbles: true, composed: true });
+    this.dispatchEvent(event);
+  }
+
   render() {
     const types = this._totals;
 
@@ -35,7 +40,7 @@ export class KcPlanningOverview extends LitElement {
         <tbody>
           ${types.map(t => html`
             <tr>
-              <td>${t.typeCode}</td>
+              <td><a href="#" class="overview-type-link" @click=${(e: Event) => { e.preventDefault(); this._onTypeClick(t.type); }}>${t.typeCode}</a></td>
               <td>${planningStatusLit(t.status)}</td>
               <td>${t.count}</td>
               <td>${t.typeTotal}</td>
