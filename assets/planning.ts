@@ -7,7 +7,7 @@ import './components/planning-list.ts';
 import './components/planning-year-grid.ts';
 import './components/planning-overview.ts';
 import { showModal, hideModal } from './modal.ts';
-import { askConfirm } from './confirm.ts';
+import { askConfirm, resolveConfirm } from './confirm.ts';
 import { showNotice, apiCall } from './render.ts';
 import { required, maxLength, email, dateFormat, validate } from './validate.ts';
 import { apiRequest } from './api.ts';
@@ -207,6 +207,23 @@ function openClientModal(clientId?: number) {
     showModal('client-modal');
 }
 
+function showSimilarClientsWarning(similar: Array<{ id: number; name: string; similarity: number }>, newName: string): Promise<boolean> {
+    const listEl = document.getElementById('similar-clients-list');
+    if (listEl) {
+        listEl.innerHTML = `<p>Er lijkt al een klant te bestaan met een vergelijkbare naam:</p><ul class="similar-clients-list">${similar.map(s => `<li><strong>${escapeText(s.name)}</strong> (${Math.round(s.similarity * 100)}% gelijk)</li>`).join('')}</ul><p>Weet je zeker dat je "${escapeText(newName)}" wilt toevoegen?</p>`;
+    }
+    showModal('similar-clients-modal');
+    return new Promise<boolean>(resolve => {
+        store.pendingSimilarResolve = resolve;
+    });
+}
+
+export function resolveSimilar(value: boolean): void {
+    hideModal('similar-clients-modal');
+    if (store.pendingSimilarResolve) store.pendingSimilarResolve(value);
+    store.pendingSimilarResolve = null;
+}
+
 async function saveClient() {
     const id = byId<HTMLInputElement>('client-modal-id')?.value || '';
     const name = byId<HTMLInputElement>('client-name')?.value.trim() || '';
@@ -236,7 +253,13 @@ async function saveClient() {
             if (contactName) {
                 body.contacts = [{ name: contactName, email: contactEmail, phone: contactPhone, role: contactRole }];
             }
-            await apiRequest('POST', `${API_BASE}/api/clients.php`, body);
+            const result = await apiRequest<{ similar_clients?: Array<{ id: number; name: string; similarity: number }> }>('POST', `${API_BASE}/api/clients.php`, body);
+            if (result.ok && result.data?.similar_clients?.length) {
+                const confirmed = await showSimilarClientsWarning(result.data.similar_clients, name);
+                if (!confirmed) return;
+                body.force = true;
+                await apiRequest('POST', `${API_BASE}/api/clients.php`, body);
+            }
         }
         await refreshPlanning();
         hideModal('client-modal');

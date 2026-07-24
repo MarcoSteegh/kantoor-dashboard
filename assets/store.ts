@@ -79,6 +79,7 @@ export interface Store {
   tasks: Task[];
   editingId: number | null;
   pendingConfirmResolve: ((value: boolean) => void) | null;
+  pendingSimilarResolve: ((value: boolean) => void) | null;
   currentViewId: string;
   currentMode: string;
   csrfToken: string | null;
@@ -95,6 +96,7 @@ export const store: Store = {
   tasks: [],
   editingId: null,
   pendingConfirmResolve: null,
+  pendingSimilarResolve: null,
   currentViewId: 'kanban',
   currentMode: 'dossiers',
   csrfToken: null,

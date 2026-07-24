@@ -33,7 +33,7 @@ handleApiRequest(function($method, $query, $body) {
         return ok($clients);
     }
 
-    requireAdmin();
+    requireAuth();
     $name = trim($body['name'] ?? '');
     $num = trim($body['client_number'] ?? '');
     $dob = trim($body['birthdate'] ?? '');
@@ -50,6 +50,14 @@ handleApiRequest(function($method, $query, $body) {
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM clients WHERE client_number = ?");
             $stmt->execute([$num]);
             if ((int)$stmt->fetchColumn() > 0) return error('Klantnummer bestaat al.');
+        }
+
+        $similar = findSimilarClients($pdo, $name);
+        if (!empty($similar)) {
+            $force = !empty($body['force']);
+            if (!$force) {
+                return ok(['similar_clients' => $similar, 'name' => $name]);
+            }
         }
         $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, birthdate) VALUES (?, ?, ?)");
         $stmt->execute([$name, $num ?: null, $dob ?: null]);
@@ -108,3 +116,34 @@ handleApiRequest(function($method, $query, $body) {
 
     return error('Methode niet toegestaan.');
 });
+
+function normalizeClientName(string $name): string {
+    $name = strtolower(trim($name));
+    $name = preg_replace('/\s+/', ' ', $name);
+    $name = preg_replace('/\b(b\.?v\.?|l\.?t\.?d\.?| Holding| Group| International| NL)\b/u', '', $name);
+    $name = trim($name);
+    return $name;
+}
+
+function findSimilarClients(PDO $pdo, string $name): array {
+    $normalized = normalizeClientName($name);
+    if ($normalized === '') return [];
+
+    $stmt = $pdo->prepare("SELECT id, name FROM clients ORDER BY name");
+    $stmt->execute();
+    $all = $stmt->fetchAll();
+
+    $similar = [];
+    foreach ($all as $row) {
+        $existing = normalizeClientName($row['name']);
+        $distance = levenshtein($normalized, $existing);
+        $maxLen = max(strlen($normalized), strlen($existing));
+        if ($maxLen === 0) continue;
+        $pct = round(1 - $distance / $maxLen, 2);
+        if ($pct >= 0.7) {
+            $similar[] = ['id' => (int)$row['id'], 'name' => $row['name'], 'similarity' => $pct];
+        }
+    }
+    usort($similar, fn($a, $b) => $b['similarity'] <=> $a['similarity']);
+    return array_slice($similar, 0, 5);
+}

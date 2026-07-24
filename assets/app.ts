@@ -8,7 +8,7 @@ import { closeAuditModal, openAuditModal, clearAuditLog, loadAudit } from './aud
 import { resolveConfirm } from './confirm.ts';
 import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from './users-admin.ts';
 import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
-import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid } from './planning.ts';
+import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid, resolveSimilar } from './planning.ts';
 import { login, logout, checkAuth, setOnLogin } from './auth.ts';
 import { callCustomer, apiRequest } from './api.ts';
 import './components/task-modal.ts';
@@ -310,6 +310,8 @@ setOnLogin(refreshAll);
         case 'close-audit-modal': closeAuditModal(); break;
         case 'confirm-false': resolveConfirm(false); break;
         case 'confirm-true': resolveConfirm(true); break;
+        case 'similar-clients-cancel': resolveSimilar(false); break;
+        case 'similar-clients-force': resolveSimilar(true); break;
         case 'add-client': window.openClientModal(); break;
         case 'edit-client': { const id = Number(el.dataset.id); if (id) window.openClientModal(id); } break;
         case 'view-client': { const id = Number(el.dataset.id); if (id) window.viewClient(id); } break;
