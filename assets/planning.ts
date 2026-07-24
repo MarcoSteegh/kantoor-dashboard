@@ -51,6 +51,7 @@ async function refreshPlanningData() {
 }
 
 export function refreshPlanningViews() {
+    populatePlanningSelects();
     const getList = () => byId<HTMLKcPlanningListElement>('planning-list');
     const getYearView = () => byId<HTMLDivElement>('view-planning-year');
     const getOverview = () => byId<HTMLKcPlanningOverviewElement>('planning-overview-content');
