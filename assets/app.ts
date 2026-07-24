@@ -330,8 +330,35 @@ setOnLogin(refreshAll);
         case 'delete-planning': { const id = Number(el.dataset.id); if (id) void window.deletePlanningItem(id); } break;
         case 'close-planning-modal': hideModal('planning-modal'); break;
         case 'save-planning': void window.savePlanningItem(); break;
+        case 'close-type-detail': hideModal('type-detail-modal'); break;
       }
     });
+
+    document.getElementById('planning-overview-content')?.addEventListener('show-type-detail', ((e: CustomEvent) => {
+      const { typeCode, total, byStatus, byUser } = e.detail;
+      const titleEl = document.getElementById('type-detail-title');
+      const bodyEl = document.getElementById('type-detail-body');
+      if (!titleEl || !bodyEl) return;
+      titleEl.textContent = `Detailoverzicht: ${typeCode}`;
+
+      let html = `<div class="type-detail-section"><h3>Per status</h3><table class="audit-table"><thead><tr><th>Status</th><th>Aantal</th><th>%</th></tr></thead><tbody>`;
+      for (const [status, count] of Object.entries(byStatus) as [string, number][]) {
+        const pct = total > 0 ? Math.round((count as number) / total * 100) : 0;
+        const label = status === 'open' ? 'Open' : status === 'bezig' ? 'Bezig' : 'Gereed';
+        html += `<tr><td>${label}</td><td>${count}</td><td>${pct}%</td></tr>`;
+      }
+      html += `</tbody></table></div>`;
+
+      html += `<div class="type-detail-section"><h3>Per medewerker</h3><table class="audit-table"><thead><tr><th>Medewerker</th><th>Open</th><th>Bezig</th><th>Gereed</th><th>Totaal</th></tr></thead><tbody>`;
+      for (const [, u] of Object.entries(byUser) as [string, { name: string; open: number; bezig: number; gereed: number }][]) {
+        const t = u.open + u.bezig + u.gereed;
+        html += `<tr><td>${u.name}</td><td>${u.open}</td><td>${u.bezig}</td><td>${u.gereed}</td><td>${t}</td></tr>`;
+      }
+      html += `</tbody></table></div>`;
+
+      bodyEl.innerHTML = html;
+      showModal('type-detail-modal');
+    }) as EventListener);
 
     async function syncSimplicate(): Promise<void> {
       const btn = document.getElementById('sync-simplicate-btn') as HTMLButtonElement | null;

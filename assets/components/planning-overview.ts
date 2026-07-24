@@ -20,8 +20,28 @@ export class KcPlanningOverview extends LitElement {
     return Object.values(totals).sort((a, b) => a.type.localeCompare(b.type) || a.status.localeCompare(b.status));
   }
 
-  private _onTypeClick(type: string) {
-    const event = new CustomEvent('filter-by-type', { detail: { type }, bubbles: true, composed: true });
+  private _onTypeClick(type: string, typeCode: string) {
+    const items = store.planningItems.filter(pi => pi.type === type);
+    const total = items.length;
+
+    const byStatus: Record<string, number> = { open: 0, bezig: 0, gereed: 0 };
+    items.forEach(pi => { byStatus[pi.status] = (byStatus[pi.status] || 0) + 1; });
+
+    const byUser: Record<string, { name: string; open: number; bezig: number; gereed: number }> = {};
+    items.forEach(pi => {
+      const uid = pi.user_id || 0;
+      if (!byUser[uid]) {
+        const user = store.users.find(u => u.id === pi.user_id);
+        byUser[uid] = { name: user?.name || 'Niet toegewezen', open: 0, bezig: 0, gereed: 0 };
+      }
+      byUser[uid][pi.status as keyof typeof byUser[string]]++;
+    });
+
+    const event = new CustomEvent('show-type-detail', {
+      detail: { type, typeCode, total, byStatus, byUser },
+      bubbles: true,
+      composed: true,
+    });
     this.dispatchEvent(event);
   }
 
@@ -40,7 +60,7 @@ export class KcPlanningOverview extends LitElement {
         <tbody>
           ${types.map(t => html`
             <tr>
-              <td><a href="#" class="overview-type-link" @click=${(e: Event) => { e.preventDefault(); this._onTypeClick(t.type); }}>${t.typeCode}</a></td>
+              <td><a href="#" class="overview-type-link" @click=${(e: Event) => { e.preventDefault(); this._onTypeClick(t.type, t.typeCode || t.type); }}>${t.typeCode}</a></td>
               <td>${planningStatusLit(t.status)}</td>
               <td>${t.count}</td>
               <td>${t.typeTotal}</td>

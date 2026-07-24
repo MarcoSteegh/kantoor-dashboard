@@ -410,19 +410,6 @@ export function initPlanning() {
     }
 
     populatePlanningSelects();
-
-    const overviewEl = byId<HTMLKcPlanningOverviewElement>('planning-overview-content');
-    if (overviewEl) {
-        overviewEl.addEventListener('filter-by-type', ((e: CustomEvent) => {
-            const type = e.detail?.type;
-            if (type) {
-                const filterType = byId<HTMLSelectElement>('filter-type');
-                if (filterType) filterType.value = type;
-                const tabsPlanning = byId<HTMLDivElement>('tabs-planning');
-                if (tabsPlanning) tabsPlanning.click();
-            }
-        }) as EventListener);
-    }
 }
 
 function populatePlanningSelects() {
