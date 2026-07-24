@@ -9,7 +9,7 @@ handleApiRequest(function($method, $query, $body) {
     $pdo = db();
 
     if ($method === 'POST') {
-        requireAdmin();
+        requireAuth();
         $user = requireAuth();
 
         return runSync($pdo, $user);
