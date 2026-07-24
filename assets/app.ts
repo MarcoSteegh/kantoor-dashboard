@@ -342,11 +342,11 @@ setOnLogin(refreshAll);
       if (!titleEl || !bodyEl) return;
       titleEl.textContent = `Detailoverzicht: ${typeCode}`;
 
-      let html = `<div class="type-detail-section"><h3>Per status</h3><table class="audit-table"><thead><tr><th>Status</th><th>Aantal</th><th>%</th></tr></thead><tbody>`;
+      let html = `<div class="type-detail-section"><h3>Per status</h3><table class="audit-table"><thead><tr><th>Status</th><th>Aantal</th><th>Totaal</th><th>%</th></tr></thead><tbody>`;
       for (const [status, count] of Object.entries(byStatus) as [string, number][]) {
         const pct = total > 0 ? Math.round((count as number) / total * 100) : 0;
         const label = status === 'open' ? 'Open' : status === 'bezig' ? 'Bezig' : 'Gereed';
-        html += `<tr><td>${label}</td><td>${count}</td><td>${pct}%</td></tr>`;
+        html += `<tr><td>${label}</td><td>${count}</td><td>${total}</td><td>${pct}%</td></tr>`;
       }
       html += `</tbody></table></div>`;
 
