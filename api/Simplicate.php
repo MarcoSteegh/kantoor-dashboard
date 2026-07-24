@@ -117,6 +117,7 @@ class Simplicate {
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
         ]);
 
         switch ($method) {
