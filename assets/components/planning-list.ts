@@ -7,10 +7,12 @@ export class KcPlanningList extends LitElement {
   static properties = {
     userId: { type: Number },
     statusFilter: { type: String },
+    clientId: { type: Number },
   };
 
   declare userId: number;
   declare statusFilter: string;
+  declare clientId: number;
 
   createRenderRoot() { return this; }
 
@@ -18,12 +20,14 @@ export class KcPlanningList extends LitElement {
     super();
     this.userId = 0;
     this.statusFilter = '';
+    this.clientId = 0;
   }
 
   get _items() {
     return store.planningItems.filter(pi => {
       if (this.userId && pi.user_id !== this.userId) return false;
       if (this.statusFilter && pi.status !== this.statusFilter) return false;
+      if (this.clientId && pi.client_id !== this.clientId) return false;
       return true;
     }).sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
   }

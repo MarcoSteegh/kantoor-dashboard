@@ -432,6 +432,17 @@ export function initPlanning() {
         });
     }
 
+    const planFilterClient = byId<HTMLSelectElement>('planning-filter-client');
+    if (planFilterClient) {
+        planFilterClient.addEventListener('change', () => {
+            const container = byId<HTMLKcPlanningListElement>('planning-list');
+            if (container) {
+                container.clientId = Number(planFilterClient.value) || 0;
+                container.requestUpdate?.();
+            }
+        });
+    }
+
     populatePlanningSelects();
 }
 
@@ -468,6 +479,19 @@ function populatePlanningSelects() {
         }
         filterStatusEl.value = currentVal || '';
     }
+
+    const filterClientEl = byId<HTMLSelectElement>('planning-filter-client');
+    if (filterClientEl) {
+        const currentVal = filterClientEl.value;
+        filterClientEl.innerHTML = '<option value="">Alle klanten</option>';
+        for (const client of store.planningClients) {
+            const opt = document.createElement('option');
+            opt.value = String(client.id);
+            opt.textContent = client.name;
+            filterClientEl.appendChild(opt);
+        }
+        filterClientEl.value = currentVal || '';
+    }
 }
 
 declare global {
@@ -483,7 +507,7 @@ declare global {
 }
 
 /* eslint-disable @typescript-eslint/no-empty-interface */
-interface HTMLKcPlanningListElement extends HTMLElement { userId: number; statusFilter: string; requestUpdate?: () => void }
+interface HTMLKcPlanningListElement extends HTMLElement { userId: number; statusFilter: string; clientId: number; requestUpdate?: () => void }
 interface HTMLKcPlanningOverviewElement extends HTMLElement { requestUpdate?: () => void }
 interface HTMLKcPlanningYearGridElement extends HTMLElement { userId: number; userName: string; requestUpdate?: () => void }
 interface HTMLKcClientsListElement extends HTMLElement { clients: Client[]; search: string; requestUpdate?: () => void }
