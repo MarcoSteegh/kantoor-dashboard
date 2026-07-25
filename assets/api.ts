@@ -19,10 +19,11 @@ export async function apiRequest<T = unknown>(
   method: string,
   url: string,
   body: Record<string, unknown> | null = null,
-  retries = 2
+  retries = 2,
+  timeoutMs = 15_000
 ): Promise<ApiResponse<T>> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const opts: RequestInit & { headers: Record<string, string> } = {

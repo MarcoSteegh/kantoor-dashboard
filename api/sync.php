@@ -39,6 +39,10 @@ handleApiRequest(function($method, $query, $body) {
  * Voer de synchronisatie uit vanuit Simplicate naar de lokale database.
  */
 function runSync(PDO $pdo, array $user): array {
+    // Een sync kan meerdere pagina's van maximaal 100 records ophalen.
+    // Geef de PHP-request daarom dezelfde ruimte als de frontend.
+    @set_time_limit(300);
+
     try {
         $simplicate = Simplicate::fromEnv();
     } catch (\RuntimeException $e) {
@@ -157,20 +161,7 @@ function syncPerson(PDO $pdo, array $person): string {
     $birthdate = $person['date_of_birth'] ?? null;
     $relationNumber = $person['relation_number'] ?? null;
 
-    // Adres uitpakken
-    $address = $person['address'][0] ?? $person['address'] ?? null;
-    $street = null;
-    $houseNumber = null;
-    $addition = null;
-    $postcode = null;
-    $city = null;
-    if (is_array($address)) {
-        $street = $address['street'] ?? null;
-        $houseNumber = $address['number'] ?? null;
-        $addition = $address['addition'] ?? null;
-        $postcode = $address['zip'] ?? null;
-        $city = $address['city'] ?? null;
-    }
+    [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($person['address'] ?? null);
 
     // Controleer of record al bestaat
     $stmt = $pdo->prepare('SELECT id, is_active FROM clients WHERE simplicate_id = ?');
@@ -210,20 +201,8 @@ function syncOrganization(PDO $pdo, array $org): string {
     $phone = $org['phone'] ?? null;
     $relationNumber = $org['relation_number'] ?? null;
 
-    // Adres uit visiting_address
-    $address = $org['visiting_address'] ?? null;
-    $street = null;
-    $houseNumber = null;
-    $addition = null;
-    $postcode = null;
-    $city = null;
-    if (is_array($address)) {
-        $street = $address['street'] ?? null;
-        $houseNumber = $address['number'] ?? null;
-        $addition = $address['addition'] ?? null;
-        $postcode = $address['zip'] ?? null;
-        $city = $address['city'] ?? null;
-    }
+    // Simplicate gebruikt visiting_address voor organisaties.
+    [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($org['visiting_address'] ?? null);
 
     // Controleer of record al bestaat
     $stmt = $pdo->prepare('SELECT id, is_active FROM clients WHERE simplicate_id = ?');
@@ -244,4 +223,32 @@ function syncOrganization(PDO $pdo, array $org): string {
     $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, $isActive]);
 
     return 'created';
+}
+
+/** @return array{0: ?string, 1: ?string, 2: ?string, 3: ?string, 4: ?string} */
+function mapSimplicateAddress(mixed $address): array {
+    if (!is_array($address)) {
+        return [null, null, null, null, null];
+    }
+
+    // Sommige oude responses bevatten een lijst; de actuele API retourneert een object.
+    if (isset($address[0]) && is_array($address[0])) {
+        $address = $address[0];
+    }
+
+    $street = $address['street'] ?? $address['line_1'] ?? null;
+    $houseNumber = $address['number'] ?? null;
+    $addition = $address['addition'] ?? $address['line_2'] ?? null;
+    $postcode = $address['zip'] ?? $address['postal_code'] ?? null;
+    $city = $address['city'] ?? $address['locality'] ?? null;
+
+    // In de actuele API staat huisnummer vaak samen met de straat in line_1.
+    if ($houseNumber === null && is_string($street)
+        && preg_match('/^(.+?)\s+(\d+[[:alnum:]\/-]*)(?:\s+(.*))?$/u', $street, $matches)) {
+        $street = $matches[1];
+        $houseNumber = $matches[2];
+        $addition = $addition ?? ($matches[3] ?? null);
+    }
+
+    return [$street, $houseNumber, $addition, $postcode, $city];
 }

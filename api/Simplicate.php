@@ -7,7 +7,11 @@ class Simplicate {
     private string $apiSecret;
 
     public function __construct(string $domain, string $apiKey, string $apiSecret) {
-        $this->baseUrl = 'https://' . rtrim($domain, '/') . '.simplicate.nl/api/v2';
+        // Accepteer zowel "mijn-kantoor" als een volledige Simplicate-URL uit .env.
+        $domain = preg_replace('#^https?://#i', '', trim($domain)) ?? '';
+        $domain = rtrim($domain, '/');
+        $domain = preg_replace('#\.simplicate\.nl$#i', '', $domain) ?? '';
+        $this->baseUrl = 'https://' . $domain . '.simplicate.nl/api/v2';
         $this->apiKey = $apiKey;
         $this->apiSecret = $apiSecret;
     }
@@ -108,6 +112,7 @@ class Simplicate {
             'Authentication-Key: ' . $this->apiKey,
             'Authentication-Secret: ' . $this->apiSecret,
             'Accept: application/json',
+            'Content-Type: application/json',
         ];
 
         curl_setopt_array($ch, [
@@ -117,7 +122,7 @@ class Simplicate {
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
+            CURLOPT_SSL_VERIFYHOST => 2,
         ]);
 
         switch ($method) {
@@ -150,10 +155,15 @@ class Simplicate {
             return ['ok' => true, 'data' => $data, 'http_code' => $httpCode];
         }
 
+        $detail = is_array($data) ? $data : trim($response);
+        $detailMessage = is_string($detail) && $detail !== ''
+            ? ': ' . substr($detail, 0, 500)
+            : '';
+
         return [
             'ok' => false,
-            'error' => 'Simplicate API fout (HTTP ' . $httpCode . ')',
-            'detail' => $data,
+            'error' => 'Simplicate API fout (HTTP ' . $httpCode . ')' . $detailMessage,
+            'detail' => $detail,
             'http_code' => $httpCode,
         ];
     }
