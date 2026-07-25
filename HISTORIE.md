@@ -56,9 +56,14 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/update.php` | Web-updater met CSRF, backup via temp `.cnf` bestand |
 | `api/call.php` | 3CX bellen: POST om te bellen, GET voor belhistorie |
 | `api/ThreeCX.php` | 3CX Call Control API client (makeCall, hangUp, getActiveCalls) |
+| `api/Simplicate.php` | Simplicate API client (persons, organizations, paginering) |
+| `api/sync.php` | Simplicate synchronisatie (handmatig via Instellingen) |
+| `api/sync-cron.php` | CLI: automatische Simplicate sync (in te plannen via Task Scheduler) |
+| `api/sync-functions.php` | Gedeelde sync-functies (API + cron) |
 
 ### Database (MySQL/MariaDB)
-9 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`
+10 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`  
+Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization)
 
 ### Overige
 | Bestand | Functie |
@@ -133,6 +138,23 @@ Gebouwd voor Windows Server + IIS + PHP.
 - Loading-state bij opslaan (button disable + "Opslaan…")
 - Login: `<form>` wrapper, `type="submit"`, button disable tijdens authenticatie
 - Jaargrid: sticky gradient fade als scroll-indicator
+- Verjaardagsoverzicht: gegroepeerd per dag in tabel-indeling
+- Aria-labels op alle filter-elementen
+- Dynamische jaar-selecties (automatisch gevuld)
+
+### Simplicate Integratie
+- Simplicate API client met paginering, SSL-fix, `.simplicate.nl` suffix handling
+- Handmatige sync via Instellingen-modal
+- Automatische sync via CLI (`api/sync-cron.php`) in te plannen via Windows Task Scheduler
+- Klanttype classificatie (person/organization) op basis van Simplicate ID prefix
+- Medewerker filtering met `relation_label` kolom en regex-patroon
+- Klanttype filter op zowel Planning als Klanten tabs
+- Fuzzy matching bij klant aanmaken (Levenshtein afstand)
+
+### UI Refactoring
+- Instellingen-modal: centrale plek voor Sync en Medewerkers beheren
+- Planning zoekfunctie: zoekt op klantnaam, taak-code en notities
+- Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
 - 142 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
@@ -145,7 +167,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.7.0 — Juli 2026
+1.8.0 — Juli 2026
 
 ## Eerdere fases
 

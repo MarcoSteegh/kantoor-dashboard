@@ -62,6 +62,19 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **API stabiliteit**: `apiRequest()` refactored — geen retry bij API-fouten, foutmelding 1× i.p.v. 3×
 - ✅ **Bugfixes**: `currentUser()` → `requireAuth()`, deadline hint aangepast (dd-mm-jjj)
 
+### Fase 6 — Simplicate integratie & klantclassificatie
+- ✅ **Simplicate API client**: `Simplicate.php` klasse met paginering, SSL-fix, `.simplicate.nl` suffix handling
+- ✅ **Simplicate sync**: handmatig via Instellingen-modal + automatisch via `sync-cron.php` (Windows Task Scheduler)
+- ✅ **Klanttype classificatie**: `type` kolom (person/organization) op basis van Simplicate ID prefix
+- ✅ **Medewerker filtering**: `relation_label` kolom, regex-patroon filtering op alle plekken
+- ✅ **Klanttype filter**: op zowel Planning als Klanten tabs (Alle/Personen/Organisaties)
+- ✅ **Instellingen-modal**: centrale plek voor Sync en Medewerkers beheren
+- ✅ **Planning zoekfunctie**: zoekbald die zoekt op klantnaam, taak-code en notities
+- ✅ **Dynamische jaar-selecties**: automatisch gevuld (vorige jaar t/m +3 jaar)
+- ✅ **Aria-labels**: toegankelijkheid op alle filter-elementen
+- ✅ **Verjaardagsoverzicht**: gegroepeerd per dag in tabel-indeling
+- ✅ **Dubbele klantdetectie**: fuzzy matching bij klant aanmaken
+
 ---
 
 ## 🟡 Toekomstige verbeteringen
