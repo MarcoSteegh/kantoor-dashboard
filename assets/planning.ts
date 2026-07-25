@@ -182,6 +182,7 @@ function renderClientsList() {
     if (!container) return;
     container.clients = store.planningClients;
     container.search = byId<HTMLInputElement>('clients-search')?.value || '';
+    container.typeFilter = byId<HTMLSelectElement>('clients-type-filter')?.value || '';
     container.requestUpdate?.();
 }
 
@@ -413,6 +414,17 @@ export function initPlanning() {
         });
     }
 
+    const clientsTypeFilter = byId<HTMLSelectElement>('clients-type-filter');
+    if (clientsTypeFilter) {
+        clientsTypeFilter.addEventListener('change', () => {
+            const container = byId<HTMLKcClientsListElement>('clients-list');
+            if (container) {
+                container.typeFilter = clientsTypeFilter.value;
+                container.requestUpdate?.();
+            }
+        });
+    }
+
     const planFilterUser = byId<HTMLSelectElement>('planning-filter-user');
     if (planFilterUser) {
         planFilterUser.addEventListener('change', () => {
@@ -512,7 +524,7 @@ declare global {
 interface HTMLKcPlanningListElement extends HTMLElement { userId: number; statusFilter: string; clientId: number; requestUpdate?: () => void }
 interface HTMLKcPlanningOverviewElement extends HTMLElement { requestUpdate?: () => void }
 interface HTMLKcPlanningYearGridElement extends HTMLElement { userId: number; userName: string; requestUpdate?: () => void }
-interface HTMLKcClientsListElement extends HTMLElement { clients: Client[]; search: string; requestUpdate?: () => void }
+interface HTMLKcClientsListElement extends HTMLElement { clients: Client[]; search: string; typeFilter: string; requestUpdate?: () => void }
 interface HTMLKcClientDetailElement extends HTMLElement { client: Client; planningItems: PlanningItem[]; planningYear: number; requestUpdate?: () => void }
 
 window.openClientModal = openClientModal;

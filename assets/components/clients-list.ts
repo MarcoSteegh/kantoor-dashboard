@@ -6,10 +6,12 @@ export class KcClientsList extends LitElement {
   static properties = {
     clients: { type: Array },
     search: { type: String },
+    typeFilter: { type: String },
   };
 
   declare clients: Client[];
   declare search: string;
+  declare typeFilter: string;
 
   createRenderRoot() { return this; }
 
@@ -17,13 +19,16 @@ export class KcClientsList extends LitElement {
     super();
     this.clients = [];
     this.search = '';
+    this.typeFilter = '';
   }
 
   render() {
     const search = this.search.toLowerCase().trim();
-    const filtered = search
-      ? this.clients.filter((c: Client) => c.name.toLowerCase().includes(search) || (c.client_number || '').toLowerCase().includes(search))
-      : this.clients;
+    const filtered = this.clients.filter((c: Client) => {
+      if (search && !c.name.toLowerCase().includes(search) && !(c.client_number || '').toLowerCase().includes(search)) return false;
+      if (this.typeFilter && c.type !== this.typeFilter) return false;
+      return true;
+    });
 
     if (!filtered.length) {
       return html`<p class="empty-state">Geen klanten gevonden.</p>`;

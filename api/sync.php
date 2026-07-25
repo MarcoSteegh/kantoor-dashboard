@@ -170,8 +170,8 @@ function syncPerson(PDO $pdo, array $person): string {
 
     if ($existing) {
         // Update bestaand record
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = ?, is_active = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = ?, is_active = ?, type = ?, synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'person', $existing['id']]);
 
         // Was actief, nu inactief
         if ($existing['is_active'] && !$isActive) {
@@ -181,8 +181,8 @@ function syncPerson(PDO $pdo, array $person): string {
     }
 
     // Nieuw record aanmaken
-    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, client_number, simplicate_id, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, client_number, simplicate_id, type, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'person', $isActive]);
 
     return 'created';
 }
@@ -210,8 +210,8 @@ function syncOrganization(PDO $pdo, array $org): string {
     $existing = $stmt->fetch();
 
     if ($existing) {
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = ?, is_active = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = ?, is_active = ?, type = ?, synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $existing['id']]);
 
         if ($existing['is_active'] && !$isActive) {
             return 'deactivated';
@@ -219,8 +219,8 @@ function syncOrganization(PDO $pdo, array $org): string {
         return 'updated';
     }
 
-    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', $isActive]);
 
     return 'created';
 }

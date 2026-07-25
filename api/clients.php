@@ -11,10 +11,10 @@ handleApiRequest(function($method, $query, $body) {
         requireAuth();
         $search = trim($query['search'] ?? '');
         if ($search !== '') {
-            $stmt = $pdo->prepare("SELECT id, name, client_number, birthdate FROM clients WHERE name LIKE ? OR client_number LIKE ? ORDER BY name LIMIT 50");
+            $stmt = $pdo->prepare("SELECT id, name, client_number, birthdate, type FROM clients WHERE name LIKE ? OR client_number LIKE ? ORDER BY name LIMIT 50");
             $stmt->execute(["%$search%", "%$search%"]);
         } else {
-            $stmt = $pdo->query("SELECT id, name, client_number, birthdate FROM clients ORDER BY name");
+            $stmt = $pdo->query("SELECT id, name, client_number, birthdate, type FROM clients ORDER BY name");
         }
         $clients = $stmt->fetchAll();
         $stmt = $pdo->query("SELECT c.id AS client_id, cc.id AS contact_id, cc.name, cc.email, cc.phone, cc.role FROM clients c LEFT JOIN client_contacts cc ON cc.client_id = c.id ORDER BY c.name, cc.name");
