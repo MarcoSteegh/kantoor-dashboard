@@ -5,7 +5,8 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 ## Functionaliteiten
 
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
-- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status
+- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie
+- **Simplicate Integratie** — Automatische synchronisatie van klantgegevens (personen & organisaties); klantclassificatie (person/organization); medewerkers gefilterd uit klantenlijst
 - **3CX Telefonie** — Direct bellen vanuit klantdetails of klantenlijst via 3CX Call Control API; belhistorie per gebruiker
 - **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker` en `beheerder`; 3CX-extensie per medewerker; bulk herkoppelen dossiers + planning
 - **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (30 muterende requests per gebruiker per minuut)
@@ -146,6 +147,22 @@ Oude records worden automatisch opgeruimd bij het aanroepen van betreffende endp
 - **`api_requests`**: rate-limit tellingen ouder dan 90 dagen worden verwijderd
 
 Geen handmatige cron job nodig — de opschoning draait mee met normaal gebruik.
+
+### Simplicate Sync
+
+Handmatige synchronisatie via **Instellingen** (⚙️-knop rechtsboven).  
+
+Automatische sync via CLI in te plannen via **Windows Task Scheduler**:
+
+```
+Programma: C:\xampp\php\php.exe
+Argument:  C:\xampp\htdocs\kantoor-dashboard\api\sync-cron.php
+Trigger:   Dagelijks om 19:00
+```
+
+Opties:
+- `php api/sync-cron.php` — incrementele sync (sinds laatste succesvolle sync)
+- `php api/sync-cron.php --full` — volledige sync (alles)
 
 ### Backups
 

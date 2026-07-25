@@ -69,7 +69,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Medewerker filtering**: `relation_label` kolom, regex-patroon filtering op alle plekken
 - ✅ **Klanttype filter**: op zowel Planning als Klanten tabs (Alle/Personen/Organisaties)
 - ✅ **Instellingen-modal**: centrale plek voor Sync en Medewerkers beheren
-- ✅ **Planning zoekfunctie**: zoekbald die zoekt op klantnaam, taak-code en notities
+- ✅ **Planning zoekfunctie**: zoekbalk die zoekt op klantnaam, taak-code en notities
 - ✅ **Dynamische jaar-selecties**: automatisch gevuld (vorige jaar t/m +3 jaar)
 - ✅ **Aria-labels**: toegankelijkheid op alle filter-elementen
 - ✅ **Verjaardagsoverzicht**: gegroepeerd per dag in tabel-indeling
