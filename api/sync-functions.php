@@ -48,10 +48,9 @@ function syncPerson(PDO $pdo, array $person): string {
     $email = $person['email'] ?? null;
     $phone = $person['phone'] ?? null;
     $birthdate = $person['date_of_birth'] ?? null;
-    $relationNumber = $person['relation_number'] ?? null;
+    $relationNumber = normalizeSimplicateClientNumber($person['relation_number'] ?? null);
 
     $relationLabel = $person['relation_type']['label'] ?? null;
-    $isEmployee = ($relationLabel === 'Relationtype_employee') ? 1 : 0;
 
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($person['address'] ?? null);
 
@@ -62,7 +61,7 @@ function syncPerson(PDO $pdo, array $person): string {
 
     if ($existing) {
         // Update bestaand record
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = ?, is_active = ?, type = ?, relation_label = ?, synced_at = NOW() WHERE id = ?');
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_label = ?, synced_at = NOW() WHERE id = ?');
         $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'person', $relationLabel, $existing['id']]);
 
         // Was actief, nu inactief
@@ -91,7 +90,7 @@ function syncOrganization(PDO $pdo, array $org): string {
     $name = $org['name'] ?? '';
     $email = $org['email'] ?? null;
     $phone = $org['phone'] ?? null;
-    $relationNumber = $org['relation_number'] ?? null;
+    $relationNumber = normalizeSimplicateClientNumber($org['relation_number'] ?? null);
 
     // Simplicate gebruikt visiting_address voor organisaties.
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($org['visiting_address'] ?? null);
@@ -102,7 +101,7 @@ function syncOrganization(PDO $pdo, array $org): string {
     $existing = $stmt->fetch();
 
     if ($existing) {
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = ?, is_active = ?, type = ?, synced_at = NOW() WHERE id = ?');
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, synced_at = NOW() WHERE id = ?');
         $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $existing['id']]);
 
         if ($existing['is_active'] && !$isActive) {
@@ -115,6 +114,15 @@ function syncOrganization(PDO $pdo, array $org): string {
     $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', $isActive]);
 
     return 'created';
+}
+
+function normalizeSimplicateClientNumber(mixed $value): ?string {
+    if (!is_string($value) && !is_int($value)) {
+        return null;
+    }
+
+    $value = trim((string)$value);
+    return $value === '' ? null : $value;
 }
 
 /** @return array{0: ?string, 1: ?string, 2: ?string, 3: ?string, 4: ?string} */

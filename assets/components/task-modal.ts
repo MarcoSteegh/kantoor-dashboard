@@ -77,7 +77,7 @@ export class KcTaskModal extends LitElement {
     if (clientSel && !clientSel.options.length) {
       clientSel.innerHTML = '<option value="">Kies klant...</option>';
       for (const client of store.planningClients) {
-        if (client.relation_label === 'Relationtype_employee') continue;
+        if (client.relation_label && /employee|medewerker/i.test(client.relation_label)) continue;
         const o = document.createElement('option');
         o.value = client.name;
         o.textContent = client.name;

@@ -503,9 +503,14 @@ export function initPlanning() {
     const planFilterClientType = byId<HTMLSelectElement>('planning-filter-client-type');
     if (planFilterClientType) {
         planFilterClientType.addEventListener('change', () => {
+            // Een eerder gekozen klant kan niet meer binnen de nieuwe klantsoort vallen.
+            // Reset beide waarden om een onterecht lege planninglijst te voorkomen.
+            const clientFilter = byId<HTMLSelectElement>('planning-filter-client');
+            if (clientFilter) clientFilter.value = '';
             populatePlanningClientFilter();
             const container = byId<HTMLKcPlanningListElement>('planning-list');
             if (container) {
+                container.clientId = 0;
                 container.clientType = planFilterClientType.value;
                 container.requestUpdate?.();
             }
@@ -574,7 +579,7 @@ function populatePlanningClientFilter() {
     const typeFilter = filterClientTypeEl?.value || '';
     filterClientEl.innerHTML = '<option value="">Alle klanten</option>';
     for (const client of store.planningClients) {
-        if (client.relation_label === 'Relationtype_employee') continue;
+        if (client.relation_label && /employee|medewerker/i.test(client.relation_label)) continue;
         if (typeFilter && client.type !== typeFilter) continue;
         const opt = document.createElement('option');
         opt.value = String(client.id);
