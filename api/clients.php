@@ -138,7 +138,6 @@ function findSimilarClients(PDO $pdo, string $name): array {
         $existing = normalizeClientName($row['name']);
         $distance = levenshtein($normalized, $existing);
         $maxLen = max(strlen($normalized), strlen($existing));
-        if ($maxLen <= 0) continue;
         $pct = round(1 - $distance / $maxLen, 2);
         if ($pct >= 0.7) {
             $similar[] = ['id' => (int)$row['id'], 'name' => $row['name'], 'similarity' => $pct];
