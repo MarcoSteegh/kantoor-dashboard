@@ -505,10 +505,13 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 
 /* Birthday banner on dashboard */
 .birthday-banner { background: color-mix(in srgb, var(--success) 10%, transparent); border-left: 4px solid var(--success); padding: var(--space-md) var(--space-lg); border-radius: var(--radius-md); margin-bottom: var(--space-lg); font-size: var(--font-md); }
-.birthday-banner.today { background: color-mix(in srgb, var(--success) 15%, transparent); border-left-color: var(--success); font-weight: 600; }
+.birthday-banner.today { background: color-mix(in srgb, var(--success) 15%, transparent); border-left-color: var(--success); }
 .birthday-banner.soon { background: color-mix(in srgb, var(--warning) 10%, transparent); border-left-color: var(--warning); }
 .birthday-banner a { color: var(--accent); text-decoration: none; }
 .birthday-banner a:hover { text-decoration: underline; }
+.birthday-table { border-collapse: collapse; }
+.birthday-table td { padding: 1px var(--space-xl) 1px 0; vertical-align: baseline; white-space: nowrap; }
+.birthday-day-label { font-weight: 600; padding-right: var(--space-lg) !important; }
 
 /* Planning type badges */
 .p-type-jaarrekening, .p-type-deponering, .p-type-ib, .p-type-vpb, .p-type-btw_q1, .p-type-btw_q2, .p-type-btw_q3, .p-type-btw_q4 { color: #fff; font-weight: 600; }

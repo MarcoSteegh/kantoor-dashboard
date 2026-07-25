@@ -11,10 +11,10 @@ handleApiRequest(function($method, $query, $body) {
         requireAuth();
         $search = trim($query['search'] ?? '');
         if ($search !== '') {
-            $stmt = $pdo->prepare("SELECT id, name, client_number, birthdate, type FROM clients WHERE name LIKE ? OR client_number LIKE ? ORDER BY name LIMIT 50");
+            $stmt = $pdo->prepare("SELECT id, name, client_number, birthdate, type, relation_label FROM clients WHERE (name LIKE ? OR client_number LIKE ?) AND name IS NOT NULL AND TRIM(name) != '' AND (relation_label IS NULL OR relation_label != 'Relationtype_employee') ORDER BY name LIMIT 50");
             $stmt->execute(["%$search%", "%$search%"]);
         } else {
-            $stmt = $pdo->query("SELECT id, name, client_number, birthdate, type FROM clients ORDER BY name");
+            $stmt = $pdo->query("SELECT id, name, client_number, birthdate, type, relation_label FROM clients WHERE name IS NOT NULL AND TRIM(name) != '' AND (relation_label IS NULL OR relation_label != 'Relationtype_employee') ORDER BY name");
         }
         $clients = $stmt->fetchAll();
         $stmt = $pdo->query("SELECT c.id AS client_id, cc.id AS contact_id, cc.name, cc.email, cc.phone, cc.role FROM clients c LEFT JOIN client_contacts cc ON cc.client_id = c.id ORDER BY c.name, cc.name");
@@ -140,7 +140,7 @@ function findSimilarClients(PDO $pdo, string $name): array {
         $existing = normalizeClientName($row['name']);
         if (abs(strlen($existing) - $maxLen) > 5) continue;
         $distance = levenshtein($normalized, $existing, 10, 11);
-        if ($distance === false || $distance > 5) continue;
+        if ($distance > 5) continue;
         $cmpLen = max($maxLen, strlen($existing));
         $pct = round(1 - $distance / $cmpLen, 2);
         if ($pct >= 0.7) {

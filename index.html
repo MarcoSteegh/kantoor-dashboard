@@ -21,6 +21,7 @@
     <button id="dark-toggle" class="dark-toggle" aria-label="Donker/Licht modus wisselen">Donker</button>
     <button class="dark-toggle" data-on="about">Over</button>
     <button class="dark-toggle" data-on="audit">Logboek</button>
+    <button class="dark-toggle" data-on="open-settings" aria-label="Instellingen">⚙️</button>
     <span class="header-divider"></span>
     <div class="user-dropdown" id="user-dropdown" style="display:none">
       <button class="user-dropdown-trigger" id="user-dropdown-trigger"></button>
@@ -56,7 +57,6 @@
       <option value="">Alle prioriteiten</option>
     </select>
     <button data-on="new-dossier">+ Nieuwe taak</button>
-    <button class="secondary-button" data-on="users">Medewerkers beheren</button>
   </div>
 </div>
 
@@ -78,10 +78,12 @@
 <div id="view-planning" class="view" style="display:none;">
   <div class="planning-toolbar">
     <h2>Planning</h2>
-    <select id="planning-year-select" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
-    <select id="planning-filter-user" style="width:auto"><option value="">Alle medewerkers</option></select>
-    <select id="planning-filter-status" style="width:auto"><option value="">Alle statussen</option></select>
-    <select id="planning-filter-client" style="width:auto"><option value="">Alle klanten</option></select>
+    <input id="planning-search" type="search" placeholder="Zoek op klant, taak of notitie" style="max-width:300px" aria-label="Zoeken in planning">
+    <select id="planning-year-select" style="width:auto" aria-label="Filter op jaar"></select>
+    <select id="planning-filter-user" style="width:auto" aria-label="Filter op medewerker"><option value="">Alle medewerkers</option></select>
+    <select id="planning-filter-status" style="width:auto" aria-label="Filter op status"><option value="">Alle statussen</option></select>
+    <select id="planning-filter-client-type" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
+    <select id="planning-filter-client" style="width:auto" aria-label="Filter op klant"><option value="">Alle klanten</option></select>
     <button data-on="add-planning">+ Nieuw item</button>
   </div>
   <kc-planning-list id="planning-list" style="flex:1;overflow-y:auto"></kc-planning-list>
@@ -90,7 +92,7 @@
 <div id="view-planning-year" class="view" style="display:none;">
   <div class="planning-toolbar">
     <h2 id="planning-year-title"></h2>
-    <select id="planning-year-year" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
+    <select id="planning-year-year" style="width:auto" aria-label="Filter op jaar"></select>
   </div>
   <kc-planning-year-grid id="planning-year-grid" style="flex:1;overflow:auto"></kc-planning-year-grid>
 </div>
@@ -98,20 +100,18 @@
 <div id="view-clients" class="view" style="display:none;">
   <div class="planning-toolbar">
     <h2>Klanten</h2>
-    <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px">
-    <select id="clients-type-filter" style="width:auto"><option value="">Alle types</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
-    <button data-on="sync-simplicate" id="sync-simplicate-btn">Sync Simplicate</button>
+    <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px" aria-label="Zoeken in klanten">
+    <select id="clients-type-filter" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
     <button data-on="add-client">+ Nieuwe klant</button>
   </div>
     <div id="birthday-banner" style="display:none"></div>
-    <div id="sync-status" style="display:none;padding:8px 12px;margin:0 0 8px;background:var(--muted-panel);border-radius:4px;font-size:0.85rem;"></div>
     <kc-clients-list id="clients-list" style="flex:1;overflow-y:auto"></kc-clients-list>
 </div>
 
 <div id="view-planning-overview" class="view" style="display:none;">
   <div class="planning-toolbar">
     <h2>Overzicht per onderwerp</h2>
-    <select id="planning-year-ovw" style="width:auto"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select>
+    <select id="planning-year-ovw" style="width:auto" aria-label="Filter op jaar"></select>
   </div>
   <kc-planning-overview id="planning-overview-content"></kc-planning-overview>
 </div>
@@ -156,6 +156,25 @@
       <button class="danger-button" data-on="remove-user">Verwijderen</button>
       <button data-on="reassign-user">Verwijderen & herkoppelen</button>
     </div>
+  </div>
+</div>
+
+<div id="settings-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal-content narrow">
+    <h2 id="settings-title">Instellingen</h2>
+    <div class="settings-section">
+      <h3>Simplicate</h3>
+      <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">Synchroniseer klantgegevens vanuit Simplicate naar het dashboard.</p>
+      <button data-on="sync-simplicate" id="settings-sync-btn">Sync Simplicate</button>
+      <div id="settings-sync-status" style="display:none;padding:8px 12px;margin-top:8px;background:var(--muted-panel);border-radius:4px;font-size:0.85rem;"></div>
+    </div>
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section">
+      <h3>Medewerkers</h3>
+      <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">Beheer medewerkers, rollen en extensies.</p>
+      <button data-on="users">Medewerkers beheren</button>
+    </div>
+    <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-settings">Sluiten</button></div>
   </div>
 </div>
 

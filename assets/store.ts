@@ -47,6 +47,7 @@ export interface Client {
   client_number?: string | null;
   birthdate?: string | null;
   type?: string | null;
+  relation_label?: string | null;
   contacts?: Contact[];
 }
 

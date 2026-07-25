@@ -319,6 +319,8 @@ setOnLogin(refreshAll);
         case 'save-client': void window.saveClient(); break;
         case 'sync-simplicate': void syncSimplicate(); break;
         case 'close-client-detail': hideModal('client-detail-modal'); break;
+        case 'open-settings': showModal('settings-modal'); break;
+        case 'close-settings': hideModal('settings-modal'); break;
         case 'add-planning': {
           const clientId = Number(el.dataset.client) || 0;
           window.openPlanningModal();
@@ -362,8 +364,8 @@ setOnLogin(refreshAll);
     }) as EventListener);
 
     async function syncSimplicate(): Promise<void> {
-      const btn = document.getElementById('sync-simplicate-btn') as HTMLButtonElement | null;
-      const statusEl = document.getElementById('sync-status');
+      const btn = document.getElementById('settings-sync-btn') as HTMLButtonElement | null;
+      const statusEl = document.getElementById('settings-sync-status');
       if (btn) {
         btn.disabled = true;
         btn.textContent = 'Bezig met synchroniseren...';

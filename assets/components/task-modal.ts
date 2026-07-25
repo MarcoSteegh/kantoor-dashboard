@@ -72,6 +72,18 @@ export class KcTaskModal extends LitElement {
         userSel.appendChild(o);
       });
     }
+
+    const clientSel = this.querySelector('#dossier-client') as HTMLSelectElement | null;
+    if (clientSel && !clientSel.options.length) {
+      clientSel.innerHTML = '<option value="">Kies klant...</option>';
+      for (const client of store.planningClients) {
+        if (client.relation_label === 'Relationtype_employee') continue;
+        const o = document.createElement('option');
+        o.value = client.name;
+        o.textContent = client.name;
+        clientSel.appendChild(o);
+      }
+    }
   }
 
   _populateForm(task: Task | null) {
@@ -182,7 +194,7 @@ export class KcTaskModal extends LitElement {
           <div class="form-grid">
             <div class="form-group">
               <label>Klant</label>
-              <input id="dossier-client" type="text" placeholder="Bijv. Van Dijk BV" maxlength="200">
+              <select id="dossier-client"></select>
             </div>
             <div class="form-group">
               <label>Dossiernummer</label>

@@ -8,11 +8,15 @@ export class KcPlanningList extends LitElement {
     userId: { type: Number },
     statusFilter: { type: String },
     clientId: { type: Number },
+    clientType: { type: String },
+    search: { type: String },
   };
 
   declare userId: number;
   declare statusFilter: string;
   declare clientId: number;
+  declare clientType: string;
+  declare search: string;
 
   createRenderRoot() { return this; }
 
@@ -21,13 +25,26 @@ export class KcPlanningList extends LitElement {
     this.userId = 0;
     this.statusFilter = '';
     this.clientId = 0;
+    this.clientType = '';
+    this.search = '';
   }
 
   get _items() {
+    const search = this.search.toLowerCase().trim();
     return store.planningItems.filter(pi => {
       if (this.userId && pi.user_id !== this.userId) return false;
       if (this.statusFilter && pi.status !== this.statusFilter) return false;
       if (this.clientId && pi.client_id !== this.clientId) return false;
+      if (this.clientType) {
+        const client = store.planningClients.find(c => c.id === pi.client_id);
+        if (!client || client.type !== this.clientType) return false;
+      }
+      if (search) {
+        const clientName = (pi.client_name || '').toLowerCase();
+        const notes = (pi.notes || '').toLowerCase();
+        const typeCode = (pi.typeCode || '').toLowerCase();
+        if (!clientName.includes(search) && !notes.includes(search) && !typeCode.includes(search)) return false;
+      }
       return true;
     }).sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
   }

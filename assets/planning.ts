@@ -145,34 +145,66 @@ function renderBirthdayBanner() {
     if (!banner) return;
     const now = new Date();
     const todayStr = String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-    const sevenDays: string[] = [];
+    const dayLabels: string[] = [];
+    const dayKeys: string[] = [];
     for (let i = 0; i <= 7; i++) {
         const d = new Date(now);
         d.setDate(d.getDate() + i);
-        sevenDays.push(String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+        dayKeys.push(String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+        if (i === 0) dayLabels.push('Vandaag');
+        else if (i === 1) dayLabels.push('Morgen');
+        else {
+            const dagNamen = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag'];
+            const maandNamen = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+            dayLabels.push(dagNamen[d.getDay()] + ' ' + d.getDate() + ' ' + maandNamen[d.getMonth()]);
+        }
     }
     const upcomings = store.planningClients.filter(c => {
         if (!c.birthdate) return false;
         const mmdd = c.birthdate.slice(5);
-        return sevenDays.includes(mmdd);
+        return dayKeys.includes(mmdd);
     });
     if (!upcomings.length) { banner.style.display = 'none'; banner.innerHTML = ''; return; }
-    const items = upcomings.map(c => {
-        if (!c.birthdate) return '';
+
+    const grouped: Record<string, Array<{ id: number; name: string; age: number }>> = {};
+    for (const c of upcomings) {
+        if (!c.birthdate) continue;
         const mmdd = c.birthdate.slice(5);
-        const isToday = mmdd === todayStr;
         const bd = new Date(c.birthdate);
         const nextBd = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
         if (nextBd < now) nextBd.setFullYear(nextBd.getFullYear() + 1);
         const age = nextBd.getFullYear() - bd.getFullYear();
-        const dayIndex = sevenDays.indexOf(mmdd);
-        const label = isToday ? 'Vandaag jarig' : 'jarig over ' + dayIndex + ' dag' + (dayIndex === 1 ? '' : 'en');
         const contactName = c.contacts?.length ? c.contacts[0].name : c.name;
-        return `<a href="#" data-on="view-client" data-id="${c.id}">${escapeText(contactName)}</a> ${label} (wordt ${age} jaar)`;
-    });
-    const hasToday = upcomings.some(c => c.birthdate && c.birthdate.slice(5) === todayStr);
+        if (!grouped[mmdd]) grouped[mmdd] = [];
+        grouped[mmdd].push({ id: c.id, name: contactName, age });
+    }
+    for (const key of Object.keys(grouped)) {
+        grouped[key].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    }
+
+    const hasToday = dayKeys[0] in grouped;
     banner.className = 'birthday-banner' + (hasToday ? ' today' : ' soon');
-    banner.innerHTML = '🎂 ' + items.join('<br>🎂 ');
+
+    const activeDays: number[] = [];
+    for (let i = 0; i < dayKeys.length; i++) {
+        if (grouped[dayKeys[i]]) activeDays.push(i);
+    }
+    const maxCols = Math.max(...activeDays.map(i => grouped[dayKeys[i]].length));
+
+    let html = '<table class="birthday-table"><tbody>';
+    for (const i of activeDays) {
+        const items = grouped[dayKeys[i]];
+        html += `<tr><td class="birthday-day-label">🎂 ${dayLabels[i]}</td>`;
+        for (let c = 0; c < maxCols; c++) {
+            const item = items[c];
+            html += `<td class="birthday-item">`;
+            if (item) html += `<a href="#" data-on="view-client" data-id="${item.id}">${escapeText(item.name)}</a> – ${item.age} jaar`;
+            html += '</td>';
+        }
+        html += '</tr>';
+    }
+    html += '</tbody></table>';
+    banner.innerHTML = html;
     banner.style.display = '';
 }
 
@@ -395,8 +427,19 @@ async function deletePlanningItem(id: number) {
 }
 
 export function initPlanning() {
+    const currentYear = new Date().getFullYear();
     (['planning-year-select', 'planning-year-year', 'planning-year-ovw'] as const).forEach(id => {
         const sel = byId<HTMLSelectElement>(id);
+        if (sel && sel.options.length <= 1) {
+            sel.innerHTML = '';
+            for (let y = currentYear - 1; y <= currentYear + 3; y++) {
+                const opt = document.createElement('option');
+                opt.value = String(y);
+                opt.textContent = String(y);
+                if (y === currentYear) opt.selected = true;
+                sel.appendChild(opt);
+            }
+        }
         if (sel) {
             sel.addEventListener('change', () => {
                 store.planningYear = Number(sel.value);
@@ -457,6 +500,29 @@ export function initPlanning() {
         });
     }
 
+    const planFilterClientType = byId<HTMLSelectElement>('planning-filter-client-type');
+    if (planFilterClientType) {
+        planFilterClientType.addEventListener('change', () => {
+            populatePlanningClientFilter();
+            const container = byId<HTMLKcPlanningListElement>('planning-list');
+            if (container) {
+                container.clientType = planFilterClientType.value;
+                container.requestUpdate?.();
+            }
+        });
+    }
+
+    const planSearch = byId<HTMLInputElement>('planning-search');
+    if (planSearch) {
+        planSearch.addEventListener('input', () => {
+            const container = byId<HTMLKcPlanningListElement>('planning-list');
+            if (container) {
+                container.search = planSearch.value;
+                container.requestUpdate?.();
+            }
+        });
+    }
+
     populatePlanningSelects();
 }
 
@@ -496,16 +562,26 @@ function populatePlanningSelects() {
 
     const filterClientEl = byId<HTMLSelectElement>('planning-filter-client');
     if (filterClientEl) {
-        const currentVal = filterClientEl.value;
-        filterClientEl.innerHTML = '<option value="">Alle klanten</option>';
-        for (const client of store.planningClients) {
-            const opt = document.createElement('option');
-            opt.value = String(client.id);
-            opt.textContent = client.name;
-            filterClientEl.appendChild(opt);
-        }
-        filterClientEl.value = currentVal || '';
+        populatePlanningClientFilter();
     }
+}
+
+function populatePlanningClientFilter() {
+    const filterClientEl = byId<HTMLSelectElement>('planning-filter-client');
+    const filterClientTypeEl = byId<HTMLSelectElement>('planning-filter-client-type');
+    if (!filterClientEl) return;
+    const currentVal = filterClientEl.value;
+    const typeFilter = filterClientTypeEl?.value || '';
+    filterClientEl.innerHTML = '<option value="">Alle klanten</option>';
+    for (const client of store.planningClients) {
+        if (client.relation_label === 'Relationtype_employee') continue;
+        if (typeFilter && client.type !== typeFilter) continue;
+        const opt = document.createElement('option');
+        opt.value = String(client.id);
+        opt.textContent = client.name;
+        filterClientEl.appendChild(opt);
+    }
+    filterClientEl.value = currentVal || '';
 }
 
 declare global {
@@ -521,7 +597,7 @@ declare global {
 }
 
 /* eslint-disable @typescript-eslint/no-empty-interface */
-interface HTMLKcPlanningListElement extends HTMLElement { userId: number; statusFilter: string; clientId: number; requestUpdate?: () => void }
+interface HTMLKcPlanningListElement extends HTMLElement { userId: number; statusFilter: string; clientId: number; clientType: string; search: string; requestUpdate?: () => void }
 interface HTMLKcPlanningOverviewElement extends HTMLElement { requestUpdate?: () => void }
 interface HTMLKcPlanningYearGridElement extends HTMLElement { userId: number; userName: string; requestUpdate?: () => void }
 interface HTMLKcClientsListElement extends HTMLElement { clients: Client[]; search: string; typeFilter: string; requestUpdate?: () => void }
