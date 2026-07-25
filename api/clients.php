@@ -129,16 +129,20 @@ function findSimilarClients(PDO $pdo, string $name): array {
     $normalized = normalizeClientName($name);
     if ($normalized === '') return [];
 
-    $stmt = $pdo->prepare("SELECT id, name FROM clients ORDER BY name");
-    $stmt->execute();
-    $all = $stmt->fetchAll();
+    $firstChar = substr($normalized, 0, 1);
+    $stmt = $pdo->prepare("SELECT id, name FROM clients WHERE name LIKE ? ORDER BY name LIMIT 200");
+    $stmt->execute([$firstChar . '%']);
+    $candidates = $stmt->fetchAll();
 
     $similar = [];
-    foreach ($all as $row) {
+    $maxLen = strlen($normalized);
+    foreach ($candidates as $row) {
         $existing = normalizeClientName($row['name']);
-        $distance = levenshtein($normalized, $existing);
-        $maxLen = max(strlen($normalized), strlen($existing));
-        $pct = round(1 - $distance / $maxLen, 2);
+        if (abs(strlen($existing) - $maxLen) > 5) continue;
+        $distance = levenshtein($normalized, $existing, 10, 11);
+        if ($distance === false || $distance > 5) continue;
+        $cmpLen = max($maxLen, strlen($existing));
+        $pct = round(1 - $distance / $cmpLen, 2);
         if ($pct >= 0.7) {
             $similar[] = ['id' => (int)$row['id'], 'name' => $row['name'], 'similarity' => $pct];
         }
