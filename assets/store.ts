@@ -48,6 +48,13 @@ export interface Client {
   birthdate?: string | null;
   type?: string | null;
   relation_label?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  street?: string | null;
+  house_number?: string | null;
+  addition?: string | null;
+  postcode?: string | null;
+  city?: string | null;
   contacts?: Contact[];
 }
 
