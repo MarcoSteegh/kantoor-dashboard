@@ -14,6 +14,20 @@ import { apiRequest } from './api.ts';
 import { html } from 'lit';
 import { byId } from './dom.ts';
 
+const RECENT_CLIENTS_KEY = 'recentClientIds';
+const RECENT_CLIENTS_MAX = 5;
+
+function trackRecentClient(clientId: number): void {
+    const stored = JSON.parse(localStorage.getItem(RECENT_CLIENTS_KEY) || '[]') as number[];
+    const filtered = stored.filter(id => id !== clientId);
+    filtered.unshift(clientId);
+    localStorage.setItem(RECENT_CLIENTS_KEY, JSON.stringify(filtered.slice(0, RECENT_CLIENTS_MAX)));
+}
+
+function getRecentClientIds(): number[] {
+    return JSON.parse(localStorage.getItem(RECENT_CLIENTS_KEY) || '[]');
+}
+
 function getMonthFromDeadline(deadline: string | null | undefined): number {
     if (!deadline) return -1;
     const m = deadline.split('-')[1];
@@ -304,6 +318,7 @@ async function saveClient() {
 async function viewClient(clientId: number, skipShow?: boolean) {
     const client = store.planningClients.find(c => c.id === clientId);
     if (!client) return;
+    trackRecentClient(clientId);
     const yearSelector = byId<HTMLSelectElement>('planning-year-select');
     const currentYear = yearSelector ? Number(yearSelector.value) : store.planningYear;
     const items = store.planningItems

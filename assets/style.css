@@ -496,6 +496,13 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-client-card-header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); flex-wrap: wrap; }
 .p-client-kvk { color: var(--muted); font-size: var(--font-sm); }
 
+/* Recent clients section */
+.clients-recent-section { margin-bottom: var(--space-md); }
+.clients-section-title { font-size: var(--font-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: var(--space-sm); }
+.clients-recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-md); }
+.clients-divider { border: none; border-top: 1px solid var(--line); margin: var(--space-lg) 0; }
+.clients-all-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-md); }
+
 /* Client detail */
 .p-client-detail h3 { margin-top: 0; }
 .p-client-contacts { color: var(--text-secondary); font-size: var(--font-md); line-height: 1.6; }
