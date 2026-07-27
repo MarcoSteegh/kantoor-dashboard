@@ -51,6 +51,7 @@ function syncPerson(PDO $pdo, array $person): string {
     $relationNumber = normalizeSimplicateClientNumber($person['relation_number'] ?? null);
 
     $relationLabel = $person['relation_type']['label'] ?? null;
+    $relationManager = $person['relation_manager']['name'] ?? null;
 
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($person['address'] ?? null);
 
@@ -61,8 +62,8 @@ function syncPerson(PDO $pdo, array $person): string {
 
     if ($existing) {
         // Update bestaand record
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_label = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'person', $relationLabel, $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_label = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'person', $relationLabel, $relationManager, $existing['id']]);
 
         // Was actief, nu inactief
         if ($existing['is_active'] && !$isActive) {
@@ -72,8 +73,8 @@ function syncPerson(PDO $pdo, array $person): string {
     }
 
     // Nieuw record aanmaken
-    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, client_number, simplicate_id, type, relation_label, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'person', $relationLabel, $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, client_number, simplicate_id, type, relation_label, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'person', $relationLabel, $relationManager, $isActive]);
 
     return 'created';
 }
@@ -91,6 +92,7 @@ function syncOrganization(PDO $pdo, array $org): string {
     $email = $org['email'] ?? null;
     $phone = $org['phone'] ?? null;
     $relationNumber = normalizeSimplicateClientNumber($org['relation_number'] ?? null);
+    $relationManager = $org['relation_manager']['name'] ?? null;
 
     // Simplicate gebruikt visiting_address voor organisaties.
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($org['visiting_address'] ?? null);
@@ -101,8 +103,8 @@ function syncOrganization(PDO $pdo, array $org): string {
     $existing = $stmt->fetch();
 
     if ($existing) {
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $relationManager, $existing['id']]);
 
         if ($existing['is_active'] && !$isActive) {
             return 'deactivated';
@@ -110,8 +112,8 @@ function syncOrganization(PDO $pdo, array $org): string {
         return 'updated';
     }
 
-    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', $relationManager, $isActive]);
 
     return 'created';
 }

@@ -59,9 +59,10 @@ export class KcClientDetail extends LitElement {
       <div class="p-client-detail">
         <h3>${client.name}</h3>
         ${client.client_number ? html`<p class="p-client-kvk">Klantnummer: #${client.client_number}</p>` : ''}
-        ${client.email ? html`<p><a href="mailto:${client.email}" style="color:var(--accent);text-decoration:none">&#9993; ${client.email}</a></p>` : ''}
-        ${client.phone ? html`<p><a href="#" data-on="call-customer" data-phone="${client.phone}" data-client="${client.id}" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ${client.phone}</a></p>` : ''}
+        ${client.email ? html`<p style="margin:0 0 2px"><a href="mailto:${client.email}" style="color:var(--accent);text-decoration:none">&#9993; ${client.email}</a></p>` : ''}
+        ${client.phone ? html`<p style="margin:0 0 2px"><a href="#" data-on="call-customer" data-phone="${client.phone}" data-client="${client.id}" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ${client.phone}</a></p>` : html`<p style="margin:0 0 2px;color:var(--muted)">&#9742; —</p>`}
         ${client.street || client.city ? html`<p style="color:var(--muted)">${client.street || ''}${client.house_number ? ' ' + client.house_number : ''}${client.addition ? ' ' + client.addition : ''}<br>${client.postcode || ''} ${client.city || ''}</p>` : ''}
+        ${client.relation_manager ? html`<p style="color:var(--muted)">Medewerker: ${client.relation_manager}</p>` : ''}
         ${contacts ? html`<p class="p-client-contacts">${unsafeHTML(contacts)}</p>` : ''}
         ${birthdayHtml}
         <div style="margin:var(--space-lg) 0">

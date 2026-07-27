@@ -24,7 +24,7 @@ class Simplicate {
      */
     public function getPersons(?string $since = null, int $limit = 100, int $offset = 0): array {
         $params = [
-            'select' => 'id,relation_type.,first_name,family_name_prefix,family_name,full_name,date_of_birth,email,phone,address.,relation_number,is_active,updated_at',
+            'select' => 'id,relation_type.,first_name,family_name_prefix,family_name,full_name,date_of_birth,email,phone,address.,relation_number,is_active,updated_at,relation_manager.',
             'limit' => $limit,
             'offset' => $offset,
             'sort' => '-updated_at',
@@ -42,7 +42,7 @@ class Simplicate {
      */
     public function getOrganizations(?string $since = null, int $limit = 100, int $offset = 0): array {
         $params = [
-            'select' => 'id,name,email,phone,visiting_address.,relation_number,is_active,updated_at',
+            'select' => 'id,name,email,phone,visiting_address.,relation_number,is_active,updated_at,relation_manager.',
             'limit' => $limit,
             'offset' => $offset,
             'sort' => '-updated_at',

@@ -55,6 +55,7 @@ export interface Client {
   addition?: string | null;
   postcode?: string | null;
   city?: string | null;
+  relation_manager?: string | null;
   contacts?: Contact[];
 }
 
