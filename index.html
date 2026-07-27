@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="assets/style.css">
   <script type="module" src="assets/main.ts"></script>
 </head>
-<body>
+<body class="mode-dashboard">
 
 <div id="loading"><div class="spinner"></div></div>
 
@@ -33,8 +33,13 @@
 </div>
 
 <div class="main-nav">
-  <div class="main-tab active" data-on="main-tab" data-mode="dossiers">Taken</div>
+  <div class="main-tab active" data-on="main-tab" data-mode="dashboard">Dashboard</div>
+  <div class="main-tab" data-on="main-tab" data-mode="dossiers">Taken</div>
   <div class="main-tab" data-on="main-tab" data-mode="planning">Planning</div>
+</div>
+
+<div id="view-dashboard" class="view">
+  <div id="dashboard-panel"></div>
 </div>
 
 <div class="filter-bar">
@@ -68,7 +73,7 @@
 
 <div id="tabs-planning" class="tabs" style="display:none"></div>
 
-<div id="view-kanban" class="view"><kc-kanban-board class="columns" id="kanban-columns"></kc-kanban-board></div>
+<div id="view-kanban" class="view" style="display:none;"><kc-kanban-board class="columns" id="kanban-columns"></kc-kanban-board></div>
 <div id="view-calendar" class="view" style="display:none;"><h2>Komende termijnen</h2><kc-calendar-list id="calendar-list"></kc-calendar-list></div>
 <div id="view-summary" class="view" style="display:none;">
   <h2>Managementoverzicht</h2>

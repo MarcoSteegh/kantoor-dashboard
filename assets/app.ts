@@ -15,6 +15,7 @@ import './components/task-modal.ts';
 import './components/kanban-board.ts';
 import './components/calendar-list.ts';
 import './components/summary-panel.ts';
+import { renderDashboard } from './dashboard.ts';
 
 declare global {
   interface Window {
@@ -39,7 +40,9 @@ declare global {
 }
 
 export function refreshViews(): void {
-  if (store.currentMode === 'dossiers') {
+  if (store.currentMode === 'dashboard') {
+    renderDashboard();
+  } else if (store.currentMode === 'dossiers') {
     renderKanban();
     renderCalendar();
     renderSummary();
@@ -61,21 +64,29 @@ function switchTab(tabName: string, el: HTMLElement | null): void {
 function switchMode(mode: string): void {
   store.currentMode = mode;
   document.body.classList.toggle('mode-planning', mode === 'planning');
+  document.body.classList.toggle('mode-dashboard', mode === 'dashboard');
   document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
   const mainTab = document.querySelector(`.main-tab[data-mode="${mode}"]`);
   if (mainTab) mainTab.classList.add('active');
-  if (mode === 'dossiers') {
-    const tabs = document.getElementById('tabs-dossiers');
+
+  // Hide all views first
+  document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
+  const tabs = document.getElementById('tabs-dossiers');
+  const planningTabs = document.getElementById('tabs-planning');
+  if (tabs) tabs.style.display = 'none';
+  if (planningTabs) planningTabs.style.display = 'none';
+
+  if (mode === 'dashboard') {
+    const dashboardView = document.getElementById('view-dashboard');
+    if (dashboardView) dashboardView.style.display = 'block';
+    // Refresh dashboard data
+    renderDashboard();
+  } else if (mode === 'dossiers') {
     if (tabs) tabs.style.display = '';
-    const planningTabs = document.getElementById('tabs-planning');
-    if (planningTabs) planningTabs.style.display = 'none';
     const firstTab = document.querySelector<HTMLElement>('#tabs-dossiers .tab');
     if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
     else switchTab('kanban', null);
   } else {
-    const tabs = document.getElementById('tabs-dossiers');
-    if (tabs) tabs.style.display = 'none';
-    const planningTabs = document.getElementById('tabs-planning');
     if (planningTabs) planningTabs.style.display = '';
     const firstTab = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab]');
     if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
@@ -177,6 +188,7 @@ setOnLogin(refreshAll);
     fillStatusSelects();
     fillPrioritySelects();
     initPlanning();
+    switchMode(store.currentMode);
 
     function debounce<T extends (...args: unknown[]) => void>(fn: T, ms: number): (...args: Parameters<T>) => void {
       let timer: ReturnType<typeof setTimeout>;
