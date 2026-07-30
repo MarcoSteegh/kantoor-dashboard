@@ -173,8 +173,12 @@ body {
 /* Hide filter bar in Planning/Dashboard mode */
 .mode-planning .filter-bar { display: none; }
 .mode-dashboard .filter-bar { display: none; }
+.mode-credentials .filter-bar { display: none; }
+.mode-mappenstructuur .filter-bar { display: none; }
 .mode-dashboard #tabs-dossiers { display: none; }
 .mode-dashboard #tabs-planning { display: none; }
+.mode-credentials #tabs-dossiers { display: none; }
+.mode-credentials #tabs-planning { display: none; }
 
 /* ==================== Filter bar ==================== */
 .filter-bar {
@@ -626,3 +630,196 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .planning-stat-count.bezig { color: var(--accent); }
 .planning-stat-count.gereed { color: var(--done); }
 .section-title { font-size: var(--font-h1); font-weight: 600; margin: 0; }
+
+/* ==================== Credentials ==================== */
+.cred-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: var(--space-lg);
+  padding: var(--space-lg) var(--space-2xl);
+}
+.cred-group-header {
+  font-size: var(--font-md);
+  font-weight: 600;
+  padding: var(--space-md) var(--space-2xl) var(--space-xs);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text);
+}
+.cred-group-icon { font-size: 1.1rem; }
+.cred-group-count {
+  font-size: var(--font-sm);
+  font-weight: 400;
+  color: var(--muted);
+  background: var(--muted-panel);
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+}
+.cred-group-divider {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: var(--space-sm) var(--space-2xl);
+}
+.cred-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  transition: box-shadow 0.15s;
+}
+.cred-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.cred-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.cred-icon { font-size: 1.4rem; }
+.cred-title { flex: 1; display: flex; align-items: center; gap: var(--space-xs); }
+.cred-site-name { font-weight: 600; font-size: var(--font-md); }
+.cred-url {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: var(--font-sm);
+}
+.cred-url:hover { text-decoration: underline; }
+.cred-category {
+  font-size: var(--font-sm);
+  color: var(--muted);
+  background: var(--muted-panel);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+.cred-fields { display: flex; flex-direction: column; gap: var(--space-sm); }
+.cred-field { display: flex; flex-direction: column; gap: 2px; }
+.cred-label { font-size: var(--font-sm); color: var(--muted); }
+.cred-value-row { display: flex; align-items: center; gap: var(--space-xs); }
+.cred-value { font-size: var(--font-base); word-break: break-all; }
+.cred-password { font-family: monospace; letter-spacing: 2px; }
+.cred-password-visible { font-family: inherit; letter-spacing: normal; }
+.cred-notes { font-size: var(--font-sm); color: var(--text-secondary); font-style: italic; }
+.cred-copy-btn, .cred-toggle-btn, .cred-copy-pass-btn {
+  background: var(--btn-sm-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: var(--font-sm);
+  transition: background 0.15s;
+}
+.cred-copy-btn:hover, .cred-toggle-btn:hover, .cred-copy-pass-btn:hover { background: var(--surface); }
+.cred-actions {
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--muted-panel);
+}
+.btn-sm {
+  background: var(--btn-sm-bg);
+  color: var(--btn-sm-text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  font-size: var(--font-sm);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-sm:hover { background: var(--surface); }
+.btn-danger { color: var(--error); border-color: var(--error); }
+.btn-danger:hover { background: var(--error); color: #fff; }
+
+/* ==================== Import modal ==================== */
+.import-upload-area {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xl);
+  border: 2px dashed var(--line);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+.import-upload-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: var(--font-base);
+  white-space: nowrap;
+}
+.import-upload-btn:hover { opacity: 0.9; }
+
+/* ==================== Mappenstructuur ==================== */
+.folder-gen-panel {
+  padding: var(--space-xl) var(--space-2xl);
+  max-width: 900px;
+}
+.folder-gen-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.form-row {
+  display: flex;
+  gap: var(--space-md);
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.form-row .form-group { flex: 1; min-width: 140px; }
+.form-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.folder-root-path {
+  margin-top: var(--space-sm);
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+.folder-preview, .folder-result {
+  margin-top: var(--space-xl);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-md);
+}
+.folder-preview h3, .folder-result h3 {
+  font-size: var(--font-md);
+  margin-bottom: var(--space-sm);
+}
+.folder-tree {
+  max-height: 400px;
+  overflow-y: auto;
+  font-size: var(--font-sm);
+  font-family: monospace;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+}
+.tree-item {
+  padding: 2px 0;
+  white-space: nowrap;
+}
+.tree-root { font-weight: 600; margin-bottom: 4px; }
+.folder-result-list {
+  max-height: 300px;
+  overflow-y: auto;
+  font-size: var(--font-sm);
+}
+.folder-result-item {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+.folder-result-item.success { color: var(--success, #388e3c); }
+.folder-result-item.error { color: var(--error, #d32f2f); }
+.text-success { color: var(--success, #388e3c); font-weight: 600; }
+.text-warning { color: var(--warning, #aa7814); font-weight: 600; }
+.field-hint {
+  font-size: var(--font-sm);
+  margin-left: var(--space-sm);
+  white-space: nowrap;
+}
+.field-hint.success { color: var(--success, #388e3c); }
+.field-hint.warning { color: var(--warning, #aa7814); }

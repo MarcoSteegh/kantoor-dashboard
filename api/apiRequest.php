@@ -29,16 +29,22 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $query = $_GET;
         $body = [];
-        $input = file_get_contents('php://input');
-        if ($input !== '') {
-            try {
-                $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
-                $body = $decoded;
-            } catch (JsonException $e) {
-                error_log('Ongeldige JSON in request body: ' . $e->getMessage());
-                http_response_code(400);
-                echo json_encode(['ok' => false, 'error' => 'Verzoek bevat ongeldige JSON.']);
-                exit;
+        $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+        $isMultipart = str_starts_with($contentType, 'multipart/');
+        if ($isMultipart) {
+            $body = $_POST;
+        } else {
+            $input = file_get_contents('php://input');
+            if ($input !== '') {
+                try {
+                    $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
+                    $body = $decoded;
+                } catch (JsonException $e) {
+                    error_log('Ongeldige JSON in request body: ' . $e->getMessage());
+                    http_response_code(400);
+                    echo json_encode(['ok' => false, 'error' => 'Verzoek bevat ongeldige JSON.']);
+                    exit;
+                }
             }
         }
 
@@ -88,7 +94,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
             'details' => $details,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
-    } catch (Exception $e) {
+    } catch (\Throwable $e) {
         http_response_code(500);
         $details = APP_DEBUG ? $e->getMessage() : null;
         echo json_encode([

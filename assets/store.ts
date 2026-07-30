@@ -84,6 +84,18 @@ export interface AuditEntry {
   ip_address: string | null;
 }
 
+export interface Credential {
+  id: number;
+  site_name: string;
+  url?: string | null;
+  username: string;
+  category: string;
+  notes?: string | null;
+  created_by?: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Store {
   users: User[];
   tasks: Task[];
@@ -99,6 +111,7 @@ export interface Store {
   planningYear: number;
   currentAuditPage: number;
   currentAuditTotal: number;
+  credentials: Credential[];
 }
 
 export const store: Store = {
@@ -116,4 +129,5 @@ export const store: Store = {
   planningYear: new Date().getFullYear(),
   currentAuditPage: 1,
   currentAuditTotal: 0,
+  credentials: [],
 };

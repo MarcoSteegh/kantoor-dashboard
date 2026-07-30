@@ -16,6 +16,8 @@ import './components/kanban-board.ts';
 import './components/calendar-list.ts';
 import './components/summary-panel.ts';
 import { renderDashboard } from './dashboard.ts';
+import { loadCredentials, renderCredentialsList, openCredentialModal, saveCredential, deleteCredential, togglePassword, copyToClipboard, openImportModal, handleDocumentUpload, importSelectedEntries } from './credentials.ts';
+import { initMappenstructuur, handleFolderPick, handleFolderGenerate } from './mappenstructuur.ts';
 
 declare global {
   interface Window {
@@ -42,6 +44,8 @@ declare global {
 export function refreshViews(): void {
   if (store.currentMode === 'dashboard') {
     renderDashboard();
+  } else if (store.currentMode === 'credentials') {
+    renderCredentialsList();
   } else if (store.currentMode === 'dossiers') {
     renderKanban();
     renderCalendar();
@@ -65,6 +69,8 @@ function switchMode(mode: string): void {
   store.currentMode = mode;
   document.body.classList.toggle('mode-planning', mode === 'planning');
   document.body.classList.toggle('mode-dashboard', mode === 'dashboard');
+  document.body.classList.toggle('mode-credentials', mode === 'credentials');
+  document.body.classList.toggle('mode-mappenstructuur', mode === 'mappenstructuur');
   document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
   const mainTab = document.querySelector(`.main-tab[data-mode="${mode}"]`);
   if (mainTab) mainTab.classList.add('active');
@@ -79,8 +85,15 @@ function switchMode(mode: string): void {
   if (mode === 'dashboard') {
     const dashboardView = document.getElementById('view-dashboard');
     if (dashboardView) dashboardView.style.display = 'block';
-    // Refresh dashboard data
     renderDashboard();
+  } else if (mode === 'credentials') {
+    const credView = document.getElementById('view-credentials');
+    if (credView) credView.style.display = 'block';
+    void loadCredentials();
+  } else if (mode === 'mappenstructuur') {
+    const folderView = document.getElementById('view-mappenstructuur');
+    if (folderView) folderView.style.display = 'block';
+    initMappenstructuur();
   } else if (mode === 'dossiers') {
     if (tabs) tabs.style.display = '';
     const firstTab = document.querySelector<HTMLElement>('#tabs-dossiers .tab');
@@ -346,8 +359,46 @@ setOnLogin(refreshAll);
         case 'close-planning-modal': hideModal('planning-modal'); break;
         case 'save-planning': void window.savePlanningItem(); break;
         case 'close-type-detail': hideModal('type-detail-modal'); break;
+        case 'add-credential': void openCredentialModal(); break;
+        case 'edit-credential': { const id = Number(el.dataset.id); if (id) void openCredentialModal(id); } break;
+        case 'delete-credential': { const id = Number(el.dataset.id); if (id) void deleteCredential(id); } break;
+        case 'close-credential-modal': hideModal('credential-modal'); break;
+        case 'save-credential': void saveCredential(); break;
+        case 'import-document': openImportModal(); break;
+        case 'trigger-import-upload': document.getElementById('import-file-input')?.click(); break;
+        case 'import-selected': void importSelectedEntries(); break;
+        case 'folder-pick': handleFolderPick(); break;
+        case 'folder-generate': void handleFolderGenerate(); break;
+        case 'close-import-modal': hideModal('import-modal'); break;
       }
     });
+
+    document.getElementById('credentials-list')?.addEventListener('click', (e: Event) => {
+      const target = e.target as HTMLElement;
+      const copyBtn = target.closest('.cred-copy-btn') as HTMLElement | null;
+      if (copyBtn && copyBtn.dataset.copy) {
+        copyToClipboard(copyBtn.dataset.copy, 'Gebruikersnaam');
+        return;
+      }
+      const copyPassBtn = target.closest('.cred-copy-pass-btn') as HTMLElement | null;
+      if (copyPassBtn && copyPassBtn.dataset.id) {
+        void togglePassword(Number(copyPassBtn.dataset.id)).then(() => {
+          const passEl = document.getElementById(`cred-pass-${copyPassBtn.dataset!.id}`);
+          if (passEl && passEl.textContent !== '••••••••') {
+            copyToClipboard(passEl.textContent || '', 'Wachtwoord');
+          }
+        });
+        return;
+      }
+      const toggleBtn = target.closest('.cred-toggle-btn') as HTMLElement | null;
+      if (toggleBtn && toggleBtn.dataset.id) {
+        void togglePassword(Number(toggleBtn.dataset.id));
+      }
+    });
+
+    document.getElementById('credentials-search')?.addEventListener('input', debounce(() => void loadCredentials(), 200));
+    document.getElementById('credentials-category-filter')?.addEventListener('change', () => void loadCredentials());
+    document.getElementById('import-file-input')?.addEventListener('change', () => void handleDocumentUpload());
 
     document.getElementById('planning-overview-content')?.addEventListener('show-type-detail', ((e: CustomEvent) => {
       const { typeCode, total, byStatus, byUser } = e.detail;

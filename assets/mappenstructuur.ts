@@ -1,0 +1,278 @@
+import { API_BASE } from './config.ts';
+import { showNotice } from './render.ts';
+
+interface FolderTemplates {
+  business: string[];
+  private: string[];
+}
+
+let templates: FolderTemplates | null = null;
+let rootDirHandle: FileSystemDirectoryHandle | null = null;
+let clientCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function initMappenstructuur(): void {
+  const now = new Date().getFullYear();
+  const startEl = document.getElementById('folder-startjaar') as HTMLInputElement;
+  const endEl = document.getElementById('folder-eindjaar') as HTMLInputElement;
+  if (startEl) startEl.value = String(now);
+  if (endEl) endEl.value = String(now + 1);
+
+  const fields = ['folder-klantnaam', 'folder-klantnummer', 'folder-startjaar', 'folder-eindjaar', 'folder-klanttype'];
+  for (const id of fields) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', () => updatePreview());
+  }
+
+  const numEl = document.getElementById('folder-klantnummer') as HTMLInputElement;
+  if (numEl) numEl.addEventListener('input', () => checkClientNumber());
+
+  void loadTemplates();
+}
+
+async function loadTemplates(): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE}/api/folder-templates.php`);
+    const json = await res.json();
+    if (json.ok && json.data) {
+      templates = json.data as FolderTemplates;
+    }
+  } catch {
+    showNotice('Templates konden niet geladen worden.', 'error');
+  }
+}
+
+function checkClientNumber(): void {
+  if (clientCheckTimer) clearTimeout(clientCheckTimer);
+
+  const numEl = document.getElementById('folder-klantnummer') as HTMLInputElement;
+  const hintEl = document.getElementById('folder-klantnummer-hint');
+  const num = numEl?.value.trim() || '';
+
+  if (hintEl) hintEl.textContent = '';
+  if (!numEl || !hintEl) return;
+  if (num === '') { numEl.setCustomValidity(''); return; }
+
+  clientCheckTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/check-client-number.php?client_number=${encodeURIComponent(num)}`);
+      const json = await res.json();
+      if (json.ok && json.data?.exists) {
+        hintEl.textContent = `⚠ Nummer bestaat al: ${json.data.name}`;
+        hintEl.className = 'field-hint warning';
+      } else {
+        hintEl.textContent = '✓ Nummer is beschikbaar';
+        hintEl.className = 'field-hint success';
+      }
+    } catch {
+      hintEl.textContent = '';
+    }
+  }, 400);
+}
+
+export function handleFolderPick(): void {
+  void pickDirectory();
+}
+
+async function pickDirectory(): Promise<void> {
+  if (!('showDirectoryPicker' in window)) {
+    showNotice('Je browser ondersteunt geen directe mappaanmaak. Gebruik Chrome of Edge.', 'error');
+    return;
+  }
+
+  try {
+    rootDirHandle = await (window as any).showDirectoryPicker({ mode: 'readwrite' });
+  } catch (e) {
+    if ((e as DOMException).name === 'AbortError') return;
+    showNotice('Map kon niet geselecteerd worden.', 'error');
+    return;
+  }
+
+  const dirName = rootDirHandle?.name ?? '';
+  const pathEl = document.getElementById('folder-root-path');
+  if (pathEl) pathEl.textContent = `📁 ${dirName}`;
+  updatePreview();
+  const genBtn = document.getElementById('folder-generate-btn') as HTMLButtonElement;
+  if (genBtn) genBtn.disabled = false;
+}
+
+function getExpandedPaths(): string[] {
+  if (!templates) return [];
+
+  const profile = (document.getElementById('folder-klanttype') as HTMLSelectElement)?.value || 'business';
+  const start = parseInt((document.getElementById('folder-startjaar') as HTMLInputElement)?.value || '0', 10);
+  const end = parseInt((document.getElementById('folder-eindjaar') as HTMLInputElement)?.value || '0', 10);
+
+  const templatePaths = templates[profile as keyof FolderTemplates] || [];
+  const paths: string[] = [];
+
+  for (let year = start; year <= end; year++) {
+    for (const raw of templatePaths) {
+      paths.push(raw.replace(/\{year\}/g, String(year)));
+    }
+  }
+
+  return paths;
+}
+
+function buildFolderName(): string {
+  const name = (document.getElementById('folder-klantnaam') as HTMLInputElement)?.value.trim() || 'Klant';
+  const num = (document.getElementById('folder-klantnummer') as HTMLInputElement)?.value.trim();
+  const safe = name.replace(/[<>:"/\\|?*]/g, '').trim().replace(/[. ]+$/, '');
+  if (!num) return safe;
+  const safeNum = num.replace(/[<>:"/\\|?*]/g, '').trim();
+  return `${safeNum} ${safe}`;
+}
+
+function updatePreview(): void {
+  const paths = getExpandedPaths();
+  const previewEl = document.getElementById('folder-preview');
+  const treeEl = document.getElementById('folder-tree');
+  const countEl = document.getElementById('folder-preview-count');
+
+  if (!previewEl || !treeEl) return;
+
+  if (paths.length === 0) {
+    previewEl.style.display = 'none';
+    return;
+  }
+
+  previewEl.style.display = 'block';
+  if (countEl) countEl.textContent = `(${paths.length} mappen)`;
+
+  const folderName = buildFolderName();
+  const tree = buildTreeHTML(folderName, paths);
+  treeEl.innerHTML = tree;
+}
+
+function buildTreeHTML(rootName: string, paths: string[]): string {
+  const structure: Record<string, any> = {};
+  for (const p of paths) {
+    const parts = p.split('/');
+    let current = structure;
+    for (const part of parts) {
+      if (!current[part]) current[part] = {};
+      current = current[part];
+    }
+  }
+
+  let html = `<div class="tree-item tree-root">📁 ${escapeHTML(rootName)}</div>`;
+  html += renderTree(structure, 1);
+  return html;
+}
+
+function renderTree(obj: Record<string, any>, depth: number): string {
+  let html = '';
+  const entries = Object.keys(obj).sort(naturalCompare);
+  for (const key of entries) {
+    const hasChildren = Object.keys(obj[key]).length > 0;
+    const icon = hasChildren ? '📂' : '📁';
+    const indent = depth * 18;
+    html += `<div class="tree-item" style="padding-left:${indent}px">${icon} ${escapeHTML(key)}</div>`;
+    html += renderTree(obj[key], depth + 1);
+  }
+  return html;
+}
+
+function naturalCompare(a: string, b: string): number {
+  const ax = /(\d+)/.exec(a);
+  const bx = /(\d+)/.exec(b);
+  if (ax && bx) {
+    const numCmp = parseInt(ax[1]) - parseInt(bx[1]);
+    if (numCmp !== 0) return numCmp;
+  }
+  return a.localeCompare(b, 'nl');
+}
+
+export async function handleFolderGenerate(): Promise<void> {
+  if (!rootDirHandle || !templates) {
+    showNotice('Kies eerst een map.', 'error');
+    return;
+  }
+
+  const klantnaam = (document.getElementById('folder-klantnaam') as HTMLInputElement)?.value.trim();
+  if (!klantnaam) {
+    showNotice('Vul een klantnaam in.', 'error');
+    return;
+  }
+
+  const paths = getExpandedPaths();
+  if (paths.length === 0) {
+    showNotice('Geen mappen om aan te maken.', 'error');
+    return;
+  }
+
+  const resultEl = document.getElementById('folder-result');
+  const statusEl = document.getElementById('folder-result-status');
+  const listEl = document.getElementById('folder-result-list');
+  if (resultEl) resultEl.style.display = 'block';
+  if (statusEl) statusEl.textContent = 'Bezig met aanmaken...';
+  if (listEl) listEl.innerHTML = '';
+
+  const genBtn = document.getElementById('folder-generate-btn') as HTMLButtonElement;
+  if (genBtn) genBtn.disabled = true;
+
+  const folderName = buildFolderName();
+  const created: string[] = [];
+  const errors: string[] = [];
+
+  try {
+    let dirHandle: FileSystemDirectoryHandle;
+    try {
+      dirHandle = await rootDirHandle.getDirectoryHandle(folderName, { create: true });
+    } catch {
+      errors.push(`Kon map "${folderName}" niet aanmaken.`);
+      showResults(created, errors);
+      return;
+    }
+
+    for (let i = 0; i < paths.length; i++) {
+      const parts = paths[i].split('/');
+      let current = dirHandle;
+      let builtPath = folderName;
+
+      for (const part of parts) {
+        try {
+          current = await current.getDirectoryHandle(part, { create: true });
+          builtPath += '/' + part;
+        } catch {
+          errors.push(builtPath + '/' + part);
+        }
+      }
+
+      created.push(builtPath);
+
+      if (statusEl) statusEl.textContent = `${i + 1}/${paths.length} mappen aangemaakt...`;
+    }
+
+    showResults(created, errors);
+  } catch (e) {
+    showNotice('Fout bij het aanmaken van mappen.', 'error');
+  } finally {
+    if (genBtn) genBtn.disabled = false;
+  }
+}
+
+function showResults(created: string[], errors: string[]): void {
+  const statusEl = document.getElementById('folder-result-status');
+  const listEl = document.getElementById('folder-result-list');
+
+  if (statusEl) {
+    if (errors.length === 0) {
+      statusEl.innerHTML = `<span class="text-success">${created.length} mappen succesvol aangemaakt!</span>`;
+    } else {
+      statusEl.innerHTML = `<span class="text-warning">${created.length} aangemaakt, ${errors.length} mislukt.</span>`;
+    }
+  }
+
+  if (listEl) {
+    let html = '';
+    for (const path of errors) {
+      html += `<div class="folder-result-item error">✗ ${escapeHTML(path)}</div>`;
+    }
+    listEl.innerHTML = html;
+  }
+}
+
+function escapeHTML(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}

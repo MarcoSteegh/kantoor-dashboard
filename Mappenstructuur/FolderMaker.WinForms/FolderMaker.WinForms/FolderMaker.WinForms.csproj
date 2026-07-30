@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>Assets\FolderMaker.ico</ApplicationIcon>
+    <AssemblyName>FolderMaker</AssemblyName>
+    <Title>Mappenstructuur Fisc-Account</Title>
+    <Product>Mappenstructuur Fisc-Account</Product>
+    <Description>Hulpprogramma voor het aanmaken van klantmappenstructuren.</Description>
+    <Company>Fisc-Account</Company>
+    <Authors>mr. M.L.M.A. Steegh RB</Authors>
+    <Copyright>Copyright Â© 2026 mr. M.L.M.A. Steegh RB. Alle rechten voorbehouden.</Copyright>
+    <Version>1.0.2</Version>
+    <AssemblyVersion>1.0.2.0</AssemblyVersion>
+    <FileVersion>1.0.2.0</FileVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="template.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\FiscAccountLogo.svg">
+      <Link>FiscAccountLogo.svg</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>FolderMaker.WinForms.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Svg" Version="3.4.7" />
+  </ItemGroup>
+</Project>

@@ -36,6 +36,8 @@
   <div class="main-tab active" data-on="main-tab" data-mode="dashboard">Dashboard</div>
   <div class="main-tab" data-on="main-tab" data-mode="dossiers">Taken</div>
   <div class="main-tab" data-on="main-tab" data-mode="planning">Planning</div>
+  <div class="main-tab" data-on="main-tab" data-mode="credentials">Toegang</div>
+  <div class="main-tab" data-on="main-tab" data-mode="mappenstructuur">Mappenstructuur</div>
 </div>
 
 <div id="view-dashboard" class="view">
@@ -119,6 +121,59 @@
     <select id="planning-year-ovw" style="width:auto" aria-label="Filter op jaar"></select>
   </div>
   <kc-planning-overview id="planning-overview-content"></kc-planning-overview>
+</div>
+
+<div id="view-credentials" class="view" style="display:none;">
+  <div class="planning-toolbar">
+    <h2>Toegang</h2>
+    <input id="credentials-search" type="search" placeholder="Zoek op site of gebruikersnaam" style="max-width:300px" aria-label="Zoeken in toegang">
+    <select id="credentials-category-filter" style="width:auto" aria-label="Filter op categorie">
+      <option value="">Alle categorieën</option>
+      <option value="accountancy">Accountancy</option>
+      <option value="fiscaal">Fiscaal</option>
+      <option value="juridisch">Juridisch</option>
+      <option value="hosting">Hosting</option>
+      <option value="overheid">Overheid</option>
+      <option value="software">Software</option>
+      <option value="overig">Overig</option>
+    </select>
+    <button data-on="add-credential">+ Nieuwe inlog</button>
+    <button data-on="import-document" hidden>📄 Importeer document</button>
+  </div>
+  <div id="credentials-list" class="credentials-list" style="flex:1;overflow-y:auto"></div>
+</div>
+
+<div id="view-mappenstructuur" class="view" style="display:none;">
+  <div class="planning-toolbar">
+    <h2>Mappenstructuur</h2>
+  </div>
+  <div class="folder-gen-panel">
+    <div class="folder-gen-form">
+      <div class="form-row">
+        <div class="form-group"><label for="folder-klantnaam">Klantnaam</label><input id="folder-klantnaam" type="text" placeholder="Naam" maxlength="200" required></div>
+        <div class="form-group form-group-row"><label for="folder-klantnummer">Klantnummer</label><input id="folder-klantnummer" type="text" placeholder="Optioneel" maxlength="50"><span id="folder-klantnummer-hint" class="field-hint"></span></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label for="folder-startjaar">Startjaar</label><input id="folder-startjaar" type="number" min="2020" max="2035"></div>
+        <div class="form-group"><label for="folder-eindjaar">Eindjaar</label><input id="folder-eindjaar" type="number" min="2020" max="2035"></div>
+        <div class="form-group"><label for="folder-klanttype">Klanttype</label><select id="folder-klanttype"><option value="business">Zakelijk</option><option value="private">Particulier</option></select></div>
+      </div>
+      <div class="form-row">
+        <button id="folder-pick-btn" data-on="folder-pick">Map kiezen...</button>
+        <button id="folder-generate-btn" data-on="folder-generate" disabled>Mappen aanmaken</button>
+      </div>
+      <div id="folder-root-path" class="folder-root-path"></div>
+    </div>
+    <div id="folder-preview" class="folder-preview" style="display:none">
+      <h3>Preview <span id="folder-preview-count"></span></h3>
+      <div id="folder-tree" class="folder-tree"></div>
+    </div>
+    <div id="folder-result" class="folder-result" style="display:none">
+      <h3>Resultaat</h3>
+      <div id="folder-result-status" class="folder-result-status"></div>
+      <div id="folder-result-list" class="folder-result-list"></div>
+    </div>
+  </div>
 </div>
 
 <div id="type-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="type-detail-title">
@@ -300,6 +355,46 @@
   </div>
 </div>
 
+<div id="credential-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="credential-modal-title">
+  <div class="modal-content narrow">
+    <h2 id="credential-modal-title">Nieuwe inlog</h2>
+    <input type="hidden" id="credential-modal-id">
+    <div class="form-group"><label>Site</label><input id="credential-site-name" type="text" placeholder="Bijv. Toeslagen.nl" maxlength="200" required></div>
+    <div class="form-group"><label>URL (optioneel)</label><input id="credential-url" type="url" placeholder="https://toeslagen.nl" maxlength="500"></div>
+    <div class="form-group"><label>Gebruikersnaam</label><input id="credential-username" type="text" placeholder="admin@fiscaccount.nl" maxlength="200" required></div>
+    <div class="form-group"><label>Wachtwoord</label><input id="credential-password" type="password" placeholder="Wachtwoord" maxlength="500"></div>
+    <div class="form-group"><label>Categorie</label><select id="credential-category"><option value="accountancy">Accountancy</option><option value="fiscaal">Fiscaal</option><option value="juridisch">Juridisch</option><option value="hosting">Hosting</option><option value="overheid">Overheid</option><option value="software">Software</option><option value="overig">Overig</option></select></div>
+    <div class="form-group"><label>Notities (optioneel)</label><textarea id="credential-notes" rows="3" maxlength="2000"></textarea></div>
+    <div class="actions">
+      <button class="cancel" data-on="close-credential-modal">Annuleren</button>
+      <button data-on="save-credential">Opslaan</button>
+    </div>
+  </div>
+</div>
+
+<div id="import-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+  <div class="modal-content wide">
+    <h2 id="import-modal-title">Document importeren</h2>
+    <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 12px">Upload een PDF of Word-document met inloggegevens. De inhoud wordt geparsed en mogelijke gebruikersnamen en wachtwoorden worden getoond.</p>
+    <div id="import-upload-area" class="import-upload-area">
+      <input type="file" id="import-file-input" accept=".pdf,.docx" style="display:none">
+      <button data-on="trigger-import-upload" class="import-upload-btn">📁 Kies bestand</button>
+      <span id="import-file-name" style="color:var(--muted);font-size:var(--font-sm)"></span>
+    </div>
+    <div id="import-status" style="display:none;padding:12px;margin-top:12px;background:var(--muted-panel);border-radius:var(--radius-md);font-size:var(--font-sm)"></div>
+    <div id="import-results" style="display:none;margin-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h3 style="margin:0;font-size:var(--font-h3)">Gevonden inloggegevens</h3>
+        <label style="font-size:var(--font-sm);cursor:pointer"><input type="checkbox" id="import-select-all" checked> Alles selecteren</label>
+      </div>
+      <div id="import-entries-list" style="max-height:40vh;overflow-y:auto"></div>
+    </div>
+    <div class="actions">
+      <button class="cancel" data-on="close-import-modal">Annuleren</button>
+      <button data-on="import-selected" id="import-selected-btn" style="display:none">Importeer geselecteerde</button>
+    </div>
+  </div>
+</div>
 
 
 </body>

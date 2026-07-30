@@ -2,7 +2,9 @@
     "name": "kantoor/dashboard",
     "description": "Intern Dashboard Fisc-Account",
     "require": {
-        "php": ">=8.0"
+        "php": ">=8.0",
+        "smalot/pdfparser": "*",
+        "phpoffice/phpword": "*"
     },
     "require-dev": {
         "phpstan/phpstan": "^2.0"

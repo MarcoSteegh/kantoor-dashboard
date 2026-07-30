@@ -33,3 +33,11 @@ dist/
 vendor/
 composer
 composer.lock
+
+# Mappenstructuur build output
+Mappenstructuur/**/bin/
+Mappenstructuur/**/obj/
+Mappenstructuur/Installer/Output/
+
+# Test files
+test_*.php

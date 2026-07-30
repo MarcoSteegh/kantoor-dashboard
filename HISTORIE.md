@@ -10,7 +10,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 ### Frontend (SPA)
 | Bestand | Functie |
 |---|---|
-| `index.html` | Hoofdpagina — header, navigatie (Dossiers/Planning), filterbalk, modals (met Lit component-tags) |
+| `index.html` | Hoofdpagina — header, navigatie (Dashboard/Dossiers/Planning/Toegang/Mappenstructuur), filterbalk, modals |
 | `assets/config.ts` | Laadt config via `api/app-config.php` (statuses, types, prioriteiten) |
 | `assets/store.ts` | Globale state management |
 | `assets/api.ts` | API-laag met centrale fetch-wrapper |
@@ -30,6 +30,9 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `assets/components/planning-overview.ts` | Lit component — planningoverzicht per type/status |
 | `assets/components/audit-log.ts` | Lit component — auditlogboek raadplegen |
 | `assets/components/select-options.ts` | Lit component — dynamische select-options |
+| `assets/dashboard.ts` | Plain HTML renderer voor dashboard-overzicht |
+| `assets/credentials.ts` | Toegang tab: CRUD inloggegevens, categoriefilter, gegroepeerde weergave |
+| `assets/mappenstructuur.ts` | Mappenstructuur tab: File System Access API, live preview |
 
 ### Backend (REST API)
 | Bestand | Functie |
@@ -60,9 +63,14 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/sync.php` | Simplicate synchronisatie (handmatig via Instellingen) |
 | `api/sync-cron.php` | CLI: automatische Simplicate sync (in te plannen via Task Scheduler) |
 | `api/sync-functions.php` | Gedeelde sync-functies (API + cron) |
+| `api/credentials.php` | CRUD inloggegevens (versleuteld met AES-256-GCM) |
+| `api/crypto.php` | AES-256-GCM encryptie/decryptie voor wachtwoorden |
+| `api/parse-document.php` | Upload + parse PDF/Word documenten (PdfParser, PhpWord) |
+| `api/folder-templates.php` | Serveert mappenstructuur templates (Zakelijk/Particulier) |
+| `api/check-client-number.php` | Controleert of een klantnummer al bestaat |
 
 ### Database (MySQL/MariaDB)
-10 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`  
+11 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`  
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization)
 
 ### Overige
@@ -167,7 +175,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.8.0 — Juli 2026
+1.9.0 — Juli 2026
 
 ## Eerdere fases
 
@@ -223,3 +231,10 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **API stabiliteit**: `apiRequest()` refactored — `text()` i.p.v. `json()`, `!res.ok` check, `noRetry` vlag; geen retry bij API-fouten, foutmelding 1× i.p.v. 3×
 - **Bugfixes**: `currentUser()` → `requireAuth()` in call.php, deadline hint aangepast (dd-mm-jjj), dubbele type-label verwijderd
 - **Test count**: 108 → 142 tests
+
+### 1.8 — Dashboard, Toegang & Mappenstructuur
+- **Dashboard homepage**: standaard startview met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
+- **Toegang tab**: beheer van inloggegevens met AES-256-GCM versleuteling; categorieën (Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig); gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
+- **Mappenstructuur tab**: directe mappaanmaak via File System Access API (Chrome/Edge); Zakelijk/Particulier templates; live preview met boomweergave; klantnummer-check op bestaande klanten
+- **Document import**: PDF/Word parsing met Smalot PdfParser en PhpOffice PhpWord (verborgen knop, code behouden)
+- **Bugfixes**: vendor-pad correctie, multipart/form-data handling in `handleApiRequest`, `catch (\Throwable)` i.p.v. `catch (\Exception)`, TextRun tekst-extractie, `VALID_CATEGORIES` aangevuld

@@ -2,18 +2,18 @@
 
 Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2026.
 
-## 📊 Huidige score: 8/10
+## 📊 Huidige score: 8.5/10
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 142 tests, ESLint, API-contract check |
-| Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, trusted proxies |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 142+ tests, ESLint, API-contract check |
+| Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit logging |
-| Testdekking | 🟢 8/10 | 142 tests (frontend rendering + API mocks), geen E2E |
-| Frontend-architectuur | 🟢 8/10 | 12 Lit componenten, volledig gemigreerd naar TypeScript |
+| Testdekking | 🟢 8/10 | 142+ tests (frontend rendering + API mocks), geen E2E |
+| Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
-| Type safety | 🟢 8/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
+| Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
 
 ## ✅ Gereed
 
@@ -74,6 +74,12 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Aria-labels**: toegankelijkheid op alle filter-elementen
 - ✅ **Verjaardagsoverzicht**: gegroepeerd per dag in tabel-indeling
 - ✅ **Dubbele klantdetectie**: fuzzy matching bij klant aanmaken
+
+### Fase 7 — Dashboard, Toegang & Mappenstructuur
+- ✅ **Dashboard homepage**: standaard startview met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines, verjaardagen, jaarkalender
+- ✅ **Toegang tab**: inloggegevens beheer met AES-256-GCM versleuteling; 7 categorieën; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
+- ✅ **Mappenstructuur tab**: directe mappaanmaak via File System Access API; Zakelijk/Particulier templates; live preview; klantnummer-check
+- ✅ **Bugfixes**: multipart/form-data handling, `catch (\Throwable)`, TextRun extractie, `VALID_CATEGORIES` uitbreiding
 
 ---
 
