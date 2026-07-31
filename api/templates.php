@@ -21,6 +21,20 @@ function ensureUploadDir(): void {
     }
 }
 
+function extractTextFromDocx(string $filePath): string {
+    $phpWord = WordIOFactory::load($filePath);
+    $text = '';
+    foreach ($phpWord->getSections() as $section) {
+        foreach ($section->getElements() as $element) {
+            $content = $element->getTextContent();
+            if ($content !== '') {
+                $text .= $content . ' ';
+            }
+        }
+    }
+    return $text;
+}
+
 function extractVariables(array $files): array {
     $vars = [];
     $file = $files['template_file'] ?? null;
@@ -30,17 +44,9 @@ function extractVariables(array $files): array {
 
     try {
         if ($ext === 'docx') {
-            $phpWord = WordIOFactory::load($file['tmp_name']);
-            $text = '';
-            foreach ($phpWord->getSections() as $section) {
-                foreach ($section->getElements() as $element) {
-                    if (method_exists($element, 'getText')) {
-                        $text .= $element->getText() . ' ';
-                    }
-                }
-            }
+            $text = extractTextFromDocx($file['tmp_name']);
             preg_match_all('/\{(\w+)\}/', $text, $m);
-            $vars = array_values(array_unique($m[1] ?? []));
+            $vars = array_values(array_unique($m[1]));
         } elseif ($ext === 'xlsx') {
             $spreadsheet = ExcelIOFactory::load($file['tmp_name']);
             $text = '';
@@ -53,7 +59,7 @@ function extractVariables(array $files): array {
                 }
             }
             preg_match_all('/\{(\w+)\}/', $text, $m);
-            $vars = array_values(array_unique($m[1] ?? []));
+            $vars = array_values(array_unique($m[1]));
         }
     } catch (\Throwable $e) {
         error_log('Template variable extraction failed: ' . $e->getMessage());
@@ -64,24 +70,10 @@ function extractVariables(array $files): array {
 
 function replaceVariablesInDocx(string $filePath, array $vars): string {
     $phpWord = WordIOFactory::load($filePath);
-    $text = '';
-    foreach ($phpWord->getSections() as $section) {
-        foreach ($section->getElements() as $element) {
-            if (method_exists($element, 'getText')) {
-                $text .= $element->getText() . ' ';
-            }
-        }
-    }
-    foreach ($vars as $key => $value) {
-        $text = str_replace('{' . $key . '}', $value, $text);
-    }
-
-    $tempFile = tempnam(sys_get_temp_dir(), 'tpl_') . '.docx';
-    $phpWord = WordIOFactory::load($filePath);
     foreach ($phpWord->getSections() as $section) {
         foreach ($section->getElements() as $element) {
             if (method_exists($element, 'setText')) {
-                $newText = $element->getText();
+                $newText = $element->getTextContent();
                 foreach ($vars as $key => $value) {
                     $newText = str_replace('{' . $key . '}', $value, $newText);
                 }
@@ -89,7 +81,9 @@ function replaceVariablesInDocx(string $filePath, array $vars): string {
             }
         }
     }
-    WordIOFactory::save($phpWord, $tempFile);
+    $tempFile = tempnam(sys_get_temp_dir(), 'tpl_') . '.docx';
+    $writer = WordIOFactory::createWriter($phpWord);
+    $writer->save($tempFile);
     return $tempFile;
 }
 
@@ -109,7 +103,8 @@ function replaceVariablesInXlsx(string $filePath, array $vars): string {
         }
     }
     $tempFile = tempnam(sys_get_temp_dir(), 'tpl_') . '.xlsx';
-    ExcelIOFactory::save($spreadsheet, $tempFile);
+    $writer = ExcelIOFactory::createWriter($spreadsheet);
+    $writer->save($tempFile);
     return $tempFile;
 }
 
@@ -181,7 +176,7 @@ handleApiRequest(function ($method, $query, $body) {
         $stmt = $pdo->prepare('INSERT INTO templates (name, category, file_path, file_type, variables, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)');
         $stmt->execute([$name, $category, 'uploads/templates/' . $safeName, $ext, json_encode($vars), $user['id']]);
 
-        logAudit($user['id'], 'template_upload', 'templates', (int)$pdo->lastInsertId(), ['name' => $name]);
+        logAudit($pdo, 'template_upload', 'templates', (int)$pdo->lastInsertId(), json_encode(['name' => $name]));
 
         return ok([
             'id' => (int)$pdo->lastInsertId(),
@@ -241,7 +236,7 @@ handleApiRequest(function ($method, $query, $body) {
         $stmt = $pdo->prepare('DELETE FROM templates WHERE id = ?');
         $stmt->execute([$id]);
 
-        logAudit($user['id'], 'template_delete', 'templates', $id, ['name' => $tpl['name']]);
+        logAudit($pdo, 'template_delete', 'templates', $id, json_encode(['name' => $tpl['name']]));
 
         return ok();
     }
