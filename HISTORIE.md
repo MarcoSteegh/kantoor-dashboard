@@ -10,7 +10,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 ### Frontend (SPA)
 | Bestand | Functie |
 |---|---|
-| `index.html` | Hoofdpagina — header, navigatie (Dashboard/Dossiers/Planning/Toegang/Mappenstructuur), filterbalk, modals |
+| `index.html` | Hoofdpagina — header, navigatie (Dashboard/Planning/Taken/Mappenstructuur/Modellenbank/Toegang), filterbalk, modals |
 | `assets/config.ts` | Laadt config via `api/app-config.php` (statuses, types, prioriteiten) |
 | `assets/store.ts` | Globale state management |
 | `assets/api.ts` | API-laag met centrale fetch-wrapper |
@@ -32,7 +32,11 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `assets/components/select-options.ts` | Lit component — dynamische select-options |
 | `assets/dashboard.ts` | Plain HTML renderer voor dashboard-overzicht |
 | `assets/credentials.ts` | Toegang tab: CRUD inloggegevens, categoriefilter, gegroepeerde weergave |
-| `assets/mappenstructuur.ts` | Mappenstructuur tab: File System Access API, live preview |
+| `assets/mappenstructuur.ts` | Mappenstructuur tab: File System Access API, live preview, IB-dossier uitsluiten checkbox |
+| `assets/templates.ts` | Modellenbank tab: sjablonen beheren, uploaden, genereren, verwijderen |
+| `assets/error-boundary.ts` | Globale error handlers + renderErrorFallback per component |
+| `assets/notifications.ts` | Deadline-notificaties bij inloggen |
+| `assets/export.ts` | CSV-export voor planning en klanten |
 
 ### Backend (REST API)
 | Bestand | Functie |
@@ -68,9 +72,10 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/parse-document.php` | Upload + parse PDF/Word documenten (PdfParser, PhpWord) |
 | `api/folder-templates.php` | Serveert mappenstructuur templates (Zakelijk/Particulier) |
 | `api/check-client-number.php` | Controleert of een klantnummer al bestaat |
+| `api/templates.php` | CRUD sjablonen: upload, lijst, genereren (variabele substitutie), verwijderen |
 
 ### Database (MySQL/MariaDB)
-11 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`  
+12 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`  
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization)
 
 ### Overige
@@ -80,7 +85,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 142 Vitest unit tests |
+| `tests/` | 154 Vitest unit tests + 50 Playwright E2E tests |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
 
@@ -165,7 +170,8 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 142 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
+- 154 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
+- 50 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases)
 - TypeScript strict mode — 0 fouten
 
 ### Validatie
@@ -235,6 +241,18 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 ### 1.8 — Dashboard, Toegang & Mappenstructuur
 - **Dashboard homepage**: standaard startview met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
 - **Toegang tab**: beheer van inloggegevens met AES-256-GCM versleuteling; categorieën (Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig); gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
-- **Mappenstructuur tab**: directe mappaanmaak via File System Access API (Chrome/Edge); Zakelijk/Particulier templates; live preview met boomweergave; klantnummer-check op bestaande klanten
+- **Mappenstructuur tab**: directe mapaanmaak via File System Access API (Chrome/Edge); Zakelijk/Particulier templates; live preview met boomweergave; klantnummer-check op bestaande klanten
 - **Document import**: PDF/Word parsing met Smalot PdfParser en PhpOffice PhpWord (verborgen knop, code behouden)
 - **Bugfixes**: vendor-pad correctie, multipart/form-data handling in `handleApiRequest`, `catch (\Throwable)` i.p.v. `catch (\Exception)`, TextRun tekst-extractie, `VALID_CATEGORIES` aangevuld
+
+### 1.9 — Performance, Modellenbank & E2E tests
+- **Performance**: lazy loading voor clients-list en planning-list (50 items, load-more bij scroll); debounce 200ms op alle zoekvelden
+- **Modellenbank tab**: sjablonen beheren (upload, genereren met variabele substitutie, verwijderen); categorieën; backend API `api/templates.php`; `templates` tabel
+- **Composer**: `smalot/pdfparser`, `phpoffice/phpword`, `phpoffice/phpspreadsheet`, `jszip`
+- **E2E tests**: 50 Playwright tests (CRUD flows, edge cases, netwerkfouten, langzame connectie)
+- **Error boundaries**: globale `window.onerror`/`unhandledrejection` + try/catch in alle Lit component render()
+- **Deadline-notificaties**: automatische meldingen bij inloggen
+- **CSV-export**: planning en klantenlijst
+- **Accessibility**: 38 labels met `for` attributes, keyboard-navigatie
+- **UI**: tab volgorde aangepast, h2 uitlijning, filter bar verborgen in templates-modus, IB-dossier uitsluiten checkbox
+- **Bugfixes**: klantnummer label, website URL `https://` prepend

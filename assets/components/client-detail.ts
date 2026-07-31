@@ -27,11 +27,12 @@ export class KcClientDetail extends LitElement {
   }
 
   render() {
-    if (!this.client) {
-      return html`<kc-not-found></kc-not-found>`;
-    }
+    try {
+      if (!this.client) {
+        return html`<kc-not-found></kc-not-found>`;
+      }
 
-    const client = this.client;
+      const client = this.client;
     const items = this.planningItems;
     const contacts = (client.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
       let lines = `<strong>${ct.name}</strong>`;
@@ -89,6 +90,10 @@ export class KcClientDetail extends LitElement {
         </table>
       </div>
     `;
+    } catch (e) {
+      console.error('[KcClientDetail] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden klantgegevens.</p>`;
+    }
   }
 }
 

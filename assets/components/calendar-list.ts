@@ -17,28 +17,33 @@ export class KcCalendarList extends LitElement {
   }
 
   render() {
-    if (!this.tasks.length) {
-      return html`<p>Geen termijnen gevonden.</p>`;
-    }
+    try {
+      if (!this.tasks.length) {
+        return html`<p>Geen termijnen gevonden.</p>`;
+      }
 
-    const now = new Date();
-    return html`
-      <ul style="list-style:none;padding:0">
-        ${this.tasks.map((t: Task) => {
-          const due = getDueMeta(t, now);
-          const meta = normalizeMeta(t.meta);
-          return html`
-            <li class="card ${due.stateClass || ''}">
-              <div class="card-header">
-                <span><strong>${due.formattedDeadline}</strong> - ${meta.client || t.title}</span>
-                <small>${due.message}</small>
-              </div>
-              <div class="card-meta">${t.title} - ${t.user || 'Ongekoppeld'} - ${meta.dossierType} - ${meta.priority}</div>
-            </li>
-          `;
-        })}
-      </ul>
-    `;
+      const now = new Date();
+      return html`
+        <ul style="list-style:none;padding:0">
+          ${this.tasks.map((t: Task) => {
+            const due = getDueMeta(t, now);
+            const meta = normalizeMeta(t.meta);
+            return html`
+              <li class="card ${due.stateClass || ''}">
+                <div class="card-header">
+                  <span><strong>${due.formattedDeadline}</strong> - ${meta.client || t.title}</span>
+                  <small>${due.message}</small>
+                </div>
+                <div class="card-meta">${t.title} - ${t.user || 'Ongekoppeld'} - ${meta.dossierType} - ${meta.priority}</div>
+              </li>
+            `;
+          })}
+        </ul>
+      `;
+    } catch (e) {
+      console.error('[KcCalendarList] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden termijnen.</p>`;
+    }
   }
 }
 

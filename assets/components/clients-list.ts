@@ -4,6 +4,7 @@ import type { Client } from '../store.ts';
 
 const RECENT_KEY = 'recentClientIds';
 const RECENT_MAX = 5;
+const PAGE_SIZE = 50;
 
 function getRecentIds(): number[] {
   return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
@@ -41,6 +42,8 @@ export class KcClientsList extends LitElement {
   declare clients: Client[];
   declare search: string;
   declare typeFilter: string;
+  private _visibleCount: number;
+  private _scrollHandler: (() => void) | null;
 
   createRenderRoot() { return this; }
 
@@ -49,43 +52,87 @@ export class KcClientsList extends LitElement {
     this.clients = [];
     this.search = '';
     this.typeFilter = '';
+    this._visibleCount = PAGE_SIZE;
+    this._scrollHandler = null;
   }
 
-  render() {
+  connectedCallback() {
+    super.connectedCallback();
+    this._scrollHandler = () => this._onScroll();
+    this.addEventListener('scroll', this._scrollHandler, { passive: true });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._scrollHandler) {
+      this.removeEventListener('scroll', this._scrollHandler);
+      this._scrollHandler = null;
+    }
+  }
+
+  updated(changed: Map<string, unknown>) {
+    if (changed.has('clients') || changed.has('search') || changed.has('typeFilter')) {
+      this._visibleCount = PAGE_SIZE;
+    }
+  }
+
+  private _onScroll() {
+    if (this.scrollTop + this.clientHeight >= this.scrollHeight - 200) {
+      const filtered = this._getFiltered();
+      if (this._visibleCount < filtered.length) {
+        this._visibleCount = Math.min(this._visibleCount + PAGE_SIZE, filtered.length);
+        this.requestUpdate();
+      }
+    }
+  }
+
+  private _getFiltered(): Client[] {
     const search = this.search.toLowerCase().trim();
-    const filtered = this.clients.filter((c: Client) => {
+    return this.clients.filter((c: Client) => {
       if (search && !c.name.toLowerCase().includes(search) && !(c.client_number || '').toLowerCase().includes(search)) return false;
       if (this.typeFilter && c.type !== this.typeFilter) return false;
       return true;
-    });
+    }).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  }
 
-    if (!filtered.length) {
-      return html`<p class="empty-state">Geen klanten gevonden.</p>`;
-    }
+  render() {
+    try {
+      const sorted = this._getFiltered();
 
-    const sorted = [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+      if (!sorted.length) {
+        return html`<p class="empty-state">Geen klanten gevonden.</p>`;
+      }
 
-    // Recent sectie: alleen tonen als er niet gezocht/gefilterd wordt
-    const recentIds = (!search && !this.typeFilter) ? getRecentIds() : [];
-    const recentClients = recentIds
-      .map(id => sorted.find(c => c.id === id))
-      .filter((c): c is Client => c !== undefined)
-      .slice(0, RECENT_MAX);
+      const recentIds = (!this.search && !this.typeFilter) ? getRecentIds() : [];
+      const recentClients = recentIds
+        .map(id => sorted.find(c => c.id === id))
+        .filter((c): c is Client => c !== undefined)
+        .slice(0, RECENT_MAX);
 
-    return html`
-      ${recentClients.length ? html`
-        <div class="clients-recent-section">
-          <h3 class="clients-section-title">Recent bekeken</h3>
-          <div class="clients-recent-grid">
-            ${recentClients.map(c => renderClientCard(c))}
+      const visible = sorted.slice(0, this._visibleCount);
+      const hasMore = this._visibleCount < sorted.length;
+
+      return html`
+        ${recentClients.length ? html`
+          <div class="clients-recent-section">
+            <h3 class="clients-section-title">Recent bekeken</h3>
+            <div class="clients-recent-grid">
+              ${recentClients.map(c => renderClientCard(c))}
+            </div>
+            <hr class="clients-divider">
           </div>
-          <hr class="clients-divider">
+        ` : ''}
+        <div class="clients-all-grid">
+          ${visible.map(c => renderClientCard(c))}
         </div>
-      ` : ''}
-      <div class="clients-all-grid">
-        ${sorted.map(c => renderClientCard(c))}
-      </div>
-    `;
+        ${hasMore ? html`<div class="clients-load-more" style="text-align:center;padding:16px;color:var(--muted)">
+          ${sorted.length - this._visibleCount} van ${sorted.length} klanten — scroll naar beneden voor meer
+        </div>` : ''}
+      `;
+    } catch (e) {
+      console.error('[KcClientsList] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden klanten.</p>`;
+    }
   }
 }
 

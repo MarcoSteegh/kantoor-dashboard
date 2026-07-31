@@ -111,7 +111,8 @@ export class KcKanbanBoard extends LitElement {
   }
 
   render() {
-    if (!this.tasks.length) {
+    try {
+      if (!this.tasks.length) {
       const msg = store.tasks.length
         ? 'Geen dossiers gevonden. Pas de filters aan.'
         : 'Nog geen taken. Klik op "+ Nieuwe taak" om te beginnen.';
@@ -141,6 +142,10 @@ export class KcKanbanBoard extends LitElement {
         `;
       })}
     `;
+    } catch (e) {
+      console.error('[KcKanbanBoard] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden kanban-bord.</p>`;
+    }
   }
 }
 

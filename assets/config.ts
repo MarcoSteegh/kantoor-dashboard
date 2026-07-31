@@ -45,6 +45,15 @@ export const configReady: Promise<void> = (async () => {
     PLANNING_STATUS_CFG = Object.fromEntries(d.planningStatusLabels.map(s => [s.key, { label: s.label, class: s.class }]));
     defaultMeta = Object.freeze({ client: '', dossierNumber: '', dossierType: dossierTypes[0] || '', priority: PRIORITIES[1] || '', progress: 0, note: '' });
   } catch (e) {
-    if (debugMode) console.error('Config load mislukt:', e);
+    console.error('Config load mislukt:', e);
+    const msg = e instanceof Error ? e.message : String(e);
+    const el = document.getElementById('loading');
+    if (el) {
+      el.innerHTML = `<div style="padding:24px;text-align:center;color:#dc3545">
+        <h2>Kon configuratie niet laden</h2>
+        <p style="color:#6c757d;margin-top:8px">${msg}</p>
+        <p style="color:#6c757d;margin-top:16px">Ververs de pagina of neem contact op met de beheerder.</p>
+      </div>`;
+    }
   }
 })();

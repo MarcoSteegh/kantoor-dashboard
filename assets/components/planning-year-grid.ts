@@ -44,48 +44,53 @@ export class KcPlanningYearGrid extends LitElement {
   }
 
   render() {
-    if (!this._clients.length) {
-      return html`<p class="empty-state">Geen klanten met planning voor dit jaar.</p>`;
-    }
+    try {
+      if (!this._clients.length) {
+        return html`<p class="empty-state">Geen klanten met planning voor dit jaar.</p>`;
+      }
 
-    return html`
-      <div class="p-grid-wrap">
-        <table class="p-grid">
-          <thead>
-            <tr>
-              <th class="p-grid-client">Klant</th>
-              ${MONTHS_NL.map(m => html`<th>${m}</th>`)}
-            </tr>
-          </thead>
-          <tbody>
-            ${this._clients.map(c => {
-              const userItems = store.planningItems.filter(pi => pi.client_id === c.id && pi.user_id === this.userId);
-              const label = c.client_number ? `#${c.client_number} ${c.name}` : c.name;
-              return html`
-                <tr>
-                  <td class="p-grid-client"><a href="#" data-on="view-client" data-id="${c.id}">${label}</a></td>
-                  ${MONTHS_NL.map((_, m) => {
-                    const cellItems = userItems.filter(pi => pi.month === m);
-                    if (!cellItems.length) {
-                      return html`<td class="p-grid-cell p-cell-empty"></td>`;
-                    }
-                    const statuses = cellItems.map(pi => pi.status);
-                    const worst = statuses.includes('open') ? 'open' : statuses.includes('bezig') ? 'bezig' : 'gereed';
-                    return html`
-                      <td class="p-grid-cell p-cell-${worst}">
-                        ${cellItems.map(pi => html`
-                          <span class="p-grid-tag p-tag-${pi.status}" title="${pi.typeLabel}" data-on="edit-planning" data-id="${pi.id}">${pi.typeCode}</span>
-                        `)}
-                      </td>
-                    `;
-                  })}
-                </tr>
-              `;
-            })}
-          </tbody>
-        </table>
-      </div>
-    `;
+      return html`
+        <div class="p-grid-wrap">
+          <table class="p-grid">
+            <thead>
+              <tr>
+                <th class="p-grid-client">Klant</th>
+                ${MONTHS_NL.map(m => html`<th>${m}</th>`)}
+              </tr>
+            </thead>
+            <tbody>
+              ${this._clients.map(c => {
+                const userItems = store.planningItems.filter(pi => pi.client_id === c.id && pi.user_id === this.userId);
+                const label = c.client_number ? `#${c.client_number} ${c.name}` : c.name;
+                return html`
+                  <tr>
+                    <td class="p-grid-client"><a href="#" data-on="view-client" data-id="${c.id}">${label}</a></td>
+                    ${MONTHS_NL.map((_, m) => {
+                      const cellItems = userItems.filter(pi => pi.month === m);
+                      if (!cellItems.length) {
+                        return html`<td class="p-grid-cell p-cell-empty"></td>`;
+                      }
+                      const statuses = cellItems.map(pi => pi.status);
+                      const worst = statuses.includes('open') ? 'open' : statuses.includes('bezig') ? 'bezig' : 'gereed';
+                      return html`
+                        <td class="p-grid-cell p-cell-${worst}">
+                          ${cellItems.map(pi => html`
+                            <span class="p-grid-tag p-tag-${pi.status}" title="${pi.typeLabel}" data-on="edit-planning" data-id="${pi.id}">${pi.typeCode}</span>
+                          `)}
+                        </td>
+                      `;
+                    })}
+                  </tr>
+                `;
+              })}
+            </tbody>
+          </table>
+        </div>
+      `;
+    } catch (e) {
+      console.error('[KcPlanningYearGrid] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden jaaroverzicht.</p>`;
+    }
   }
 }
 

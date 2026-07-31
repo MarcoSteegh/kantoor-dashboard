@@ -17,8 +17,9 @@ export class KcSummaryPanel extends LitElement {
   }
 
   render() {
-    const today = new Date();
-    const active = this.tasks.filter((t: Task) => t.status !== 'Afgerond');
+    try {
+      const today = new Date();
+      const active = this.tasks.filter((t: Task) => t.status !== 'Afgerond');
     let overdue = 0, overdueWeek = 0, dueSoon = 0, clientWait = 0;
     let totalProgress = 0;
     const userCounts: Record<string, number> = {};
@@ -80,6 +81,10 @@ export class KcSummaryPanel extends LitElement {
         </div>
       </div>
     `;
+    } catch (e) {
+      console.error('[KcSummaryPanel] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden overzicht.</p>`;
+    }
   }
 }
 

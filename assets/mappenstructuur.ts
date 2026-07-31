@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { API_BASE } from './config.ts';
 import { showNotice } from './render.ts';
 
@@ -9,8 +10,11 @@ interface FolderTemplates {
 let templates: FolderTemplates | null = null;
 let rootDirHandle: FileSystemDirectoryHandle | null = null;
 let clientCheckTimer: ReturnType<typeof setTimeout> | null = null;
+let fsaSupported = false;
 
 export function initMappenstructuur(): void {
+  fsaSupported = 'showDirectoryPicker' in window;
+
   const now = new Date().getFullYear();
   const startEl = document.getElementById('folder-startjaar') as HTMLInputElement;
   const endEl = document.getElementById('folder-eindjaar') as HTMLInputElement;
@@ -23,10 +27,41 @@ export function initMappenstructuur(): void {
     if (el) el.addEventListener('input', () => updatePreview());
   }
 
+  const typeEl = document.getElementById('folder-klanttype') as HTMLSelectElement;
+  if (typeEl) typeEl.addEventListener('change', () => toggleIBCheckbox());
+
+  const ibCheckbox = document.getElementById('folder-exclude-ib') as HTMLInputElement;
+  if (ibCheckbox) ibCheckbox.addEventListener('change', () => updatePreview());
+
   const numEl = document.getElementById('folder-klantnummer') as HTMLInputElement;
   if (numEl) numEl.addEventListener('input', () => checkClientNumber());
 
+  toggleIBCheckbox();
+  updateActionButtons();
   void loadTemplates();
+}
+
+function updateActionButtons(): void {
+  const fsaBtn = document.getElementById('folder-pick-btn');
+  const zipBtn = document.getElementById('folder-zip-btn');
+  const hint = document.getElementById('folder-browser-hint');
+
+  if (fsaBtn) fsaBtn.style.display = fsaSupported ? '' : 'none';
+  if (zipBtn) zipBtn.style.display = fsaSupported ? 'none' : '';
+  if (hint) {
+    hint.textContent = fsaSupported
+      ? 'Directe mapaanmaak op je computer (Chrome/Edge).'
+      : 'Je browser ondersteunt geen directe mapaanmaak. Download als ZIP-bestand of wissel naar Chrome of Edge.';
+  }
+}
+
+function toggleIBCheckbox(): void {
+  const typeEl = document.getElementById('folder-klanttype') as HTMLSelectElement;
+  const wrap = document.getElementById('folder-ib-toggle-wrap');
+  const checkbox = document.getElementById('folder-exclude-ib') as HTMLInputElement;
+  const isBusiness = typeEl?.value === 'business';
+  if (wrap) wrap.style.display = isBusiness ? 'flex' : 'none';
+  if (checkbox && !isBusiness) checkbox.checked = false;
 }
 
 async function loadTemplates(): Promise<void> {
@@ -74,8 +109,8 @@ export function handleFolderPick(): void {
 }
 
 async function pickDirectory(): Promise<void> {
-  if (!('showDirectoryPicker' in window)) {
-    showNotice('Je browser ondersteunt geen directe mappaanmaak. Gebruik Chrome of Edge.', 'error');
+  if (!fsaSupported) {
+    showNotice('Je browser ondersteunt geen directe mapaanmaak. Download als ZIP of wissel naar Chrome of Edge.', 'error');
     return;
   }
 
@@ -95,12 +130,69 @@ async function pickDirectory(): Promise<void> {
   if (genBtn) genBtn.disabled = false;
 }
 
+export function handleFolderZip(): void {
+  void downloadZip();
+}
+
+async function downloadZip(): Promise<void> {
+  const klantnaam = (document.getElementById('folder-klantnaam') as HTMLInputElement)?.value.trim();
+  if (!klantnaam) {
+    showNotice('Vul een klantnaam in.', 'error');
+    return;
+  }
+
+  const paths = getExpandedPaths();
+  if (paths.length === 0) {
+    showNotice('Geen mappen om te downloaden.', 'error');
+    return;
+  }
+
+  const genBtn = document.getElementById('folder-zip-btn') as HTMLButtonElement;
+  if (genBtn) genBtn.disabled = true;
+
+  const resultEl = document.getElementById('folder-result');
+  const statusEl = document.getElementById('folder-result-status');
+  if (resultEl) resultEl.style.display = 'block';
+  if (statusEl) statusEl.textContent = 'ZIP-bestand wordt gemaakt...';
+
+  try {
+    const zip = new JSZip();
+    const folderName = buildFolderName();
+    const root = zip.folder(folderName);
+    if (!root) throw new Error('Kon ZIP-map niet aanmaken');
+
+    for (const path of paths) {
+      root.folder(path);
+    }
+
+    const blob = await zip.generateAsync({ type: 'blob' }, (meta) => {
+      if (statusEl) statusEl.textContent = 'ZIP: ' + meta.percent.toFixed(0) + '% gereed...';
+    });
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${folderName}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    if (statusEl) statusEl.innerHTML = `<span class="text-success">${paths.length} mappen gedownload als ZIP!</span>`;
+  } catch (e) {
+    showNotice('Fout bij het maken van het ZIP-bestand.', 'error');
+  } finally {
+    if (genBtn) genBtn.disabled = false;
+  }
+}
+
 function getExpandedPaths(): string[] {
   if (!templates) return [];
 
   const profile = (document.getElementById('folder-klanttype') as HTMLSelectElement)?.value || 'business';
   const start = parseInt((document.getElementById('folder-startjaar') as HTMLInputElement)?.value || '0', 10);
   const end = parseInt((document.getElementById('folder-eindjaar') as HTMLInputElement)?.value || '0', 10);
+  const excludeIB = (document.getElementById('folder-exclude-ib') as HTMLInputElement)?.checked || false;
 
   const templatePaths = templates[profile as keyof FolderTemplates] || [];
   const paths: string[] = [];
@@ -111,7 +203,24 @@ function getExpandedPaths(): string[] {
     }
   }
 
-  return paths;
+  if (!excludeIB) return paths;
+
+  const IB_PATTERN = /02 - IB-dossier/;
+  const filtered = paths.filter(p => !IB_PATTERN.test(p));
+
+  const renumbered = filtered.map(p => {
+    const parts = p.split('/');
+    for (let i = 0; i < parts.length; i++) {
+      if (/^03 - /.test(parts[i])) {
+        parts[i] = parts[i].replace(/^03 - /, '02 - ');
+      } else if (/^04 - /.test(parts[i])) {
+        parts[i] = parts[i].replace(/^04 - /, '03 - ');
+      }
+    }
+    return parts.join('/');
+  });
+
+  return renumbered;
 }
 
 function buildFolderName(): string {

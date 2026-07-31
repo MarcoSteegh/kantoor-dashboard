@@ -17,7 +17,10 @@ import './components/calendar-list.ts';
 import './components/summary-panel.ts';
 import { renderDashboard } from './dashboard.ts';
 import { loadCredentials, renderCredentialsList, openCredentialModal, saveCredential, deleteCredential, togglePassword, copyToClipboard, openImportModal, handleDocumentUpload, importSelectedEntries } from './credentials.ts';
-import { initMappenstructuur, handleFolderPick, handleFolderGenerate } from './mappenstructuur.ts';
+import { initMappenstructuur, handleFolderPick, handleFolderGenerate, handleFolderZip } from './mappenstructuur.ts';
+import { initTemplates, openUploadModal, saveTemplate, openGenerateModal, downloadGenerated, deleteTemplate, loadTemplates } from './templates.ts';
+import { exportPlanning, exportClients } from './export.ts';
+import { checkDeadlines } from './notifications.ts';
 
 declare global {
   interface Window {
@@ -71,6 +74,7 @@ function switchMode(mode: string): void {
   document.body.classList.toggle('mode-dashboard', mode === 'dashboard');
   document.body.classList.toggle('mode-credentials', mode === 'credentials');
   document.body.classList.toggle('mode-mappenstructuur', mode === 'mappenstructuur');
+  document.body.classList.toggle('mode-templates', mode === 'templates');
   document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
   const mainTab = document.querySelector(`.main-tab[data-mode="${mode}"]`);
   if (mainTab) mainTab.classList.add('active');
@@ -94,6 +98,10 @@ function switchMode(mode: string): void {
     const folderView = document.getElementById('view-mappenstructuur');
     if (folderView) folderView.style.display = 'block';
     initMappenstructuur();
+  } else if (mode === 'templates') {
+    const tplView = document.getElementById('view-templates');
+    if (tplView) tplView.style.display = 'block';
+    initTemplates();
   } else if (mode === 'dossiers') {
     if (tabs) tabs.style.display = '';
     const firstTab = document.querySelector<HTMLElement>('#tabs-dossiers .tab');
@@ -193,7 +201,10 @@ window.resolveConfirm = resolveConfirm;
   }
 })();
 
-setOnLogin(refreshAll);
+setOnLogin(async () => {
+  await refreshAll();
+  checkDeadlines();
+});
 
 (function init(): void {
   void configReady.then(() => {
@@ -221,14 +232,39 @@ setOnLogin(refreshAll);
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        closeModal(); closeUsersModal(); closeAboutModal(); closeAuditModal(); resolveConfirm(false);
+        const modalsToClose: Record<string, () => void> = {
+          'task-modal': closeModal,
+          'users-modal': closeUsersModal,
+          'about-modal': closeAboutModal,
+          'audit-modal': closeAuditModal,
+          'confirm-modal': () => resolveConfirm(false),
+          'client-modal': () => hideModal('client-modal'),
+          'client-detail-modal': () => hideModal('client-detail-modal'),
+          'planning-modal': () => hideModal('planning-modal'),
+          'credential-modal': () => hideModal('credential-modal'),
+          'import-modal': () => hideModal('import-modal'),
+          'type-detail-modal': () => hideModal('type-detail-modal'),
+          'settings-modal': () => hideModal('settings-modal'),
+          'similar-clients-modal': () => resolveSimilar(false),
+        };
+        for (const [id, close] of Object.entries(modalsToClose)) {
+          const m = document.getElementById(id);
+          if (m && m.style.display === 'flex') { close(); break; }
+        }
       }
       if (e.key === 'Tab') trapFocus(e);
       if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyN') { e.preventDefault(); openModal(); }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF') { e.preventDefault(); document.getElementById('search-input')?.focus(); }
       if (e.key === 'Enter') {
         const loginModal = document.getElementById('login-modal');
-        if (loginModal && loginModal.style.display === 'flex') { login(); }
+        if (loginModal && loginModal.style.display === 'flex') { login(); return; }
+        const active = document.activeElement;
+        if (active && (active as HTMLElement).tagName === 'TEXTAREA') return;
+        const focusedModal = (active as HTMLElement)?.closest('.modal');
+        if (focusedModal) {
+          const primaryBtn = focusedModal.querySelector<HTMLElement>('.actions button:not(.cancel):not(.danger-button)');
+          if (primaryBtn) { e.preventDefault(); primaryBtn.click(); }
+        }
       }
     });
 
@@ -238,11 +274,22 @@ setOnLogin(refreshAll);
     document.querySelectorAll('.modal').forEach(modal => {
       modal.addEventListener('click', (e: Event) => {
         if (e.target === modal) {
-          if (modal.id === 'task-modal') closeModal();
-          else if (modal.id === 'users-modal') closeUsersModal();
-          else if (modal.id === 'confirm-modal') resolveConfirm(false);
-          else if (modal.id === 'about-modal') closeAboutModal();
-          else if (modal.id === 'audit-modal') closeAuditModal();
+          const closeMap: Record<string, () => void> = {
+            'task-modal': closeModal,
+            'users-modal': closeUsersModal,
+            'about-modal': closeAboutModal,
+            'audit-modal': closeAuditModal,
+            'confirm-modal': () => resolveConfirm(false),
+            'client-modal': () => hideModal('client-modal'),
+            'client-detail-modal': () => hideModal('client-detail-modal'),
+            'planning-modal': () => hideModal('planning-modal'),
+            'credential-modal': () => hideModal('credential-modal'),
+            'import-modal': () => hideModal('import-modal'),
+            'type-detail-modal': () => hideModal('type-detail-modal'),
+            'settings-modal': () => hideModal('settings-modal'),
+            'similar-clients-modal': () => resolveSimilar(false),
+          };
+          closeMap[modal.id]?.();
         }
       });
     });
@@ -342,6 +389,8 @@ setOnLogin(refreshAll);
         case 'view-client': { const id = Number(el.dataset.id); if (id) window.viewClient(id); } break;
         case 'close-client-modal': hideModal('client-modal'); break;
         case 'save-client': void window.saveClient(); break;
+        case 'export-planning': exportPlanning(); break;
+        case 'export-clients': exportClients(); break;
         case 'sync-simplicate': void syncSimplicate(); break;
         case 'close-client-detail': hideModal('client-detail-modal'); break;
         case 'open-settings': showModal('settings-modal'); break;
@@ -368,8 +417,16 @@ setOnLogin(refreshAll);
         case 'trigger-import-upload': document.getElementById('import-file-input')?.click(); break;
         case 'import-selected': void importSelectedEntries(); break;
         case 'folder-pick': handleFolderPick(); break;
+        case 'folder-zip': handleFolderZip(); break;
         case 'folder-generate': void handleFolderGenerate(); break;
         case 'close-import-modal': hideModal('import-modal'); break;
+        case 'add-template': openUploadModal(); break;
+        case 'save-template': void saveTemplate(); break;
+        case 'close-template-upload': hideModal('template-upload-modal'); break;
+        case 'generate-template': { const id = Number(el.dataset.id); if (id) openGenerateModal(id); } break;
+        case 'download-generated': void downloadGenerated(); break;
+        case 'close-template-generate': hideModal('template-generate-modal'); break;
+        case 'delete-template': { const id = Number(el.dataset.id); if (id) void deleteTemplate(id); } break;
       }
     });
 
@@ -399,6 +456,22 @@ setOnLogin(refreshAll);
     document.getElementById('credentials-search')?.addEventListener('input', debounce(() => void loadCredentials(), 200));
     document.getElementById('credentials-category-filter')?.addEventListener('change', () => void loadCredentials());
     document.getElementById('import-file-input')?.addEventListener('change', () => void handleDocumentUpload());
+
+    document.getElementById('templates-search')?.addEventListener('input', debounce(() => void loadTemplates(), 200));
+    document.getElementById('templates-category-filter')?.addEventListener('change', () => void loadTemplates());
+
+    document.getElementById('templates-list')?.addEventListener('click', (e: Event) => {
+      const target = e.target as HTMLElement;
+      const genBtn = target.closest('[data-on="generate-template"]') as HTMLElement | null;
+      if (genBtn && genBtn.dataset.id) {
+        openGenerateModal(Number(genBtn.dataset.id));
+        return;
+      }
+      const delBtn = target.closest('[data-on="delete-template"]') as HTMLElement | null;
+      if (delBtn && delBtn.dataset.id) {
+        void deleteTemplate(Number(delBtn.dataset.id));
+      }
+    });
 
     document.getElementById('planning-overview-content')?.addEventListener('show-type-detail', ((e: CustomEvent) => {
       const { typeCode, total, byStatus, byUser } = e.detail;

@@ -98,8 +98,9 @@ export class DashboardPanel extends LitElement {
   }
 
   render() {
-    const hasOverdue = this.tasksOverdue.length > 0;
-    return html`
+    try {
+      const hasOverdue = this.tasksOverdue.length > 0;
+      return html`
       <style>
         .dashboard-grid {
           display: grid;
@@ -195,6 +196,10 @@ export class DashboardPanel extends LitElement {
         </div>
       </div>
     `;
+    } catch (e) {
+      console.error('[DashboardPanel] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden dashboard.</p>`;
+    }
   }
 
   private renderTask(t: Task, isOverdue: boolean) {

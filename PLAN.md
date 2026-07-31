@@ -6,12 +6,12 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 142+ tests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 154+ tests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit logging |
-| Testdekking | 🟢 8/10 | 142+ tests (frontend rendering + API mocks), geen E2E |
-| Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur |
+| Testdekking | 🟢 9/10 | 154 Vitest + 50 Playwright E2E tests (CRUD flows, edge cases, netwerkfouten) |
+| Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
 
@@ -35,7 +35,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Lit componenten (12)**: alle componenten gemigreerd naar TypeScript
 - ✅ **Volledige TS-migratie**: `store.ts`, `config.ts`, `api.ts`, `auth.ts`, `validate.ts`, `app.ts`, alle componenten
 - ✅ **Legacy .js verwijderd**: geen JavaScript bestanden meer in de frontend
-- ✅ **142 tests**: alle onderdelen gedekt
+- ✅ **154 tests + 50 E2E tests**: alle onderdelen gedekt
 - ✅ **Backup restore-test**: `scripts/test_restore.ps1`, CI syntax check
 
 ### Fase 3 — Security hardening
@@ -78,8 +78,18 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 ### Fase 7 — Dashboard, Toegang & Mappenstructuur
 - ✅ **Dashboard homepage**: standaard startview met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines, verjaardagen, jaarkalender
 - ✅ **Toegang tab**: inloggegevens beheer met AES-256-GCM versleuteling; 7 categorieën; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
-- ✅ **Mappenstructuur tab**: directe mappaanmaak via File System Access API; Zakelijk/Particulier templates; live preview; klantnummer-check
+- ✅ **Mappenstructuur tab**: directe mapaanmaak via File System Access API; Zakelijk/Particulier templates; live preview; klantnummer-check; IB-dossier uitsluiten checkbox
 - ✅ **Bugfixes**: multipart/form-data handling, `catch (\Throwable)`, TextRun extractie, `VALID_CATEGORIES` uitbreiding
+
+### Fase 8 — Modellenbank, Performance & Kwaliteit
+- ✅ **Modellenbank tab**: sjablonen beheren (upload, genereren met variabele substitutie, verwijderen); categorieën; backend API; `templates` tabel
+- ✅ **Performance**: lazy loading (50 items, load-more), debounce 200ms op alle zoekvelden
+- ✅ **E2E tests**: 50 Playwright tests (CRUD flows, edge cases, netwerkfouten, langzame connectie)
+- ✅ **Error boundaries**: globale handlers + per-component try/catch in render()
+- ✅ **Deadline-notificaties**: automatische meldingen bij inloggen
+- ✅ **CSV-export**: planning en klantenlijst
+- ✅ **Accessibility**: 38 labels met `for` attributes
+- ✅ **UI**: tab volgorde, h2 uitlijning, filter bar fix, klantnummer label
 
 ---
 
@@ -94,8 +104,8 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - Database migraties in pipeline
 
 ### E2E tests
-- Playwright of Cypress voor kritieke flows (inloggen, dossier aanmaken, planning bekijken)
+- Playwright E2E tests voor kritieke flows (inloggen, CRUD taken/planning/credentials, edge cases, netwerkfouten)
 
 ### Performance
-- Lazy loading voor tabellen met veel rijen
-- Server-side paginering voor audit-log bij grote datasets
+- ✅ Lazy loading voor clients-list en planning-list (50 items, load-more bij scroll)
+- ✅ Debounce 200ms op alle zoekvelden

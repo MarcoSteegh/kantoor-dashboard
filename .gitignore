@@ -21,6 +21,7 @@ httpsopncd.*
 cookies.txt
 backups/
 node_modules/
+uploads/
 
 # Build output
 dist/
@@ -41,3 +42,4 @@ Mappenstructuur/Installer/Output/
 
 # Test files
 test_*.php
+test-results/

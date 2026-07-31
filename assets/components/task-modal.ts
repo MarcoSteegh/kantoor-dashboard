@@ -193,39 +193,39 @@ export class KcTaskModal extends LitElement {
         <form id="task-form">
           <div class="form-grid">
             <div class="form-group">
-              <label>Klant</label>
+              <label for="dossier-client">Klant</label>
               <select id="dossier-client"></select>
             </div>
             <div class="form-group">
-              <label>Dossiernummer</label>
+              <label for="dossier-number">Dossiernummer</label>
               <input id="dossier-number" type="text" placeholder="Bijv. VPB-2025-014" maxlength="50">
             </div>
             <div class="form-group">
-              <label>Dossiertype</label>
+              <label for="dossier-type">Dossiertype</label>
               <select id="dossier-type"></select>
             </div>
             <div class="form-group">
-              <label>Prioriteit</label>
+              <label for="task-priority">Prioriteit</label>
               <select id="task-priority"></select>
             </div>
             <div class="form-group full">
-              <label>Taak / eerstvolgende actie</label>
+              <label for="task-title">Taak / eerstvolgende actie</label>
               <input id="task-title" type="text" placeholder="Bijv. Concept VPB maken" maxlength="200">
             </div>
             <div class="form-group">
-              <label>Status</label>
+              <label for="task-status">Status</label>
               <select id="task-status"></select>
             </div>
             <div class="form-group">
-              <label>Deadline <span class="date-hint">(dd-mm-jjj)</span></label>
+              <label for="task-deadline">Deadline <span class="date-hint">(dd-mm-jjj)</span></label>
               <input id="task-deadline" type="date">
             </div>
             <div class="form-group">
-              <label>Verantwoordelijke</label>
+              <label for="task-user">Verantwoordelijke</label>
               <select id="task-user"></select>
             </div>
             <div class="form-group full">
-              <label>Notities</label>
+              <label for="task-notes">Notities</label>
               <textarea id="task-notes" rows="3" placeholder="..." maxlength="2000"></textarea>
             </div>
           </div>

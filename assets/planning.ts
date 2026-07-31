@@ -534,12 +534,16 @@ export function initPlanning() {
 
     const planSearch = byId<HTMLInputElement>('planning-search');
     if (planSearch) {
+        let searchTimer: ReturnType<typeof setTimeout>;
         planSearch.addEventListener('input', () => {
-            const container = byId<HTMLKcPlanningListElement>('planning-list');
-            if (container) {
-                container.search = planSearch.value;
-                container.requestUpdate?.();
-            }
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                const container = byId<HTMLKcPlanningListElement>('planning-list');
+                if (container) {
+                    container.search = planSearch.value;
+                    container.requestUpdate?.();
+                }
+            }, 200);
         });
     }
 

@@ -104,7 +104,8 @@ export function renderCredentialsList(): void {
 function renderCredCard(cred: Credential): string {
   const icon = CATEGORY_ICONS[cred.category] || '🔑';
   const catLabel = CATEGORY_LABELS[cred.category] || cred.category;
-  const urlLink = cred.url ? `<a href="${escapeText(cred.url)}" target="_blank" rel="noopener" class="cred-url" title="Open site">↗</a>` : '';
+  const siteUrl = cred.url ? (cred.url.match(/^https?:\/\//) ? cred.url : 'https://' + cred.url) : '';
+  const urlLink = siteUrl ? `<a href="${escapeText(siteUrl)}" target="_blank" rel="noopener" class="cred-url" title="Open site">↗</a>` : '';
 
   return `<div class="cred-card" data-id="${cred.id}">
     <div class="cred-header">

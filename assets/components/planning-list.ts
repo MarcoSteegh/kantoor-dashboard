@@ -3,6 +3,8 @@ import { formatDateNL, getDueMeta } from '../utils.ts';
 import { store } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
 
+const PAGE_SIZE = 50;
+
 export class KcPlanningList extends LitElement {
   static properties = {
     userId: { type: Number },
@@ -17,6 +19,8 @@ export class KcPlanningList extends LitElement {
   declare clientId: number;
   declare clientType: string;
   declare search: string;
+  private _visibleCount: number;
+  private _scrollHandler: (() => void) | null;
 
   createRenderRoot() { return this; }
 
@@ -27,6 +31,38 @@ export class KcPlanningList extends LitElement {
     this.clientId = 0;
     this.clientType = '';
     this.search = '';
+    this._visibleCount = PAGE_SIZE;
+    this._scrollHandler = null;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._scrollHandler = () => this._onScroll();
+    this.addEventListener('scroll', this._scrollHandler, { passive: true });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._scrollHandler) {
+      this.removeEventListener('scroll', this._scrollHandler);
+      this._scrollHandler = null;
+    }
+  }
+
+  updated(changed: Map<string, unknown>) {
+    if (changed.has('userId') || changed.has('statusFilter') || changed.has('clientId') || changed.has('clientType') || changed.has('search')) {
+      this._visibleCount = PAGE_SIZE;
+    }
+  }
+
+  private _onScroll() {
+    if (this.scrollTop + this.clientHeight >= this.scrollHeight - 200) {
+      const items = this._items;
+      if (this._visibleCount < items.length) {
+        this._visibleCount = Math.min(this._visibleCount + PAGE_SIZE, items.length);
+        this.requestUpdate();
+      }
+    }
   }
 
   get _items() {
@@ -50,34 +86,45 @@ export class KcPlanningList extends LitElement {
   }
 
   render() {
-    const items = this._items;
+    try {
+      const items = this._items;
 
-    if (!items.length) {
-      return html`<p class="empty-state">Geen planningitems gevonden.</p>`;
+      if (!items.length) {
+        return html`<p class="empty-state">Geen planningitems gevonden.</p>`;
+      }
+
+      const visible = items.slice(0, this._visibleCount);
+      const hasMore = this._visibleCount < items.length;
+
+      return html`
+        ${visible.map(pi => {
+          const due = getDueMeta(pi, new Date());
+          const userName = pi.user_id
+            ? (store.users.find(u => u.id === pi.user_id)?.name || 'Onbekend')
+            : 'Nog niet toegewezen';
+          return html`
+            <div class="p-card">
+              <div class="p-card-header">
+                <span class="p-card-title">${pi.client_name}</span>
+                <span class="p-card-type p-type-${pi.type}">${pi.typeCode}</span>
+              </div>
+              <div class="p-card-meta">${pi.typeLabel} · ${formatDateNL(pi.deadline)} ${due.message ? html`<span class="${due.stateClass}">${due.message}</span>` : ''}</div>
+              <div class="p-card-meta">${planningStatusLit(pi.status)} · ${userName}</div>
+              <div class="p-card-actions">
+                <button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button>
+                <button class="btn-sm" data-on="delete-planning" data-id="${pi.id}">Verwijderen</button>
+              </div>
+            </div>
+          `;
+        })}
+        ${hasMore ? html`<div style="text-align:center;padding:16px;color:var(--muted)">
+          ${items.length - this._visibleCount} van ${items.length} items — scroll naar beneden voor meer
+        </div>` : ''}
+      `;
+    } catch (e) {
+      console.error('[KcPlanningList] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden planning.</p>`;
     }
-
-    return html`
-      ${items.map(pi => {
-        const due = getDueMeta(pi, new Date());
-        const userName = pi.user_id
-          ? (store.users.find(u => u.id === pi.user_id)?.name || 'Onbekend')
-          : 'Nog niet toegewezen';
-        return html`
-          <div class="p-card">
-            <div class="p-card-header">
-              <span class="p-card-title">${pi.client_name}</span>
-              <span class="p-card-type p-type-${pi.type}">${pi.typeCode}</span>
-            </div>
-            <div class="p-card-meta">${pi.typeLabel} · ${formatDateNL(pi.deadline)} ${due.message ? html`<span class="${due.stateClass}">${due.message}</span>` : ''}</div>
-            <div class="p-card-meta">${planningStatusLit(pi.status)} · ${userName}</div>
-            <div class="p-card-actions">
-              <button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button>
-              <button class="btn-sm" data-on="delete-planning" data-id="${pi.id}">Verwijderen</button>
-            </div>
-          </div>
-        `;
-      })}
-    `;
   }
 }
 

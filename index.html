@@ -34,10 +34,11 @@
 
 <div class="main-nav">
   <div class="main-tab active" data-on="main-tab" data-mode="dashboard">Dashboard</div>
-  <div class="main-tab" data-on="main-tab" data-mode="dossiers">Taken</div>
   <div class="main-tab" data-on="main-tab" data-mode="planning">Planning</div>
-  <div class="main-tab" data-on="main-tab" data-mode="credentials">Toegang</div>
+  <div class="main-tab" data-on="main-tab" data-mode="dossiers">Taken</div>
   <div class="main-tab" data-on="main-tab" data-mode="mappenstructuur">Mappenstructuur</div>
+  <div class="main-tab" data-on="main-tab" data-mode="templates">Modellenbank</div>
+  <div class="main-tab" data-on="main-tab" data-mode="credentials">Toegang</div>
 </div>
 
 <div id="view-dashboard" class="view">
@@ -92,6 +93,7 @@
     <select id="planning-filter-client-type" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
     <select id="planning-filter-client" style="width:auto" aria-label="Filter op klant"><option value="">Alle klanten</option></select>
     <button data-on="add-planning">+ Nieuw item</button>
+    <button data-on="export-planning" title="Exporteer planning naar CSV">Export</button>
   </div>
   <kc-planning-list id="planning-list" style="flex:1;overflow-y:auto"></kc-planning-list>
 </div>
@@ -110,6 +112,7 @@
     <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px" aria-label="Zoeken in klanten">
     <select id="clients-type-filter" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
     <button data-on="add-client">+ Nieuwe klant</button>
+    <button data-on="export-clients" title="Exporteer klanten naar CSV">Export</button>
   </div>
     <div id="birthday-banner" style="display:none"></div>
     <kc-clients-list id="clients-list" style="flex:1;overflow-y:auto"></kc-clients-list>
@@ -151,7 +154,7 @@
     <div class="folder-gen-form">
       <div class="form-row">
         <div class="form-group"><label for="folder-klantnaam">Klantnaam</label><input id="folder-klantnaam" type="text" placeholder="Naam" maxlength="200" required></div>
-        <div class="form-group form-group-row"><label for="folder-klantnummer">Klantnummer</label><input id="folder-klantnummer" type="text" placeholder="Optioneel" maxlength="50"><span id="folder-klantnummer-hint" class="field-hint"></span></div>
+        <div class="form-group"><label for="folder-klantnummer">Klantnummer</label><div class="form-group-row"><input id="folder-klantnummer" type="text" placeholder="Optioneel" maxlength="50"><span id="folder-klantnummer-hint" class="field-hint"></span></div></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label for="folder-startjaar">Startjaar</label><input id="folder-startjaar" type="number" min="2020" max="2035"></div>
@@ -160,18 +163,68 @@
       </div>
       <div class="form-row">
         <button id="folder-pick-btn" data-on="folder-pick">Map kiezen...</button>
+        <button id="folder-zip-btn" data-on="folder-zip" style="display:none">Download als ZIP</button>
         <button id="folder-generate-btn" data-on="folder-generate" disabled>Mappen aanmaken</button>
       </div>
+      <div id="folder-browser-hint" class="field-hint" style="margin-top:4px"></div>
       <div id="folder-root-path" class="folder-root-path"></div>
     </div>
     <div id="folder-preview" class="folder-preview" style="display:none">
-      <h3>Preview <span id="folder-preview-count"></span></h3>
+      <div class="folder-preview-header">
+        <h3>Preview <span id="folder-preview-count"></span></h3>
+        <label id="folder-ib-toggle-wrap" class="folder-ib-toggle" style="display:none"><input id="folder-exclude-ib" type="checkbox"> IB-dossier uitsluiten</label>
+      </div>
       <div id="folder-tree" class="folder-tree"></div>
     </div>
     <div id="folder-result" class="folder-result" style="display:none">
       <h3>Resultaat</h3>
       <div id="folder-result-status" class="folder-result-status"></div>
       <div id="folder-result-list" class="folder-result-list"></div>
+    </div>
+  </div>
+</div>
+
+<div id="view-templates" class="view" style="display:none;">
+  <div class="planning-toolbar">
+    <h2>Modellenbank</h2>
+  </div>
+  <div class="templates-toolbar">
+    <input id="templates-search" type="search" placeholder="Zoek sjablonen..." aria-label="Zoeken in sjablonen" style="max-width:300px">
+    <select id="templates-category-filter" aria-label="Categorie filter"><option value="">Alle categorieën</option></select>
+    <button data-on="add-template">+ Sjabloon uploaden</button>
+  </div>
+  <div id="templates-list" class="templates-list"></div>
+</div>
+
+<div id="template-upload-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-upload-title">
+  <div class="modal-content narrow">
+    <h2 id="template-upload-title">Sjabloon uploaden</h2>
+    <div class="form-group"><label for="template-name">Naam</label><input id="template-name" type="text" placeholder="Bijv. Concept VPB" maxlength="255"></div>
+    <div class="form-group"><label for="template-category">Categorie</label>
+      <select id="template-category">
+        <option value="accountancy">Accountancy</option>
+        <option value="fiscaal">Fiscaal</option>
+        <option value="juridisch">Juridisch</option>
+        <option value="overig">Overig</option>
+      </select>
+    </div>
+    <div class="form-group"><label for="template-file">Bestand</label><input id="template-file" type="file" accept=".docx,.xlsx"></div>
+    <div id="template-vars-preview" class="field-hint" style="margin-top:8px"></div>
+    <div class="actions">
+      <button class="cancel" data-on="close-template-upload">Annuleren</button>
+      <button data-on="save-template">Uploaden</button>
+    </div>
+  </div>
+</div>
+
+<div id="template-generate-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-generate-title">
+  <div class="modal-content narrow">
+    <h2 id="template-generate-title">Document genereren</h2>
+    <p id="template-generate-info" style="font-size:var(--font-sm);color:var(--muted);margin:0 0 12px"></p>
+    <div id="template-generate-fields"></div>
+    <div class="actions">
+      <button class="cancel" data-on="close-template-generate">Annuleren</button>
+      <button data-on="download-generated">Downloaden</button>
     </div>
   </div>
 </div>
@@ -192,25 +245,25 @@
   <div class="modal-content narrow">
     <h2 id="users-modal-title">Medewerkers beheren</h2>
     <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Nieuwe medewerker</h3>
-    <div class="form-group"><label>Naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
-    <div class="form-group"><label>Wachtwoord</label><input id="new-user-password" type="password" placeholder="Min. 10 tekens, hoofdletter en cijfer" minlength="10"></div>
-    <div class="form-group"><label>Rol</label><select id="new-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select></div>
-    <div class="form-group"><label>3CX Extensie</label><input id="new-user-extension" type="text" placeholder="Bijv. 101" maxlength="20"></div>
+    <div class="form-group"><label for="new-user-name">Naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
+    <div class="form-group"><label for="new-user-password">Wachtwoord</label><input id="new-user-password" type="password" placeholder="Min. 10 tekens, hoofdletter en cijfer" minlength="10"></div>
+    <div class="form-group"><label for="new-user-role">Rol</label><select id="new-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select></div>
+    <div class="form-group"><label for="new-user-extension">3CX Extensie</label><input id="new-user-extension" type="text" placeholder="Bijv. 101" maxlength="20"></div>
     <div class="actions"><button data-on="add-user">Toevoegen</button></div>
 
     <hr style="margin:16px 0;border-color:var(--line)">
 
     <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Medewerker bewerken</h3>
-    <div class="form-group"><label>Medewerker</label><select id="edit-user-select"></select></div>
-    <div class="form-group"><label>Rol</label><select id="edit-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select></div>
-    <div class="form-group"><label>3CX Extensie</label><input id="edit-user-extension" type="text" placeholder="Bijv. 101" maxlength="20"></div>
+    <div class="form-group"><label for="edit-user-select">Medewerker</label><select id="edit-user-select"></select></div>
+    <div class="form-group"><label for="edit-user-role">Rol</label><select id="edit-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option></select></div>
+    <div class="form-group"><label for="edit-user-extension">3CX Extensie</label><input id="edit-user-extension" type="text" placeholder="Bijv. 101" maxlength="20"></div>
     <div class="actions"><button data-on="edit-user">Opslaan</button></div>
 
     <hr style="margin:16px 0;border-color:var(--line)">
 
     <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Verwijderen</h3>
-    <div class="form-group"><label>Medewerker verwijderen</label><select id="remove-user-select"></select></div>
-    <div class="form-group"><label>Herkoppel dossiers naar</label><select id="reassign-user-select"></select></div>
+    <div class="form-group"><label for="remove-user-select">Medewerker verwijderen</label><select id="remove-user-select"></select></div>
+    <div class="form-group"><label for="reassign-user-select">Herkoppel dossiers naar</label><select id="reassign-user-select"></select></div>
     <div class="actions">
       <button class="cancel" data-on="close-users-modal">Sluiten</button>
       <button class="danger-button" data-on="remove-user">Verwijderen</button>
@@ -244,7 +297,7 @@
   <div class="modal-content narrow">
     <h2 id="about-title">Over dit dashboard</h2>
     <div class="about-info">
-      <p><strong>Versie:</strong> <span id="about-version">1.0.7</span></p>
+      <p><strong>Versie:</strong> <span id="about-version">1.0.9</span></p>
       <p><strong>Maker:</strong> mr. M.L.M.A. Steegh RB</p>
       <p><strong>Laatste wijziging:</strong> juli 2026</p>
       <p style="margin-top:1.2em;padding-top:1em;border-top:1px solid var(--muted-panel);font-size:.85rem;color:var(--muted)">&copy; 2026 mr. M.L.M.A. Steegh RB. Alle rechten voorbehouden.</p>
@@ -314,14 +367,14 @@
   <div class="modal-content narrow">
     <h2 id="client-modal-title">Nieuwe klant</h2>
     <input type="hidden" id="client-modal-id">
-    <div class="form-group"><label>Naam</label><input id="client-name" type="text" placeholder="Bijv. Brouwer BV" maxlength="200" required></div>
-    <div class="form-group"><label>Klantnummer (optioneel, uniek)</label><input id="client-number" type="text" placeholder="Bijv. CLI-001" maxlength="20"></div>
+    <div class="form-group"><label for="client-name">Naam</label><input id="client-name" type="text" placeholder="Bijv. Brouwer BV" maxlength="200" required></div>
+    <div class="form-group"><label for="client-number">Klantnummer (optioneel, uniek)</label><input id="client-number" type="text" placeholder="Bijv. CLI-001" maxlength="20"></div>
     <h3 style="font-size:0.95rem;margin:16px 0 8px">Contactpersoon (optioneel)</h3>
-    <div class="form-group"><label>Naam</label><input id="client-contact-name" type="text" placeholder="A. Visser" maxlength="100"></div>
-    <div class="form-group"><label>Geboortedatum</label><input id="client-birthdate" type="date"></div>
-    <div class="form-group"><label>E-mail</label><input id="client-contact-email" type="email" placeholder="a.visser@brouwer.nl" maxlength="255"></div>
-    <div class="form-group"><label>Telefoon</label><input id="client-contact-phone" type="tel" placeholder="06 - 1234 5678" maxlength="50"></div>
-    <div class="form-group"><label>Rol</label><input id="client-contact-role" type="text" placeholder="DGA / aandeelhouder" maxlength="50"></div>
+    <div class="form-group"><label for="client-contact-name">Naam</label><input id="client-contact-name" type="text" placeholder="A. Visser" maxlength="100"></div>
+    <div class="form-group"><label for="client-birthdate">Geboortedatum</label><input id="client-birthdate" type="date"></div>
+    <div class="form-group"><label for="client-contact-email">E-mail</label><input id="client-contact-email" type="email" placeholder="a.visser@brouwer.nl" maxlength="255"></div>
+    <div class="form-group"><label for="client-contact-phone">Telefoon</label><input id="client-contact-phone" type="tel" placeholder="06 - 1234 5678" maxlength="50"></div>
+    <div class="form-group"><label for="client-contact-role">Rol</label><input id="client-contact-role" type="text" placeholder="DGA / aandeelhouder" maxlength="50"></div>
     <div class="actions">
       <button class="cancel" data-on="close-client-modal">Annuleren</button>
       <button data-on="save-client">Opslaan</button>
@@ -333,13 +386,13 @@
   <div class="modal-content narrow">
     <h2 id="planning-modal-title">Nieuw planningitem</h2>
     <input type="hidden" id="planning-modal-id">
-    <div class="form-group"><label>Klant</label><select id="planning-client"></select></div>
-    <div class="form-group"><label>Type</label><select id="planning-type"></select></div>
-    <div class="form-group"><label>Jaar</label><select id="planning-year"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select></div>
-    <div class="form-group"><label>Deadline</label><input id="planning-deadline" type="date" required></div>
-    <div class="form-group"><label>Medewerker</label><select id="planning-user"></select></div>
-    <div class="form-group"><label>Status</label><select id="planning-status"></select></div>
-    <div class="form-group"><label>Notities</label><textarea id="planning-notes" rows="3" maxlength="2000"></textarea></div>
+    <div class="form-group"><label for="planning-client">Klant</label><select id="planning-client"></select></div>
+    <div class="form-group"><label for="planning-type">Type</label><select id="planning-type"></select></div>
+    <div class="form-group"><label for="planning-year">Jaar</label><select id="planning-year"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select></div>
+    <div class="form-group"><label for="planning-deadline">Deadline</label><input id="planning-deadline" type="date" required></div>
+    <div class="form-group"><label for="planning-user">Medewerker</label><select id="planning-user"></select></div>
+    <div class="form-group"><label for="planning-status">Status</label><select id="planning-status"></select></div>
+    <div class="form-group"><label for="planning-notes">Notities</label><textarea id="planning-notes" rows="3" maxlength="2000"></textarea></div>
     <div class="actions">
       <button class="cancel" data-on="close-planning-modal">Annuleren</button>
       <button data-on="save-planning">Opslaan</button>
@@ -359,12 +412,12 @@
   <div class="modal-content narrow">
     <h2 id="credential-modal-title">Nieuwe inlog</h2>
     <input type="hidden" id="credential-modal-id">
-    <div class="form-group"><label>Site</label><input id="credential-site-name" type="text" placeholder="Bijv. Toeslagen.nl" maxlength="200" required></div>
-    <div class="form-group"><label>URL (optioneel)</label><input id="credential-url" type="url" placeholder="https://toeslagen.nl" maxlength="500"></div>
-    <div class="form-group"><label>Gebruikersnaam</label><input id="credential-username" type="text" placeholder="admin@fiscaccount.nl" maxlength="200" required></div>
-    <div class="form-group"><label>Wachtwoord</label><input id="credential-password" type="password" placeholder="Wachtwoord" maxlength="500"></div>
-    <div class="form-group"><label>Categorie</label><select id="credential-category"><option value="accountancy">Accountancy</option><option value="fiscaal">Fiscaal</option><option value="juridisch">Juridisch</option><option value="hosting">Hosting</option><option value="overheid">Overheid</option><option value="software">Software</option><option value="overig">Overig</option></select></div>
-    <div class="form-group"><label>Notities (optioneel)</label><textarea id="credential-notes" rows="3" maxlength="2000"></textarea></div>
+    <div class="form-group"><label for="credential-site-name">Site</label><input id="credential-site-name" type="text" placeholder="Bijv. Toeslagen.nl" maxlength="200" required></div>
+    <div class="form-group"><label for="credential-url">URL (optioneel)</label><input id="credential-url" type="url" placeholder="https://toeslagen.nl" maxlength="500"></div>
+    <div class="form-group"><label for="credential-username">Gebruikersnaam</label><input id="credential-username" type="text" placeholder="admin@fiscaccount.nl" maxlength="200" required></div>
+    <div class="form-group"><label for="credential-password">Wachtwoord</label><input id="credential-password" type="password" placeholder="Wachtwoord" maxlength="500"></div>
+    <div class="form-group"><label for="credential-category">Categorie</label><select id="credential-category"><option value="accountancy">Accountancy</option><option value="fiscaal">Fiscaal</option><option value="juridisch">Juridisch</option><option value="hosting">Hosting</option><option value="overheid">Overheid</option><option value="software">Software</option><option value="overig">Overig</option></select></div>
+    <div class="form-group"><label for="credential-notes">Notities (optioneel)</label><textarea id="credential-notes" rows="3" maxlength="2000"></textarea></div>
     <div class="actions">
       <button class="cancel" data-on="close-credential-modal">Annuleren</button>
       <button data-on="save-credential">Opslaan</button>

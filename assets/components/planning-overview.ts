@@ -46,30 +46,35 @@ export class KcPlanningOverview extends LitElement {
   }
 
   render() {
-    const types = this._totals;
+    try {
+      const types = this._totals;
 
-    if (!types.length) {
-      return html`<p class="empty-state">Geen planningitems voor dit jaar.</p>`;
+      if (!types.length) {
+        return html`<p class="empty-state">Geen planningitems voor dit jaar.</p>`;
+      }
+
+      return html`
+        <table class="audit-table">
+          <thead>
+            <tr><th>Type</th><th>Status</th><th>Aantal</th><th>Totaal</th><th>%</th></tr>
+          </thead>
+          <tbody>
+            ${types.map(t => html`
+              <tr>
+                <td><a href="#" class="overview-type-link" @click=${(e: Event) => { e.preventDefault(); this._onTypeClick(t.type, t.typeCode || t.type); }}>${t.typeCode}</a></td>
+                <td>${planningStatusLit(t.status)}</td>
+                <td>${t.count}</td>
+                <td>${t.typeTotal}</td>
+                <td>${t.typeTotal > 0 ? Math.round(t.count / t.typeTotal * 100) : 0}%</td>
+              </tr>
+            `)}
+          </tbody>
+        </table>
+      `;
+    } catch (e) {
+      console.error('[KcPlanningOverview] Render fout:', e);
+      return html`<p style="color:var(--error);padding:16px">Fout bij laden overzicht.</p>`;
     }
-
-    return html`
-      <table class="audit-table">
-        <thead>
-          <tr><th>Type</th><th>Status</th><th>Aantal</th><th>Totaal</th><th>%</th></tr>
-        </thead>
-        <tbody>
-          ${types.map(t => html`
-            <tr>
-              <td><a href="#" class="overview-type-link" @click=${(e: Event) => { e.preventDefault(); this._onTypeClick(t.type, t.typeCode || t.type); }}>${t.typeCode}</a></td>
-              <td>${planningStatusLit(t.status)}</td>
-              <td>${t.count}</td>
-              <td>${t.typeTotal}</td>
-              <td>${t.typeTotal > 0 ? Math.round(t.count / t.typeTotal * 100) : 0}%</td>
-            </tr>
-          `)}
-        </tbody>
-      </table>
-    `;
   }
 }
 
