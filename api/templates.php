@@ -26,9 +26,11 @@ function extractTextFromDocx(string $filePath): string {
     $text = '';
     foreach ($phpWord->getSections() as $section) {
         foreach ($section->getElements() as $element) {
-            $content = $element->getTextContent();
-            if ($content !== '') {
-                $text .= $content . ' ';
+            if (method_exists($element, 'getText')) {
+                $content = $element->getText();
+                if (is_string($content) && $content !== '') {
+                    $text .= $content . ' ';
+                }
             }
         }
     }
@@ -72,8 +74,8 @@ function replaceVariablesInDocx(string $filePath, array $vars): string {
     $phpWord = WordIOFactory::load($filePath);
     foreach ($phpWord->getSections() as $section) {
         foreach ($section->getElements() as $element) {
-            if (method_exists($element, 'setText')) {
-                $newText = $element->getTextContent();
+            if (method_exists($element, 'setText') && method_exists($element, 'getText')) {
+                $newText = (string) $element->getText();
                 foreach ($vars as $key => $value) {
                     $newText = str_replace('{' . $key . '}', $value, $newText);
                 }
@@ -82,7 +84,7 @@ function replaceVariablesInDocx(string $filePath, array $vars): string {
         }
     }
     $tempFile = tempnam(sys_get_temp_dir(), 'tpl_') . '.docx';
-    $writer = WordIOFactory::createWriter($phpWord);
+    $writer = WordIOFactory::createWriter($phpWord, 'Word2007');
     $writer->save($tempFile);
     return $tempFile;
 }
@@ -103,7 +105,7 @@ function replaceVariablesInXlsx(string $filePath, array $vars): string {
         }
     }
     $tempFile = tempnam(sys_get_temp_dir(), 'tpl_') . '.xlsx';
-    $writer = ExcelIOFactory::createWriter($spreadsheet);
+    $writer = ExcelIOFactory::createWriter($spreadsheet, 'Xlsx');
     $writer->save($tempFile);
     return $tempFile;
 }
