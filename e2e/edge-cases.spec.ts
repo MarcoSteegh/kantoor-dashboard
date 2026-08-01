@@ -138,6 +138,27 @@ test.describe('Edge Cases — Netwerkfouten', () => {
     await page.click('.main-tab[data-mode="dossiers"]');
     await page.waitForSelector('#view-kanban', { state: 'visible', timeout: 10_000 });
 
+    // Maak eerst een test-taak aan via API
+    const taskId = await page.evaluate(async () => {
+      const r = await fetch('/kantoor-dashboard/api/tasks.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'E2E-edge-delete', dossier_id: 'E2E-TEST', deadline: '2026-12-31', status: 'In voorbereiding' })
+      });
+      const j = await r.json();
+      return j.ok ? j.id : null;
+    });
+
+    if (!taskId) {
+      test.skip();
+      return;
+    }
+
+    await page.reload();
+    await page.click('.main-tab[data-mode="dossiers"]');
+    await page.waitForSelector('#view-kanban', { state: 'visible', timeout: 10_000 });
+
+    // Intercepteer DELETE met fout
     await page.route('**/api/tasks.php', route => {
       if (route.request().method() === 'DELETE') {
         route.fulfill({ status: 500, body: JSON.stringify({ error: 'Server error' }) });
@@ -146,17 +167,21 @@ test.describe('Edge Cases — Netwerkfouten', () => {
       }
     });
 
-    const cards = page.locator('.card');
-    const count = await cards.count();
-    if (count === 0) {
+    const e2eCard = page.locator('.card').filter({ hasText: 'E2E-edge-delete' }).first();
+    if (await e2eCard.count() === 0) {
       test.skip();
       return;
     }
 
-    await cards.first().locator('[data-on="delete-task"]').click();
+    await e2eCard.locator('[data-on="delete-task"]').click();
     await page.click('[data-on="confirm-true"]');
 
     await page.waitForTimeout(2000);
+
+    // Opruimen
+    await page.evaluate(async (id) => {
+      await fetch(`/kantoor-dashboard/api/tasks.php?id=${id}`, { method: 'DELETE' });
+    }, taskId);
   });
 });
 

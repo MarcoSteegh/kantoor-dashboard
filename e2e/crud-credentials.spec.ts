@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { login, waitForDashboard, BASE_URL } from './fixtures';
 
+const TEST_PREFIX = 'E2E-';
+
 test.describe('Credentials CRUD', () => {
+  let createdSiteName = '';
+
   test.beforeEach(async ({ page }) => {
     await login(page);
     await waitForDashboard(page);
@@ -9,13 +13,33 @@ test.describe('Credentials CRUD', () => {
     await page.waitForSelector('#view-credentials', { state: 'visible', timeout: 10_000 });
   });
 
+  test.afterEach(async ({ page }) => {
+    // Opruimen: verwijder alleen E2E-testdata via API
+    if (createdSiteName) {
+      await page.evaluate(async (siteName) => {
+        const res = await fetch('/kantoor-dashboard/api/credentials.php?action=list');
+        const json = await res.json();
+        if (!json.ok || !json.data) return;
+        for (const cred of json.data) {
+          if (cred.site_name && cred.site_name.startsWith('E2E-')) {
+            await fetch(`/kantoor-dashboard/api/credentials.php?id=${cred.id}`, { method: 'DELETE' });
+          }
+        }
+      }, createdSiteName);
+      createdSiteName = '';
+    }
+  });
+
   test('nieuwe credential aanmaken', async ({ page }) => {
     await page.click('[data-on="add-credential"]');
     const modal = page.locator('#credential-modal');
     await expect(modal).toBeVisible();
 
-    await page.fill('#credential-site-name', 'E2E Test Site');
-    await page.fill('#credential-username', 'testuser');
+    const suffix = Date.now().toString();
+    createdSiteName = `E2E-${suffix}`;
+
+    await page.fill('#credential-site-name', createdSiteName);
+    await page.fill('#credential-username', `testuser_${suffix}`);
     await page.fill('#credential-password', 'testpass123');
 
     const response = page.waitForResponse(resp => resp.url().includes('/api/credentials.php') && resp.request().method() === 'POST');
@@ -23,19 +47,31 @@ test.describe('Credentials CRUD', () => {
     await response;
 
     await expect(modal).toBeHidden({ timeout: 10_000 });
-    await expect(page.locator('#view-credentials')).toContainText('E2E Test Site');
+    await expect(page.locator('#view-credentials')).toContainText(createdSiteName);
   });
 
   test('credential bewerken', async ({ page }) => {
-    const editBtn = page.locator('[data-on="edit-credential"]').first();
-    const count = await editBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
+    // Maak eerst een test-credential aan
+    const suffix = Date.now().toString();
+    createdSiteName = `E2E-edit-${suffix}`;
 
-    await editBtn.click();
+    await page.click('[data-on="add-credential"]');
     const modal = page.locator('#credential-modal');
+    await expect(modal).toBeVisible();
+
+    await page.fill('#credential-site-name', createdSiteName);
+    await page.fill('#credential-username', `testuser_${suffix}`);
+    await page.fill('#credential-password', 'testpass123');
+
+    const createResponse = page.waitForResponse(resp => resp.url().includes('/api/credentials.php') && resp.request().method() === 'POST');
+    await page.click('[data-on="save-credential"]');
+    await createResponse;
+    await expect(modal).toBeHidden({ timeout: 10_000 });
+
+    // Zoek de E2E-credential en bewerk die
+    const e2eCard = page.locator('.credentials-card').filter({ hasText: createdSiteName }).first();
+    await expect(e2eCard).toBeVisible({ timeout: 5_000 });
+    await e2eCard.locator('[data-on="edit-credential"]').click();
     await expect(modal).toBeVisible();
 
     await page.fill('#credential-notes', 'Bijgewerkt via E2E test');
@@ -44,18 +80,32 @@ test.describe('Credentials CRUD', () => {
     await expect(modal).toBeHidden({ timeout: 10_000 });
   });
 
-  test('credential verwijderen bevestiging via native confirm', async ({ page }) => {
-    const deleteBtn = page.locator('[data-on="delete-credential"]').first();
-    const count = await deleteBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
+  test('credential verwijderen bevestiging', async ({ page }) => {
+    // Maak eerst een test-credential aan
+    const suffix = Date.now().toString();
+    createdSiteName = `E2E-del-${suffix}`;
+
+    await page.click('[data-on="add-credential"]');
+    const modal = page.locator('#credential-modal');
+    await expect(modal).toBeVisible();
+
+    await page.fill('#credential-site-name', createdSiteName);
+    await page.fill('#credential-username', `testuser_${suffix}`);
+    await page.fill('#credential-password', 'testpass123');
+
+    const createResponse = page.waitForResponse(resp => resp.url().includes('/api/credentials.php') && resp.request().method() === 'POST');
+    await page.click('[data-on="save-credential"]');
+    await createResponse;
+    await expect(modal).toBeHidden({ timeout: 10_000 });
+
+    // Verwijder alleen de E2E-credential
+    const e2eCard = page.locator('.credentials-card').filter({ hasText: createdSiteName }).first();
+    await expect(e2eCard).toBeVisible({ timeout: 5_000 });
 
     page.on('dialog', dialog => dialog.accept());
-    await deleteBtn.click();
-
+    await e2eCard.locator('[data-on="delete-credential"]').click();
     await page.waitForTimeout(1000);
+    createdSiteName = ''; // al opgeruimd
   });
 
   test('credential modal sluiten met Escape', async ({ page }) => {
