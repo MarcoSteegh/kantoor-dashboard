@@ -4,11 +4,17 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/log.php';
 
+// Session GC config
+ini_set('session.gc_maxlifetime', (string) 28800);
+ini_set('session.gc_probability', '1');
+ini_set('session.gc_divisor', '100');
+
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'httponly' => true,
         'samesite' => 'Strict',
         'secure' => isset($_SERVER['HTTPS']),
+        'lifetime' => 0,
     ]);
     session_start();
 }
@@ -21,17 +27,55 @@ function getSessionUser(): ?array {
 
     $lastActivity = $_SESSION['last_activity'] ?? 0;
     if (time() - $lastActivity > SESSION_LIFETIME) {
-        $_SESSION = [];
-        session_destroy();
+        destroyCurrentSession();
         return null;
     }
     $_SESSION['last_activity'] = time();
+
+    // Controleer of sessie nog geldig is in active_sessions
+    $sessionId = session_id();
+    $pdo = db();
+    $stmt = $pdo->prepare('SELECT id FROM active_sessions WHERE session_id = ? AND user_id = ?');
+    $stmt->execute([$sessionId, (int)$_SESSION['user_id']]);
+    if (!$stmt->fetch()) {
+        destroyCurrentSession();
+        return null;
+    }
 
     return [
         'id' => (int)$_SESSION['user_id'],
         'role' => $_SESSION['role'] ?? 'medewerker',
         'name' => $_SESSION['user_name'] ?? '',
     ];
+}
+
+function destroyCurrentSession(): void {
+    $sessionId = session_id();
+    if ($sessionId && !empty($_SESSION['user_id'])) {
+        try {
+            $pdo = db();
+            $stmt = $pdo->prepare('DELETE FROM active_sessions WHERE session_id = ?');
+            $stmt->execute([$sessionId]);
+        } catch (\Throwable $e) {
+            error_log('Failed to remove session: ' . $e->getMessage());
+        }
+    }
+    $_SESSION = [];
+    session_destroy();
+}
+
+function registerSession(int $userId): void {
+    $pdo = db();
+    $sessionId = session_id();
+    $ip = getClientIp();
+    $stmt = $pdo->prepare('INSERT INTO active_sessions (user_id, session_id, ip_address) VALUES (?, ?, ?)');
+    $stmt->execute([$userId, $sessionId, $ip]);
+}
+
+function removeAllUserSessions(int $userId): void {
+    $pdo = db();
+    $stmt = $pdo->prepare('DELETE FROM active_sessions WHERE user_id = ?');
+    $stmt->execute([$userId]);
 }
 
 function requireAuth(): array {
@@ -54,11 +98,15 @@ function requireAdmin(): array {
     return $user;
 }
 
-// Rate limiting: max 5 pogingen per IP per 15 minuten
+// Login rate limiting: max 5 pogingen per IP per 15 minuten
 define('RATE_LIMIT_MAX', 5);
-define('RATE_LIMIT_WINDOW', 900); // 15 minuten in seconden
+define('RATE_LIMIT_WINDOW', 900);
 
 function checkRateLimit(string $ip): ?string {
+    if (isLoopbackIp($ip)) {
+        return null;
+    }
+
     $pdo = db();
     $cutoff = date('Y-m-d H:i:s', time() - RATE_LIMIT_WINDOW);
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip_address = ? AND attempted_at >= ?');
@@ -74,6 +122,10 @@ function checkRateLimit(string $ip): ?string {
 }
 
 function recordLoginAttempt(string $ip, string $username, ?int $userId = null): void {
+    if (isLoopbackIp($ip)) {
+        return;
+    }
+
     $pdo = db();
     $stmt = $pdo->prepare('INSERT INTO login_attempts (ip_address, username, user_id) VALUES (?, ?, ?)');
     $stmt->execute([$ip, $username, $userId]);
@@ -94,7 +146,7 @@ function clearLoginAttemptsForUser(int $userId): void {
 
 function checkAccountLockout(int $userId): ?string {
     $pdo = db();
-    $cutoff = date('Y-m-d H:i:s', time() - 1800); // 30 minuten
+    $cutoff = date('Y-m-d H:i:s', time() - 1800);
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE user_id = ? AND attempted_at >= ?');
     $stmt->execute([$userId, $cutoff]);
     $count = (int)$stmt->fetchColumn();
@@ -106,10 +158,15 @@ function checkAccountLockout(int $userId): ?string {
 }
 
 function cleanupOldRecords(PDO $pdo, string $table): void {
-    $allowed = ['login_attempts', 'audit_log', 'api_requests'];
+    $allowed = ['login_attempts', 'audit_log', 'api_requests', 'ip_requests', 'active_sessions'];
     if (!in_array($table, $allowed, true)) return;
     $cutoff = date('Y-m-d H:i:s', strtotime('-'.CLEANUP_RETENTION.' days'));
-    $col = $table === 'login_attempts' ? 'attempted_at' : ($table === 'api_requests' ? 'requested_at' : 'created_at');
+    $col = match($table) {
+        'login_attempts' => 'attempted_at',
+        'api_requests', 'ip_requests' => 'requested_at',
+        'active_sessions' => 'created_at',
+        default => 'created_at',
+    };
     $stmt = $pdo->prepare("DELETE FROM $table WHERE $col < ?");
     $stmt->execute([$cutoff]);
 }
@@ -135,6 +192,10 @@ define('API_RATE_LIMIT_MAX', 30);
 define('API_RATE_LIMIT_WINDOW', 60);
 
 function checkApiRateLimit(int $userId): ?string {
+    if (isLoopbackIp(getClientIp())) {
+        return null;
+    }
+
     $pdo = db();
     cleanupOldRecords($pdo, 'api_requests');
     $cutoff = date('Y-m-d H:i:s', time() - API_RATE_LIMIT_WINDOW);
@@ -149,8 +210,80 @@ function checkApiRateLimit(int $userId): ?string {
 }
 
 function recordApiRequest(int $userId): void {
+    if (isLoopbackIp(getClientIp())) {
+        return;
+    }
+
     $pdo = db();
     $stmt = $pdo->prepare('INSERT INTO api_requests (user_id) VALUES (?)');
     $stmt->execute([$userId]);
     cleanupOldRecords($pdo, 'api_requests');
+}
+
+// Globale IP rate limiting: max 100 requests per IP per minuut (ongeacht authenticatie)
+define('IP_RATE_LIMIT_MAX', 100);
+define('IP_RATE_LIMIT_WINDOW', 60);
+
+function isLoopbackIp(string $ip): bool {
+    return $ip === '127.0.0.1'
+        || $ip === '::1'
+        || str_starts_with($ip, '::ffff:127.0.0.1');
+}
+
+function checkIpRateLimit(string $ip): ?string {
+    if (isLoopbackIp($ip)) {
+        return null;
+    }
+
+    $pdo = db();
+    cleanupOldRecords($pdo, 'ip_requests');
+    $cutoff = date('Y-m-d H:i:s', time() - IP_RATE_LIMIT_WINDOW);
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM ip_requests WHERE ip_address = ? AND requested_at >= ?');
+    $stmt->execute([$ip, $cutoff]);
+    $count = (int)$stmt->fetchColumn();
+    if ($count >= IP_RATE_LIMIT_MAX) {
+        logAudit($pdo, 'rate_limit', 'ip', null, "IP $ip geblokkeerd na $count verzoeken");
+        return 'Te veel verzoeken vanaf dit IP-adres. Probeer het over een minuut opnieuw.';
+    }
+    return null;
+}
+
+function recordIpRequest(string $ip): void {
+    if (isLoopbackIp($ip)) {
+        return;
+    }
+
+    $pdo = db();
+    $stmt = $pdo->prepare('INSERT INTO ip_requests (ip_address) VALUES (?)');
+    $stmt->execute([$ip]);
+}
+
+// Upload rate limiting: max 5 uploads per gebruiker per 5 minuten
+define('UPLOAD_RATE_LIMIT_MAX', 5);
+define('UPLOAD_RATE_LIMIT_WINDOW', 300);
+
+function checkUploadRateLimit(int $userId): ?string {
+    if (isLoopbackIp(getClientIp())) {
+        return null;
+    }
+
+    $pdo = db();
+    $cutoff = date('Y-m-d H:i:s', time() - UPLOAD_RATE_LIMIT_WINDOW);
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM api_requests WHERE user_id = ? AND requested_at >= ? AND action LIKE "upload:%"');
+    $stmt->execute([$userId, $cutoff]);
+    $count = (int)$stmt->fetchColumn();
+    if ($count >= UPLOAD_RATE_LIMIT_MAX) {
+        return 'Te veel uploads. Probeer het over ' . ceil(UPLOAD_RATE_LIMIT_WINDOW / 60) . ' minuten opnieuw.';
+    }
+    return null;
+}
+
+function recordUploadRequest(int $userId, string $type): void {
+    if (isLoopbackIp(getClientIp())) {
+        return;
+    }
+
+    $pdo = db();
+    $stmt = $pdo->prepare('INSERT INTO api_requests (user_id, action) VALUES (?, ?)');
+    $stmt->execute([$userId, "upload:$type"]);
 }

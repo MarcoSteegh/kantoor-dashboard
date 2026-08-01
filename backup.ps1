@@ -2,10 +2,26 @@
 # .SYNOPSIS
 #   Maakt een MySQL-dump van de kantoor_dashboard database.
 #   Aanroepen via: pwsh backup.ps1
-#   Instellen in Taakplanner: dagelijks herhalen.
+#   Of schedule via: pwsh backup.ps1 -Schedule
+# .PARAMETER Schedule
+#   Maakt een Windows Task Scheduler taak voor dagelijkse backup om 23:00
+
+param(
+    [switch]$Schedule
+)
 
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path $PSCommandPath -Parent
+
+if ($Schedule) {
+    $taskName = "KantoorDashboard_Backup"
+    $action = New-ScheduledTaskAction -Execute "pwsh" -Argument "-File `"$PSCommandPath`""
+    $trigger = New-ScheduledTaskTrigger -Daily -At "23:00"
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force
+    Write-Output "Taak '$taskName' aangemaakt. Draait dagelijks om 23:00."
+    exit 0
+}
 
 # Lees .env
 $envFile = Join-Path $scriptDir '.env'

@@ -184,7 +184,7 @@ Backups bevatten `password_hash` waarden in plaintext. Berg backupbestanden veil
 | Maatregel | Beschrijving |
 |---|---|
 | CSRF | Token per sessie, gevalideerd op alle mutating requests |
-| Rate limiting | Login: 10 pogingen per IP per 30 min; API: 30 muterende requests per gebruiker per minuut |
+| Rate limiting | Login: 5 pogingen per IP per 15 min; API: 30 muterende requests per gebruiker per minuut; globaal IP-limit: 100 requests per minuut |
 | Account lockout | Na 10 mislukte pogingen in 30 min: geblokkeerd |
 | Session | `httponly`, `samesite=Strict`, `secure` bij HTTPS, 8 uur timeout |
 | Wachtwoorden | Min 10 tekens, hoofdletter, cijfer, common password blacklist |
@@ -214,6 +214,16 @@ npm run test:e2e  # Playwright E2E tests (50)
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump
 ```
+
+### Lokale E2E-stabiliteit (localhost)
+
+Om lokale test-runs stabiel te houden op `localhost`/`127.0.0.1`/`::1` zijn een paar safeguards toegevoegd:
+
+- Rate-limits voor login/API/IP/upload worden op loopback-IP's overgeslagen.
+- Bij login op loopback worden bestaande sessies van dezelfde gebruiker niet geforceerd verwijderd (voorkomt dat parallel Playwright-workers elkaar uitloggen).
+- In `api/sse.php` wordt na authenticatie direct `session_write_close()` gedaan, zodat een open SSE-verbinding geen andere API-calls blokkeert.
+
+Deze uitzonderingen gelden alleen voor loopback-verkeer. In productie (niet-loopback) blijven de normale limieten en sessieregels actief.
 
 ## Deploy
 

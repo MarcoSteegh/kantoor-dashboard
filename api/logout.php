@@ -8,7 +8,9 @@ require_once __DIR__ . '/auth.php';
 handleApiRequest(function($method, $query, $body) {
     if ($method !== 'POST') return error('Methode niet toegestaan.');
 
-    $_SESSION = [];
+    // Verwijder sessie uit active_sessions
+    destroyCurrentSession();
+
     if (ini_get('session.use_cookies')) {
         $params = session_get_cookie_params();
         setcookie(session_name(), '', time() - 42000,
@@ -16,7 +18,6 @@ handleApiRequest(function($method, $query, $body) {
             $params['secure'], $params['httponly']
         );
     }
-    session_destroy();
 
     return ok();
 }, true);

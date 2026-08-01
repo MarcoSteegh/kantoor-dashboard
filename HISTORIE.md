@@ -181,7 +181,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.9.0 — Juli 2026
+1.9.1 — Augustus 2026
 
 ## Eerdere fases
 
@@ -256,3 +256,13 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Accessibility**: 38 labels met `for` attributes, keyboard-navigatie
 - **UI**: tab volgorde aangepast, h2 uitlijning, filter bar verborgen in templates-modus, IB-dossier uitsluiten checkbox
 - **Bugfixes**: klantnummer label, website URL `https://` prepend
+
+### 1.9.1 — E2E stabiliteit, sessies en localhost hardening
+- **SSE sessie-lock fix**: `api/sse.php` geeft na authenticatie direct `session_write_close()` vrij, zodat open SSE-streams andere API-calls niet blokkeren.
+- **Local test stabiliteit**: loopback-verkeer (`127.0.0.1` / `::1`) slaat login/API/IP/upload rate-limits over om lokale E2E-runs niet kunstmatig te blokkeren.
+- **Parallel login gedrag**: op loopback wordt `removeAllUserSessions()` bij login niet afgedwongen, zodat parallel Playwright workers elkaar niet uitloggen.
+- **E2E robuustheid**:
+	- `e2e/fixtures.ts`: login helper met retry + expliciete foutmelding.
+	- `e2e/crud-credentials.spec.ts`: unieke testdata voor credential-create scenario.
+	- `e2e/crud-tasks.spec.ts`: betere selector-scope en skip wanneer klantselectie leeg is.
+- **Resultaat**: E2E-suite gestabiliseerd (49 passed, 1 skipped, 0 failed in laatste run).

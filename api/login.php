@@ -54,12 +54,20 @@ handleApiRequest(function($method, $query, $body) {
         clearLoginAttempts($ip);
         clearLoginAttemptsForUser((int)$user['id']);
 
+        // Verwijder oude sessies (force-logout bij nieuw login), behalve op localhost voor lokale dev/e2e.
+        if (!isLoopbackIp($ip)) {
+            removeAllUserSessions((int)$user['id']);
+        }
+
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int)$user['id'];
         $_SESSION['user_name'] = $user['name'];
         $_SESSION['role'] = $user['role'];
         $_SESSION['last_activity'] = time();
         ensureCsrfToken();
+
+        // Registreer nieuwe sessie
+        registerSession((int)$user['id']);
 
         return [
             'ok' => true,

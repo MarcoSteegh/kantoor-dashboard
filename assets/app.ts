@@ -21,6 +21,7 @@ import { initMappenstructuur, handleFolderPick, handleFolderGenerate, handleFold
 import { initTemplates, openUploadModal, saveTemplate, openGenerateModal, downloadGenerated, deleteTemplate, loadTemplates } from './templates.ts';
 import { exportPlanning, exportClients } from './export.ts';
 import { checkDeadlines } from './notifications.ts';
+import { resetSSE, stopSSE } from './sse.ts';
 
 declare global {
   interface Window {
@@ -204,6 +205,7 @@ window.resolveConfirm = resolveConfirm;
 setOnLogin(async () => {
   await refreshAll();
   checkDeadlines();
+  resetSSE();
 });
 
 (function init(): void {
@@ -314,7 +316,7 @@ setOnLogin(async () => {
       switch (action) {
         case 'about': openAboutModal(); break;
         case 'audit': openAuditModal(); break;
-        case 'logout': logout(); break;
+        case 'logout': stopSSE(); logout(); break;
         case 'new-dossier': openModal(); break;
         case 'users': openUsersModal(); break;
         case 'toggle-filters': {

@@ -150,6 +150,14 @@ handleApiRequest(function ($method, $query, $body) {
     }
 
     if ($method === 'POST' && isset($_FILES['template_file'])) {
+        // Upload rate limiting
+        $uploadErr = checkUploadRateLimit($user['id']);
+        if ($uploadErr) {
+            http_response_code(429);
+            header('Retry-After: 300');
+            return error($uploadErr);
+        }
+
         $file = $_FILES['template_file'];
         if ($file['error'] !== UPLOAD_ERR_OK) {
             return error('Bestand niet geüpload.');

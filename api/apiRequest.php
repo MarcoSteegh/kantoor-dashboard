@@ -23,7 +23,10 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; worker-src blob:; connect-src 'self' ws: wss:");
+    header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; worker-src blob:; connect-src 'self' http: https: ws: wss:");
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
 
     try {
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -48,20 +51,31 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
             }
         }
 
+        // Globale IP rate limiting (ongeacht authenticatie)
+        require_once __DIR__ . '/auth.php';
+        $clientIp = getClientIp();
+        $ipErr = checkIpRateLimit($clientIp);
+        if ($ipErr) {
+            http_response_code(429);
+            header('Retry-After: 60');
+            echo json_encode(['ok' => false, 'error' => $ipErr]);
+            exit;
+        }
+        recordIpRequest($clientIp);
+
         // CSRF-check voor muterende requests (behalve login/logout)
         if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) && !$skipCsrf) {
-            require_once __DIR__ . '/auth.php';
             requireCsrfToken();
         }
 
         // Rate limiting op muterende requests
         if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
-            require_once __DIR__ . '/auth.php';
             $sessionUser = getSessionUser();
             if ($sessionUser) {
                 $rateErr = checkApiRateLimit($sessionUser['id']);
                 if ($rateErr) {
                     http_response_code(429);
+                    header('Retry-After: 60');
                     echo json_encode(['ok' => false, 'error' => $rateErr]);
                     exit;
                 }

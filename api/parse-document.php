@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// api/parse-document.php — Upload en parse PDF/Word documenten naar inloggegevens
+// api/parse-document.php — Upload en parse PDF/Word/Excel/CSV documenten naar inloggegevens
 
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/db.php';
@@ -10,6 +10,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 use Smalot\PdfParser\Parser;
 use PhpOffice\PhpWord\IOFactory;
+use PhpOffice\PhpSpreadsheet\IOFactory as SpreadsheetIOFactory;
 
 handleApiRequest(function ($method, $query, $body) {
     try {
@@ -17,6 +18,14 @@ handleApiRequest(function ($method, $query, $body) {
 
         if ($method !== 'POST') {
             return error('Alleen POST wordt ondersteund.');
+        }
+
+        // Upload rate limiting
+        $uploadErr = checkUploadRateLimit($user['id']);
+        if ($uploadErr) {
+            http_response_code(429);
+            header('Retry-After: 300');
+            return error($uploadErr);
         }
 
         if (empty($_FILES['document'])) {
@@ -28,15 +37,34 @@ handleApiRequest(function ($method, $query, $body) {
             return error('Upload fout: ' . $file['error']);
         }
 
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $allowed = ['pdf', 'docx'];
-        if (!in_array($ext, $allowed, true)) {
-            return error('Alleen PDF en DOCX worden ondersteund.');
-        }
-
         $maxSize = 10 * 1024 * 1024; // 10MB
         if ($file['size'] > $maxSize) {
             return error('Bestand te groot (max 10MB).');
+        }
+
+        // MIME-type check via finfo (magic bytes, niet alleen extensie)
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mimeType = $finfo->file($file['tmp_name']);
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+
+        $allowedMimes = [
+            'pdf'  => 'application/pdf',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'csv'  => 'text/csv',
+        ];
+
+        $allowedExts = array_keys($allowedMimes);
+
+        if (!in_array($ext, $allowedExts, true)) {
+            return error('Alleen PDF, DOCX, XLSX en CSV worden ondersteund.');
+        }
+
+        // MIME-check: sta ook lege/ongewone MIME toe als extensie klopt
+        $expectedMime = $allowedMimes[$ext];
+        if ($mimeType !== 'application/octet-stream' && $mimeType !== $expectedMime) {
+            // Waarschuw maar blokkeer niet — sommige tools produceren alternatieve MIME types
+            error_log("MIME mismatch: ext=$ext, expected=$expectedMime, got=$mimeType");
         }
 
         $text = '';
@@ -49,11 +77,32 @@ handleApiRequest(function ($method, $query, $body) {
                 return error('DOCX parsen vereist de zip-extensie. Neem contact op met de beheerder.');
             }
             $phpWord = IOFactory::load($file['tmp_name']);
-            $text = '';
             foreach ($phpWord->getSections() as $section) {
                 foreach ($section->getElements() as $element) {
                     $text .= extractTextFromElement($element);
                 }
+            }
+        } elseif ($ext === 'xlsx') {
+            $spreadsheet = SpreadsheetIOFactory::load($file['tmp_name']);
+            foreach ($spreadsheet->getAllSheets() as $sheet) {
+                foreach ($sheet->getRowIterator() as $row) {
+                    foreach ($row->getCellIterator() as $cell) {
+                        $val = $cell->getValue();
+                        if (is_string($val)) {
+                            $text .= $val . "\n";
+                        } elseif ($val !== null) {
+                            $text .= (string)$val . "\n";
+                        }
+                    }
+                }
+            }
+        } elseif ($ext === 'csv') {
+            $handle = fopen($file['tmp_name'], 'r');
+            if ($handle !== false) {
+                while (($row = fgetcsv($handle)) !== false) {
+                    $text .= implode("\t", $row) . "\n";
+                }
+                fclose($handle);
             }
         }
 
@@ -72,27 +121,23 @@ handleApiRequest(function ($method, $query, $body) {
         ]);
     } catch (\Throwable $e) {
         error_log('Parse document fout: ' . $e->getMessage());
-        return error('Fout bij verwerken document: ' . $e->getMessage());
+        return error('Kon document niet verwerken. Controleer of het bestand niet beschadigd is.');
     }
 });
 
 /**
  * Extraheert mogelijke inloggegevens uit ruwe tekst.
- * Zoekt naar patronen: e-mail-adressen + bijbehorende wachtwoorden.
  */
 function extractCredentials(string $text): array {
     $entries = [];
     $lines = explode("\n", $text);
 
-    // Patroon 1: E-mail adressen vinden
     $emailPattern = '/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/';
-    // Patroon 2: "wachtwoord" of "password" gevolgd door waarde
     $passwordPatterns = [
         '/(?:wachtwoord|password|passwd|pwd|pass)\s*[:=]\s*(.+)/i',
         '/(?:wachtwoord|password|passwd|pwd|pass)\s+(.+)/i',
     ];
 
-    // Methode 1: Zoek e-mailadressen en bijbehorende wachtwoorden
     for ($i = 0; $i < count($lines); $i++) {
         $line = trim($lines[$i]);
         if ($line === '') continue;
@@ -101,14 +146,12 @@ function extractCredentials(string $text): array {
             $email = $emailMatch[0];
             $siteName = extractSiteFromEmail($email);
 
-            // Zoek wachtwoord op dezelfde regel of de volgende regels
             $password = null;
             if (preg_match($passwordPatterns[0], $line, $pwMatch)) {
                 $password = trim($pwMatch[1]);
             } elseif (preg_match($passwordPatterns[1], $line, $pwMatch)) {
                 $password = trim($pwMatch[1]);
             } else {
-                // Zoek in de volgende 3 regels
                 for ($j = $i + 1; $j < min($i + 4, count($lines)); $j++) {
                     $nextLine = trim($lines[$j]);
                     if (preg_match($passwordPatterns[0], $nextLine, $pwMatch)) {
@@ -119,7 +162,6 @@ function extractCredentials(string $text): array {
                         $password = trim($pwMatch[1]);
                         break;
                     }
-                    // Stop als we een nieuwe e-mail tegenkomen
                     if (preg_match($emailPattern, $nextLine)) break;
                 }
             }
@@ -132,7 +174,6 @@ function extractCredentials(string $text): array {
         }
     }
 
-    // Methode 2: Zoek "gebruikersnaam: X" patronen zonder e-mail
     if (empty($entries)) {
         $usernamePatterns = [
             '/(?:gebruikersnaam|username|user|login|account)\s*[:=]\s*(.+)/i',
@@ -146,7 +187,6 @@ function extractCredentials(string $text): array {
                     $username = trim($userMatch[1]);
                     $password = null;
 
-                    // Zoek wachtwoord
                     for ($j = $i + 1; $j < min($i + 4, count($lines)); $j++) {
                         $nextLine = trim($lines[$j]);
                         if (preg_match($passwordPatterns[0], $nextLine, $pwMatch)) {
@@ -170,7 +210,6 @@ function extractCredentials(string $text): array {
         }
     }
 
-    // Dubbele entries verwijderen op basis van username
     $seen = [];
     $unique = [];
     foreach ($entries as $entry) {
@@ -184,24 +223,15 @@ function extractCredentials(string $text): array {
     return $unique;
 }
 
-/**
- * Haalt een site-naam uit een e-mailadres.
- */
 function extractSiteFromEmail(string $email): string {
     $parts = explode('@', $email);
     if (count($parts) !== 2) return 'Onbekend';
     $domain = $parts[1];
-    // Verwijder www. prefix
     $domain = preg_replace('/^www\./', '', $domain);
-    // Verwijder extensie
     $name = explode('.', $domain)[0];
-    // Capitalize
     return ucfirst($name);
 }
 
-/**
- * Recursief tekst extraheren uit PhpWord elementen.
- */
 function extractTextFromElement($element): string {
     $text = '';
     if (method_exists($element, 'getText')) {

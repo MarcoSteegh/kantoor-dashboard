@@ -1,0 +1,94 @@
+// assets/sse.ts — Server-Sent Events client voor realtime updates
+import { API_BASE } from './config.ts';
+import { refreshAll } from './app.ts';
+
+let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectAttempts = 0;
+let stopped = false;
+const MAX_RECONNECT = 10;
+const BASE_DELAY = 2000;
+
+export function startSSE(): void {
+  if (eventSource || stopped) return;
+
+  eventSource = new EventSource(`${API_BASE}/api/sse.php`);
+  reconnectAttempts = 0;
+
+  eventSource.addEventListener('connected', () => {
+    reconnectAttempts = 0;
+  });
+
+  eventSource.addEventListener('tasks_updated', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      console.log('[SSE] Tasks updated by:', data.triggered_by);
+      refreshAll();
+    } catch {
+      // ignore
+    }
+  });
+
+  eventSource.addEventListener('planning_updated', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      console.log('[SSE] Planning updated by:', data.triggered_by);
+      refreshAll();
+    } catch {
+      // ignore
+    }
+  });
+
+  eventSource.addEventListener('keepalive', () => {
+    // heartbeat
+  });
+
+  eventSource.addEventListener('error', () => {
+    // Server-side auth fout — stop met reconnecten
+    stopSSE();
+    stopped = true;
+  });
+
+  eventSource.addEventListener('timeout', () => {
+    stopSSE();
+  });
+
+  eventSource.onerror = () => {
+    if (!eventSource || eventSource.readyState === EventSource.CLOSED) {
+      stopSSE();
+      return;
+    }
+    stopSSE();
+    scheduleReconnect();
+  };
+}
+
+export function stopSSE(): void {
+  stopped = true;
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
+export function resetSSE(): void {
+  stopped = false;
+  reconnectAttempts = 0;
+  startSSE();
+}
+
+function scheduleReconnect(): void {
+  if (reconnectAttempts >= MAX_RECONNECT) return;
+
+  const delay = Math.min(BASE_DELAY * Math.pow(2, reconnectAttempts), 30000);
+  reconnectAttempts++;
+
+  reconnectTimer = setTimeout(() => {
+    stopped = false;
+    startSSE();
+  }, delay);
+}

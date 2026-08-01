@@ -70,6 +70,7 @@ async function loadTemplates(): Promise<void> {
     const json = await res.json();
     if (json.ok && json.data) {
       templates = json.data as FolderTemplates;
+      updatePreview();
     }
   } catch {
     showNotice('Templates konden niet geladen worden.', 'error');

@@ -45,6 +45,15 @@ try {
         exit(1);
     }
 
+    // Verwijder alle sessies voor deze gebruiker na wachtwoord wijziging
+    $userIdStmt = $pdo->prepare('SELECT id FROM users WHERE name = ?');
+    $userIdStmt->execute([$name]);
+    $userId = $userIdStmt->fetchColumn();
+    if ($userId) {
+        $delStmt = $pdo->prepare('DELETE FROM active_sessions WHERE user_id = ?');
+        $delStmt->execute([(int)$userId]);
+    }
+
     echo "Wachtwoord ingesteld voor '$name'" . ($role ? " (rol: $role)" : '') . ".\n";
 } catch (Exception $e) {
     echo "Fout: " . $e->getMessage() . "\n";
