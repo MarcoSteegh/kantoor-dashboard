@@ -42,12 +42,13 @@ $startTime = time();
 
 $pdo = db();
 $lastCheck = time();
+$lastDeadlineCheck = 0;
 
 // Haal laatste known timestamps op
 $lastTaskUpdate = getLastUpdate($pdo, 'tasks');
 $lastPlanningUpdate = getLastUpdate($pdo, 'planning_items');
 
-sendEvent('connected', ['message' => 'SSE verbinding gestaakt', 'userId' => $user['id']]);
+sendEvent('connected', ['message' => 'SSE verbinding gestart', 'userId' => $user['id']]);
 
 while (true) {
     if (connection_aborted()) break;
@@ -76,6 +77,15 @@ while (true) {
             'triggered_by' => getLastModifier($pdo, 'planning_items'),
         ]);
         $lastPlanningUpdate = $currentPlanningUpdate;
+    }
+
+    // Deadline-notificaties: elke 60 seconden checken
+    if ($now - $lastDeadlineCheck >= 60) {
+        $notifications = getDeadlineNotifications($pdo, (int)$user['id']);
+        if (!empty($notifications)) {
+            sendEvent('notifications', ['notifications' => $notifications]);
+        }
+        $lastDeadlineCheck = $now;
     }
 
     // Stuur keepalive elke interval
@@ -110,10 +120,72 @@ function getLastUpdate(PDO $pdo, string $table): string {
 function getLastModifier(PDO $pdo, string $table): ?string {
     $allowed = ['tasks', 'planning_items'];
     if (!in_array($table, $allowed, true)) return null;
-    $stmt = $pdo->query("SELECT updated_by FROM $table WHERE updated_at = (SELECT MAX(updated_at) FROM $table)");
+    $col = $table === 'tasks' ? 'user_id' : 'user_id';
+    $stmt = $pdo->query("SELECT $col FROM $table WHERE updated_at = (SELECT MAX(updated_at) FROM $table)");
     $userId = $stmt->fetchColumn();
     if ($userId === false || $userId === null) return null;
     $userStmt = $pdo->prepare('SELECT name FROM users WHERE id = ?');
     $userStmt->execute([(int)$userId]);
     return $userStmt->fetchColumn() ?: null;
+}
+
+function getDeadlineNotifications(PDO $pdo, int $userId): array {
+    $notifications = [];
+    $today = date('Y-m-d');
+
+    // Verlopen deadlines (eigen taken, niet afgerond)
+    $stmt = $pdo->prepare('SELECT id, title, deadline FROM tasks WHERE user_id = ? AND status != ? AND deadline < ? ORDER BY deadline ASC LIMIT 5');
+    $stmt->execute([$userId, 'Afgerond', $today]);
+    $overdue = $stmt->fetchAll();
+    if (!empty($overdue)) {
+        $notifications[] = [
+            'type' => 'overdue',
+            'message' => count($overdue) . ' taak' . (count($overdue) === 1 ? '' : 'en') . ' verlopen!',
+            'count' => count($overdue),
+            'tasks' => array_map(fn($t) => ['id' => (int)$t['id'], 'title' => $t['title'], 'deadline' => $t['deadline']], $overdue),
+        ];
+    }
+
+    // Deadlines vandaag
+    $stmt = $pdo->prepare('SELECT id, title, deadline FROM tasks WHERE user_id = ? AND status != ? AND deadline = ? LIMIT 5');
+    $stmt->execute([$userId, 'Afgerond', $today]);
+    $todayTasks = $stmt->fetchAll();
+    if (!empty($todayTasks)) {
+        $notifications[] = [
+            'type' => 'today',
+            'message' => count($todayTasks) . ' taak' . (count($todayTasks) === 1 ? '' : 'en') . ' deadline vandaag.',
+            'count' => count($todayTasks),
+            'tasks' => array_map(fn($t) => ['id' => (int)$t['id'], 'title' => $t['title']], $todayTasks),
+        ];
+    }
+
+    // Deadlines morgen
+    $tomorrow = date('Y-m-d', strtotime('+1 day'));
+    $stmt = $pdo->prepare('SELECT id, title, deadline FROM tasks WHERE user_id = ? AND status != ? AND deadline = ? LIMIT 5');
+    $stmt->execute([$userId, 'Afgerond', $tomorrow]);
+    $tomorrowTasks = $stmt->fetchAll();
+    if (!empty($tomorrowTasks)) {
+        $notifications[] = [
+            'type' => 'tomorrow',
+            'message' => count($tomorrowTasks) . ' taak' . (count($tomorrowTasks) === 1 ? '' : 'en') . ' deadline morgen.',
+            'count' => count($tomorrowTasks),
+            'tasks' => array_map(fn($t) => ['id' => (int)$t['id'], 'title' => $t['title']], $tomorrowTasks),
+        ];
+    }
+
+    // Deadlines deze week
+    $nextWeek = date('Y-m-d', strtotime('+7 days'));
+    $stmt = $pdo->prepare('SELECT id, title, deadline FROM tasks WHERE user_id = ? AND status != ? AND deadline > ? AND deadline <= ? ORDER BY deadline ASC LIMIT 10');
+    $stmt->execute([$userId, 'Afgerond', $tomorrow, $nextWeek]);
+    $weekTasks = $stmt->fetchAll();
+    if (!empty($weekTasks)) {
+        $notifications[] = [
+            'type' => 'this_week',
+            'message' => count($weekTasks) . ' taak' . (count($weekTasks) === 1 ? '' : 'en') . ' deze week.',
+            'count' => count($weekTasks),
+            'tasks' => array_map(fn($t) => ['id' => (int)$t['id'], 'title' => $t['title'], 'deadline' => $t['deadline']], $weekTasks),
+        ];
+    }
+
+    return $notifications;
 }

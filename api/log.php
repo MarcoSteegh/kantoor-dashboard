@@ -30,8 +30,8 @@ function getClientIp(): string {
     return $remoteAddr;
 }
 
-function logAudit(PDO $pdo, string $action, string $entityType, ?int $entityId, string $summary): void {
+function logAudit(PDO $pdo, string $action, string $entityType, ?int $entityId, string $summary, ?int $userId = null): void {
     $ip = getClientIp() ?: null;
-    $stmt = $pdo->prepare('INSERT INTO audit_log (action, entity_type, entity_id, summary, ip_address) VALUES (?, ?, ?, ?, ?)');
-    $stmt->execute([$action, $entityType, $entityId, $summary, $ip]);
+    $stmt = $pdo->prepare('INSERT INTO audit_log (action, entity_type, entity_id, user_id, summary, ip_address) VALUES (?, ?, ?, ?, ?, ?)');
+    $stmt->execute([$action, $entityType, $entityId, $userId, $summary, $ip]);
 }

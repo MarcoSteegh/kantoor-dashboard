@@ -100,7 +100,7 @@ function runSync(PDO $pdo, array $user): array {
         finishSyncLog($pdo, $syncLogId, 'completed', $recordsFetched, $recordsCreated, $recordsUpdated, $recordsDeactivated);
 
         logAudit($pdo, 'simplicate_sync', 'sync_log', $syncLogId,
-            "Sync voltooid: $recordsFetched opgehaald, $recordsCreated aangemaakt, $recordsUpdated bijgewerkt, $recordsDeactivated gedeactiveerd");
+            "Sync voltooid: $recordsFetched opgehaald, $recordsCreated aangemaakt, $recordsUpdated bijgewerkt, $recordsDeactivated gedeactiveerd", (int)$user['id']);
 
         return ok([
             'sync_log_id' => $syncLogId,
@@ -112,7 +112,7 @@ function runSync(PDO $pdo, array $user): array {
 
     } catch (\Exception $e) {
         finishSyncLog($pdo, $syncLogId, 'failed', $recordsFetched, $recordsCreated, $recordsUpdated, $recordsDeactivated, $e->getMessage());
-        logAudit($pdo, 'simplicate_sync_failed', 'sync_log', $syncLogId, $e->getMessage());
+        logAudit($pdo, 'simplicate_sync_failed', 'sync_log', $syncLogId, $e->getMessage(), (int)$user['id']);
         return error('Synchronisatie mislukt: ' . $e->getMessage());
     }
 }

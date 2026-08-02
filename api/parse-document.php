@@ -112,7 +112,7 @@ handleApiRequest(function ($method, $query, $body) {
 
         $entries = extractCredentials($text);
 
-        logAudit(db(), 'parse', 'document', null, "Document '{$file['name']}' geparsed, " . count($entries) . " entries gevonden");
+        logAudit(db(), 'parse', 'document', null, "Document '{$file['name']}' geparsed, " . count($entries) . " entries gevonden", (int)$user['id']);
 
         return ok([
             'entries' => $entries,

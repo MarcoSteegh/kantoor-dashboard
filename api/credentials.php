@@ -102,7 +102,7 @@ handleApiRequest(function ($method, $query, $body) {
             $stmt->execute([$siteName, $url, $username, $encrypted, $category, $notes, $user['id']]);
             $id = (int) $pdo->lastInsertId();
 
-            logAudit($pdo, 'create', 'credential', $id, "Inlog '$siteName' aangemaakt");
+            logAudit($pdo, 'create', 'credential', $id, "Inlog '$siteName' aangemaakt", (int)$user['id']);
 
             return ok([
                 'id' => $id,
@@ -144,7 +144,7 @@ handleApiRequest(function ($method, $query, $body) {
                 $stmt->execute([$siteName, $url, $username, $category, $notes, $id]);
             }
 
-            logAudit($pdo, 'update', 'credential', $id, "Inlog '$siteName' bijgewerkt");
+            logAudit($pdo, 'update', 'credential', $id, "Inlog '$siteName' bijgewerkt", (int)$user['id']);
 
             return ok([
                 'id' => $id,
@@ -169,7 +169,7 @@ handleApiRequest(function ($method, $query, $body) {
             $stmt = $pdo->prepare('DELETE FROM credentials WHERE id = ?');
             $stmt->execute([$id]);
 
-            logAudit($pdo, 'delete', 'credential', $id, "Inlog '" . $row['site_name'] . "' verwijderd");
+            logAudit($pdo, 'delete', 'credential', $id, "Inlog '" . $row['site_name'] . "' verwijderd", (int)$user['id']);
 
             return ok();
         }

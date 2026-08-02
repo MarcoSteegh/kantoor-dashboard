@@ -17,7 +17,7 @@ handleApiRequest(function($method, $query, $body) {
         }
 
         if ($method === 'POST') {
-            requireAdmin();
+            $admin = requireAdmin();
 
             $extension = trim($body['extension'] ?? '');
 
@@ -36,13 +36,13 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute([$name, $passwordHash, $role, $extension ?: null]);
             $userId = (int)$pdo->lastInsertId();
 
-            logAudit($pdo, 'create', 'user', $userId, "Gebruiker '$name' ($role) toegevoegd");
+            logAudit($pdo, 'create', 'user', $userId, "Gebruiker '$name' ($role) toegevoegd", (int)$admin['id']);
 
             return ok();
         }
 
         if ($method === 'PUT') {
-            requireAdmin();
+            $admin = requireAdmin();
             $id = (int)($query['id'] ?? 0);
             if ($id <= 0) return error('Ongeldig ID.');
 
@@ -61,12 +61,12 @@ handleApiRequest(function($method, $query, $body) {
 
             if ($stmt->rowCount() === 0) return error('Gebruiker niet gevonden.');
 
-            logAudit($pdo, 'update', 'user', $id, "Gebruiker '$name' bijgewerkt");
+            logAudit($pdo, 'update', 'user', $id, "Gebruiker '$name' bijgewerkt", (int)$admin['id']);
             return ok();
         }
 
         if ($method === 'DELETE') {
-            requireAdmin();
+            $admin = requireAdmin();
             $id = $query['id'] ?? null;
             if (!$id || !is_numeric($id)) return error('ID ontbreekt of is ongeldig.');
 
@@ -80,7 +80,7 @@ handleApiRequest(function($method, $query, $body) {
             if ($stmt->rowCount() === 0) return error('Medewerker niet gevonden.');
 
             $delName = $delUser ? $delUser['name'] : 'onbekend';
-            logAudit($pdo, 'delete', 'user', (int)$id, "Gebruiker '$delName' verwijderd");
+            logAudit($pdo, 'delete', 'user', (int)$id, "Gebruiker '$delName' verwijderd", (int)$admin['id']);
             return ok();
         }
 

@@ -13,7 +13,7 @@ const NOTES_MAX = 2000;
 
 handleApiRequest(function($method, $query, $body) {
     try {
-        requireAuth();
+        $user = requireAuth();
         $pdo = db();
 
         // POST — nieuw dossier
@@ -48,7 +48,7 @@ handleApiRequest(function($method, $query, $body) {
                 'dossier_id' => $dossierId
             ];
 
-            logAudit($pdo, 'create', 'task', $id, "Dossier '$title' aangemaakt (status: $status)");
+            logAudit($pdo, 'create', 'task', $id, "Dossier '$title' aangemaakt (status: $status)", (int)$user['id']);
 
             return ok($newTask);
         }
@@ -125,7 +125,7 @@ handleApiRequest(function($method, $query, $body) {
                 $changed[] = 'medewerker';
             }
             $summary = $changed ? 'Dossier #' . $id . ' gewijzigd: ' . implode(', ', $changed) : 'Dossier #' . $id . ' bijgewerkt (geen zichtbare wijziging)';
-            logAudit($pdo, 'update', 'task', (int)$id, $summary);
+            logAudit($pdo, 'update', 'task', (int)$id, $summary, (int)$user['id']);
 
             return ok();
         }
@@ -147,7 +147,7 @@ handleApiRequest(function($method, $query, $body) {
             }
 
             $delTitle = $delTask ? $delTask['title'] : 'onbekend';
-            logAudit($pdo, 'delete', 'task', (int)$id, "Dossier '$delTitle' verwijderd");
+            logAudit($pdo, 'delete', 'task', (int)$id, "Dossier '$delTitle' verwijderd", (int)$user['id']);
             return ok();
         }
 

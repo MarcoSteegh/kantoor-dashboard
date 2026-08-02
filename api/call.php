@@ -41,16 +41,16 @@ handleApiRequest(function($method, $query, $body) {
 
             if ($result['ok']) {
                 $pdo->prepare('UPDATE call_log SET status = ? WHERE id = ?')->execute(['ringing', $callLogId]);
-                logAudit($pdo, 'call', 'call_log', $callLogId, "Gestart: $phoneNumber via extensie $extension");
+                logAudit($pdo, 'call', 'call_log', $callLogId, "Gestart: $phoneNumber via extensie $extension", $userId);
                 return ok(['call_log_id' => $callLogId, 'status' => 'ringing']);
             } else {
                 $pdo->prepare('UPDATE call_log SET status = ? WHERE id = ?')->execute(['failed', $callLogId]);
-                logAudit($pdo, 'call_failed', 'call_log', $callLogId, $result['error'] ?? 'Onbekende fout');
+                logAudit($pdo, 'call_failed', 'call_log', $callLogId, $result['error'] ?? 'Onbekende fout', $userId);
                 return error($result['error'] ?? '3CX API fout');
             }
         } catch (\RuntimeException $e) {
             $pdo->prepare('UPDATE call_log SET status = ? WHERE id = ?')->execute(['failed', $callLogId]);
-            logAudit($pdo, 'call_failed', 'call_log', $callLogId, $e->getMessage());
+            logAudit($pdo, 'call_failed', 'call_log', $callLogId, $e->getMessage(), $userId);
             return error('3CX niet geconfigureerd: ' . $e->getMessage());
         }
     }

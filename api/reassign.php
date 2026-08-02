@@ -11,8 +11,8 @@ handleApiRequest(function($method, $query, $body) {
     try {
         if ($method !== 'POST') return error('Methode niet toegestaan.');
 
-        requireAdmin();
-        $userId = (int)($_SESSION['user_id'] ?? 0);
+        $admin = requireAdmin();
+        $userId = (int)$admin['id'];
         $fromId = (int)($body['from_user_id'] ?? 0);
         $toId = (int)($body['to_user_id'] ?? 0);
 
@@ -39,7 +39,7 @@ handleApiRequest(function($method, $query, $body) {
         $stmt->execute([$toId, $fromId]);
         $planCount = $stmt->rowCount();
 
-        logAudit($pdo, 'reassign', 'user', $fromId, "Dossiers herkoppeld van gebruiker $fromId naar $toId door #$userId ($taskCount taken, $planCount planningitems)");
+        logAudit($pdo, 'reassign', 'user', $fromId, "Dossiers herkoppeld van gebruiker $fromId naar $toId door #$userId ($taskCount taken, $planCount planningitems)", $userId);
 
         return ok(['bijgewerkt' => $taskCount + $planCount]);
     } catch (PDOException $e) {

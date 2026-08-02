@@ -14,15 +14,29 @@ handleApiRequest(function($method, $query, $body) {
 
         if ($method === 'GET') {
             requireAuth();
+            $user = requireAuth();
             $page = max(1, (int)($query['page'] ?? 1));
             $limit = min(100, max(1, (int)($query['limit'] ?? 50)));
             $offset = ($page - 1) * $limit;
 
-            $stmt = $pdo->prepare('SELECT * FROM audit_log ORDER BY created_at DESC LIMIT ? OFFSET ?');
-            $stmt->execute([$limit, $offset]);
-            $rows = $stmt->fetchAll();
+            $filterUser = isset($query['user_id']) ? (int)$query['user_id'] : null;
 
-            $count = $pdo->query('SELECT COUNT(*) FROM audit_log')->fetchColumn();
+            $where = '';
+            $params = [];
+            if ($filterUser) {
+                $where = 'WHERE al.user_id = ?';
+                $params[] = $filterUser;
+            }
+
+            $countStmt = $pdo->prepare("SELECT COUNT(*) FROM audit_log al $where");
+            $countStmt->execute($params);
+            $count = (int) $countStmt->fetchColumn();
+
+            $sql = "SELECT al.*, u.name AS user_name FROM audit_log al LEFT JOIN users u ON u.id = al.user_id $where ORDER BY al.created_at DESC LIMIT ? OFFSET ?";
+            $stmt = $pdo->prepare($sql);
+            $allParams = array_merge($params, [$limit, $offset]);
+            $stmt->execute($allParams);
+            $rows = $stmt->fetchAll();
 
             return paginated($rows, (int)$count, $page, $limit);
         }
@@ -36,7 +50,7 @@ handleApiRequest(function($method, $query, $body) {
             $adminName = $admin['name'];
             $pdo->exec('DELETE FROM audit_log');
 
-            logAudit($pdo, 'delete', 'audit_log', null, "Auditlogboek gewist door $adminName ($oldCount regels verwijderd)");
+            logAudit($pdo, 'delete', 'audit_log', null, "Auditlogboek gewist door $adminName ($oldCount regels verwijderd)", (int)$admin['id']);
 
             return ok(['verwijderd' => $oldCount]);
         }

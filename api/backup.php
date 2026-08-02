@@ -18,11 +18,11 @@ if (PHP_SAPI === 'cli') {
 // Web mode: admin-only
 handleApiRequest(function ($method, $query, $body) {
     if ($method !== 'POST') return error('Alleen POST wordt ondersteund.');
-    requireAdmin();
-    return runBackup();
+    $admin = requireAdmin();
+    return runBackup((int)$admin['id']);
 });
 
-function runBackup(): array {
+function runBackup(?int $userId = null): array {
     $host = DB_HOST;
     $port = DB_PORT;
     $database = DB_NAME;
@@ -84,7 +84,7 @@ function runBackup(): array {
         cleanupOldBackups($backupDir);
 
         $size = filesize($finalPath);
-        logAudit(db(), 'backup', 'system', null, "Database backup gemaakt: " . basename($finalPath) . " ($size bytes)");
+        logAudit(db(), 'backup', 'system', null, "Database backup gemaakt: " . basename($finalPath) . " ($size bytes)", $userId);
 
         return ok([
             'file' => basename($finalPath),

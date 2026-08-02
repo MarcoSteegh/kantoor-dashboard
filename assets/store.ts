@@ -77,6 +77,7 @@ export interface PlanningItem {
 
 export interface AuditEntry {
   created_at: string;
+  user_name: string | null;
   action: string;
   entity_type: string;
   entity_id: number | null;

@@ -39,12 +39,13 @@ export class KcAuditLog extends LitElement {
     return html`
       <table class="audit-table">
         <thead>
-          <tr><th>Datum</th><th>Actie</th><th>Type</th><th>ID</th><th>Omschrijving</th><th>IP</th></tr>
+          <tr><th>Datum</th><th>Gebruiker</th><th>Actie</th><th>Type</th><th>ID</th><th>Omschrijving</th><th>IP</th></tr>
         </thead>
         <tbody>
           ${this.rows.map(r => html`
             <tr>
               <td>${r.created_at}</td>
+              <td>${r.user_name ?? '-'}</td>
               <td>${r.action}</td>
               <td>${r.entity_type}</td>
               <td>${r.entity_id ?? '-'}</td>

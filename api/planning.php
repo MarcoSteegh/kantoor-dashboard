@@ -90,7 +90,7 @@ handleApiRequest(function($method, $query, $body) {
     }
 
     if ($method === 'POST') {
-        requireAuth();
+        $user = requireAuth();
         $clientId = (int)($body['client_id'] ?? 0);
         $year = (int)($body['year'] ?? (int)date('Y'));
         $type = $body['type'] ?? '';
@@ -110,13 +110,13 @@ handleApiRequest(function($method, $query, $body) {
         $stmt->execute([$clientId, $year, $type, $userId, $deadline, $status, $body['notes'] ?? '']);
         $id = (int)$pdo->lastInsertId();
 
-        logAudit($pdo, 'create', 'planning', $id, "Planningitem $type voor client $clientId ($year) aangemaakt");
+        logAudit($pdo, 'create', 'planning', $id, "Planningitem $type voor client $clientId ($year) aangemaakt", (int)$user['id']);
 
         return ok(['id' => $id]);
     }
 
     if ($method === 'PUT') {
-        requireAuth();
+        $user = requireAuth();
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return error('Ongeldig ID.');
 
@@ -139,19 +139,19 @@ handleApiRequest(function($method, $query, $body) {
         $stmt = $pdo->prepare("UPDATE planning_items SET " . implode(', ', $fields) . " WHERE id = ?");
         $stmt->execute($params);
 
-        logAudit($pdo, 'update', 'planning', $id, "Planningitem #$id gewijzigd");
+        logAudit($pdo, 'update', 'planning', $id, "Planningitem #$id gewijzigd", (int)$user['id']);
 
         return ok();
     }
 
     if ($method === 'DELETE') {
-        requireAuth();
+        $user = requireAuth();
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return error('Ongeldig ID.');
         $stmt = $pdo->prepare("DELETE FROM planning_items WHERE id = ?");
         $stmt->execute([$id]);
 
-        logAudit($pdo, 'delete', 'planning', $id, "Planningitem #$id verwijderd");
+        logAudit($pdo, 'delete', 'planning', $id, "Planningitem #$id verwijderd", (int)$user['id']);
 
         return ok();
     }

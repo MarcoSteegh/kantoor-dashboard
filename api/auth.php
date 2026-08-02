@@ -151,7 +151,7 @@ function checkAccountLockout(int $userId): ?string {
     $stmt->execute([$userId, $cutoff]);
     $count = (int)$stmt->fetchColumn();
     if ($count >= 10) {
-        logAudit($pdo, 'account_lockout', 'user', $userId, "Account #$userId geblokkeerd na $count mislukte pogingen");
+        logAudit($pdo, 'account_lockout', 'user', $userId, "Account #$userId geblokkeerd na $count mislukte pogingen", $userId);
         return 'Dit account is tijdelijk geblokkeerd na te veel mislukte pogingen. Probeer het over 30 minuten opnieuw.';
     }
     return null;
@@ -203,7 +203,7 @@ function checkApiRateLimit(int $userId): ?string {
     $stmt->execute([$userId, $cutoff]);
     $count = (int)$stmt->fetchColumn();
     if ($count >= API_RATE_LIMIT_MAX) {
-        logAudit($pdo, 'rate_limit', 'api', $userId, "Gebruiker #$userId geblokkeerd na $count API-verzoeken");
+        logAudit($pdo, 'rate_limit', 'api', $userId, "Gebruiker #$userId geblokkeerd na $count API-verzoeken", $userId);
         return 'Te veel verzoeken. Probeer het over een minuut opnieuw.';
     }
     return null;

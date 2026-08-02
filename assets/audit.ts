@@ -30,11 +30,11 @@ export async function loadAudit(page: number = 1): Promise<void> {
 
     const table = document.createElement('table');
     table.className = 'audit-table';
-    table.innerHTML = '<thead><tr><th>Datum</th><th>Actie</th><th>Type</th><th>ID</th><th>Omschrijving</th><th>IP</th></tr></thead>';
+    table.innerHTML = '<thead><tr><th>Datum</th><th>Gebruiker</th><th>Actie</th><th>Type</th><th>ID</th><th>Omschrijving</th><th>IP</th></tr></thead>';
     const tbody = document.createElement('tbody');
     rows.forEach((r: Record<string, unknown>) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${escapeText(String(r.created_at))}</td><td>${escapeText(String(r.action))}</td><td>${escapeText(String(r.entity_type))}</td><td>${r.entity_id ?? '-'}</td><td>${escapeText(String(r.summary))}</td><td>${escapeText(r.ip_address === '::1' || r.ip_address === '127.0.0.1' ? 'lokaal' : String(r.ip_address ?? '-'))}</td>`;
+      tr.innerHTML = `<td>${escapeText(String(r.created_at))}</td><td>${escapeText(String(r.user_name ?? '-'))}</td><td>${escapeText(String(r.action))}</td><td>${escapeText(String(r.entity_type))}</td><td>${r.entity_id ?? '-'}</td><td>${escapeText(String(r.summary))}</td><td>${escapeText(r.ip_address === '::1' || r.ip_address === '127.0.0.1' ? 'lokaal' : String(r.ip_address ?? '-'))}</td>`;
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);

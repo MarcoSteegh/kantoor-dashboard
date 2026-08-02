@@ -186,7 +186,7 @@ handleApiRequest(function ($method, $query, $body) {
         $stmt = $pdo->prepare('INSERT INTO templates (name, category, file_path, file_type, variables, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)');
         $stmt->execute([$name, $category, 'uploads/templates/' . $safeName, $ext, json_encode($vars), $user['id']]);
 
-        logAudit($pdo, 'template_upload', 'templates', (int)$pdo->lastInsertId(), json_encode(['name' => $name]));
+        logAudit($pdo, 'template_upload', 'templates', (int)$pdo->lastInsertId(), json_encode(['name' => $name]), (int)$user['id']);
 
         return ok([
             'id' => (int)$pdo->lastInsertId(),
@@ -246,7 +246,7 @@ handleApiRequest(function ($method, $query, $body) {
         $stmt = $pdo->prepare('DELETE FROM templates WHERE id = ?');
         $stmt->execute([$id]);
 
-        logAudit($pdo, 'template_delete', 'templates', $id, json_encode(['name' => $tpl['name']]));
+        logAudit($pdo, 'template_delete', 'templates', $id, json_encode(['name' => $tpl['name']]), (int)$user['id']);
 
         return ok();
     }
