@@ -18,7 +18,7 @@ import './components/summary-panel.ts';
 import { renderDashboard } from './dashboard.ts';
 import { loadCredentials, renderCredentialsList, openCredentialModal, saveCredential, deleteCredential, togglePassword, copyToClipboard, openImportModal, handleDocumentUpload, importSelectedEntries } from './credentials.ts';
 import { initMappenstructuur, handleFolderPick, handleFolderGenerate, handleFolderZip } from './mappenstructuur.ts';
-import { initTemplates, openUploadModal, saveTemplate, openGenerateModal, downloadGenerated, deleteTemplate, loadTemplates } from './templates.ts';
+import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, loadTemplates } from './templates.ts';
 import { exportPlanning, exportClients } from './export.ts';
 import { checkDeadlines } from './notifications.ts';
 import { resetSSE, stopSSE } from './sse.ts';
@@ -425,9 +425,7 @@ setOnLogin(async () => {
         case 'add-template': openUploadModal(); break;
         case 'save-template': void saveTemplate(); break;
         case 'close-template-upload': hideModal('template-upload-modal'); break;
-        case 'generate-template': { const id = Number(el.dataset.id); if (id) openGenerateModal(id); } break;
-        case 'download-generated': void downloadGenerated(); break;
-        case 'close-template-generate': hideModal('template-generate-modal'); break;
+        case 'download-template': { const id = Number(el.dataset.id); if (id) void downloadTemplate(id); } break;
         case 'delete-template': { const id = Number(el.dataset.id); if (id) void deleteTemplate(id); } break;
       }
     });
@@ -461,19 +459,6 @@ setOnLogin(async () => {
 
     document.getElementById('templates-search')?.addEventListener('input', debounce(() => void loadTemplates(), 200));
     document.getElementById('templates-category-filter')?.addEventListener('change', () => void loadTemplates());
-
-    document.getElementById('templates-list')?.addEventListener('click', (e: Event) => {
-      const target = e.target as HTMLElement;
-      const genBtn = target.closest('[data-on="generate-template"]') as HTMLElement | null;
-      if (genBtn && genBtn.dataset.id) {
-        openGenerateModal(Number(genBtn.dataset.id));
-        return;
-      }
-      const delBtn = target.closest('[data-on="delete-template"]') as HTMLElement | null;
-      if (delBtn && delBtn.dataset.id) {
-        void deleteTemplate(Number(delBtn.dataset.id));
-      }
-    });
 
     document.getElementById('planning-overview-content')?.addEventListener('show-type-detail', ((e: CustomEvent) => {
       const { typeCode, total, byStatus, byUser } = e.detail;

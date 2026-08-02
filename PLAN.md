@@ -82,14 +82,17 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Bugfixes**: multipart/form-data handling, `catch (\Throwable)`, TextRun extractie, `VALID_CATEGORIES` uitbreiding
 
 ### Fase 8 — Modellenbank, Performance & Kwaliteit
-- ✅ **Modellenbank tab**: sjablonen beheren (upload, genereren met variabele substitutie, verwijderen); categorieën; backend API; `templates` tabel
+- ✅ **Modellenbank tab**: sjablonen beheren (upload, download, verwijderen); categorieën; backend API; `templates` tabel
 - ✅ **Performance**: lazy loading (50 items, load-more), debounce 200ms op alle zoekvelden
 - ✅ **E2E tests**: 50 Playwright tests (CRUD flows, edge cases, netwerkfouten, langzame connectie)
 - ✅ **Error boundaries**: globale handlers + per-component try/catch in render()
-- ✅ **Deadline-notificaties**: automatische meldingen bij inloggen
+- ✅ **Deadline-notificaties**: automatische meldingen bij inloggen + SSE push
 - ✅ **CSV-export**: planning en klantenlijst
 - ✅ **Accessibility**: 38 labels met `for` attributes
 - ✅ **UI**: tab volgorde, h2 uitlijning, filter bar fix, klantnummer label
+- ✅ **Data-integriteit**: E2E tests eigen testdata + afterEach cleanup; binary logging aangezet
+- ✅ **Beveiliging**: user_id in audit_log, taakopmerkingen, terugkerende taken
+- ✅ **Modellenbank vereenvoudigd**: directe download i.p.v. variabele substitutie
 
 ---
 

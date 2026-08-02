@@ -33,7 +33,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `assets/dashboard.ts` | Plain HTML renderer voor dashboard-overzicht |
 | `assets/credentials.ts` | Toegang tab: CRUD inloggegevens, categoriefilter, gegroepeerde weergave |
 | `assets/mappenstructuur.ts` | Mappenstructuur tab: File System Access API, live preview, IB-dossier uitsluiten checkbox |
-| `assets/templates.ts` | Modellenbank tab: sjablonen beheren, uploaden, genereren, verwijderen |
+| `assets/templates.ts` | Modellenbank tab: sjablonen beheren, uploaden, downloaden, verwijderen |
 | `assets/error-boundary.ts` | Globale error handlers + renderErrorFallback per component |
 | `assets/notifications.ts` | Deadline-notificaties bij inloggen |
 | `assets/export.ts` | CSV-export voor planning en klanten |
@@ -72,10 +72,10 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/parse-document.php` | Upload + parse PDF/Word documenten (PdfParser, PhpWord) |
 | `api/folder-templates.php` | Serveert mappenstructuur templates (Zakelijk/Particulier) |
 | `api/check-client-number.php` | Controleert of een klantnummer al bestaat |
-| `api/templates.php` | CRUD sjablonen: upload, lijst, genereren (variabele substitutie), verwijderen |
+| `api/templates.php` | CRUD sjablonen: upload, lijst, download (direct), verwijderen |
 
 ### Database (MySQL/MariaDB)
-12 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`  
+15 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_comments`, `task_templates`  
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization)
 
 ### Overige
@@ -181,7 +181,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.9.1 — Augustus 2026
+1.9.2 — Augustus 2026
 
 ## Eerdere fases
 
@@ -266,3 +266,14 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 	- `e2e/crud-credentials.spec.ts`: unieke testdata voor credential-create scenario.
 	- `e2e/crud-tasks.spec.ts`: betere selector-scope en skip wanneer klantselectie leeg is.
 - **Resultaat**: E2E-suite gestabiliseerd (49 passed, 1 skipped, 0 failed in laatste run).
+
+### 1.9.2 — Data-integriteit, beveiliging en Modellenbank
+- **E2E test dataverlies opgelost**: oorzaak was `cards.first()` in CRUD tests die echte data verwijderde. Nu alle tests eigen `E2E-` prefixede data aanmaken + `afterEach` cleanup via API.
+- **Binary logging aangezet**: MySQL `log-bin=mysql-bin`, `binlog_format=ROW`, `expire_logs_days=30` in `C:\xampp\mysql\bin\my.ini`.
+- **#3 User ID in audit_log**: migratie 017, `logAudit()` met optionele `userId` parameter, 27 call sites in 13 bestanden bijgewerkt, audit endpoint JOIN met users tabel, frontend "Gebruiker" kolom.
+- **#2 Taakopmerkingen**: migratie 018 (`task_comments` tabel), `api/task-comments.php` (GET/POST/DELETE), opmerkingen-thread in taak modal, eigen opmerkingen verwijderen + admin alles.
+- **#1 Terugkerende taken**: migratie 019 (`task_templates` tabel), `api/task-templates.php` (CRUD + `clone_year`), "Sjabloon" knop in taak modal, jaarklonering.
+- **#8 Deadline-notificaties**: SSE `notifications` event, badge op `#user-dropdown-trigger`, toast bij verlopen/vandaag deadlines.
+- **Modellenbank vereenvoudigd**: "Genereren" met variabele substitutie vervangen door directe "Downloaden". Variabelen-badges en generate-modal verwijderd. Upload-flow gesimplificeerd.
+- **Bugfix SSE**: `getLastModifier()` referenceerde niet-bestaande `updated_by` kolom → nu correct `user_id`.
+- **Templates tabel aangemaakt**: migratie 015 was nooit uitgevoerd, `db_version` bijgewerkt met versies 14-19.

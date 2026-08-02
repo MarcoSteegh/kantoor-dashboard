@@ -197,10 +197,8 @@ handleApiRequest(function ($method, $query, $body) {
         ]);
     }
 
-    if ($method === 'POST' && isset($body['action']) && $body['action'] === 'generate') {
+    if ($method === 'POST' && isset($body['action']) && $body['action'] === 'download') {
         $templateId = (int)($body['template_id'] ?? 0);
-        $vars = $body['variables'] ?? [];
-
         if (!$templateId) return error('Geen sjabloon geselecteerd.');
 
         $stmt = $pdo->prepare('SELECT * FROM templates WHERE id = ?');
@@ -211,24 +209,17 @@ handleApiRequest(function ($method, $query, $body) {
         $fullPath = dirname(__DIR__) . '/' . $tpl['file_path'];
         if (!file_exists($fullPath)) return error('Bestand niet gevonden op server.');
 
-        try {
-            if ($tpl['file_type'] === 'docx') {
-                $tempFile = replaceVariablesInDocx($fullPath, $vars);
-                $outName = $tpl['name'] . '_gegenereerd.docx';
-                header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-            } else {
-                $tempFile = replaceVariablesInXlsx($fullPath, $vars);
-                $outName = $tpl['name'] . '_gegenereerd.xlsx';
-                header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-            }
-            header('Content-Disposition: attachment; filename="' . $outName . '"');
-            header('Content-Length: ' . filesize($tempFile));
-            readfile($tempFile);
-            unlink($tempFile);
-            exit;
-        } catch (\Throwable $e) {
-            return error('Fout bij het genereren: ' . $e->getMessage());
-        }
+        $mimeTypes = [
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ];
+        $mime = $mimeTypes[$tpl['file_type']] ?? 'application/octet-stream';
+
+        header('Content-Type: ' . $mime);
+        header('Content-Disposition: attachment; filename="' . basename($tpl['file_path']) . '"');
+        header('Content-Length: ' . filesize($fullPath));
+        readfile($fullPath);
+        exit;
     }
 
     if ($method === 'DELETE') {

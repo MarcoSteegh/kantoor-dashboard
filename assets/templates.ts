@@ -14,7 +14,6 @@ interface Template {
 
 let templates: Template[] = [];
 let categories: string[] = [];
-let selectedTemplate: Template | null = null;
 
 const CATEGORY_LABELS: Record<string, string> = {
   accountancy: 'Accountancy',
@@ -78,8 +77,8 @@ function renderTemplatesList(): void {
     const icon = t.file_type === 'docx' ? '📝' : '📊';
     const catLabel = CATEGORY_LABELS[t.category] || t.category;
     const vars = t.variables.length > 0
-      ? `<div class="template-vars">${t.variables.map(v => `<code>{${v}}</code>`).join(' ')}</div>`
-      : '<div class="template-vars" style="color:var(--muted)">Geen variabelen</div>';
+      ? `<div class="template-vars">${t.variables.length} variabel(en) gedetecteerd</div>`
+      : '';
 
     html += `<div class="template-card">
       <div class="template-card-header">
@@ -91,7 +90,7 @@ function renderTemplatesList(): void {
       </div>
       ${vars}
       <div class="template-card-actions">
-        <button class="btn-sm" data-on="generate-template" data-id="${t.id}">Genereren</button>
+        <button class="btn-sm" data-on="download-template" data-id="${t.id}">Downloaden</button>
         <button class="btn-sm" data-on="delete-template" data-id="${t.id}">Verwijderen</button>
       </div>
     </div>`;
@@ -104,12 +103,10 @@ export function openUploadModal(): void {
   const nameEl = document.getElementById('template-name') as HTMLInputElement;
   const fileEl = document.getElementById('template-file') as HTMLInputElement;
   const catEl = document.getElementById('template-category') as HTMLSelectElement;
-  const varsEl = document.getElementById('template-vars-preview');
 
   if (nameEl) nameEl.value = '';
   if (fileEl) fileEl.value = '';
   if (catEl) catEl.value = 'overig';
-  if (varsEl) varsEl.textContent = '';
 
   if (fileEl) {
     fileEl.onchange = () => {
@@ -159,45 +156,13 @@ export async function saveTemplate(): Promise<void> {
   }
 }
 
-export function openGenerateModal(templateId: number): void {
+export async function downloadTemplate(templateId: number): Promise<void> {
   const tpl = templates.find(t => t.id === templateId);
   if (!tpl) return;
-  selectedTemplate = tpl;
-
-  const infoEl = document.getElementById('template-generate-info');
-  const fieldsEl = document.getElementById('template-generate-fields');
-
-  if (infoEl) infoEl.textContent = `${tpl.name} (${tpl.file_type.toUpperCase()})`;
-
-  if (fieldsEl) {
-    if (tpl.variables.length === 0) {
-      fieldsEl.innerHTML = '<p style="color:var(--muted)">Dit sjabloon bevat geen variabelen.</p>';
-    } else {
-      let html = '';
-      for (const v of tpl.variables) {
-        html += `<div class="form-group"><label for="tpl-var-${v}">${v}</label><input id="tpl-var-${v}" type="text" data-var="${v}" placeholder="{${v}}"></div>`;
-      }
-      fieldsEl.innerHTML = html;
-    }
-  }
-
-  showModal('template-generate-modal');
-}
-
-export async function downloadGenerated(): Promise<void> {
-  if (!selectedTemplate) return;
-
-  const vars: Record<string, string> = {};
-  const inputs = document.querySelectorAll('#template-generate-fields input[data-var]') as NodeListOf<HTMLInputElement>;
-  inputs.forEach(inp => {
-    const key = inp.dataset.var || '';
-    vars[key] = inp.value;
-  });
 
   const body = {
-    action: 'generate',
-    template_id: selectedTemplate.id,
-    variables: vars,
+    action: 'download',
+    template_id: tpl.id,
   };
 
   try {
@@ -212,25 +177,24 @@ export async function downloadGenerated(): Promise<void> {
 
     if (!res.ok) {
       const json = await res.json();
-      showNotice(json.error || 'Fout bij genereren.', 'error');
+      showNotice(json.error || 'Fout bij downloaden.', 'error');
       return;
     }
 
     const blob = await res.blob();
-    const ext = selectedTemplate.file_type;
+    const ext = tpl.file_type;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${selectedTemplate.name}_gegenereerd.${ext}`;
+    a.download = tpl.name + '.' + ext;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    hideModal('template-generate-modal');
     showNotice('Document gedownload.', 'success');
   } catch {
-    showNotice('Fout bij genereren.', 'error');
+    showNotice('Fout bij downloaden.', 'error');
   }
 }
 
