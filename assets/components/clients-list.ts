@@ -59,14 +59,14 @@ export class KcClientsList extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._scrollHandler = () => this._onScroll();
-    const sc = this.closest('.view');
+    const sc = this.closest('.view-scroll') || this.closest('.view');
     if (sc) sc.addEventListener('scroll', this._scrollHandler, { passive: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     if (this._scrollHandler) {
-      const sc = this.closest('.view');
+      const sc = this.closest('.view-scroll') || this.closest('.view');
       if (sc) sc.removeEventListener('scroll', this._scrollHandler);
       this._scrollHandler = null;
     }
@@ -79,7 +79,7 @@ export class KcClientsList extends LitElement {
   }
 
   private _onScroll() {
-    const sc = this.closest('.view');
+    const sc = this.closest('.view-scroll') || this.closest('.view');
     if (!sc) return;
     if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 200) {
       const filtered = this._getFiltered();

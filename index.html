@@ -95,7 +95,9 @@
     <button data-on="add-planning">+ Nieuw item</button>
     <button data-on="export-planning" title="Exporteer planning naar CSV">Export</button>
   </div>
-  <kc-planning-list id="planning-list" style="flex:1"></kc-planning-list>
+  <div class="view-scroll" id="view-planning-scroll">
+    <kc-planning-list id="planning-list"></kc-planning-list>
+  </div>
 </div>
 
 <div id="view-planning-year" class="view" style="display:none;">
@@ -114,13 +116,15 @@
     <button data-on="add-client">+ Nieuwe klant</button>
     <button data-on="export-clients" title="Exporteer klanten naar CSV">Export</button>
   </div>
-    <div id="birthday-banner" style="display:none"></div>
-    <div id="clients-recent-section" style="display:none">
-      <h3 class="clients-section-title">Recent bekeken</h3>
-      <div class="clients-recent-grid" id="clients-recent-grid"></div>
-      <hr class="clients-divider">
-    </div>
-    <kc-clients-list id="clients-list" style="flex:1"></kc-clients-list>
+  <div id="birthday-banner" style="display:none"></div>
+  <div id="clients-recent-section" style="display:none">
+    <h3 class="clients-section-title">Recent bekeken</h3>
+    <div class="clients-recent-grid" id="clients-recent-grid"></div>
+    <hr class="clients-divider">
+  </div>
+  <div class="view-scroll" id="view-clients-scroll">
+    <kc-clients-list id="clients-list"></kc-clients-list>
+  </div>
 </div>
 
 <div id="view-planning-overview" class="view" style="display:none;">
