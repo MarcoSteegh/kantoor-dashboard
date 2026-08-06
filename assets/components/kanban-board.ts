@@ -149,4 +149,6 @@ export class KcKanbanBoard extends LitElement {
   }
 }
 
-customElements.define('kc-kanban-board', KcKanbanBoard);
+if (!customElements.get('kc-kanban-board')) {
+  customElements.define('kc-kanban-board', KcKanbanBoard);
+}

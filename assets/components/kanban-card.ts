@@ -60,4 +60,6 @@ export class KcKanbanCard extends LitElement {
   }
 }
 
-customElements.define('kc-kanban-card', KcKanbanCard);
+if (!customElements.get('kc-kanban-card')) {
+  customElements.define('kc-kanban-card', KcKanbanCard);
+}

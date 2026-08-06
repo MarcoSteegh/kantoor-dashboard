@@ -68,4 +68,6 @@ export class KcAuditLog extends LitElement {
   }
 }
 
-customElements.define('kc-audit-log', KcAuditLog);
+if (!customElements.get('kc-audit-log')) {
+  customElements.define('kc-audit-log', KcAuditLog);
+}

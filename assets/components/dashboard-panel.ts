@@ -214,7 +214,9 @@ export class DashboardPanel extends LitElement {
   }
 }
 
-customElements.define('kc-dashboard-panel', DashboardPanel);
+if (!customElements.get('kc-dashboard-panel')) {
+  customElements.define('kc-dashboard-panel', DashboardPanel);
+}
 
 declare global {
   interface HTMLElementTagNameMap {

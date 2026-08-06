@@ -125,4 +125,6 @@ export class KcClientsList extends LitElement {
   }
 }
 
-customElements.define('kc-clients-list', KcClientsList);
+if (!customElements.get('kc-clients-list')) {
+  customElements.define('kc-clients-list', KcClientsList);
+}

@@ -30,4 +30,6 @@ class KcSelectOptions extends LitElement {
   }
 }
 
-customElements.define('kc-select-options', KcSelectOptions);
+if (!customElements.get('kc-select-options')) {
+  customElements.define('kc-select-options', KcSelectOptions);
+}

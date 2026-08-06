@@ -88,4 +88,6 @@ export class KcSummaryPanel extends LitElement {
   }
 }
 
-customElements.define('kc-summary-panel', KcSummaryPanel);
+if (!customElements.get('kc-summary-panel')) {
+  customElements.define('kc-summary-panel', KcSummaryPanel);
+}

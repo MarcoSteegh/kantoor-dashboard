@@ -364,4 +364,8 @@ export class KcTaskModal extends LitElement {
   }
 }
 
-customElements.define('kc-task-modal', KcTaskModal);
+if (!customElements.get('kc-task-modal')) {
+  if (!customElements.get('kc-task-modal')) {
+  customElements.define('kc-task-modal', KcTaskModal);
+}
+}

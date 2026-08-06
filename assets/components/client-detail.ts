@@ -97,4 +97,6 @@ export class KcClientDetail extends LitElement {
   }
 }
 
-customElements.define('kc-client-detail', KcClientDetail);
+if (!customElements.get('kc-client-detail')) {
+  customElements.define('kc-client-detail', KcClientDetail);
+}

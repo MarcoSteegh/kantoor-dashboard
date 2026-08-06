@@ -78,4 +78,6 @@ export class KcPlanningOverview extends LitElement {
   }
 }
 
-customElements.define('kc-planning-overview', KcPlanningOverview);
+if (!customElements.get('kc-planning-overview')) {
+  customElements.define('kc-planning-overview', KcPlanningOverview);
+}

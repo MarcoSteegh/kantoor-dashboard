@@ -132,4 +132,6 @@ export class KcPlanningList extends LitElement {
   }
 }
 
-customElements.define('kc-planning-list', KcPlanningList);
+if (!customElements.get('kc-planning-list')) {
+  customElements.define('kc-planning-list', KcPlanningList);
+}

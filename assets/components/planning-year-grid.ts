@@ -94,4 +94,6 @@ export class KcPlanningYearGrid extends LitElement {
   }
 }
 
-customElements.define('kc-planning-year-grid', KcPlanningYearGrid);
+if (!customElements.get('kc-planning-year-grid')) {
+  customElements.define('kc-planning-year-grid', KcPlanningYearGrid);
+}

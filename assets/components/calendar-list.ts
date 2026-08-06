@@ -47,4 +47,6 @@ export class KcCalendarList extends LitElement {
   }
 }
 
-customElements.define('kc-calendar-list', KcCalendarList);
+if (!customElements.get('kc-calendar-list')) {
+  customElements.define('kc-calendar-list', KcCalendarList);
+}
