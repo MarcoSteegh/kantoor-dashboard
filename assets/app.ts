@@ -65,7 +65,7 @@ function switchTab(tabName: string, el: HTMLElement | null): void {
   if (el) el.classList.add('active');
   document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
   const view = document.getElementById(`view-${tabName}`);
-  if (view) view.style.display = 'block';
+  if (view) view.style.display = 'flex';
   refreshViews();
 }
 
@@ -89,19 +89,19 @@ function switchMode(mode: string): void {
 
   if (mode === 'dashboard') {
     const dashboardView = document.getElementById('view-dashboard');
-    if (dashboardView) dashboardView.style.display = 'block';
+    if (dashboardView) dashboardView.style.display = 'flex';
     renderDashboard();
   } else if (mode === 'credentials') {
     const credView = document.getElementById('view-credentials');
-    if (credView) credView.style.display = 'block';
+    if (credView) credView.style.display = 'flex';
     void loadCredentials();
   } else if (mode === 'mappenstructuur') {
     const folderView = document.getElementById('view-mappenstructuur');
-    if (folderView) folderView.style.display = 'block';
+    if (folderView) folderView.style.display = 'flex';
     initMappenstructuur();
   } else if (mode === 'templates') {
     const tplView = document.getElementById('view-templates');
-    if (tplView) tplView.style.display = 'block';
+    if (tplView) tplView.style.display = 'flex';
     initTemplates();
   } else if (mode === 'dossiers') {
     if (tabs) tabs.style.display = '';
@@ -360,7 +360,7 @@ setOnLogin(async () => {
           document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
           const v = document.getElementById('view-planning-year');
           if (v) {
-            v.style.display = 'block';
+            v.style.display = 'flex';
             v.dataset.userId = String(uid);
             v.dataset.userName = uname;
           }
