@@ -1,6 +1,8 @@
 import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.ts';
 import { escapeText, getSortedUsers } from './utils.ts';
 import { store, PlanningItem, Client } from './store.ts';
+import { render } from 'lit';
+import { getRecentIds, renderClientCard } from './components/clients-list.ts';
 import './components/clients-list.ts';
 import './components/client-detail.ts';
 import './components/planning-list.ts';
@@ -230,6 +232,37 @@ function renderClientsList() {
     container.search = byId<HTMLInputElement>('clients-search')?.value || '';
     container.typeFilter = byId<HTMLSelectElement>('clients-type-filter')?.value || '';
     container.requestUpdate?.();
+
+    const search = byId<HTMLInputElement>('clients-search')?.value || '';
+    const typeFilter = byId<HTMLSelectElement>('clients-type-filter')?.value || '';
+    const section = document.getElementById('clients-recent-section');
+    const grid = document.getElementById('clients-recent-grid');
+    if (!section || !grid) return;
+
+    if (search || typeFilter) {
+        section.style.display = 'none';
+        return;
+    }
+
+    const recentIds = getRecentIds();
+    const sorted = store.planningClients
+        .filter((c: Client) => {
+            if (typeFilter && c.type !== typeFilter) return false;
+            return true;
+        })
+        .sort((a: Client, b: Client) => a.name.localeCompare(b.name, 'nl'));
+    const recentClients = recentIds
+        .map(id => sorted.find((c: Client) => c.id === id))
+        .filter((c): c is Client => c !== undefined)
+        .slice(0, 5);
+
+    if (!recentClients.length) {
+        section.style.display = 'none';
+        return;
+    }
+
+    section.style.display = '';
+    render(recentClients.map(c => renderClientCard(c)), grid);
 }
 
 function openClientModal(clientId?: number) {

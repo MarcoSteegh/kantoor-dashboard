@@ -6,11 +6,11 @@ const RECENT_KEY = 'recentClientIds';
 const RECENT_MAX = 5;
 const PAGE_SIZE = 50;
 
-function getRecentIds(): number[] {
+export function getRecentIds(): number[] {
   return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
 }
 
-function renderClientCard(c: Client) {
+export function renderClientCard(c: Client) {
   const contacts = (c.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
     let lines = `<span style="font-weight:500">${ct.name}</span>`;
     if (ct.email) lines += '<br><a href="mailto:' + ct.email + '" style="color:var(--accent);text-decoration:none;font-size:var(--font-sm)">&#9993; ' + ct.email + '</a>';
@@ -59,19 +59,13 @@ export class KcClientsList extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._scrollHandler = () => this._onScroll();
-    const scrollContainer = this.closest('.view');
-    if (scrollContainer) {
-      scrollContainer.addEventListener('scroll', this._scrollHandler, { passive: true });
-    }
+    this.addEventListener('scroll', this._scrollHandler, { passive: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     if (this._scrollHandler) {
-      const scrollContainer = this.closest('.view');
-      if (scrollContainer) {
-        scrollContainer.removeEventListener('scroll', this._scrollHandler);
-      }
+      this.removeEventListener('scroll', this._scrollHandler);
       this._scrollHandler = null;
     }
   }
@@ -83,9 +77,7 @@ export class KcClientsList extends LitElement {
   }
 
   private _onScroll() {
-    const container = this.closest('.view');
-    if (!container) return;
-    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 200) {
+    if (this.scrollTop + this.clientHeight >= this.scrollHeight - 200) {
       const filtered = this._getFiltered();
       if (this._visibleCount < filtered.length) {
         this._visibleCount = Math.min(this._visibleCount + PAGE_SIZE, filtered.length);
@@ -111,25 +103,10 @@ export class KcClientsList extends LitElement {
         return html`<p class="empty-state">Geen klanten gevonden.</p>`;
       }
 
-      const recentIds = (!this.search && !this.typeFilter) ? getRecentIds() : [];
-      const recentClients = recentIds
-        .map(id => sorted.find(c => c.id === id))
-        .filter((c): c is Client => c !== undefined)
-        .slice(0, RECENT_MAX);
-
       const visible = sorted.slice(0, this._visibleCount);
       const hasMore = this._visibleCount < sorted.length;
 
       return html`
-        ${recentClients.length ? html`
-          <div class="clients-recent-section">
-            <h3 class="clients-section-title">Recent bekeken</h3>
-            <div class="clients-recent-grid">
-              ${recentClients.map(c => renderClientCard(c))}
-            </div>
-            <hr class="clients-divider">
-          </div>
-        ` : ''}
         <div class="clients-all-grid">
           ${visible.map(c => renderClientCard(c))}
         </div>
