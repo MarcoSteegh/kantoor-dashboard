@@ -277,3 +277,10 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Modellenbank vereenvoudigd**: "Genereren" met variabele substitutie vervangen door directe "Downloaden". Variabelen-badges en generate-modal verwijderd. Upload-flow gesimplificeerd.
 - **Bugfix SSE**: `getLastModifier()` referenceerde niet-bestaande `updated_by` kolom → nu correct `user_id`.
 - **Templates tabel aangemaakt**: migratie 015 was nooit uitgevoerd, `db_version` bijgewerkt met versies 14-19.
+
+### 1.9.3 — Scroll-fix Klanten- en Planning-tab
+- **Oorzaak**: `switchTab()` en `switchMode()` zetten `style.display='block'`, wat de CSS `.view{display:flex}` overschreef. Zonder flex-column kreeg `.view-scroll` (flex:1) geen begrensde hoogte en groeide mee met de inhoud → geen scroll.
+- **Fix**: alle views tonen nu als `display:flex` (6 locaties in `assets/app.ts`).
+- **Ondersteuning**: `kc-clients-list` en `kc-planning-list` staan nu expliciet op `display:block` (custom elements zijn standaard inline); `.view-scroll > *` ook. `flex-basis:0%` + `min-height:0` geeft een definite hoogte.
+- **Structuur**: toolbar, birthday-banner en "Recent bekeken" blijven vast; alleen de kaarten scrollen via `.view-scroll` (overflow-y:auto).
+- **customElements guards**: alle 13 Lit components registreren zich alleen als de naam nog niet bestaat (beschermt tegen HMR/dubbele registratie).
