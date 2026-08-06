@@ -59,15 +59,19 @@ export class KcClientsList extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._scrollHandler = () => this._onScroll();
-    const scrollParent = this.closest('.view') || window;
-    scrollParent.addEventListener('scroll', this._scrollHandler, { passive: true });
+    const scrollContainer = this.closest('.view');
+    if (scrollContainer) {
+      scrollContainer.addEventListener('scroll', this._scrollHandler, { passive: true });
+    }
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     if (this._scrollHandler) {
-      const scrollParent = this.closest('.view') || window;
-      scrollParent.removeEventListener('scroll', this._scrollHandler);
+      const scrollContainer = this.closest('.view');
+      if (scrollContainer) {
+        scrollContainer.removeEventListener('scroll', this._scrollHandler);
+      }
       this._scrollHandler = null;
     }
   }
@@ -79,8 +83,9 @@ export class KcClientsList extends LitElement {
   }
 
   private _onScroll() {
-    const scrollEl = (this.closest('.view') || document.documentElement) as HTMLElement;
-    if (scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 200) {
+    const container = this.closest('.view');
+    if (!container) return;
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 200) {
       const filtered = this._getFiltered();
       if (this._visibleCount < filtered.length) {
         this._visibleCount = Math.min(this._visibleCount + PAGE_SIZE, filtered.length);

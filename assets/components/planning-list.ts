@@ -38,15 +38,13 @@ export class KcPlanningList extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._scrollHandler = () => this._onScroll();
-    const scrollParent = this.closest('.view') || window;
-    scrollParent.addEventListener('scroll', this._scrollHandler, { passive: true });
+    this.addEventListener('scroll', this._scrollHandler, { passive: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     if (this._scrollHandler) {
-      const scrollParent = this.closest('.view') || window;
-      scrollParent.removeEventListener('scroll', this._scrollHandler);
+      this.removeEventListener('scroll', this._scrollHandler);
       this._scrollHandler = null;
     }
   }
@@ -58,8 +56,7 @@ export class KcPlanningList extends LitElement {
   }
 
   private _onScroll() {
-    const scrollEl = (this.closest('.view') || document.documentElement) as HTMLElement;
-    if (scrollEl.scrollTop + scrollEl.clientHeight >= scrollEl.scrollHeight - 200) {
+    if (this.scrollTop + this.clientHeight >= this.scrollHeight - 200) {
       const items = this._items;
       if (this._visibleCount < items.length) {
         this._visibleCount = Math.min(this._visibleCount + PAGE_SIZE, items.length);
