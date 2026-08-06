@@ -507,7 +507,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-client-kvk { color: var(--muted); font-size: var(--font-sm); }
 
 /* Recent clients section */
-.clients-recent-section { margin-bottom: var(--space-md); position: sticky; top: 0; z-index: 3; background: var(--bg); }
+.clients-recent-section { margin-bottom: var(--space-md); position: sticky; top: 52px; z-index: 3; background: var(--bg); padding-bottom: var(--space-sm); }
 .clients-section-title { font-size: var(--font-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: var(--space-sm); }
 .clients-recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-md); }
 .clients-divider { border: none; border-top: 1px solid var(--line); margin: var(--space-lg) 0; }
@@ -521,7 +521,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-birthday.soon { background: color-mix(in srgb, var(--warning) 12%, transparent); color: var(--warning); }
 
 /* Birthday banner on dashboard */
-#birthday-banner { position: sticky; top: 0; z-index: 2; }
+#birthday-banner { }
 .birthday-banner { background: color-mix(in srgb, var(--success) 10%, transparent); border-left: 4px solid var(--success); padding: var(--space-md) var(--space-lg); border-radius: var(--radius-md); margin-bottom: var(--space-lg); font-size: var(--font-md); }
 .birthday-banner.today { background: color-mix(in srgb, var(--success) 15%, transparent); border-left-color: var(--success); }
 .birthday-banner.soon { background: color-mix(in srgb, var(--warning) 10%, transparent); border-left-color: var(--warning); }
