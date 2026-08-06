@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS planning_items (
     type ENUM('jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4') NOT NULL,
     user_id INT NULL,
     deadline DATE NOT NULL,
-    status ENUM('open','bezig','gereed') NOT NULL DEFAULT 'open',
+    status ENUM('open','bezig','concept','gereed') NOT NULL DEFAULT 'open',
     notes TEXT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

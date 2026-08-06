@@ -291,3 +291,8 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **CSS**: nieuwe `--concept` kleur (paars) in licht/donker thema; `.p-status-concept`, `.p-cell-concept`, `.p-tag-concept`, `.planning-stat-count.concept`.
 - **Overzichten**: dashboard + dashboard-panel tonen Concept-teller; jaaroverzicht worst-status chain + "Per medewerker" tabel (type-detail modal) hebben Concept-kolom.
 - **Tests**: mock config in `tests/planning.test.ts` uitgebreid.
+
+### 1.9.5 — Concept-status: ENUM-migratie fix
+- **Bug**: de `status` kolom van `planning_items` was nog `ENUM('open','bezig','gereed')`. Bij het opslaan van "Concept" valideerde de PHP het wél (validate.php was al uitgebreid), maar MySQL truncate de ongeldige ENUM-waarde naar `''` (lege string) → de kaart toonde "· Paul" zonder status.
+- **Fix**: migratie `020_planning_status_concept.sql` breidt de ENUM uit naar `('open','bezig','concept','gereed')` en herstelt getrunceerde waarden naar `'open'`. `schema.sql` bijgewerkt voor nieuwe installaties.
+- **Data-herstel**: het getroffen item (id 23) is teruggezet naar `concept`.
