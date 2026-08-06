@@ -284,3 +284,10 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Ondersteuning**: `kc-clients-list` en `kc-planning-list` staan nu expliciet op `display:block` (custom elements zijn standaard inline); `.view-scroll > *` ook. `flex-basis:0%` + `min-height:0` geeft een definite hoogte.
 - **Structuur**: toolbar, birthday-banner en "Recent bekeken" blijven vast; alleen de kaarten scrollen via `.view-scroll` (overflow-y:auto).
 - **customElements guards**: alle 13 Lit components registreren zich alleen als de naam nog niet bestaat (beschermt tegen HMR/dubbele registratie).
+
+### 1.9.4 — Nieuwe planningstatus Concept
+- **Nieuwe status**: `concept` toegevoegd tussen `bezig` en `gereed` (op verzoek testers). Volgorde: Open → Bezig → Concept → Gereed.
+- **Backend**: `VALID_PLANNING_STATUSES` + `PLANNING_STATUS_LABELS` in `api/validate.php`; status-selects (modal + filter) vullen automatisch via app-config.
+- **CSS**: nieuwe `--concept` kleur (paars) in licht/donker thema; `.p-status-concept`, `.p-cell-concept`, `.p-tag-concept`, `.planning-stat-count.concept`.
+- **Overzichten**: dashboard + dashboard-panel tonen Concept-teller; jaaroverzicht worst-status chain + "Per medewerker" tabel (type-detail modal) hebben Concept-kolom.
+- **Tests**: mock config in `tests/planning.test.ts` uitgebreid.

@@ -12,6 +12,7 @@ vi.mock('../assets/config.ts', () => ({
   PLANNING_STATUS_CFG: {
     open: { label: 'Open', class: 'p-status-open' },
     bezig: { label: 'Bezig', class: 'p-status-bezig' },
+    concept: { label: 'Concept', class: 'p-status-concept' },
     gereed: { label: 'Gereed', class: 'p-status-gereed' },
   },
 }));

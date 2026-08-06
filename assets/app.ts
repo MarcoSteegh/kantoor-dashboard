@@ -1,6 +1,7 @@
-import { API_BASE, configReady } from './config.ts';
+import { API_BASE, PLANNING_STATUS_CFG, configReady } from './config.ts';
 import { store, User } from './store.ts';
 import type { RawTask } from './store.ts';
+import { escapeText } from './utils.ts';
 import { hydrateTask } from './hydrate.ts';
 import { fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, rebuildReassignSelect } from './selects.ts';
 import { hideModal, showModal, closeModal, closeUsersModal, closeAboutModal, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, trapFocus } from './modal.ts';
@@ -470,15 +471,16 @@ setOnLogin(async () => {
       let html = `<div class="type-detail-section"><h3>Per status</h3><table class="audit-table"><thead><tr><th>Status</th><th>Aantal</th><th>Totaal</th><th>%</th></tr></thead><tbody>`;
       for (const [status, count] of Object.entries(byStatus) as [string, number][]) {
         const pct = total > 0 ? Math.round((count as number) / total * 100) : 0;
-        const label = status === 'open' ? 'Open' : status === 'bezig' ? 'Bezig' : 'Gereed';
+        const cfg = PLANNING_STATUS_CFG[status];
+        const label = cfg ? cfg.label : escapeText(status);
         html += `<tr><td>${label}</td><td>${count}</td><td>${total}</td><td>${pct}%</td></tr>`;
       }
       html += `</tbody></table></div>`;
 
-      html += `<div class="type-detail-section"><h3>Per medewerker</h3><table class="audit-table"><thead><tr><th>Medewerker</th><th>Open</th><th>Bezig</th><th>Gereed</th><th>Totaal</th></tr></thead><tbody>`;
-      for (const [, u] of Object.entries(byUser) as [string, { name: string; open: number; bezig: number; gereed: number }][]) {
-        const t = u.open + u.bezig + u.gereed;
-        html += `<tr><td>${u.name}</td><td>${u.open}</td><td>${u.bezig}</td><td>${u.gereed}</td><td>${t}</td></tr>`;
+      html += `<div class="type-detail-section"><h3>Per medewerker</h3><table class="audit-table"><thead><tr><th>Medewerker</th><th>Open</th><th>Bezig</th><th>Concept</th><th>Gereed</th><th>Totaal</th></tr></thead><tbody>`;
+      for (const [, u] of Object.entries(byUser) as [string, { name: string; open: number; bezig: number; concept: number; gereed: number }][]) {
+        const t = u.open + u.bezig + u.concept + u.gereed;
+        html += `<tr><td>${u.name}</td><td>${u.open}</td><td>${u.bezig}</td><td>${u.concept}</td><td>${u.gereed}</td><td>${t}</td></tr>`;
       }
       html += `</tbody></table></div>`;
 

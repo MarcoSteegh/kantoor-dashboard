@@ -24,15 +24,15 @@ export class KcPlanningOverview extends LitElement {
     const items = store.planningItems.filter(pi => pi.type === type);
     const total = items.length;
 
-    const byStatus: Record<string, number> = { open: 0, bezig: 0, gereed: 0 };
+    const byStatus: Record<string, number> = { open: 0, bezig: 0, concept: 0, gereed: 0 };
     items.forEach(pi => { byStatus[pi.status] = (byStatus[pi.status] || 0) + 1; });
 
-    const byUser: Record<string, { name: string; open: number; bezig: number; gereed: number }> = {};
+    const byUser: Record<string, { name: string; open: number; bezig: number; concept: number; gereed: number }> = {};
     items.forEach(pi => {
       const uid = pi.user_id || 0;
       if (!byUser[uid]) {
         const user = store.users.find(u => u.id === pi.user_id);
-        byUser[uid] = { name: user?.name || 'Niet toegewezen', open: 0, bezig: 0, gereed: 0 };
+        byUser[uid] = { name: user?.name || 'Niet toegewezen', open: 0, bezig: 0, concept: 0, gereed: 0 };
       }
       byUser[uid][pi.status as keyof typeof byUser[string]]++;
     });

@@ -7,7 +7,7 @@ const VALID_PRIORITIES = ['Hoog', 'Normaal', 'Laag'];
 const VALID_ROLES = ['medewerker', 'beheerder'];
 const VALID_DOSSIER_TYPES = ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbelasting', 'Erfbelasting', 'Financiële planning', 'IB', 'Jaarrekening', 'Loonheffing', 'Overig', 'Schenkbelasting', 'VPB'];
 const VALID_PLANNING_TYPES = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
-const VALID_PLANNING_STATUSES = ['open','bezig','gereed'];
+const VALID_PLANNING_STATUSES = ['open','bezig','concept','gereed'];
 
 // Display metadata (shared with frontend)
 const PLANNING_TYPE_LABELS = [
@@ -24,6 +24,7 @@ const PLANNING_TYPE_LABELS = [
 const PLANNING_STATUS_LABELS = [
     'open' => ['label' => 'Open', 'class' => 'p-status-open'],
     'bezig' => ['label' => 'Bezig', 'class' => 'p-status-bezig'],
+    'concept' => ['label' => 'Concept', 'class' => 'p-status-concept'],
     'gereed' => ['label' => 'Gereed', 'class' => 'p-status-gereed'],
 ];
 
