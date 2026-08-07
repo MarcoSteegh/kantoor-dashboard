@@ -476,7 +476,7 @@ async function deletePlanningItem(id: number) {
 }
 
 const BATCH_DEFAULT_TYPES: Record<string, string[]> = {
-    person: ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
+    person: ['ib'],
     organization: ['jaarrekening', 'deponering', 'ib', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
 };
 

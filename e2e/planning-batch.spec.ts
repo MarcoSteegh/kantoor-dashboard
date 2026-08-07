@@ -42,7 +42,7 @@ test.describe('Planning bulkgeneratie', () => {
 
     // Jaar zonder bestaande items (binnen bereik van de jaar-select).
     await page.selectOption('#planning-batch-year', '2029');
-    // Klantsoort Personen → standaardset ib + btw_q1..q4 wordt aangevinkt.
+    // Klantsoort Personen → standaard alleen 'ib' aangevinkt.
     await page.selectOption('#planning-batch-client-type', 'person');
 
     // Alleen het type 'ib' aangevinkt laten.
