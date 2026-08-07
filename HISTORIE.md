@@ -328,3 +328,13 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Help-functie**: "?"-knop naast de modaltitel opent/sluit een uitlegpaneel over toewijzing, standaard-deadlines als "uiterste datum" en het veilig herhaald draaien van de generatie. Nieuw `data-on="toggle-planning-batch-help"` in `app.ts`.
 - **Frontend**: `planning.ts` - `batchAssignFromSelect()`, `refreshBatchPreview()`, `scheduleBatchPreview()`, `renderBatchPreview()`; jaarwijziging herberekent nu ook de standaard-deadlines. CSS: `.modal-head`, `.batch-help-toggle`, `.batch-help`, `.batch-preview`.
 - **E2E**: cleanup in `e2e/planning-batch.spec.ts` hercheckt nu per id (max 3 passes) zodat een sporadisch falende DELETE geen testdata achterlaat.
+
+### 1.9.11 - Rechtsvorm per klant: types in bulkgeneratie kloppend
+- **Probleem**: de bulkgeneratie maakte alle aangevinkte types voor élke klant in de groep aan (bijv. aangifte VPB + deponering ook voor niet-BV's). De voorvertoning toonde daardoor onrealistische aantallen.
+- **Rechtsvorm-veld**: nieuwe kolom `clients.legal_form` (migratie `022_client_legal_form.sql`). Automatisch gevuld op basis van de klantnaam (B.V., N.V., V.O.F., C.V., Maatschap/Mts., Stichting, Vereniging, Coöperatie/U.A.); onherkenbare organisaties blijven leeg en worden handmatig ingesteld via "Bewerken" bij de klant.
+- **Type-regels per rechtsvorm** (`api/legal-form.php`): B.V./N.V. → jaarrekening + deponering + VPB + BTW; eenmanszaak/V.O.F./C.V./maatschap → IB + BTW; stichting/vereniging → alleen jaarrekening; coöperatie → jaarrekening + VPB + BTW. Personen krijgen de aangevinkte types (standaard alleen IB).
+- **Generatie & preview**: organisaties zonder bekende rechtsvorm worden overgeslagen, met een duidelijke teller in preview en resultaat ("N organisaties zonder rechtsvorm overgeslagen"). VPB/deponering ontstaan nu alleen bij BV/NV; IB bij VOF/maatschap/CV.
+- **Sync**: bij Simplicate-import wordt de rechtsvorm meegenomen (bij bestaande klanten alleen als deze nog leeg is, zodat handmatige keuzes niet overschreven worden).
+- **UI**: rechtsvorm-select in de klantmodal (bewerken), badge in de klantenlijst ("rechtsvorm onbekend" als waarschuwing), weergave in klantdetails, en help-tekst van de bulkgeneratie uitgebreid.
+- **OpenAPI**: `legal_form` toegevoegd aan Client-schema en create/update.
+- **Verificatie**: live preview jaar 2028 → 1588 items voor 237 organisaties (182 zonder rechtsvorm overgeslagen); VPB 204 (= 203 B.V. + 1 coöperatie), deponering 203 (alleen B.V.), IB 32 (V.O.F./maatschap/C.V.).

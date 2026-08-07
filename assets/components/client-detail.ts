@@ -6,6 +6,22 @@ import type { Client, PlanningItem } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
 import { callCustomer } from '../api.ts';
 
+const LEGAL_FORM_LABELS: Record<string, string> = {
+    bv: 'B.V.',
+    nv: 'N.V.',
+    vof: 'V.O.F.',
+    cv: 'C.V.',
+    maatschap: 'Maatschap',
+    eenmanszaak: 'Eenmanszaak',
+    stichting: 'Stichting',
+    vereniging: 'Vereniging',
+    cooperatie: 'Coöperatie',
+};
+
+function legalFormLabel(form: string): string {
+    return LEGAL_FORM_LABELS[form] || form;
+}
+
 export class KcClientDetail extends LitElement {
   static properties = {
     client: { type: Object },
@@ -64,6 +80,7 @@ export class KcClientDetail extends LitElement {
         ${client.phone ? html`<p style="margin:0 0 2px"><a href="#" data-on="call-customer" data-phone="${client.phone}" data-client="${client.id}" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ${client.phone}</a></p>` : html`<p style="margin:0 0 2px;color:var(--muted)">&#9742; —</p>`}
         ${client.street || client.city ? html`<p style="color:var(--muted)">${client.street || ''}${client.house_number ? ' ' + client.house_number : ''}${client.addition ? ' ' + client.addition : ''}<br>${client.postcode || ''} ${client.city || ''}</p>` : ''}
         ${client.relation_manager ? html`<p style="color:var(--muted)">Medewerker: ${client.relation_manager}</p>` : ''}
+        ${client.legal_form ? html`<p style="color:var(--muted)">Rechtsvorm: ${legalFormLabel(client.legal_form)}</p>` : ''}
         ${contacts ? html`<p class="p-client-contacts">${unsafeHTML(contacts)}</p>` : ''}
         ${birthdayHtml}
         <div style="margin:var(--space-lg) 0">

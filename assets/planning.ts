@@ -274,6 +274,8 @@ function openClientModal(clientId?: number) {
     if (nameEl) nameEl.value = client ? client.name : '';
     const numEl = byId<HTMLInputElement>('client-number');
     if (numEl) numEl.value = client?.client_number || '';
+    const lfEl = byId<HTMLSelectElement>('client-legal-form');
+    if (lfEl) lfEl.value = client?.legal_form || '';
     const bdEl = byId<HTMLInputElement>('client-birthdate');
     if (bdEl) bdEl.value = client?.birthdate || '';
     const ct = client?.contacts?.[0];
@@ -311,6 +313,7 @@ async function saveClient() {
     const id = byId<HTMLInputElement>('client-modal-id')?.value || '';
     const name = byId<HTMLInputElement>('client-name')?.value.trim() || '';
     const clientNumber = byId<HTMLInputElement>('client-number')?.value.trim() || '';
+    const legalForm = byId<HTMLSelectElement>('client-legal-form')?.value || '';
     const contactName = byId<HTMLInputElement>('client-contact-name')?.value.trim() || '';
     const contactEmail = byId<HTMLInputElement>('client-contact-email')?.value.trim() || '';
     const contactPhone = byId<HTMLInputElement>('client-contact-phone')?.value.trim() || '';
@@ -326,7 +329,7 @@ async function saveClient() {
     )) return;
 
     await apiCall(async () => {
-        const body: Record<string, unknown> = { name, client_number: clientNumber || null, birthdate };
+        const body: Record<string, unknown> = { name, client_number: clientNumber || null, birthdate, legal_form: legalForm || null };
         if (id) {
             if (contactName) {
                 body.contacts = [{ name: contactName, email: contactEmail, phone: contactPhone, role: contactRole }];
@@ -590,7 +593,7 @@ async function refreshBatchPreview() {
         if (dlInput?.value) deadlines[key] = dlInput.value;
     }
     try {
-        const res = await apiRequest<{ clients: number; created: number; skipped: number; byType: Record<string, number>; byUser: Record<string, number> }>(
+        const res = await apiRequest<{ clients: number; plannedClients: number; created: number; skipped: number; skippedNoForm: number; byType: Record<string, number>; byUser: Record<string, number> }>(
             'POST', `${API_BASE}/api/planning.php`,
             { action: 'batch_preview', year, client_type: clientType, assign, user_id: userId, types, deadlines }
         );
@@ -605,7 +608,7 @@ function scheduleBatchPreview() {
     batchPreviewTimer = window.setTimeout(() => void refreshBatchPreview(), 250);
 }
 
-function renderBatchPreview(data: { clients: number; created: number; skipped: number; byType: Record<string, number>; byUser: Record<string, number> } | null) {
+function renderBatchPreview(data: { clients: number; plannedClients: number; created: number; skipped: number; skippedNoForm: number; byType: Record<string, number>; byUser: Record<string, number> } | null) {
     const el = byId<HTMLDivElement>('planning-batch-preview');
     if (!el) return;
     if (!data || data.created === 0) {
@@ -616,7 +619,7 @@ function renderBatchPreview(data: { clients: number; created: number; skipped: n
     const typeParts = Object.entries(data.byType).map(([key, n]) => `${PLANNING_TYPE_CFG[key]?.label || key}: ${n}`);
     const userParts = Object.entries(data.byUser).map(([name, n]) => `${name}: ${n}`);
     el.innerHTML = `
-        <div class="batch-preview-line"><strong>${data.created}</strong> items voor <strong>${data.clients}</strong> klanten${data.skipped > 0 ? ` · <span class="batch-preview-skip">${data.skipped} bestaande overgeslagen</span>` : ''}</div>
+        <div class="batch-preview-line"><strong>${data.created}</strong> items voor <strong>${data.plannedClients}</strong> klanten${data.skipped > 0 ? ` · <span class="batch-preview-skip">${data.skipped} bestaande overgeslagen</span>` : ''}${data.skippedNoForm > 0 ? ` · <span class="batch-preview-skip">${data.skippedNoForm} organisaties zonder rechtsvorm overgeslagen</span>` : ''}</div>
         <div class="batch-preview-line">Per type: ${escapeText(typeParts.join(' · '))}</div>
         <div class="batch-preview-line">Toewijzing: ${escapeText(userParts.join(' · '))}</div>
         <div class="batch-preview-note">Items krijgen de standaard-deadline per type als "uiterste datum"; stel de werkelijke datum per item in de planninglijst bij.</div>
@@ -644,7 +647,7 @@ export async function savePlanningBatch() {
     }
 
     await apiCall(async () => {
-        const res = await apiRequest<{ created: number; skipped: number; clients: number; byUser: Record<string, number> }>('POST', `${API_BASE}/api/planning.php`, {
+        const res = await apiRequest<{ created: number; skipped: number; skippedNoForm: number; clients: number; plannedClients: number; byUser: Record<string, number> }>('POST', `${API_BASE}/api/planning.php`, {
             action: 'batch_create',
             year,
             client_type: clientType,
@@ -656,8 +659,9 @@ export async function savePlanningBatch() {
         const resultEl = byId<HTMLDivElement>('planning-batch-result');
         if (resultEl && res.data) {
             resultEl.style.display = 'block';
-            resultEl.textContent = `${res.data.created} items aangemaakt voor ${res.data.clients} klanten` +
-                (res.data.skipped > 0 ? ` · ${res.data.skipped} bestaande items overgeslagen` : '') + '.';
+            resultEl.textContent = `${res.data.created} items aangemaakt voor ${res.data.plannedClients} klanten` +
+                (res.data.skipped > 0 ? ` · ${res.data.skipped} bestaande items overgeslagen` : '') +
+                (res.data.skippedNoForm > 0 ? ` · ${res.data.skippedNoForm} organisaties zonder rechtsvorm overgeslagen` : '') + '.';
         }
         await refreshPlanning();
     }, 'genereren', undefined);

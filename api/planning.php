@@ -4,6 +4,7 @@ require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/validate.php';
 require_once __DIR__ . '/log.php';
+require_once __DIR__ . '/legal-form.php';
 
 handleApiRequest(function($method, $query, $body) {
     $pdo = db();
@@ -212,7 +213,7 @@ function planBatchItems(PDO $pdo, array $body): array {
         }
     }
 
-    $sql = 'SELECT id, name, relation_manager FROM clients';
+    $sql = 'SELECT id, name, type, legal_form, relation_manager FROM clients';
     $params = [];
     if ($clientType !== '') {
         $sql .= ' WHERE type = ?';
@@ -245,9 +246,24 @@ function planBatchItems(PDO $pdo, array $body): array {
     $byUser = [];
     $created = 0;
     $skipped = 0;
+    $skippedNoForm = 0;
+    $plannedClients = 0;
     $rows = [];
 
     foreach ($clients as $client) {
+        // Voor personen geldt de standaardtype-set (bv. alleen IB); voor organisaties wordt
+        // de geselecteerde type-set beperkt tot de types die bij de rechtsvorm horen.
+        $applicable = $types;
+        if (($client['type'] ?? '') !== 'person') {
+            $legalForm = $client['legal_form'] ?? null;
+            if ($legalForm === null || $legalForm === '') {
+                $skippedNoForm++;
+                continue;
+            }
+            $applicable = array_values(array_intersect($types, legalFormTypes((string)$legalForm)));
+            if ($applicable === []) continue;
+        }
+
         $assigned = null;
         if ($assign === 'all') {
             $assigned = $userId;
@@ -264,7 +280,8 @@ function planBatchItems(PDO $pdo, array $body): array {
                 }
             }
         }
-        foreach ($types as $type) {
+        $clientPlanned = false;
+        foreach ($applicable as $type) {
             $key = $client['id'] . ':' . $type;
             if (isset($existing[$key])) {
                 $skipped++;
@@ -276,18 +293,22 @@ function planBatchItems(PDO $pdo, array $body): array {
             }
             $rows[] = [$client['id'], $year, $type, $assigned, $deadline];
             $created++;
+            $clientPlanned = true;
             $byType[$type] = ($byType[$type] ?? 0) + 1;
             $label = ($assigned !== null && isset($userNames[$assigned])) ? $userNames[$assigned] : 'Niet toegewezen';
             $byUser[$label] = ($byUser[$label] ?? 0) + 1;
         }
+        if ($clientPlanned) $plannedClients++;
     }
 
     return [
         'year' => $year,
         'types' => $types,
         'clients' => count($clients),
+        'plannedClients' => $plannedClients,
         'created' => $created,
         'skipped' => $skipped,
+        'skippedNoForm' => $skippedNoForm,
         'byType' => $byType,
         'byUser' => $byUser,
         'rows' => $rows,
@@ -300,8 +321,10 @@ function batchPreviewPlanning(PDO $pdo, array $body): array {
     if (!isset($plan['rows'])) return $plan;
     return ok([
         'clients' => $plan['clients'],
+        'plannedClients' => $plan['plannedClients'],
         'created' => $plan['created'],
         'skipped' => $plan['skipped'],
+        'skippedNoForm' => $plan['skippedNoForm'],
         'byType' => $plan['byType'],
         'byUser' => $plan['byUser'],
     ]);
@@ -332,12 +355,13 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
         'planning',
         null,
         sprintf(
-            'Bulkgeneratie: %d items aangemaakt voor %d klanten (jaar %d, type %s, %d overgeslagen)',
+            'Bulkgeneratie: %d items aangemaakt voor %d klanten (jaar %d, type %s, %d overgeslagen%s)',
             $plan['created'],
-            $plan['clients'],
+            $plan['plannedClients'],
             $plan['year'],
             implode(', ', $plan['types']),
-            $plan['skipped']
+            $plan['skipped'],
+            $plan['skippedNoForm'] > 0 ? ', ' . $plan['skippedNoForm'] . ' zonder rechtsvorm' : ''
         ),
         (int)$user['id']
     );
@@ -345,7 +369,9 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
     return ok([
         'created' => $plan['created'],
         'skipped' => $plan['skipped'],
+        'skippedNoForm' => $plan['skippedNoForm'],
         'clients' => $plan['clients'],
+        'plannedClients' => $plan['plannedClients'],
         'byType' => $plan['byType'],
         'byUser' => $plan['byUser'],
         'ids' => $ids,

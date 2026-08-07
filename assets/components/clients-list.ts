@@ -6,6 +6,22 @@ const RECENT_KEY = 'recentClientIds';
 const RECENT_MAX = 5;
 const PAGE_SIZE = 50;
 
+const LEGAL_FORM_LABELS: Record<string, string> = {
+    bv: 'B.V.',
+    nv: 'N.V.',
+    vof: 'V.O.F.',
+    cv: 'C.V.',
+    maatschap: 'Maatschap',
+    eenmanszaak: 'Eenmanszaak',
+    stichting: 'Stichting',
+    vereniging: 'Vereniging',
+    cooperatie: 'Coöperatie',
+};
+
+function legalFormLabel(form: string): string {
+    return LEGAL_FORM_LABELS[form] || form;
+}
+
 export function getRecentIds(): number[] {
   return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
 }
@@ -21,6 +37,7 @@ export function renderClientCard(c: Client) {
     <div class="p-client-card">
       <div class="p-client-card-header">
         <strong>${c.name}</strong>
+        ${c.legal_form ? html`<span class="p-client-kvk">${legalFormLabel(c.legal_form)}</span>` : c.type === 'organization' ? html`<span class="p-client-kvk" style="color:var(--warning)">rechtsvorm onbekend</span>` : ''}
         ${c.client_number ? html`<span class="p-client-kvk">#${c.client_number}</span>` : ''}
       </div>
       ${contacts ? html`<div class="p-client-contacts">${unsafeHTML(contacts)}</div>` : ''}

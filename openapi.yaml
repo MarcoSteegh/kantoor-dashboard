@@ -390,6 +390,11 @@ paths:
                   format: date
                   description: Geboortedatum contactpersoon
                   example: "1980-03-15"
+                legal_form:
+                  type: string
+                  nullable: true
+                  enum: [bv, nv, vof, cv, maatschap, eenmanszaak, stichting, vereniging, cooperatie]
+                  description: Rechtsvorm voor organisaties (leeg = onbekend)
                 contacts:
                   type: array
                   items:
@@ -421,6 +426,10 @@ paths:
                 birthdate:
                   type: string
                   format: date
+                legal_form:
+                  type: string
+                  nullable: true
+                  enum: [bv, nv, vof, cv, maatschap, eenmanszaak, stichting, vereniging, cooperatie]
       responses:
         "200":
           $ref: "#/components/responses/ApiOk"
@@ -644,6 +653,11 @@ components:
         name: { type: string, example: Brouwer BV }
         client_number: { type: string, nullable: true, example: CLI-001 }
         birthdate: { type: string, format: date, nullable: true, example: "1980-03-15" }
+        legal_form:
+          type: string
+          nullable: true
+          enum: [bv, nv, vof, cv, maatschap, eenmanszaak, stichting, vereniging, cooperatie]
+          description: Rechtsvorm voor organisaties; bepaalt welke planningtypes in de bulkgeneratie van toepassing zijn
         contacts: { type: array, items: { $ref: "#/components/schemas/Contact" } }
       required: [id, name]
 

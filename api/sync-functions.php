@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/legal-form.php';
+
 /**
  * Gedeelde sync-functies voor zowel de API als de cron-job.
  */
@@ -98,13 +100,15 @@ function syncOrganization(PDO $pdo, array $org): string {
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($org['visiting_address'] ?? null);
 
     // Controleer of record al bestaat
-    $stmt = $pdo->prepare('SELECT id, is_active FROM clients WHERE simplicate_id = ?');
+    $stmt = $pdo->prepare('SELECT id, is_active, legal_form FROM clients WHERE simplicate_id = ?');
     $stmt->execute([$simplicateId]);
     $existing = $stmt->fetch();
 
     if ($existing) {
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $relationManager, $existing['id']]);
+        // Rechtsvorm niet overschrijven als deze handmatig is ingesteld.
+        $legalForm = ($existing['legal_form'] ?? null) !== null ? $existing['legal_form'] : legalFormFromName($name);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, legal_form = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $legalForm, $relationManager, $existing['id']]);
 
         if ($existing['is_active'] && !$isActive) {
             return 'deactivated';
@@ -112,8 +116,8 @@ function syncOrganization(PDO $pdo, array $org): string {
         return 'updated';
     }
 
-    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', $relationManager, $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, legal_form, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', legalFormFromName($name), $relationManager, $isActive]);
 
     return 'created';
 }

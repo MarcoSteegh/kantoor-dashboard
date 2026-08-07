@@ -303,7 +303,7 @@ describe('openPlanningBatch / savePlanningBatch', () => {
     (apiCall as unknown as ReturnType<typeof vi.fn>).mockImplementation((fn: () => Promise<unknown>) => fn());
     (apiRequest as unknown as ReturnType<typeof vi.fn>).mockReset();
     (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, data: [] });
-    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { clients: 3, created: 5, skipped: 2, byType: { jaarrekening: 5 }, byUser: { Marco: 5 } } });
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { clients: 3, plannedClients: 3, created: 5, skipped: 2, skippedNoForm: 0, byType: { jaarrekening: 5 }, byUser: { Marco: 5 } } });
 
     openPlanningBatch();
     const checkboxes = [...document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]')];
@@ -317,7 +317,7 @@ describe('openPlanningBatch / savePlanningBatch', () => {
     expect(previewEl.textContent).toContain('Jaarrekening: 5');
     expect(previewEl.textContent).toContain('Toewijzing: Marco: 5');
 
-    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { created: 5, skipped: 2, clients: 3 } });
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { created: 5, skipped: 2, skippedNoForm: 0, clients: 3, plannedClients: 3 } });
     await savePlanningBatch();
     const resultEl = document.getElementById('planning-batch-result') as HTMLDivElement;
     expect(resultEl.style.display).toBe('block');

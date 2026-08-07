@@ -366,6 +366,20 @@
     <input type="hidden" id="client-modal-id">
     <div class="form-group"><label for="client-name">Naam</label><input id="client-name" type="text" placeholder="Bijv. Brouwer BV" maxlength="200" required></div>
     <div class="form-group"><label for="client-number">Klantnummer (optioneel, uniek)</label><input id="client-number" type="text" placeholder="Bijv. CLI-001" maxlength="20"></div>
+    <div class="form-group"><label for="client-legal-form">Rechtsvorm</label>
+      <select id="client-legal-form">
+        <option value="">Onbekend</option>
+        <option value="bv">B.V.</option>
+        <option value="nv">N.V.</option>
+        <option value="vof">V.O.F.</option>
+        <option value="cv">C.V.</option>
+        <option value="maatschap">Maatschap</option>
+        <option value="eenmanszaak">Eenmanszaak</option>
+        <option value="stichting">Stichting</option>
+        <option value="vereniging">Vereniging</option>
+        <option value="cooperatie">Coöperatie</option>
+      </select>
+    </div>
     <h3 style="font-size:0.95rem;margin:16px 0 8px">Contactpersoon (optioneel)</h3>
     <div class="form-group"><label for="client-contact-name">Naam</label><input id="client-contact-name" type="text" placeholder="A. Visser" maxlength="100"></div>
     <div class="form-group"><label for="client-birthdate">Geboortedatum</label><input id="client-birthdate" type="date"></div>
@@ -405,6 +419,7 @@
     </div>
     <div id="planning-batch-help" class="batch-help" style="display:none">
       <p>Maakt voor elke geselecteerde klant de aangevinkte planningtypes aan voor het gekozen jaar, met status "Open".</p>
+      <p><strong>Types per rechtsvorm</strong>: bij organisaties wordt de aangevinkte type-set beperkt tot de types die bij de rechtsvorm horen. Zo krijgt een B.V. wél aangifte VPB en deponering, maar een eenmanszaak of V.O.F. niet (die krijgen aangifte IB + BTW). Organisaties zonder bekende rechtsvorm worden overgeslagen — stel die in bij de klant (Bewerken). Personen krijgen de aangevinkte types (standaard alleen aangifte IB).</p>
       <p><strong>Toewijzing</strong>: standaard krijgt elk item de medewerker van zijn klant (relation_manager, zoals gesynchroniseerd uit Simplicate). Kies "Alles aan&hellip;" om alles aan één medewerker te geven, of "Niet toegewezen".</p>
       <p><strong>Deadlines</strong>: items krijgen de wettelijk gebruikelijke deadline per type als vertrekpunt (de "uiterste datum"). Het werk spreidt zich vanzelf over het jaar; stel de werkelijke datum per item in de planninglijst bij.</p>
       <p><strong>Opnieuw draaien is veilig</strong>: bestaande items (zelfde klant + type + jaar) worden overgeslagen. Zo zijn nieuw gesynchroniseerde klanten halverwege het jaar eenvoudig toe te voegen.</p>
