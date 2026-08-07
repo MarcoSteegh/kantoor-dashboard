@@ -344,7 +344,7 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - Nu worden bestaande rollen vóór de TRUNCATE opgeslagen en bij het herimporteren hersteld. Handmatige rolkeuzes (beheerder) overleven dus elke sync; de JSON-rol geldt alleen voor gebruikers die nog niet in de database staan.
 
 ### 1.9.13 - Rechtsvorm voor organisaties ingevuld + betere herkenning
-- **Bulk-update**: de 182 organisaties zonder rechtsvorm bleken vrijwel allemaal eenmanszaken (handelsnamen zoals "Beautysalon Krissy", "Stucadoorsbedrijf D. Joosten"). Ze zijn nu op `eenmanszaak` gezet (IB + BTW bij bulkgeneratie); `Stg. Santa Fe Events` is gecorrigeerd naar `stichting`.
+- **Bulk-update** (migratie `023_fill_legal_form_eenmanszaak.sql`): de 182 organisaties zonder rechtsvorm bleken vrijwel allemaal eenmanszaken (handelsnamen zoals "Beautysalon Krissy", "Stucadoorsbedrijf D. Joosten"). Ze zijn nu op `eenmanszaak` gezet (IB + BTW bij bulkgeneratie); `Stg. Santa Fe Events` is gecorrigeerd naar `stichting`.
 - **Resultaat**: 419 organisaties verdeeld als bv 203, eenmanszaak 169, vof 23, maatschap 8, stichting 2, cv 1, cooperatie 1; resterend 12 zonder naam (nog leeg, geen klantnaam in Simplicate).
 - **Herkenning uitgebreid** (`api/legal-form.php`): ook `Stg.` → stichting en `Vng.` → vereniging herkend bij nieuwe/gesynchroniseerde klanten.
 - **Live preview jaar 2028**: 2434 items voor 407 organisaties (12 naamloze overgeslagen) — IB 201, BTW 405, Jaarrekening 206, Deponering 203 (alleen B.V.), VPB 204.
