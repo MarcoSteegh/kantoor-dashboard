@@ -93,7 +93,7 @@ handleApiRequest(function($method, $query, $body) {
             $fields = [];
             $params = [];
             foreach (['name', 'title', 'status', 'dossier_type', 'priority', 'notes'] as $f) {
-                if (array_key_exists($body, $f)) {
+                if (array_key_exists($f, $body)) {
                     $fields[] = "$f = ?";
                     $params[] = $body[$f];
                 }

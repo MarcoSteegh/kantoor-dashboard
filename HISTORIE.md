@@ -296,3 +296,7 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Bug**: de `status` kolom van `planning_items` was nog `ENUM('open','bezig','gereed')`. Bij het opslaan van "Concept" valideerde de PHP het wél (validate.php was al uitgebreid), maar MySQL truncate de ongeldige ENUM-waarde naar `''` (lege string) → de kaart toonde "· Paul" zonder status.
 - **Fix**: migratie `020_planning_status_concept.sql` breidt de ENUM uit naar `('open','bezig','concept','gereed')` en herstelt getrunceerde waarden naar `'open'`. `schema.sql` bijgewerkt voor nieuwe installaties.
 - **Data-herstel**: het getroffen item (id 23) is teruggezet naar `concept`.
+
+### 1.9.6 — CI-fixes: phpstan + contract validator
+- **phpstan-bug `api/task-templates.php`**: `array_key_exists($body, $f)` stond omgedraaid (moest `array_key_exists($f, $body)` zijn) — geïntroduceerd in 1.9.2. De PUT-update van taaksjablonen zou op runtime een TypeError geven; CI faalde.
+- **`scripts/validate_api_contract.py`**: leest bestanden nu expliciet als UTF-8, zodat de contract-validatie ook op Windows (cp1252) lokaal draait. Geen CI-impact (Ubuntu default was al UTF-8), maar lokale `npm run validate:api` werkt nu.

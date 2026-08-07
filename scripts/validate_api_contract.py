@@ -3,9 +3,10 @@
 import sys, os, yaml
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
+READ_ENCODING = 'utf-8'
 
 def load_spec():
-    with open(os.path.join(ROOT, 'openapi.yaml'), 'r') as f:
+    with open(os.path.join(ROOT, 'openapi.yaml'), 'r', encoding=READ_ENCODING) as f:
         return yaml.safe_load(f)
 
 def collect_endpoints(spec):
@@ -91,7 +92,7 @@ def main():
                 if not fname.endswith(('.js', '.ts')):
                     continue
                 fpath = os.path.join(root, fname)
-                with open(fpath, 'r') as f:
+                with open(fpath, 'r', encoding=READ_ENCODING) as f:
                     content = f.read()
                 # Look for path references like /api/...
                 found = set(p for p in all_paths if p.replace('/', '\\/') in content or p in content)
