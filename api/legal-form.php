@@ -37,8 +37,8 @@ function legalFormFromName(string $name): ?string {
     if (preg_match('/(?:^|\s)V\.?O\.?F\.?(?:\s|$)/', $n)) return 'vof';
     if (preg_match('/(?:^|\s)C\.?V\.?(?:\s|$)/', $n)) return 'cv';
     if (str_contains($n, 'MAATSCHAP') || preg_match('/(?:^|\s)MTS\.?(?:\s|$)/', $n)) return 'maatschap';
-    if (str_contains($n, 'STICHTING')) return 'stichting';
-    if (str_contains($n, 'VERENIGING')) return 'vereniging';
+    if (str_contains($n, 'STICHTING') || preg_match('/(?:^|\s)STG\.?(?:\s|$)/', $n)) return 'stichting';
+    if (str_contains($n, 'VERENIGING') || preg_match('/(?:^|\s)VNG\.?(?:\s|$)/', $n)) return 'vereniging';
     if (str_contains($n, 'COÖPERATIE') || str_contains($n, 'COOPERATIE') || preg_match('/(?:^|\s)U\.A\.(?:\s|$)/', $n)) return 'cooperatie';
     return null;
 }
