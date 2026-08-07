@@ -93,6 +93,7 @@
     <select id="planning-filter-client-type" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
     <select id="planning-filter-client" style="width:auto" aria-label="Filter op klant"><option value="">Alle klanten</option></select>
     <button data-on="add-planning">+ Nieuw item</button>
+    <button data-on="open-planning-batch" title="Genereer automatisch een jaarpakket voor meerdere klanten">Jaarlijkse generatie</button>
     <button data-on="export-planning" title="Exporteer planning naar CSV">Export</button>
   </div>
   <div class="view-scroll" id="view-planning-scroll">
@@ -392,6 +393,31 @@
     <div class="actions">
       <button class="cancel" data-on="close-planning-modal">Annuleren</button>
       <button data-on="save-planning">Opslaan</button>
+    </div>
+  </div>
+</div>
+
+<div id="planning-batch-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="planning-batch-title">
+  <div class="modal-content">
+    <h2 id="planning-batch-title">Jaarlijks pakket genereren</h2>
+    <p style="margin:0 0 var(--space-md);color:var(--text-secondary);font-size:var(--font-sm)">Genereer voor elke geselecteerde klant automatisch de gekozen planningtypes voor het opgegeven jaar. Bestaande items worden overgeslagen.</p>
+    <div class="form-group"><label for="planning-batch-year">Jaar</label><select id="planning-batch-year"></select></div>
+    <div class="form-group"><label for="planning-batch-client-type">Klantsoort</label>
+      <select id="planning-batch-client-type">
+        <option value="">Alle klanten</option>
+        <option value="person">Personen</option>
+        <option value="organization">Organisaties</option>
+      </select>
+    </div>
+    <div class="form-group"><label for="planning-batch-user">Medewerker</label><select id="planning-batch-user"></select></div>
+    <div class="form-group">
+      <label>Te genereren types</label>
+      <div id="planning-batch-types"></div>
+    </div>
+    <div id="planning-batch-result" class="batch-result" style="display:none"></div>
+    <div class="actions">
+      <button class="cancel" data-on="close-planning-batch">Annuleren</button>
+      <button data-on="save-planning-batch">Genereren</button>
     </div>
   </div>
 </div>

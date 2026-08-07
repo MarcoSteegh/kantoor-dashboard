@@ -18,6 +18,7 @@
   --error: #e53e3e;
   --warning: #d69e2e;
   --concept: #805ad5;
+  --wacht: #319795;
   --pill-bg: #edf2f7;
   --pill-text: #4a5568;
   --priority-high: #c53030;
@@ -76,6 +77,7 @@ html.dark-mode {
   --error: #fc8181;
   --warning: #ecc94b;
   --concept: #b794f4;
+  --wacht: #4fd1c5;
   --pill-bg: #4a5568;
   --pill-text: #e2e8f0;
   --priority-high: #fc8181;
@@ -469,11 +471,27 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-card-meta { color: var(--text-secondary); font-size: var(--font-md); margin-top: 0.35rem; }
 .p-card-actions { margin-top: var(--space-md); display: flex; gap: var(--space-sm); }
 
+/* Timeline groepering in lijstview */
+.p-group-header { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-xs); font-weight: 600; font-size: var(--font-sm); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--line); margin: var(--space-md) 0 var(--space-sm); color: var(--text-secondary); }
+.p-group-header:first-child { margin-top: 0; }
+.p-group-count { background: var(--muted-panel); border-radius: var(--radius-full); padding: 0.05rem 0.6rem; font-size: var(--font-xs); font-weight: 700; }
+.p-group-header-overdue { color: var(--overdue); }
+.p-group-header-week { color: var(--warning); }
+.p-group-header-month { color: var(--accent); }
+
+/* Bulkgeneratie modal */
+.batch-type-row { display: flex; align-items: center; gap: var(--space-sm); padding: 0.4rem 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.batch-type-row:last-child { border-bottom: none; }
+.batch-type-row span { flex: 1; font-weight: 500; }
+.batch-type-row input[type="date"] { max-width: 150px; }
+.batch-result { margin-top: var(--space-md); padding: var(--space-md); border-radius: var(--radius-md); background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); font-weight: 600; }
+
 /* Status dots */
 .p-status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .p-status-open { background: var(--muted); }
 .p-status-bezig { background: var(--warning); }
 .p-status-concept { background: var(--concept); }
+.p-status-wacht { background: var(--wacht); }
 .p-status-gereed { background: var(--success); }
 
 /* Year grid */
@@ -502,11 +520,13 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-cell-open { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .p-cell-bezig { background: color-mix(in srgb, var(--warning) 15%, transparent); }
 .p-cell-concept { background: color-mix(in srgb, var(--concept) 12%, transparent); }
+.p-cell-wacht { background: color-mix(in srgb, var(--wacht) 12%, transparent); }
 .p-cell-gereed { background: color-mix(in srgb, var(--success) 10%, transparent); }
 
 .p-tag-open { background: var(--muted-panel); color: var(--muted); }
 .p-tag-bezig { background: color-mix(in srgb, var(--warning) 25%, transparent); color: var(--warning); }
 .p-tag-concept { background: color-mix(in srgb, var(--concept) 20%, transparent); color: var(--concept); }
+.p-tag-wacht { background: color-mix(in srgb, var(--wacht) 20%, transparent); color: var(--wacht); }
 .p-tag-gereed { background: color-mix(in srgb, var(--success) 20%, transparent); color: var(--success); }
 
 /* Client cards (clients tab) */
@@ -641,6 +661,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .planning-stat-count.open { color: var(--warning); }
 .planning-stat-count.bezig { color: var(--accent); }
 .planning-stat-count.concept { color: var(--concept); }
+.planning-stat-count.wacht { color: var(--wacht); }
 .planning-stat-count.gereed { color: var(--done); }
 .section-title { font-size: var(--font-h1); font-weight: 600; margin: 0; }
 

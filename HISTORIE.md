@@ -85,7 +85,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 154 Vitest unit tests + 50 Playwright E2E tests |
+| `tests/` | 156 Vitest unit tests + 50 Playwright E2E tests |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
 
@@ -300,3 +300,24 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 ### 1.9.6 — CI-fixes: phpstan + contract validator
 - **phpstan-bug `api/task-templates.php`**: `array_key_exists($body, $f)` stond omgedraaid (moest `array_key_exists($f, $body)` zijn) — geïntroduceerd in 1.9.2. De PUT-update van taaksjablonen zou op runtime een TypeError geven; CI faalde.
 - **`scripts/validate_api_contract.py`**: leest bestanden nu expliciet als UTF-8, zodat de contract-validatie ook op Windows (cp1252) lokaal draait. Geen CI-impact (Ubuntu default was al UTF-8), maar lokale `npm run validate:api` werkt nu.
+
+### 1.9.7 - Planningstatus "Wacht op klant"
+- **Nieuwe status**: `wacht` toegevoegd na `concept` (op verzoek testers). Volgorde: Open -> Bezig -> Concept -> Wacht op klant -> Gereed.
+- **Backend**: `VALID_PLANNING_STATUSES` + `PLANNING_STATUS_LABELS` (label "Wacht op klant", class `p-status-wacht`) in `api/validate.php`.
+- **ENUM-migratie**: `api/migrations/021_planning_status_wacht.sql` breidt de ENUM uit naar `('open','bezig','concept','wacht','gereed')`; `schema.sql` bijgewerkt voor nieuwe installaties.
+- **CSS**: nieuwe `--wacht` kleur (licht `#319795`, donker `#4fd1c5`); `.p-status-wacht`, `.p-cell-wacht`, `.p-tag-wacht`, `.planning-stat-count.wacht`.
+- **Overzichten**: dashboard + dashboard-panel tonen Wacht-teller; planningoverzicht per type/status en jaaroverzicht worst-status chain + type-detail modal hebben Wacht-kolom.
+- **Tests**: mock config in `tests/planning.test.ts` uitgebreid.
+
+### 1.9.8 - Timeline-groepering in planninglijst
+- **Oorzaak**: de lijstview toonde alle planningitems chronologisch door elkaar zonder onderscheid tussen verlopen, komende weken en later.
+- **Groepering**: `kc-planning-list` groepeert nu op tijdlijn: Verlopen, Deze week, Deze maand, Later. Grenzen relatief aan vandaag (week = +7 dagen, maand = einde kalendermaand).
+- **Weergave**: groepsheader met titel + aantal items (`.p-group-header`, `.p-group-count`) en kleuraccenten per groep; `renderCard` per item binnen de groep; infinite scroll behouden.
+- **Tests**: test met relatieve datums toegevoegd aan `tests/planning.test.ts`.
+
+### 1.9.9 - Bulkgeneratie jaarpakket
+- **Knop "Jaarlijkse generatie"** in de planning-toolbar opent een modal om in een keer het jaarplanningpakket voor alle klanten aan te maken.
+- **Modal**: jaar, klantsoort (person/organization), medewerker (optioneel), per type aan/uit + deadline per type (standaard ingevuld). Wisselen van klantsoort herberekent de standaardset (person: IB + BTW; organization: alle 8 types).
+- **Backend**: `api/planning.php` POST `action=batch_create` -> `batchCreatePlanning()`: valideert jaar/klantsoort/types/deadlines, skipt bestaande items (client_id + type + jaar), draait in een transactie, logt via `logAudit()`. `planningDefaultDeadline()` centraal voor de standaard-deadlines (jaarrekening 31-05, deponering 31-12, ib 01-05, vpb 01-06, btw-kwartalen 30-04/31-07/31-10/31-01).
+- **E2E**: nieuw `e2e/planning-batch.spec.ts` (alleen type 'ib' voor klantsoort person, jaar 2029, eigen cleanup via `page.evaluate` + me.php CSRF-token, skip als er geen klanten zijn).
+- **Test count**: 154 -> 156 Vitest tests.

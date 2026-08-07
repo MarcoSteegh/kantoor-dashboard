@@ -86,6 +86,7 @@ export function renderDashboard(): void {
   const open = items.filter(p => p.status === 'open').length;
   const bezig = items.filter(p => p.status === 'bezig').length;
   const concept = items.filter(p => p.status === 'concept').length;
+  const wacht = items.filter(p => p.status === 'wacht').length;
   const gereed = items.filter(p => p.status === 'gereed').length;
 
   let html = `<h2 class="section-title">Dashboard</h2>
@@ -132,6 +133,7 @@ export function renderDashboard(): void {
     <div class="planning-stat"><span class="planning-stat-label">Open</span><span class="planning-stat-count open">${open}</span></div>
     <div class="planning-stat"><span class="planning-stat-label">Bezig</span><span class="planning-stat-count bezig">${bezig}</span></div>
     <div class="planning-stat"><span class="planning-stat-label">Concept</span><span class="planning-stat-count concept">${concept}</span></div>
+    <div class="planning-stat"><span class="planning-stat-label">Wacht op klant</span><span class="planning-stat-count wacht">${wacht}</span></div>
     <div class="planning-stat"><span class="planning-stat-label">Gereed</span><span class="planning-stat-count gereed">${gereed}</span></div>
     <div class="planning-stat"><span class="planning-stat-label">Totaal</span><span class="planning-stat-count">${items.length}</span></div>
   </div>`;

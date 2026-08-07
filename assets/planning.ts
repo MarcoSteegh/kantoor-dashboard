@@ -474,6 +474,129 @@ async function deletePlanningItem(id: number) {
     }, 'verwijderen', 'Planningitem verwijderd.');
 }
 
+const BATCH_DEFAULT_TYPES: Record<string, string[]> = {
+    person: ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
+    organization: ['jaarrekening', 'deponering', 'ib', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
+};
+
+const BATCH_TYPE_DEFAULT_DEADLINE: Record<string, { month: number; day: number; nextYear?: boolean }> = {
+    jaarrekening: { month: 5, day: 31 },
+    deponering: { month: 12, day: 31 },
+    ib: { month: 5, day: 1, nextYear: true },
+    vpb: { month: 6, day: 1, nextYear: true },
+    btw_q1: { month: 4, day: 30 },
+    btw_q2: { month: 7, day: 31 },
+    btw_q3: { month: 10, day: 31 },
+    btw_q4: { month: 1, day: 31, nextYear: true },
+};
+
+function batchDeadlineFor(year: number, key: string): string {
+    const d = BATCH_TYPE_DEFAULT_DEADLINE[key];
+    if (!d) return '';
+    const dlYear = d.nextYear ? year + 1 : year;
+    const mm = String(d.month).padStart(2, '0');
+    const dd = String(d.day).padStart(2, '0');
+    return `${dlYear}-${mm}-${dd}`;
+}
+
+function renderBatchTypeRows() {
+    const container = byId<HTMLDivElement>('planning-batch-types');
+    if (!container) return;
+    const clientTypeEl = byId<HTMLSelectElement>('planning-batch-client-type');
+    const yearEl = byId<HTMLSelectElement>('planning-batch-year');
+    const clientType = clientTypeEl?.value || '';
+    const year = Number(yearEl?.value) || new Date().getFullYear();
+    const defaults = BATCH_DEFAULT_TYPES[clientType] || Object.keys(PLANNING_TYPE_CFG);
+
+    container.innerHTML = '';
+    for (const [key, cfg] of Object.entries(PLANNING_TYPE_CFG)) {
+        const row = document.createElement('label');
+        row.className = 'batch-type-row';
+        row.innerHTML = `
+            <input type="checkbox" data-type-key="${key}" ${defaults.includes(key) ? 'checked' : ''}>
+            <span>${escapeText(cfg.label)}</span>
+            <input type="date" data-type-deadline="${key}" value="${batchDeadlineFor(year, key)}" aria-label="Deadline ${escapeText(cfg.label)}">
+        `;
+        container.appendChild(row);
+    }
+}
+
+export function openPlanningBatch() {
+    const yearEl = byId<HTMLSelectElement>('planning-batch-year');
+    if (yearEl && yearEl.options.length <= 1) {
+        const currentYear = new Date().getFullYear();
+        yearEl.innerHTML = '';
+        for (let y = currentYear - 1; y <= currentYear + 3; y++) {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = String(y);
+            if (y === currentYear) opt.selected = true;
+            yearEl.appendChild(opt);
+        }
+    }
+
+    const userEl = byId<HTMLSelectElement>('planning-batch-user');
+    if (userEl) {
+        userEl.innerHTML = '<option value="">Niet toegewezen</option>';
+        getSortedUsers().forEach(u => {
+            const opt = document.createElement('option');
+            opt.value = String(u.id);
+            opt.textContent = u.name;
+            userEl.appendChild(opt);
+        });
+    }
+
+    const clientTypeEl = byId<HTMLSelectElement>('planning-batch-client-type');
+    if (clientTypeEl) clientTypeEl.value = '';
+
+    const resultEl = byId<HTMLDivElement>('planning-batch-result');
+    if (resultEl) {
+        resultEl.style.display = 'none';
+        resultEl.textContent = '';
+    }
+
+    renderBatchTypeRows();
+    showModal('planning-batch-modal');
+}
+
+export async function savePlanningBatch() {
+    const year = Number(byId<HTMLSelectElement>('planning-batch-year')?.value) || new Date().getFullYear();
+    const clientType = byId<HTMLSelectElement>('planning-batch-client-type')?.value || '';
+    const userId = Number(byId<HTMLSelectElement>('planning-batch-user')?.value) || null;
+    const checkboxes = [...document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]')];
+    const types = checkboxes.filter(cb => cb.checked).map(cb => cb.dataset.typeKey || '').filter(Boolean);
+    if (!types.length) {
+        showNotice('Selecteer minstens één type.', 'error');
+        return;
+    }
+
+    const deadlines: Record<string, string> = {};
+    for (const cb of checkboxes) {
+        const key = cb.dataset.typeKey || '';
+        if (!cb.checked || !key) continue;
+        const dlInput = document.querySelector<HTMLInputElement>(`#planning-batch-types input[data-type-deadline="${key}"]`);
+        if (dlInput?.value) deadlines[key] = dlInput.value;
+    }
+
+    await apiCall(async () => {
+        const res = await apiRequest<{ created: number; skipped: number; clients: number }>('POST', `${API_BASE}/api/planning.php`, {
+            action: 'batch_create',
+            year,
+            client_type: clientType,
+            user_id: userId,
+            types,
+            deadlines,
+        });
+        const resultEl = byId<HTMLDivElement>('planning-batch-result');
+        if (resultEl && res.data) {
+            resultEl.style.display = 'block';
+            resultEl.textContent = `${res.data.created} items aangemaakt voor ${res.data.clients} klanten` +
+                (res.data.skipped > 0 ? ` · ${res.data.skipped} bestaande items overgeslagen` : '') + '.';
+        }
+        await refreshPlanning();
+    }, 'genereren', undefined);
+}
+
 export function initPlanning() {
     const currentYear = new Date().getFullYear();
     (['planning-year-select', 'planning-year-year', 'planning-year-ovw'] as const).forEach(id => {
@@ -580,6 +703,13 @@ export function initPlanning() {
         });
     }
 
+    const batchClientType = byId<HTMLSelectElement>('planning-batch-client-type');
+    if (batchClientType) {
+        batchClientType.addEventListener('change', () => {
+            renderBatchTypeRows();
+        });
+    }
+
     populatePlanningSelects();
 }
 
@@ -650,6 +780,8 @@ declare global {
     savePlanningItem: () => Promise<void>;
     editPlanningItem: (id: number) => void;
     deletePlanningItem: (id: number) => Promise<void>;
+    openPlanningBatch: () => void;
+    savePlanningBatch: () => Promise<void>;
   }
 }
 
@@ -667,3 +799,5 @@ window.openPlanningModal = openPlanningModal;
 window.savePlanningItem = savePlanningItem;
 window.editPlanningItem = editPlanningItem;
 window.deletePlanningItem = deletePlanningItem;
+window.openPlanningBatch = openPlanningBatch;
+window.savePlanningBatch = savePlanningBatch;

@@ -71,7 +71,7 @@ export class KcPlanningYearGrid extends LitElement {
                         return html`<td class="p-grid-cell p-cell-empty"></td>`;
                       }
                       const statuses = cellItems.map(pi => pi.status);
-                      const worst = statuses.includes('open') ? 'open' : statuses.includes('bezig') ? 'bezig' : statuses.includes('concept') ? 'concept' : 'gereed';
+                      const worst = statuses.includes('open') ? 'open' : statuses.includes('bezig') ? 'bezig' : statuses.includes('concept') ? 'concept' : statuses.includes('wacht') ? 'wacht' : 'gereed';
                       return html`
                         <td class="p-grid-cell p-cell-${worst}">
                           ${cellItems.map(pi => html`

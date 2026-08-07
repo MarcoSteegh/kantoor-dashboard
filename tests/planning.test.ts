@@ -13,6 +13,7 @@ vi.mock('../assets/config.ts', () => ({
     open: { label: 'Open', class: 'p-status-open' },
     bezig: { label: 'Bezig', class: 'p-status-bezig' },
     concept: { label: 'Concept', class: 'p-status-concept' },
+    wacht: { label: 'Wacht op klant', class: 'p-status-wacht' },
     gereed: { label: 'Gereed', class: 'p-status-gereed' },
   },
 }));
@@ -29,11 +30,13 @@ vi.mock('../assets/api.ts', () => ({
   apiRequest: vi.fn(),
 }));
 
-import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews } from '../assets/planning.ts';
+import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews, openPlanningBatch, savePlanningBatch } from '../assets/planning.ts';
 import '../assets/components/planning-list.js';
 import '../assets/components/planning-overview.js';
 import '../assets/components/planning-year-grid.js';
 import { store } from '../assets/store.ts';
+import { apiRequest } from '../assets/api.ts';
+import { apiCall } from '../assets/render.ts';
 
 function setupDOM() {
   document.body.innerHTML = `
@@ -220,6 +223,40 @@ describe('kc-planning-list', () => {
     expect(el.innerHTML).toContain('Brouwer');
     expect(el.innerHTML).not.toContain('Dijkstra');
   });
+
+  it('groups items by deadline horizon', async () => {
+    function iso(d: Date): string {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const later = new Date(today.getFullYear(), today.getMonth() + 1, 10);
+
+    store.planningItems = [
+      { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: iso(yesterday), status: 'bezig', notes: '', month: 0, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig', client_name: 'KlantA' },
+      { id: 2, client_id: 2, user_id: 1, type: 'ib', year: 2026, deadline: iso(today), status: 'open', notes: '', month: 0, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'KlantB' },
+      { id: 3, client_id: 1, user_id: 1, type: 'vpb', year: 2026, deadline: iso(later), status: 'open', notes: '', month: 0, typeCode: 'VPB', typeLabel: 'Aangifte VPB', statusLabel: 'Open', client_name: 'KlantC' },
+    ];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.statusFilter = '';
+    el.requestUpdate();
+    await el.updateComplete;
+
+    const html = el.innerHTML as string;
+    expect(html).toContain('Verlopen');
+    expect(html).toContain('Deze week');
+    expect(html).toContain('Later');
+    expect(html.indexOf('Verlopen')).toBeLessThan(html.indexOf('KlantA'));
+    expect(html.indexOf('KlantA')).toBeLessThan(html.indexOf('Deze week'));
+    expect(html.indexOf('Deze week')).toBeLessThan(html.indexOf('KlantB'));
+    expect(html.indexOf('KlantB')).toBeLessThan(html.indexOf('Later'));
+    expect(html.indexOf('Later')).toBeLessThan(html.indexOf('KlantC'));
+  });
 });
 
 describe('kc-planning-overview', () => {
@@ -242,5 +279,39 @@ describe('kc-planning-overview', () => {
     expect(el.innerHTML).toContain('IB');
     expect(el.innerHTML).toContain('2');
     expect(el.innerHTML).toContain('1');
+  });
+});
+
+describe('openPlanningBatch / savePlanningBatch', () => {
+  it('builds type rows and submits batch creation', async () => {
+    document.body.innerHTML += `
+      <div id="planning-batch-modal" class="modal" style="display:none">
+        <div class="modal-content">
+          <select id="planning-batch-year"></select>
+          <select id="planning-batch-client-type">
+            <option value="">Alle klanten</option>
+            <option value="person">Personen</option>
+            <option value="organization">Organisaties</option>
+          </select>
+          <select id="planning-batch-user"></select>
+          <div id="planning-batch-types"></div>
+          <div id="planning-batch-result" style="display:none"></div>
+        </div>
+      </div>
+    `;
+    openPlanningBatch();
+    const checkboxes = [...document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]')];
+    expect(checkboxes.length).toBe(4);
+    expect(checkboxes.every(cb => cb.checked)).toBe(true);
+
+    (apiCall as unknown as ReturnType<typeof vi.fn>).mockImplementation((fn: () => Promise<unknown>) => fn());
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockReset();
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, data: [] });
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { created: 5, skipped: 2, clients: 3 } });
+    await savePlanningBatch();
+    const resultEl = document.getElementById('planning-batch-result') as HTMLDivElement;
+    expect(resultEl.style.display).toBe('block');
+    expect(resultEl.textContent).toContain('5 items aangemaakt voor 3 klanten');
+    expect(resultEl.textContent).toContain('2 bestaande items overgeslagen');
   });
 });

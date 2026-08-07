@@ -91,6 +91,12 @@ handleApiRequest(function($method, $query, $body) {
 
     if ($method === 'POST') {
         $user = requireAuth();
+        $action = $body['action'] ?? 'create';
+
+        if ($action === 'batch_create') {
+            return batchCreatePlanning($pdo, $user, $body);
+        }
+
         $clientId = (int)($body['client_id'] ?? 0);
         $year = (int)($body['year'] ?? (int)date('Y'));
         $type = $body['type'] ?? '';
@@ -158,3 +164,117 @@ handleApiRequest(function($method, $query, $body) {
 
     return error('Methode niet toegestaan.');
 });
+
+/** Standaard deadline per planningtype voor een gegeven jaar. */
+function planningDefaultDeadline(string $type, int $year): string {
+    return match ($type) {
+        'jaarrekening' => sprintf('%04d-05-31', $year),
+        'deponering'   => sprintf('%04d-12-31', $year),
+        'ib'           => sprintf('%04d-05-01', $year + 1),
+        'vpb'          => sprintf('%04d-06-01', $year + 1),
+        'btw_q1'       => sprintf('%04d-04-30', $year),
+        'btw_q2'       => sprintf('%04d-07-31', $year),
+        'btw_q3'       => sprintf('%04d-10-31', $year),
+        'btw_q4'       => sprintf('%04d-01-31', $year + 1),
+        default        => throw new InvalidArgumentException('Onbekend planningtype: ' . $type),
+    };
+}
+
+/** Genereer een jaarpakket aan planningitems voor (een deel van) de klanten. */
+function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
+    $year = (int)($body['year'] ?? (int)date('Y'));
+    $clientType = trim((string)($body['client_type'] ?? ''));
+    $userId = isset($body['user_id']) ? (int)$body['user_id'] : null;
+    $rawTypes = $body['types'] ?? [];
+    $deadlines = $body['deadlines'] ?? [];
+
+    if (!is_array($rawTypes) || $rawTypes === []) return error('Geen types geselecteerd.');
+    if ($clientType !== '' && !in_array($clientType, ['person', 'organization'], true)) return error('Ongeldige klantsoort.');
+    if ($userId !== null && $userId <= 0) $userId = null;
+    if (!is_array($deadlines)) $deadlines = [];
+
+    $types = array_values(array_unique(array_filter(
+        $rawTypes,
+        fn($t) => is_string($t) && in_array($t, VALID_PLANNING_TYPES, true)
+    )));
+    if ($types === []) return error('Geen geldige types geselecteerd.');
+
+    foreach ($deadlines as $t => $d) {
+        if (!is_string($d) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) !== 1) {
+            return error('Ongeldige deadline voor type ' . $t . '.');
+        }
+    }
+
+    $sql = 'SELECT id, name FROM clients';
+    $params = [];
+    if ($clientType !== '') {
+        $sql .= ' WHERE type = ?';
+        $params[] = $clientType;
+    }
+    $sql .= ' ORDER BY name';
+    $clientStmt = $pdo->prepare($sql);
+    $clientStmt->execute($params);
+    $clients = $clientStmt->fetchAll();
+
+    $existing = [];
+    $existingStmt = $pdo->prepare('SELECT client_id, type FROM planning_items WHERE year = ?');
+    $existingStmt->execute([$year]);
+    foreach ($existingStmt->fetchAll() as $row) {
+        $existing[$row['client_id'] . ':' . $row['type']] = true;
+    }
+
+    $insert = $pdo->prepare("INSERT INTO planning_items (client_id, year, type, user_id, deadline, status, notes) VALUES (?, ?, ?, ?, ?, 'open', '')");
+    $created = 0;
+    $skipped = 0;
+    $byType = [];
+    $ids = [];
+
+    $pdo->beginTransaction();
+    try {
+        foreach ($clients as $client) {
+            foreach ($types as $type) {
+                $key = $client['id'] . ':' . $type;
+                if (isset($existing[$key])) {
+                    $skipped++;
+                    continue;
+                }
+                $deadline = planningDefaultDeadline($type, $year);
+                if (isset($deadlines[$type])) {
+                    $deadline = $deadlines[$type];
+                }
+                $insert->execute([$client['id'], $year, $type, $userId, $deadline]);
+                $ids[] = (int)$pdo->lastInsertId();
+                $created++;
+                $byType[$type] = ($byType[$type] ?? 0) + 1;
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        return error('Fout bij genereren: ' . $e->getMessage());
+    }
+
+    logAudit(
+        $pdo,
+        'create',
+        'planning',
+        null,
+        sprintf(
+            'Bulkgeneratie: %d items aangemaakt voor %d klanten (jaar %d, type %s, %d overgeslagen)',
+            $created,
+            count($clients),
+            $year,
+            implode(', ', $types),
+            $skipped
+        ),
+        (int)$user['id']
+    );
+
+    return ok([
+        'created' => $created,
+        'skipped' => $skipped,
+        'clients' => count($clients),
+        'byType' => $byType,
+        'ids' => $ids,
+    ]);
+}

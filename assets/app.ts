@@ -244,6 +244,7 @@ setOnLogin(async () => {
           'client-modal': () => hideModal('client-modal'),
           'client-detail-modal': () => hideModal('client-detail-modal'),
           'planning-modal': () => hideModal('planning-modal'),
+          'planning-batch-modal': () => hideModal('planning-batch-modal'),
           'credential-modal': () => hideModal('credential-modal'),
           'import-modal': () => hideModal('import-modal'),
           'type-detail-modal': () => hideModal('type-detail-modal'),
@@ -286,6 +287,7 @@ setOnLogin(async () => {
             'client-modal': () => hideModal('client-modal'),
             'client-detail-modal': () => hideModal('client-detail-modal'),
             'planning-modal': () => hideModal('planning-modal'),
+            'planning-batch-modal': () => hideModal('planning-batch-modal'),
             'credential-modal': () => hideModal('credential-modal'),
             'import-modal': () => hideModal('import-modal'),
             'type-detail-modal': () => hideModal('type-detail-modal'),
@@ -410,6 +412,9 @@ setOnLogin(async () => {
         case 'delete-planning': { const id = Number(el.dataset.id); if (id) void window.deletePlanningItem(id); } break;
         case 'close-planning-modal': hideModal('planning-modal'); break;
         case 'save-planning': void window.savePlanningItem(); break;
+        case 'open-planning-batch': window.openPlanningBatch(); break;
+        case 'save-planning-batch': void window.savePlanningBatch(); break;
+        case 'close-planning-batch': hideModal('planning-batch-modal'); break;
         case 'close-type-detail': hideModal('type-detail-modal'); break;
         case 'add-credential': void openCredentialModal(); break;
         case 'edit-credential': { const id = Number(el.dataset.id); if (id) void openCredentialModal(id); } break;
@@ -477,10 +482,10 @@ setOnLogin(async () => {
       }
       html += `</tbody></table></div>`;
 
-      html += `<div class="type-detail-section"><h3>Per medewerker</h3><table class="audit-table"><thead><tr><th>Medewerker</th><th>Open</th><th>Bezig</th><th>Concept</th><th>Gereed</th><th>Totaal</th></tr></thead><tbody>`;
-      for (const [, u] of Object.entries(byUser) as [string, { name: string; open: number; bezig: number; concept: number; gereed: number }][]) {
-        const t = u.open + u.bezig + u.concept + u.gereed;
-        html += `<tr><td>${u.name}</td><td>${u.open}</td><td>${u.bezig}</td><td>${u.concept}</td><td>${u.gereed}</td><td>${t}</td></tr>`;
+      html += `<div class="type-detail-section"><h3>Per medewerker</h3><table class="audit-table"><thead><tr><th>Medewerker</th><th>Open</th><th>Bezig</th><th>Concept</th><th>Wacht op klant</th><th>Gereed</th><th>Totaal</th></tr></thead><tbody>`;
+      for (const [, u] of Object.entries(byUser) as [string, { name: string; open: number; bezig: number; concept: number; wacht: number; gereed: number }][]) {
+        const t = u.open + u.bezig + u.concept + u.wacht + u.gereed;
+        html += `<tr><td>${u.name}</td><td>${u.open}</td><td>${u.bezig}</td><td>${u.concept}</td><td>${u.wacht}</td><td>${u.gereed}</td><td>${t}</td></tr>`;
       }
       html += `</tbody></table></div>`;
 

@@ -5,6 +5,20 @@ import { planningStatusLit } from '../planning.ts';
 
 const PAGE_SIZE = 50;
 
+const GROUP_ORDER = [
+  { key: 'overdue', label: 'Verlopen' },
+  { key: 'week', label: 'Deze week' },
+  { key: 'month', label: 'Deze maand' },
+  { key: 'later', label: 'Later' },
+] as const;
+
+function dateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export class KcPlanningList extends LitElement {
   static properties = {
     userId: { type: Number },
@@ -97,30 +111,57 @@ export class KcPlanningList extends LitElement {
         return html`<p class="empty-state">Geen planningitems gevonden.</p>`;
       }
 
+      const now = new Date();
+      const today = dateKey(now);
+      const weekEnd = new Date(now);
+      weekEnd.setDate(now.getDate() + 7);
+      const weekEndKey = dateKey(weekEnd);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      const monthEndKey = dateKey(monthEnd);
+
       const visible = items.slice(0, this._visibleCount);
       const hasMore = this._visibleCount < items.length;
 
-      return html`
-        ${visible.map(pi => {
-          const due = getDueMeta(pi, new Date());
-          const userName = pi.user_id
-            ? (store.users.find(u => u.id === pi.user_id)?.name || 'Onbekend')
-            : 'Nog niet toegewezen';
-          return html`
-            <div class="p-card">
-              <div class="p-card-header">
-                <span class="p-card-title">${pi.client_name}</span>
-                <span class="p-card-type p-type-${pi.type}">${pi.typeCode}</span>
-              </div>
-              <div class="p-card-meta">${pi.typeLabel} · ${formatDateNL(pi.deadline)} ${due.message ? html`<span class="${due.stateClass}">${due.message}</span>` : ''}</div>
-              <div class="p-card-meta">${planningStatusLit(pi.status)} · ${userName}</div>
-              <div class="p-card-actions">
-                <button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button>
-                <button class="btn-sm" data-on="delete-planning" data-id="${pi.id}">Verwijderen</button>
-              </div>
+      const groups = GROUP_ORDER.map(g => ({
+        ...g,
+        items: visible.filter(pi => {
+          if (!pi.deadline) return g.key === 'later';
+          if (g.key === 'overdue') return pi.deadline < today;
+          if (g.key === 'week') return pi.deadline >= today && pi.deadline < weekEndKey;
+          if (g.key === 'month') return pi.deadline >= weekEndKey && pi.deadline <= monthEndKey;
+          return pi.deadline > monthEndKey;
+        }),
+      })).filter(g => g.items.length > 0);
+
+      const renderCard = (pi: typeof items[number]) => {
+        const due = getDueMeta(pi, new Date());
+        const userName = pi.user_id
+          ? (store.users.find(u => u.id === pi.user_id)?.name || 'Onbekend')
+          : 'Nog niet toegewezen';
+        return html`
+          <div class="p-card">
+            <div class="p-card-header">
+              <span class="p-card-title">${pi.client_name}</span>
+              <span class="p-card-type p-type-${pi.type}">${pi.typeCode}</span>
             </div>
-          `;
-        })}
+            <div class="p-card-meta">${pi.typeLabel} · ${formatDateNL(pi.deadline)} ${due.message ? html`<span class="${due.stateClass}">${due.message}</span>` : ''}</div>
+            <div class="p-card-meta">${planningStatusLit(pi.status)} · ${userName}</div>
+            <div class="p-card-actions">
+              <button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button>
+              <button class="btn-sm" data-on="delete-planning" data-id="${pi.id}">Verwijderen</button>
+            </div>
+          </div>
+        `;
+      };
+
+      return html`
+        ${groups.map(g => html`
+          <div class="p-group-header p-group-header-${g.key}">
+            <span class="p-group-label">${g.label}</span>
+            <span class="p-group-count">${g.items.length}</span>
+          </div>
+          ${g.items.map(renderCard)}
+        `)}
         ${hasMore ? html`<div style="text-align:center;padding:16px;color:var(--muted)">
           ${items.length - this._visibleCount} van ${items.length} items — scroll naar beneden voor meer
         </div>` : ''}

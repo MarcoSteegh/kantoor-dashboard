@@ -55,11 +55,13 @@ export class DashboardPanel extends LitElement {
     const open = items.filter(p => p.status === 'open').length;
     const bezig = items.filter(p => p.status === 'bezig').length;
     const concept = items.filter(p => p.status === 'concept').length;
+    const wacht = items.filter(p => p.status === 'wacht').length;
     const gereed = items.filter(p => p.status === 'gereed').length;
     this.planningSummary = [
       { label: 'Open', count: open, cls: 'open' },
       { label: 'Bezig', count: bezig, cls: 'bezig' },
       { label: 'Concept', count: concept, cls: 'concept' },
+      { label: 'Wacht op klant', count: wacht, cls: 'wacht' },
       { label: 'Gereed', count: gereed, cls: 'gereed' },
       { label: 'Totaal', count: items.length, cls: '' },
     ];
@@ -160,6 +162,7 @@ export class DashboardPanel extends LitElement {
         .planning-stat-count.open { color: var(--warning); }
         .planning-stat-count.bezig { color: var(--accent); }
         .planning-stat-count.concept { color: var(--concept); }
+        .planning-stat-count.wacht { color: var(--wacht); }
         .planning-stat-count.gereed { color: var(--done); }
         .section-title { font-size: var(--font-h1); font-weight: 600; margin: 0; }
       </style>
