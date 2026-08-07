@@ -18,6 +18,7 @@ import { byId } from './dom.ts';
 
 const RECENT_CLIENTS_KEY = 'recentClientIds';
 const RECENT_CLIENTS_MAX = 5;
+let batchPreviewTimer: number | undefined;
 
 function trackRecentClient(clientId: number): void {
     const stored = JSON.parse(localStorage.getItem(RECENT_CLIENTS_KEY) || '[]') as number[];
@@ -519,6 +520,8 @@ function renderBatchTypeRows() {
         `;
         container.appendChild(row);
     }
+    container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(cb => cb.addEventListener('change', scheduleBatchPreview));
+    container.querySelectorAll<HTMLInputElement>('input[type="date"]').forEach(dl => dl.addEventListener('change', scheduleBatchPreview));
 }
 
 export function openPlanningBatch() {
@@ -537,7 +540,8 @@ export function openPlanningBatch() {
 
     const userEl = byId<HTMLSelectElement>('planning-batch-user');
     if (userEl) {
-        userEl.innerHTML = '<option value="">Niet toegewezen</option>';
+        userEl.innerHTML = '<option value="">Per klant (relation_manager)</option>';
+        userEl.add(new Option('Niet toegewezen', 'none'));
         getSortedUsers().forEach(u => {
             const opt = document.createElement('option');
             opt.value = String(u.id);
@@ -556,13 +560,74 @@ export function openPlanningBatch() {
     }
 
     renderBatchTypeRows();
+    scheduleBatchPreview();
     showModal('planning-batch-modal');
+}
+
+function batchAssignFromSelect(): { assign: 'client' | 'none' | 'all'; userId: number | null } {
+    const userEl = byId<HTMLSelectElement>('planning-batch-user');
+    const val = userEl?.value ?? '';
+    if (val === 'none') return { assign: 'none', userId: null };
+    if (val !== '') return { assign: 'all', userId: Number(val) };
+    return { assign: 'client', userId: null };
+}
+
+async function refreshBatchPreview() {
+    const year = Number(byId<HTMLSelectElement>('planning-batch-year')?.value) || new Date().getFullYear();
+    const clientType = byId<HTMLSelectElement>('planning-batch-client-type')?.value || '';
+    const { assign, userId } = batchAssignFromSelect();
+    const checkboxes = [...document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]')];
+    const types = checkboxes.filter(cb => cb.checked).map(cb => cb.dataset.typeKey || '').filter(Boolean);
+    if (!types.length) {
+        renderBatchPreview(null);
+        return;
+    }
+    const deadlines: Record<string, string> = {};
+    for (const cb of checkboxes) {
+        const key = cb.dataset.typeKey || '';
+        if (!cb.checked || !key) continue;
+        const dlInput = document.querySelector<HTMLInputElement>(`#planning-batch-types input[data-type-deadline="${key}"]`);
+        if (dlInput?.value) deadlines[key] = dlInput.value;
+    }
+    try {
+        const res = await apiRequest<{ clients: number; created: number; skipped: number; byType: Record<string, number>; byUser: Record<string, number> }>(
+            'POST', `${API_BASE}/api/planning.php`,
+            { action: 'batch_preview', year, client_type: clientType, assign, user_id: userId, types, deadlines }
+        );
+        renderBatchPreview(res.data || null);
+    } catch {
+        renderBatchPreview(null);
+    }
+}
+
+function scheduleBatchPreview() {
+    if (batchPreviewTimer) window.clearTimeout(batchPreviewTimer);
+    batchPreviewTimer = window.setTimeout(() => void refreshBatchPreview(), 250);
+}
+
+function renderBatchPreview(data: { clients: number; created: number; skipped: number; byType: Record<string, number>; byUser: Record<string, number> } | null) {
+    const el = byId<HTMLDivElement>('planning-batch-preview');
+    if (!el) return;
+    if (!data || data.created === 0) {
+        el.style.display = 'none';
+        el.textContent = '';
+        return;
+    }
+    const typeParts = Object.entries(data.byType).map(([key, n]) => `${PLANNING_TYPE_CFG[key]?.label || key}: ${n}`);
+    const userParts = Object.entries(data.byUser).map(([name, n]) => `${name}: ${n}`);
+    el.innerHTML = `
+        <div class="batch-preview-line"><strong>${data.created}</strong> items voor <strong>${data.clients}</strong> klanten${data.skipped > 0 ? ` · <span class="batch-preview-skip">${data.skipped} bestaande overgeslagen</span>` : ''}</div>
+        <div class="batch-preview-line">Per type: ${escapeText(typeParts.join(' · '))}</div>
+        <div class="batch-preview-line">Toewijzing: ${escapeText(userParts.join(' · '))}</div>
+        <div class="batch-preview-note">Items krijgen de standaard-deadline per type als "uiterste datum"; stel de werkelijke datum per item in de planninglijst bij.</div>
+    `;
+    el.style.display = 'block';
 }
 
 export async function savePlanningBatch() {
     const year = Number(byId<HTMLSelectElement>('planning-batch-year')?.value) || new Date().getFullYear();
     const clientType = byId<HTMLSelectElement>('planning-batch-client-type')?.value || '';
-    const userId = Number(byId<HTMLSelectElement>('planning-batch-user')?.value) || null;
+    const { assign, userId } = batchAssignFromSelect();
     const checkboxes = [...document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]')];
     const types = checkboxes.filter(cb => cb.checked).map(cb => cb.dataset.typeKey || '').filter(Boolean);
     if (!types.length) {
@@ -579,10 +644,11 @@ export async function savePlanningBatch() {
     }
 
     await apiCall(async () => {
-        const res = await apiRequest<{ created: number; skipped: number; clients: number }>('POST', `${API_BASE}/api/planning.php`, {
+        const res = await apiRequest<{ created: number; skipped: number; clients: number; byUser: Record<string, number> }>('POST', `${API_BASE}/api/planning.php`, {
             action: 'batch_create',
             year,
             client_type: clientType,
+            assign,
             user_id: userId,
             types,
             deadlines,
@@ -708,6 +774,18 @@ export function initPlanning() {
         batchClientType.addEventListener('change', () => {
             renderBatchTypeRows();
         });
+    }
+
+    const batchYear = byId<HTMLSelectElement>('planning-batch-year');
+    if (batchYear) {
+        batchYear.addEventListener('change', () => {
+            renderBatchTypeRows();
+        });
+    }
+
+    const batchUser = byId<HTMLSelectElement>('planning-batch-user');
+    if (batchUser) {
+        batchUser.addEventListener('change', scheduleBatchPreview);
     }
 
     populatePlanningSelects();

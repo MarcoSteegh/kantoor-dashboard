@@ -97,6 +97,10 @@ handleApiRequest(function($method, $query, $body) {
             return batchCreatePlanning($pdo, $user, $body);
         }
 
+        if ($action === 'batch_preview') {
+            return batchPreviewPlanning($pdo, $body);
+        }
+
         $clientId = (int)($body['client_id'] ?? 0);
         $year = (int)($body['year'] ?? (int)date('Y'));
         $type = $body['type'] ?? '';
@@ -180,16 +184,19 @@ function planningDefaultDeadline(string $type, int $year): string {
     };
 }
 
-/** Genereer een jaarpakket aan planningitems voor (een deel van) de klanten. */
-function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
+/** Stel het te genereren plan samen (klanten x types) zonder te schrijven. */
+function planBatchItems(PDO $pdo, array $body): array {
     $year = (int)($body['year'] ?? (int)date('Y'));
     $clientType = trim((string)($body['client_type'] ?? ''));
+    $assign = (string)($body['assign'] ?? 'client');
     $userId = isset($body['user_id']) ? (int)$body['user_id'] : null;
     $rawTypes = $body['types'] ?? [];
     $deadlines = $body['deadlines'] ?? [];
 
     if (!is_array($rawTypes) || $rawTypes === []) return error('Geen types geselecteerd.');
     if ($clientType !== '' && !in_array($clientType, ['person', 'organization'], true)) return error('Ongeldige klantsoort.');
+    if (!in_array($assign, ['client', 'none', 'all'], true)) return error('Ongeldige toewijzing.');
+    if ($assign === 'all' && ($userId === null || $userId <= 0)) return error('Kies een medewerker om alles aan toe te wijzen.');
     if ($userId !== null && $userId <= 0) $userId = null;
     if (!is_array($deadlines)) $deadlines = [];
 
@@ -205,7 +212,7 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
         }
     }
 
-    $sql = 'SELECT id, name FROM clients';
+    $sql = 'SELECT id, name, relation_manager FROM clients';
     $params = [];
     if ($clientType !== '') {
         $sql .= ' WHERE type = ?';
@@ -223,30 +230,95 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
         $existing[$row['client_id'] . ':' . $row['type']] = true;
     }
 
-    $insert = $pdo->prepare("INSERT INTO planning_items (client_id, year, type, user_id, deadline, status, notes) VALUES (?, ?, ?, ?, ?, 'open', '')");
+    // Medewerkers: relation_manager (bv. "Marco Steegh") matchen op de voornaam (users.name).
+    $userNames = [];
+    $userPatterns = [];
+    $userStmt = $pdo->query('SELECT id, name FROM users');
+    foreach ($userStmt->fetchAll() as $u) {
+        $userNames[(int)$u['id']] = (string)$u['name'];
+        $ln = strtolower(trim((string)$u['name']));
+        if ($ln === '') continue;
+        $userPatterns[] = ['id' => (int)$u['id'], 'pattern' => '/^' . preg_quote($ln, '/') . '(?:\s|$)/'];
+    }
+
+    $byType = [];
+    $byUser = [];
     $created = 0;
     $skipped = 0;
-    $byType = [];
-    $ids = [];
+    $rows = [];
+
+    foreach ($clients as $client) {
+        $assigned = null;
+        if ($assign === 'all') {
+            $assigned = $userId;
+        } elseif ($assign === 'none') {
+            $assigned = null;
+        } else {
+            $manager = strtolower(trim((string)($client['relation_manager'] ?? '')));
+            if ($manager !== '') {
+                foreach ($userPatterns as $cfg) {
+                    if (preg_match($cfg['pattern'], $manager)) {
+                        $assigned = $cfg['id'];
+                        break;
+                    }
+                }
+            }
+        }
+        foreach ($types as $type) {
+            $key = $client['id'] . ':' . $type;
+            if (isset($existing[$key])) {
+                $skipped++;
+                continue;
+            }
+            $deadline = planningDefaultDeadline($type, $year);
+            if (isset($deadlines[$type])) {
+                $deadline = $deadlines[$type];
+            }
+            $rows[] = [$client['id'], $year, $type, $assigned, $deadline];
+            $created++;
+            $byType[$type] = ($byType[$type] ?? 0) + 1;
+            $label = ($assigned !== null && isset($userNames[$assigned])) ? $userNames[$assigned] : 'Niet toegewezen';
+            $byUser[$label] = ($byUser[$label] ?? 0) + 1;
+        }
+    }
+
+    return [
+        'year' => $year,
+        'types' => $types,
+        'clients' => count($clients),
+        'created' => $created,
+        'skipped' => $skipped,
+        'byType' => $byType,
+        'byUser' => $byUser,
+        'rows' => $rows,
+    ];
+}
+
+/** Geef een voorvertoning van het jaarpakket zonder items aan te maken. */
+function batchPreviewPlanning(PDO $pdo, array $body): array {
+    $plan = planBatchItems($pdo, $body);
+    if (!isset($plan['rows'])) return $plan;
+    return ok([
+        'clients' => $plan['clients'],
+        'created' => $plan['created'],
+        'skipped' => $plan['skipped'],
+        'byType' => $plan['byType'],
+        'byUser' => $plan['byUser'],
+    ]);
+}
+
+/** Genereer een jaarpakket aan planningitems voor (een deel van) de klanten. */
+function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
+    $plan = planBatchItems($pdo, $body);
+    if (!isset($plan['rows'])) return $plan;
 
     $pdo->beginTransaction();
+    $ids = [];
     try {
-        foreach ($clients as $client) {
-            foreach ($types as $type) {
-                $key = $client['id'] . ':' . $type;
-                if (isset($existing[$key])) {
-                    $skipped++;
-                    continue;
-                }
-                $deadline = planningDefaultDeadline($type, $year);
-                if (isset($deadlines[$type])) {
-                    $deadline = $deadlines[$type];
-                }
-                $insert->execute([$client['id'], $year, $type, $userId, $deadline]);
-                $ids[] = (int)$pdo->lastInsertId();
-                $created++;
-                $byType[$type] = ($byType[$type] ?? 0) + 1;
-            }
+        $insert = $pdo->prepare("INSERT INTO planning_items (client_id, year, type, user_id, deadline, status, notes) VALUES (?, ?, ?, ?, ?, 'open', '')");
+        foreach ($plan['rows'] as $row) {
+            $insert->execute($row);
+            $ids[] = (int)$pdo->lastInsertId();
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -261,20 +333,21 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
         null,
         sprintf(
             'Bulkgeneratie: %d items aangemaakt voor %d klanten (jaar %d, type %s, %d overgeslagen)',
-            $created,
-            count($clients),
-            $year,
-            implode(', ', $types),
-            $skipped
+            $plan['created'],
+            $plan['clients'],
+            $plan['year'],
+            implode(', ', $plan['types']),
+            $plan['skipped']
         ),
         (int)$user['id']
     );
 
     return ok([
-        'created' => $created,
-        'skipped' => $skipped,
-        'clients' => count($clients),
-        'byType' => $byType,
+        'created' => $plan['created'],
+        'skipped' => $plan['skipped'],
+        'clients' => $plan['clients'],
+        'byType' => $plan['byType'],
+        'byUser' => $plan['byUser'],
         'ids' => $ids,
     ]);
 }

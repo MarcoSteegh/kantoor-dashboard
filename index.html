@@ -164,7 +164,7 @@
     <div class="folder-gen-form">
       <div class="form-row">
         <div class="form-group"><label for="folder-klantnaam">Klantnaam</label><input id="folder-klantnaam" type="text" placeholder="Naam" maxlength="200" required></div>
-        <div class="form-group"><label for="folder-klantnummer">Klantnummer</label><div class="form-group-row"><input id="folder-klantnummer" type="text" placeholder="Optioneel" maxlength="50"><span id="folder-klantnummer-hint" class="field-hint"></span></div></div>
+        <div class="form-group"><label for="folder-klantnummer">Klantnummer</label><div class="form-group-row"><input id="folder-klantnummer" type="text" placeholder="Nummer" maxlength="50"><span id="folder-klantnummer-hint" class="field-hint"></span></div></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label for="folder-startjaar">Startjaar</label><input id="folder-startjaar" type="number" min="2020" max="2035"></div>
@@ -399,8 +399,16 @@
 
 <div id="planning-batch-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="planning-batch-title">
   <div class="modal-content">
-    <h2 id="planning-batch-title">Jaarlijks pakket genereren</h2>
-    <p style="margin:0 0 var(--space-md);color:var(--text-secondary);font-size:var(--font-sm)">Genereer voor elke geselecteerde klant automatisch de gekozen planningtypes voor het opgegeven jaar. Bestaande items worden overgeslagen.</p>
+    <div class="modal-head">
+      <h2 id="planning-batch-title">Jaarlijks pakket genereren</h2>
+      <button type="button" class="batch-help-toggle" data-on="toggle-planning-batch-help" aria-expanded="false" title="Hoe werkt dit?" aria-label="Uitleg bij jaarlijks pakket genereren">?</button>
+    </div>
+    <div id="planning-batch-help" class="batch-help" style="display:none">
+      <p>Maakt voor elke geselecteerde klant de aangevinkte planningtypes aan voor het gekozen jaar, met status "Open".</p>
+      <p><strong>Toewijzing</strong>: standaard krijgt elk item de medewerker van zijn klant (relation_manager, zoals gesynchroniseerd uit Simplicate). Kies "Alles aan&hellip;" om alles aan één medewerker te geven, of "Niet toegewezen".</p>
+      <p><strong>Deadlines</strong>: items krijgen de wettelijk gebruikelijke deadline per type als vertrekpunt (de "uiterste datum"). Het werk spreidt zich vanzelf over het jaar; stel de werkelijke datum per item in de planninglijst bij.</p>
+      <p><strong>Opnieuw draaien is veilig</strong>: bestaande items (zelfde klant + type + jaar) worden overgeslagen. Zo zijn nieuw gesynchroniseerde klanten halverwege het jaar eenvoudig toe te voegen.</p>
+    </div>
     <div class="form-group"><label for="planning-batch-year">Jaar</label><select id="planning-batch-year"></select></div>
     <div class="form-group"><label for="planning-batch-client-type">Klantsoort</label>
       <select id="planning-batch-client-type">
@@ -409,11 +417,17 @@
         <option value="organization">Organisaties</option>
       </select>
     </div>
-    <div class="form-group"><label for="planning-batch-user">Medewerker</label><select id="planning-batch-user"></select></div>
+    <div class="form-group"><label for="planning-batch-user">Medewerker</label>
+      <select id="planning-batch-user">
+        <option value="">Per klant (relation_manager)</option>
+        <option value="none">Niet toegewezen</option>
+      </select>
+    </div>
     <div class="form-group">
       <label>Te genereren types</label>
       <div id="planning-batch-types"></div>
     </div>
+    <div id="planning-batch-preview" class="batch-preview" style="display:none"></div>
     <div id="planning-batch-result" class="batch-result" style="display:none"></div>
     <div class="actions">
       <button class="cancel" data-on="close-planning-batch">Annuleren</button>

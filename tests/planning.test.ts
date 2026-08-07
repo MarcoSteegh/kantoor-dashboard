@@ -283,7 +283,7 @@ describe('kc-planning-overview', () => {
 });
 
 describe('openPlanningBatch / savePlanningBatch', () => {
-  it('builds type rows and submits batch creation', async () => {
+  it('builds type rows, shows preview and submits batch creation', async () => {
     document.body.innerHTML += `
       <div id="planning-batch-modal" class="modal" style="display:none">
         <div class="modal-content">
@@ -295,18 +295,28 @@ describe('openPlanningBatch / savePlanningBatch', () => {
           </select>
           <select id="planning-batch-user"></select>
           <div id="planning-batch-types"></div>
+          <div id="planning-batch-preview" style="display:none"></div>
           <div id="planning-batch-result" style="display:none"></div>
         </div>
       </div>
     `;
+    (apiCall as unknown as ReturnType<typeof vi.fn>).mockImplementation((fn: () => Promise<unknown>) => fn());
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockReset();
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, data: [] });
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { clients: 3, created: 5, skipped: 2, byType: { jaarrekening: 5 }, byUser: { Marco: 5 } } });
+
     openPlanningBatch();
     const checkboxes = [...document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]')];
     expect(checkboxes.length).toBe(4);
     expect(checkboxes.every(cb => cb.checked)).toBe(true);
 
-    (apiCall as unknown as ReturnType<typeof vi.fn>).mockImplementation((fn: () => Promise<unknown>) => fn());
-    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockReset();
-    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, data: [] });
+    await new Promise(r => setTimeout(r, 300));
+    const previewEl = document.getElementById('planning-batch-preview') as HTMLDivElement;
+    expect(previewEl.style.display).toBe('block');
+    expect(previewEl.textContent).toContain('5 items voor 3 klanten');
+    expect(previewEl.textContent).toContain('Jaarrekening: 5');
+    expect(previewEl.textContent).toContain('Toewijzing: Marco: 5');
+
     (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { created: 5, skipped: 2, clients: 3 } });
     await savePlanningBatch();
     const resultEl = document.getElementById('planning-batch-result') as HTMLDivElement;

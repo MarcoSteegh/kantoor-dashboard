@@ -480,11 +480,39 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-group-header-month { color: var(--accent); }
 
 /* Bulkgeneratie modal */
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.modal-head h2 { margin: 0; }
+.batch-help-toggle {
+  width: 1.6rem; height: 1.6rem; flex-shrink: 0;
+  border-radius: 50%; border: 1px solid var(--line);
+  background: var(--muted-panel); color: var(--text-secondary);
+  font-size: var(--font-md); font-weight: 700; line-height: 1;
+  cursor: pointer; padding: 0;
+}
+.batch-help-toggle:hover { background: var(--surface); }
+.batch-help {
+  margin: var(--space-md) 0; padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border-left: 4px solid var(--accent);
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}
+.batch-help p { margin: 0 0 var(--space-sm); }
+.batch-help p:last-child { margin-bottom: 0; }
 .batch-type-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--space-sm); padding: 0.4rem 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .batch-type-row:last-child { border-bottom: none; }
 .batch-type-row span { flex: 0 0 auto; font-weight: 500; min-width: 150px; }
 .batch-type-row input[type="date"] { width: 160px; max-width: 160px; flex: 0 0 auto; }
 .batch-type-row input[type="checkbox"] { width: auto; height: 1.15rem; flex: 0 0 auto; margin: 0; }
+.batch-preview {
+  margin-top: var(--space-md); padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-md); background: var(--muted-panel);
+  font-size: var(--font-sm); line-height: 1.5;
+}
+.batch-preview-line { margin-bottom: 0.15rem; }
+.batch-preview-skip { color: var(--muted); }
+.batch-preview-note { margin-top: var(--space-sm); color: var(--muted); font-style: italic; }
 .batch-result { margin-top: var(--space-md); padding: var(--space-md); border-radius: var(--radius-md); background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); font-weight: 600; }
 
 /* Status dots */

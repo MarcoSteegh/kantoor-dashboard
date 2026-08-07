@@ -203,6 +203,15 @@ window.resolveConfirm = resolveConfirm;
   }
 })();
 
+function togglePlanningBatchHelp(): void {
+  const panel = document.getElementById('planning-batch-help');
+  const btn = document.querySelector<HTMLButtonElement>('.batch-help-toggle[data-on="toggle-planning-batch-help"]');
+  if (!panel) return;
+  const open = panel.style.display !== 'block';
+  panel.style.display = open ? 'block' : 'none';
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+}
+
 setOnLogin(async () => {
   await refreshAll();
   checkDeadlines();
@@ -415,6 +424,7 @@ setOnLogin(async () => {
         case 'open-planning-batch': window.openPlanningBatch(); break;
         case 'save-planning-batch': void window.savePlanningBatch(); break;
         case 'close-planning-batch': hideModal('planning-batch-modal'); break;
+        case 'toggle-planning-batch-help': togglePlanningBatchHelp(); break;
         case 'close-type-detail': hideModal('type-detail-modal'); break;
         case 'add-credential': void openCredentialModal(); break;
         case 'edit-credential': { const id = Number(el.dataset.id); if (id) void openCredentialModal(id); } break;

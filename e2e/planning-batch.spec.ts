@@ -8,15 +8,23 @@ test.describe('Planning bulkgeneratie', () => {
   test.afterEach(async ({ page }) => {
     if (cleanupIds.length > 0) {
       await page.evaluate(async (ids: number[]) => {
-        const res = await fetch('/kantoor-dashboard/api/me.php');
-        const data = await res.json();
-        const token: string = data.user?.csrf_token || '';
-        await Promise.all(ids.map(id =>
+        const meRes = await fetch('/kantoor-dashboard/api/me.php');
+        const me = await meRes.json();
+        const token: string = me.user?.csrf_token || '';
+        const del = (id: number) =>
           fetch(`/kantoor-dashboard/api/planning.php?id=${id}`, {
             method: 'DELETE',
             headers: { 'X-CSRF-Token': token },
-          })
-        ));
+          });
+        for (let pass = 0; pass < 3; pass++) {
+          const listRes = await fetch('/kantoor-dashboard/api/planning.php?year=2029');
+          const list = await listRes.json();
+          const remaining = (Array.isArray(list.data) ? list.data : [])
+            .filter((it: { id: number }) => ids.includes(it.id))
+            .map((it: { id: number }) => it.id);
+          if (remaining.length === 0) break;
+          await Promise.all(remaining.map(del));
+        }
       }, cleanupIds);
       cleanupIds = [];
     }
