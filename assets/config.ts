@@ -15,10 +15,12 @@ interface StatusLabel { label: string; class: string }
 
 export let PLANNING_TYPE_CFG: Record<string, TypeLabel> = {};
 export let PLANNING_STATUS_CFG: Record<string, StatusLabel> = {};
+export let APP_VERSION = '';
 
 interface AppConfig {
   ok: boolean;
   data?: {
+    version?: string;
     statuses: string[];
     priorities: string[];
     dossierTypes: string[];
@@ -36,6 +38,7 @@ export const configReady: Promise<void> = (async () => {
     const json: AppConfig = await res.json();
     if (!json.ok) throw new Error(json.error || 'Config ophalen mislukt');
     const d = json.data!;
+    APP_VERSION = d.version || '';
     STATUSES = d.statuses;
     PRIORITIES = d.priorities;
     dossierTypes = d.dossierTypes;

@@ -1,5 +1,6 @@
 import type { Task } from './store.ts';
 import { byId } from './dom.ts';
+import { APP_VERSION } from './config.ts';
 
 interface HTMLTaskModalElement extends HTMLElement {
   close?: () => void;
@@ -90,5 +91,11 @@ export function openUsersModal(): void {
 }
 
 export function closeUsersModal(): void { hideModal('users-modal'); }
-export function openAboutModal(): void { showModal('about-modal'); }
+export function openAboutModal(): void {
+  if (APP_VERSION) {
+    const el = byId<HTMLElement>('about-version');
+    if (el) el.textContent = APP_VERSION;
+  }
+  showModal('about-modal');
+}
 export function closeAboutModal(): void { hideModal('about-modal'); }

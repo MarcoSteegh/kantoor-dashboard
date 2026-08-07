@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/validate.php';
+require_once __DIR__ . '/version.php';
 
 handleApiRequest(function($method) {
     if ($method !== 'GET') return error('Methode niet toegestaan.');
@@ -18,6 +19,7 @@ handleApiRequest(function($method) {
     }
 
     return ok([
+        'version' => APP_VERSION,
         'statuses' => VALID_STATUSES,
         'priorities' => VALID_PRIORITIES,
         'dossierTypes' => VALID_DOSSIER_TYPES,

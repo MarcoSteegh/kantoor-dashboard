@@ -348,3 +348,9 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Resultaat**: 419 organisaties verdeeld als bv 203, eenmanszaak 169, vof 23, maatschap 8, stichting 2, cv 1, cooperatie 1; resterend 12 zonder naam (nog leeg, geen klantnaam in Simplicate).
 - **Herkenning uitgebreid** (`api/legal-form.php`): ook `Stg.` → stichting en `Vng.` → vereniging herkend bij nieuwe/gesynchroniseerde klanten.
 - **Live preview jaar 2028**: 2434 items voor 407 organisaties (12 naamloze overgeslagen) — IB 201, BTW 405, Jaarrekening 206, Deponering 203 (alleen B.V.), VPB 204.
+
+### 1.9.14 - Versie centraal in plaats van hardcoded
+- **Enige bron van waarheid**: nieuwe `api/version.php` definieert `APP_VERSION` (1.9.14).
+- **API**: `api/app-config.php` serveert `version` aan de frontend.
+- **Frontend**: `assets/config.ts` leest `version` en exporteert `APP_VERSION`; de Over-dialog in `index.html` toont de versie dynamisch (was hardcoded "1.9.5" en liep al vanaf 1.9.6 achter).
+- **Geen hardcoded versie meer** in de HTML — bij een release alleen `APP_VERSION` in `api/version.php` verhogen.
