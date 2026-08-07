@@ -42,12 +42,23 @@ try {
         $users = [];
     } else {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-    $pdo->exec('TRUNCATE TABLE tasks');
-    $pdo->exec('TRUNCATE TABLE users');
-    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        // Bewaar bestaande rollen: handmatig ingestelde rollen (beheerder) mogen
+        // niet terugvallen op 'medewerker' bij een herimport.
+        $existingRoles = [];
+        foreach ($pdo->query('SELECT id, role FROM users') as $r) {
+            $existingRoles[(int)$r['id']] = (string)$r['role'];
+        }
+        $pdo->exec('TRUNCATE TABLE tasks');
+        $pdo->exec('TRUNCATE TABLE users');
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         $stmt = $pdo->prepare('INSERT INTO users (id, name, password_hash, role) VALUES (?, ?, ?, ?)');
         foreach ($users as $u) {
-            $stmt->execute([(int)$u['id'], $u['name'], $u['password_hash'] ?? null, $u['role'] ?? 'medewerker']);
+            $uid = (int)$u['id'];
+            $role = $u['role'] ?? 'medewerker';
+            if (isset($existingRoles[$uid])) {
+                $role = $existingRoles[$uid];
+            }
+            $stmt->execute([$uid, $u['name'], $u['password_hash'] ?? null, $role]);
         }
         $maxUserId = empty($users) ? 0 : max(array_column($users, 'id'));
         $pdo->exec("ALTER TABLE users AUTO_INCREMENT = " . ($maxUserId + 1));

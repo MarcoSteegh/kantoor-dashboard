@@ -338,3 +338,7 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **UI**: rechtsvorm-select in de klantmodal (bewerken), badge in de klantenlijst ("rechtsvorm onbekend" als waarschuwing), weergave in klantdetails, en help-tekst van de bulkgeneratie uitgebreid.
 - **OpenAPI**: `legal_form` toegevoegd aan Client-schema en create/update.
 - **Verificatie**: live preview jaar 2028 → 1588 items voor 237 organisaties (182 zonder rechtsvorm overgeslagen); VPB 204 (= 203 B.V. + 1 coöperatie), deponering 203 (alleen B.V.), IB 32 (V.O.F./maatschap/C.V.).
+
+### 1.9.12 - Beheerdersrol blijft behouden bij gebruikers-import
+- `api/import.php` bewaarde bij een herimport de rollen niet: gebruikers werden getruncted en opnieuw ingevoegd met standaardrol 'medewerker', waardoor een handmatig ingestelde beheerder zijn rechten verloor.
+- Nu worden bestaande rollen vóór de TRUNCATE opgeslagen en bij het herimporteren hersteld. Handmatige rolkeuzes (beheerder) overleven dus elke sync; de JSON-rol geldt alleen voor gebruikers die nog niet in de database staan.
