@@ -480,10 +480,11 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-group-header-month { color: var(--accent); }
 
 /* Bulkgeneratie modal */
-.batch-type-row { display: flex; align-items: center; gap: var(--space-sm); padding: 0.4rem 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.batch-type-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: var(--space-sm); padding: 0.4rem 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .batch-type-row:last-child { border-bottom: none; }
-.batch-type-row span { flex: 1; font-weight: 500; }
-.batch-type-row input[type="date"] { max-width: 150px; }
+.batch-type-row span { flex: 0 0 auto; font-weight: 500; min-width: 150px; }
+.batch-type-row input[type="date"] { width: 160px; max-width: 160px; flex: 0 0 auto; }
+.batch-type-row input[type="checkbox"] { width: auto; height: 1.15rem; flex: 0 0 auto; margin: 0; }
 .batch-result { margin-top: var(--space-md); padding: var(--space-md); border-radius: var(--radius-md); background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); font-weight: 600; }
 
 /* Status dots */
