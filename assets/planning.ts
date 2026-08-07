@@ -513,9 +513,9 @@ function renderBatchTypeRows() {
         const row = document.createElement('label');
         row.className = 'batch-type-row';
         row.innerHTML = `
-            <input type="checkbox" data-type-key="${key}" ${defaults.includes(key) ? 'checked' : ''}>
             <span>${escapeText(cfg.label)}</span>
             <input type="date" data-type-deadline="${key}" value="${batchDeadlineFor(year, key)}" aria-label="Deadline ${escapeText(cfg.label)}">
+            <input type="checkbox" data-type-key="${key}" ${defaults.includes(key) ? 'checked' : ''}>
         `;
         container.appendChild(row);
     }
