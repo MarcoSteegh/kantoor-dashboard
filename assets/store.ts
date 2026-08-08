@@ -133,3 +133,9 @@ export const store: Store = {
   currentAuditTotal: 0,
   credentials: [],
 };
+
+/** Zet planningClients en stelt componenten in staat om er reactief op te reageren. */
+export function setPlanningClients(clients: Client[]): void {
+  store.planningClients = clients;
+  window.dispatchEvent(new CustomEvent('planning-clients-updated'));
+}

@@ -40,7 +40,18 @@ export class KcTaskModal extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     configReady.then(() => this.requestUpdate());
+    window.addEventListener('planning-clients-updated', this._onPlanningClientsUpdated);
   }
+
+  disconnectedCallback() {
+    super.disconnectedCallback?.();
+    window.removeEventListener('planning-clients-updated', this._onPlanningClientsUpdated);
+  }
+
+  _onPlanningClientsUpdated = () => {
+    if (!this.open) return;
+    this._populateClientSelect();
+  };
 
   updated(changed: Map<string, unknown>) {
     if (changed.has('open')) {
@@ -92,17 +103,22 @@ export class KcTaskModal extends LitElement {
       });
     }
 
+    this._populateClientSelect();
+  }
+
+  _populateClientSelect() {
     const clientSel = this.querySelector('#dossier-client') as HTMLSelectElement | null;
-    if (clientSel && !clientSel.options.length) {
-      clientSel.innerHTML = '<option value="">Kies klant...</option>';
-      for (const client of store.planningClients) {
-        if (client.relation_label && /employee|medewerker/i.test(client.relation_label)) continue;
-        const o = document.createElement('option');
-        o.value = client.name;
-        o.textContent = client.name;
-        clientSel.appendChild(o);
-      }
+    if (!clientSel) return;
+    const currentVal = clientSel.value;
+    clientSel.innerHTML = '<option value="">Kies klant...</option>';
+    for (const client of store.planningClients) {
+      if (client.relation_label && /employee|medewerker/i.test(client.relation_label)) continue;
+      const o = document.createElement('option');
+      o.value = client.name;
+      o.textContent = client.name;
+      clientSel.appendChild(o);
     }
+    if (currentVal) clientSel.value = currentVal;
   }
 
   _populateForm(task: Task | null) {

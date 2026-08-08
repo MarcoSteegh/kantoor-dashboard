@@ -1,5 +1,5 @@
 import { API_BASE, PLANNING_STATUS_CFG, configReady } from './config.ts';
-import { store, User } from './store.ts';
+import { store, setPlanningClients, User } from './store.ts';
 import type { RawTask } from './store.ts';
 import { escapeText } from './utils.ts';
 import { hydrateTask } from './hydrate.ts';
@@ -158,7 +158,7 @@ export async function refreshAll(): Promise<void> {
   const rawTasks: RawTask[] = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
   store.tasks = rawTasks.map(rawTask => hydrateTask(rawTask, store.users));
   if (cResult.status === 'fulfilled') {
-    store.planningClients = (cResult.value && cResult.value.data) || [];
+    setPlanningClients((cResult.value && cResult.value.data) || []);
   }
   if (pResult.status === 'fulfilled') {
     const raw = ((pResult.value && pResult.value.data) || []).map(planningCard);

@@ -1,6 +1,6 @@
 import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.ts';
 import { escapeText, getSortedUsers } from './utils.ts';
-import { store, PlanningItem, Client } from './store.ts';
+import { store, setPlanningClients, PlanningItem, Client } from './store.ts';
 import { render } from 'lit';
 import { getRecentIds, renderClientCard } from './components/clients-list.ts';
 import './components/clients-list.ts';
@@ -60,7 +60,7 @@ async function refreshPlanningData() {
     const year = store.planningYear;
     await apiCall(async () => {
         const cd = await apiRequest<Client[]>('GET', `${API_BASE}/api/clients.php`);
-        store.planningClients = cd.data || [];
+        setPlanningClients(cd.data || []);
         const pd = await apiRequest<PlanningItem[]>('GET', `${API_BASE}/api/planning.php?action=list&year=${year}`);
         const raw = (pd.data || []).map(planningCard);
         store.planningItems = raw.filter((item, i, arr) => arr.findIndex(x => x.id === item.id) === i);

@@ -1,8 +1,21 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { login, waitForDashboard, BASE_URL } from './fixtures';
 
 test.describe('Dossier CRUD', () => {
   let createdTaskTitle = '';
+
+  // Wacht tot de klant-select gevuld is. De modal vult de dropdown reactief zodra de
+  // klanten geladen zijn (planning-clients-updated); alleen skippen bij écht geen klanten.
+  async function ensureClientOptions(page: Page) {
+    const hasClients = await page
+      .waitForFunction(() => (document.querySelector('#dossier-client')?.options?.length ?? 0) > 1, { timeout: 5_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!hasClients) {
+      await page.click('[data-on="close-task-modal"]');
+      test.skip();
+    }
+  }
 
   test.beforeEach(async ({ page }) => {
     await login(page);
@@ -38,12 +51,7 @@ test.describe('Dossier CRUD', () => {
     const modal = page.locator('#task-modal');
     await expect(modal).toBeVisible();
 
-    const clientOptions = await page.locator('#dossier-client option').count();
-    if (clientOptions <= 1) {
-      await page.click('[data-on="close-task-modal"]');
-      test.skip();
-      return;
-    }
+    await ensureClientOptions(page);
 
     const suffix = Date.now().toString();
     createdTaskTitle = `E2E-${suffix}`;
@@ -63,12 +71,7 @@ test.describe('Dossier CRUD', () => {
     const modal = page.locator('#task-modal');
     await expect(modal).toBeVisible();
 
-    const clientOptions = await page.locator('#dossier-client option').count();
-    if (clientOptions <= 1) {
-      await page.click('[data-on="close-task-modal"]');
-      test.skip();
-      return;
-    }
+    await ensureClientOptions(page);
 
     const suffix = Date.now().toString();
     createdTaskTitle = `E2E-${suffix}`;
@@ -98,12 +101,7 @@ test.describe('Dossier CRUD', () => {
     const modal = page.locator('#task-modal');
     await expect(modal).toBeVisible();
 
-    const clientOptions = await page.locator('#dossier-client option').count();
-    if (clientOptions <= 1) {
-      await page.click('[data-on="close-task-modal"]');
-      test.skip();
-      return;
-    }
+    await ensureClientOptions(page);
 
     const suffix = Date.now().toString();
     createdTaskTitle = `E2E-${suffix}`;
@@ -134,12 +132,7 @@ test.describe('Dossier CRUD', () => {
     const modal = page.locator('#task-modal');
     await expect(modal).toBeVisible();
 
-    const clientOptions = await page.locator('#dossier-client option').count();
-    if (clientOptions <= 1) {
-      await page.click('[data-on="close-task-modal"]');
-      test.skip();
-      return;
-    }
+    await ensureClientOptions(page);
 
     const suffix = Date.now().toString();
     createdTaskTitle = `E2E-${suffix}`;
