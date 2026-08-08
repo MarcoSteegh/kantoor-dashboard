@@ -140,13 +140,16 @@ test.describe('Edge Cases — Netwerkfouten', () => {
 
     // Maak eerst een test-taak aan via API
     const taskId = await page.evaluate(async () => {
+      const meRes = await fetch('/kantoor-dashboard/api/me.php');
+      const me = await meRes.json();
+      const token: string = me.user?.csrf_token || '';
       const r = await fetch('/kantoor-dashboard/api/tasks.php', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
         body: JSON.stringify({ title: 'E2E-edge-delete', dossier_id: 'E2E-TEST', deadline: '2026-12-31', status: 'In voorbereiding' })
       });
-      const j = await r.json();
-      return j.ok ? j.id : null;
+      const text = await r.text();
+      try { const j = JSON.parse(text); return j.ok ? (j.data?.id ?? null) : null; } catch { return null; }
     });
 
     if (!taskId) {
@@ -168,10 +171,7 @@ test.describe('Edge Cases — Netwerkfouten', () => {
     });
 
     const e2eCard = page.locator('.card').filter({ hasText: 'E2E-edge-delete' }).first();
-    if (await e2eCard.count() === 0) {
-      test.skip();
-      return;
-    }
+    await e2eCard.waitFor({ state: 'visible', timeout: 10_000 });
 
     await e2eCard.locator('[data-on="delete-task"]').click();
     await page.click('[data-on="confirm-true"]');

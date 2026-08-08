@@ -1,201 +1,163 @@
 import { test, expect } from '@playwright/test';
-import { login, waitForDashboard, BASE_URL } from './fixtures';
+import { login, waitForDashboard } from './fixtures';
+import type { Page } from '@playwright/test';
+
+async function openPlanning(page: Page): Promise<void> {
+  await login(page);
+  await waitForDashboard(page);
+  await page.click('.main-tab[data-mode="planning"]');
+  await page.waitForSelector('#view-planning', { state: 'visible', timeout: 10_000 });
+}
+
+/** Maakt een unieke E2E-testklant aan via de API, los van productiedata. */
+async function createE2EClient(page: Page): Promise<{ clientId: number; name: string }> {
+  const name = `E2E ${Date.now()} ${Math.random().toString(36).slice(2, 8)}`;
+  const result = await page.evaluate(async (clientName) => {
+    const me = await (await fetch('/kantoor-dashboard/api/me.php')).json();
+    const token: string = me.user?.csrf_token || '';
+    const res = await fetch('/kantoor-dashboard/api/clients.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+      body: JSON.stringify({ name: clientName, force: true }),
+    });
+    const body = await res.json();
+    return { clientId: (body.data && body.data.id) || 0 };
+  }, name);
+  if (!result.clientId) throw new Error('E2E-testklant kon niet worden aangemaakt.');
+  return { clientId: result.clientId, name };
+}
+
+/** Opent de planningmodal, vult een nieuw item voor de testklant in en slaat op. */
+async function createPlanningViaModal(page: Page, clientId: number): Promise<number> {
+  // refreshAll na reload kan nog lopen. De modaldropdown wordt maar éénmalig bij het openen gebouwd,
+  // dus wacht eerst tot de testklant in de reactieve "Filter op klant"-dropdown verschijnt
+  // (die wordt bij elke refreshViews opnieuw gevuld vanuit store.planningClients).
+  await page.waitForFunction((id) => {
+    const sel = document.querySelector<HTMLSelectElement>('#planning-filter-client');
+    return sel != null && Array.from(sel.options).some(o => o.value === String(id));
+  }, clientId, { timeout: 15_000 });
+
+  await page.click('[data-on="add-planning"]');
+  const modal = page.locator('#planning-modal');
+  await expect(modal).toBeVisible();
+
+  const clientSelect = page.locator('#planning-client');
+  await clientSelect.waitFor({ state: 'attached' });
+  await page.selectOption('#planning-client', String(clientId));
+  await page.fill('#planning-deadline', '2026-12-31');
+
+  const responsePromise = page.waitForResponse(resp =>
+    resp.url().includes('/api/planning.php') && resp.request().method() === 'POST'
+  );
+  await page.click('[data-on="save-planning"]');
+  const response = await responsePromise;
+  const body = await response.json();
+  await expect(modal).toBeHidden({ timeout: 10_000 });
+  if (!body.ok) throw new Error(body.error || 'Planningitem aanmaken mislukt.');
+  return body.id as number;
+}
 
 test.describe('Planning CRUD', () => {
-  let cleanupIds: number[] = [];
+  let cleanupItemIds: number[] = [];
+  let cleanupClientId: number | null = null;
 
   test.beforeEach(async ({ page }) => {
-    await login(page);
-    await waitForDashboard(page);
-    await page.click('.main-tab[data-mode="planning"]');
-    await page.waitForSelector('#view-planning', { state: 'visible', timeout: 10_000 });
+    cleanupItemIds = [];
+    cleanupClientId = null;
+    await openPlanning(page);
   });
 
   test.afterEach(async ({ page }) => {
-    if (cleanupIds.length > 0) {
-      for (const id of cleanupIds) {
-        await page.evaluate(async (itemId) => {
-          await fetch(`/kantoor-dashboard/api/planning.php?id=${itemId}`, { method: 'DELETE' });
-        }, id);
+    await page.evaluate(async ({ itemIds, clientId }) => {
+      const me = await (await fetch('/kantoor-dashboard/api/me.php')).json();
+      const token: string = me.user?.csrf_token || '';
+      const opts = { method: 'DELETE', headers: { 'X-CSRF-Token': token } };
+      for (const id of itemIds) {
+        await fetch(`/kantoor-dashboard/api/planning.php?id=${id}`, opts);
       }
-      cleanupIds = [];
-    }
+      if (clientId) {
+        await fetch(`/kantoor-dashboard/api/clients.php?id=${clientId}`, opts);
+      }
+    }, { itemIds: cleanupItemIds, clientId: cleanupClientId });
+    cleanupItemIds = [];
+    cleanupClientId = null;
   });
 
   test('nieuw planning item aanmaken', async ({ page }) => {
-    await page.click('[data-on="add-planning"]');
-    const modal = page.locator('#planning-modal');
-    await expect(modal).toBeVisible();
+    const { clientId } = await createE2EClient(page);
+    cleanupClientId = clientId;
+    await page.reload();
+    await waitForDashboard(page);
+    await page.click('.main-tab[data-mode="planning"]');
+    await page.waitForSelector('#view-planning', { state: 'visible', timeout: 10_000 });
 
-    const clientSelect = page.locator('#planning-client');
-    await clientSelect.waitFor({ state: 'attached' });
-    const options = await clientSelect.locator('option').all();
-    if (options.length <= 1) {
-      await page.click('[data-on="close-planning-modal"]');
-      test.skip();
-      return;
-    }
-
-    await page.selectOption('#planning-client', { index: 1 });
-    await page.fill('#planning-deadline', '2026-12-31');
-
-    const responsePromise = page.waitForResponse(resp =>
-      resp.url().includes('/api/planning.php') && resp.request().method() === 'POST'
-    );
-    await page.click('[data-on="save-planning"]');
-    const response = await responsePromise;
-    const body = await response.json();
-
-    if (body.ok && body.id) {
-      cleanupIds.push(body.id);
-    }
-
-    await page.waitForTimeout(1000);
-    const stillVisible = await modal.isVisible();
-    if (!stillVisible) {
-      await expect(modal).toBeHidden();
-    }
+    const itemId = await createPlanningViaModal(page, clientId);
+    cleanupItemIds.push(itemId);
   });
 
   test('planning item bewerken', async ({ page }) => {
-    // Maak eerst een test-planning-item aan
-    await page.click('[data-on="add-planning"]');
-    const modal = page.locator('#planning-modal');
-    await expect(modal).toBeVisible();
+    const { clientId, name } = await createE2EClient(page);
+    cleanupClientId = clientId;
+    await page.reload();
+    await waitForDashboard(page);
+    await page.click('.main-tab[data-mode="planning"]');
+    await page.waitForSelector('#view-planning', { state: 'visible', timeout: 10_000 });
 
-    const clientSelect = page.locator('#planning-client');
-    await clientSelect.waitFor({ state: 'attached' });
-    const options = await clientSelect.locator('option').all();
-    if (options.length <= 1) {
-      await page.click('[data-on="close-planning-modal"]');
-      test.skip();
-      return;
-    }
+    const itemId = await createPlanningViaModal(page, clientId);
+    cleanupItemIds.push(itemId);
 
-    await page.selectOption('#planning-client', { index: 1 });
-    await page.fill('#planning-deadline', '2026-12-31');
-
-    const createResponse = page.waitForResponse(resp =>
-      resp.url().includes('/api/planning.php') && resp.request().method() === 'POST'
-    );
-    await page.click('[data-on="save-planning"]');
-    const createBody = await createResponse.json();
-
-    if (createBody.ok && createBody.id) {
-      cleanupIds.push(createBody.id);
-    }
-
-    await page.waitForTimeout(1000);
-    if (await modal.isVisible()) {
-      await expect(modal).toBeHidden();
-    }
-
-    // Zoek het laatst aangemaakt E2E-item en bewerk dat
-    const editBtn = page.locator('[data-on="edit-planning"]').last();
-    const count = await editBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-
-    await editBtn.click();
-    await expect(modal).toBeVisible();
+    const card = page.locator('.p-card').filter({ hasText: name });
+    await expect(card).toBeVisible();
+    await card.locator('[data-on="edit-planning"]').click();
+    await expect(page.locator('#planning-modal')).toBeVisible();
 
     await page.fill('#planning-notes', 'Bijgewerkt via E2E test');
     await page.click('[data-on="save-planning"]');
-
-    await expect(modal).toBeHidden({ timeout: 10_000 });
+    await expect(page.locator('#planning-modal')).toBeHidden({ timeout: 10_000 });
   });
 
   test('planning item verwijderen met bevestiging', async ({ page }) => {
-    // Maak eerst een test-planning-item aan
-    await page.click('[data-on="add-planning"]');
-    const modal = page.locator('#planning-modal');
-    await expect(modal).toBeVisible();
+    const { clientId, name } = await createE2EClient(page);
+    cleanupClientId = clientId;
+    await page.reload();
+    await waitForDashboard(page);
+    await page.click('.main-tab[data-mode="planning"]');
+    await page.waitForSelector('#view-planning', { state: 'visible', timeout: 10_000 });
 
-    const clientSelect = page.locator('#planning-client');
-    await clientSelect.waitFor({ state: 'attached' });
-    const options = await clientSelect.locator('option').all();
-    if (options.length <= 1) {
-      await page.click('[data-on="close-planning-modal"]');
-      test.skip();
-      return;
-    }
+    const itemId = await createPlanningViaModal(page, clientId);
+    cleanupItemIds.push(itemId);
 
-    await page.selectOption('#planning-client', { index: 1 });
-    await page.fill('#planning-deadline', '2026-12-31');
-
-    const createResponse = page.waitForResponse(resp =>
-      resp.url().includes('/api/planning.php') && resp.request().method() === 'POST'
-    );
-    await page.click('[data-on="save-planning"]');
-    await createResponse.json();
-
-    await page.waitForTimeout(1000);
-    if (await modal.isVisible()) {
-      await expect(modal).toBeHidden();
-    }
-
-    // Verwijder het laatst aangemaakt item
-    const deleteBtn = page.locator('[data-on="delete-planning"]').last();
-    const count = await deleteBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-
-    await deleteBtn.click();
+    const card = page.locator('.p-card').filter({ hasText: name });
+    await expect(card).toBeVisible();
+    await card.locator('[data-on="delete-planning"]').click();
 
     const confirmModal = page.locator('#confirm-modal');
     await expect(confirmModal).toBeVisible();
-
     await page.click('[data-on="confirm-true"]');
     await expect(confirmModal).toBeHidden({ timeout: 5_000 });
-    cleanupIds = [];
+    cleanupItemIds = [];
   });
 
   test('planning item verwijderen annuleren', async ({ page }) => {
-    // Maak eerst een test-planning-item aan
-    await page.click('[data-on="add-planning"]');
-    const modal = page.locator('#planning-modal');
-    await expect(modal).toBeVisible();
+    const { clientId, name } = await createE2EClient(page);
+    cleanupClientId = clientId;
+    await page.reload();
+    await waitForDashboard(page);
+    await page.click('.main-tab[data-mode="planning"]');
+    await page.waitForSelector('#view-planning', { state: 'visible', timeout: 10_000 });
 
-    const clientSelect = page.locator('#planning-client');
-    await clientSelect.waitFor({ state: 'attached' });
-    const options = await clientSelect.locator('option').all();
-    if (options.length <= 1) {
-      await page.click('[data-on="close-planning-modal"]');
-      test.skip();
-      return;
-    }
+    const itemId = await createPlanningViaModal(page, clientId);
+    cleanupItemIds.push(itemId);
 
-    await page.selectOption('#planning-client', { index: 1 });
-    await page.fill('#planning-deadline', '2026-12-31');
-
-    const createResponse = page.waitForResponse(resp =>
-      resp.url().includes('/api/planning.php') && resp.request().method() === 'POST'
-    );
-    await page.click('[data-on="save-planning"]');
-    await createResponse.json();
-
-    await page.waitForTimeout(1000);
-    if (await modal.isVisible()) {
-      await expect(modal).toBeHidden();
-    }
-
-    const initialCount = await page.locator('.p-card').count();
-
-    // Annuleer verwijdering
-    const deleteBtn = page.locator('[data-on="delete-planning"]').last();
-    await deleteBtn.click();
+    const card = page.locator('.p-card').filter({ hasText: name });
+    await expect(card).toBeVisible();
+    await card.locator('[data-on="delete-planning"]').click();
 
     const confirmModal = page.locator('#confirm-modal');
     await expect(confirmModal).toBeVisible();
-
     await page.click('[data-on="confirm-false"]');
     await expect(confirmModal).toBeHidden({ timeout: 5_000 });
-
-    await expect(page.locator('.p-card')).toHaveCount(initialCount);
+    await expect(card).toBeVisible();
   });
 
   test('planning modal sluiten met Escape', async ({ page }) => {

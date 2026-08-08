@@ -35,20 +35,23 @@ handleApiRequest(function($method, $query, $body) {
     }
 
     requireAuth();
-    $name = trim($body['name'] ?? '');
-    $num = trim($body['client_number'] ?? '');
-    $dob = trim($body['birthdate'] ?? '');
-    $legalForm = normalizeLegalForm($body['legal_form'] ?? null);
-    if ($legalForm === null && $name !== '') {
-        $legalForm = legalFormFromName($name);
-    }
 
-    $errors = collectErrors([
-        validateString($name, 'Klantnaam', 200),
-        $num !== '' ? validateString($num, 'Klantnummer', 20) : null,
-        $dob !== '' ? validateDateFormat($dob, 'Y-m-d', 'Geboortedatum') : null,
-    ]);
-    if ($errors) return error($errors);
+    if ($method === 'POST' || $method === 'PUT') {
+        $name = trim($body['name'] ?? '');
+        $num = trim($body['client_number'] ?? '');
+        $dob = trim($body['birthdate'] ?? '');
+        $legalForm = normalizeLegalForm($body['legal_form'] ?? null);
+        if ($legalForm === null && $name !== '') {
+            $legalForm = legalFormFromName($name);
+        }
+
+        $errors = collectErrors([
+            validateString($name, 'Klantnaam', 200),
+            $num !== '' ? validateString($num, 'Klantnummer', 20) : null,
+            $dob !== '' ? validateDateFormat($dob, 'Y-m-d', 'Geboortedatum') : null,
+        ]);
+        if ($errors) return error($errors);
+    }
 
     if ($method === 'POST') {
         if ($num !== '') {

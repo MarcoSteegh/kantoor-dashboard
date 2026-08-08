@@ -117,8 +117,15 @@ handleApiRequest(function($method, $query, $body) {
         ]);
         if ($errors) return error($errors);
 
-        $stmt = $pdo->prepare("INSERT INTO planning_items (client_id, year, type, user_id, deadline, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$clientId, $year, $type, $userId, $deadline, $status, $body['notes'] ?? '']);
+        try {
+            $stmt = $pdo->prepare("INSERT INTO planning_items (client_id, year, type, user_id, deadline, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$clientId, $year, $type, $userId, $deadline, $status, $body['notes'] ?? '']);
+        } catch (\PDOException $e) {
+            if ($e->getCode() === '23000') {
+                return error('Er bestaat al een planningitem voor deze klant, dit type en dit jaar.');
+            }
+            throw $e;
+        }
         $id = (int)$pdo->lastInsertId();
 
         logAudit($pdo, 'create', 'planning', $id, "Planningitem $type voor client $clientId ($year) aangemaakt", (int)$user['id']);
@@ -147,8 +154,15 @@ handleApiRequest(function($method, $query, $body) {
         }
         if (empty($fields)) return error('Geen velden om te wijzigen.');
         $params[] = $id;
-        $stmt = $pdo->prepare("UPDATE planning_items SET " . implode(', ', $fields) . " WHERE id = ?");
-        $stmt->execute($params);
+        try {
+            $stmt = $pdo->prepare("UPDATE planning_items SET " . implode(', ', $fields) . " WHERE id = ?");
+            $stmt->execute($params);
+        } catch (\PDOException $e) {
+            if ($e->getCode() === '23000') {
+                return error('Er bestaat al een planningitem voor deze klant, dit type en dit jaar.');
+            }
+            throw $e;
+        }
 
         logAudit($pdo, 'update', 'planning', $id, "Planningitem #$id gewijzigd", (int)$user['id']);
 
@@ -251,18 +265,19 @@ function planBatchItems(PDO $pdo, array $body): array {
     $rows = [];
 
     foreach ($clients as $client) {
-        // Voor personen geldt de standaardtype-set (bv. alleen IB); voor organisaties wordt
-        // de geselecteerde type-set beperkt tot de types die bij de rechtsvorm horen.
-        $applicable = $types;
-        if (($client['type'] ?? '') !== 'person') {
+        // Personen krijgen altijd alleen de standaardtype-set (bv. alleen IB);
+        // voor organisaties wordt de geselecteerde set beperkt tot de rechtsvorm-types.
+        if (($client['type'] ?? '') === 'person') {
+            $applicable = array_values(array_intersect($types, PERSON_PLANNING_TYPES));
+        } else {
             $legalForm = $client['legal_form'] ?? null;
             if ($legalForm === null || $legalForm === '') {
                 $skippedNoForm++;
                 continue;
             }
             $applicable = array_values(array_intersect($types, legalFormTypes((string)$legalForm)));
-            if ($applicable === []) continue;
         }
+        if ($applicable === []) continue;
 
         $assigned = null;
         if ($assign === 'all') {

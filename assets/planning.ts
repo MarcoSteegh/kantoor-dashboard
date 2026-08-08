@@ -622,7 +622,7 @@ function renderBatchPreview(data: { clients: number; plannedClients: number; cre
         <div class="batch-preview-line"><strong>${data.created}</strong> items voor <strong>${data.plannedClients}</strong> klanten${data.skipped > 0 ? ` · <span class="batch-preview-skip">${data.skipped} bestaande overgeslagen</span>` : ''}${data.skippedNoForm > 0 ? ` · <span class="batch-preview-skip">${data.skippedNoForm} organisaties zonder rechtsvorm overgeslagen</span>` : ''}</div>
         <div class="batch-preview-line">Per type: ${escapeText(typeParts.join(' · '))}</div>
         <div class="batch-preview-line">Toewijzing: ${escapeText(userParts.join(' · '))}</div>
-        <div class="batch-preview-note">Items krijgen de standaard-deadline per type als "uiterste datum"; stel de werkelijke datum per item in de planninglijst bij.</div>
+        <div class="batch-preview-note">Particulieren krijgen alleen IB; organisaties krijgen de types die bij hun rechtsvorm horen. Items krijgen de standaard-deadline per type als "uiterste datum"; stel de werkelijke datum per item in de planninglijst bij.</div>
     `;
     el.style.display = 'block';
 }

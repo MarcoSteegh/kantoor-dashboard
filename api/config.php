@@ -12,19 +12,26 @@ function loadEnv(string $path): void {
         $key = trim($parts[0]);
         $val = trim($parts[1]);
         if ($val === '') continue;
+        $GLOBALS['ENV_CACHE'][$key] = $val;
         putenv("$key=$val");
         $_ENV[$key] = $val;
     }
 }
 
+function env(string $key, string $default = ''): string {
+    if (isset($GLOBALS['ENV_CACHE'][$key])) return $GLOBALS['ENV_CACHE'][$key];
+    $val = getenv($key);
+    return ($val === false || $val === '') ? $default : $val;
+}
+
 loadEnv(__DIR__ . '/../.env');
 
-define('DB_HOST', getenv('DB_HOST') ?: '127.0.0.1');
-define('DB_PORT', getenv('DB_PORT') ?: '3306');
-define('DB_NAME', getenv('DB_NAME') ?: 'kantoor_dashboard');
-define('DB_USER', getenv('DB_USER') ?: 'kantoor');
-define('DB_PASS', getenv('DB_PASS') ?: '');
-define('APP_DEBUG', filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOLEAN));
+define('DB_HOST', env('DB_HOST', '127.0.0.1'));
+define('DB_PORT', env('DB_PORT', '3306'));
+define('DB_NAME', env('DB_NAME', 'kantoor_dashboard'));
+define('DB_USER', env('DB_USER', 'kantoor'));
+define('DB_PASS', env('DB_PASS', ''));
+define('APP_DEBUG', filter_var(env('APP_DEBUG', 'false'), FILTER_VALIDATE_BOOLEAN));
 
 if (!APP_DEBUG) {
     error_reporting(0);

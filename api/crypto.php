@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 
 function getCredentialKey(): string {
-    $hex = getenv('CREDENTIALS_KEY');
+    $hex = env('CREDENTIALS_KEY');
     if ($hex === false || $hex === '') {
         throw new RuntimeException('CREDENTIALS_KEY niet ingesteld in .env');
     }

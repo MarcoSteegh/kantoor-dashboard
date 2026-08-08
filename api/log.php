@@ -7,7 +7,7 @@ function getClientIp(): string {
         return '';
     }
 
-    $trustedProxyIps = array_filter(array_map('trim', explode(',', getenv('TRUSTED_PROXY_IPS') ?: '')));
+    $trustedProxyIps = array_filter(array_map('trim', explode(',', env('TRUSTED_PROXY_IPS'))));
     if ($trustedProxyIps === [] || !in_array($remoteAddr, $trustedProxyIps, true)) {
         return $remoteAddr;
     }

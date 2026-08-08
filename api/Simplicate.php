@@ -172,9 +172,9 @@ class Simplicate {
      Maak Simplicate instantie vanuit .env configuratie.
      */
     public static function fromEnv(): self {
-        $domain = getenv('SIMPLICATE_DOMAIN') ?: '';
-        $apiKey = getenv('SIMPLICATE_API_KEY') ?: '';
-        $apiSecret = getenv('SIMPLICATE_API_SECRET') ?: '';
+        $domain = env('SIMPLICATE_DOMAIN');
+        $apiKey = env('SIMPLICATE_API_KEY');
+        $apiSecret = env('SIMPLICATE_API_SECRET');
 
         if ($domain === '' || $apiKey === '' || $apiSecret === '') {
             throw new \RuntimeException('SIMPLICATE_DOMAIN, SIMPLICATE_API_KEY en SIMPLICATE_API_SECRET moeten ingesteld worden in .env');

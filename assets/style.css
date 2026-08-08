@@ -503,7 +503,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-group-header-month { color: var(--accent); }
 
 /* Bulkgeneratie modal */
-.modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-right: 3rem; }
 .modal-head h2 { margin: 0; }
 .batch-help-toggle {
   width: 1.6rem; height: 1.6rem; flex-shrink: 0;

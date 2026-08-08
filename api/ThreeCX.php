@@ -110,8 +110,8 @@ class ThreeCX {
      * Maak ThreeCX instantie vanuit .env configuratie.
      */
     public static function fromEnv(string $extension): self {
-        $serverUrl = getenv('THREECX_SERVER_URL') ?: '';
-        $apiKey = getenv('THREECX_API_KEY') ?: '';
+        $serverUrl = env('THREECX_SERVER_URL');
+        $apiKey = env('THREECX_API_KEY');
 
         if ($serverUrl === '' || $apiKey === '') {
             throw new \RuntimeException('THREECX_SERVER_URL en THREECX_API_KEY moeten ingesteld worden in .env');

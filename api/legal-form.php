@@ -59,3 +59,6 @@ function legalFormLabel(string $form): string {
 function legalFormTypes(string $form): array {
     return LEGAL_FORM_TYPES[$form] ?? [];
 }
+
+/** Welke planningtypes horen standaard bij een particulier (basis voor bulkgeneratie). */
+const PERSON_PLANNING_TYPES = ['ib'];

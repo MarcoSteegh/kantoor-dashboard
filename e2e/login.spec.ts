@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, logout, BASE_URL } from './fixtures';
+import { login, logout, waitForAppReady, BASE_URL } from './fixtures';
 
 test.describe('Login en Logout', () => {
   test('toont inlogscherm bij eerste bezoek', async ({ page }) => {
@@ -20,10 +20,13 @@ test.describe('Login en Logout', () => {
   test('login met ongeldige gegevens toont foutmelding', async ({ page }) => {
     await page.goto(BASE_URL);
     await page.waitForSelector('#login-modal', { state: 'visible' });
+    // Wacht tot init klaar is, anders klikt de test vóór de click-delegatie -> native form-submit
+    // (GET /?) i.p.v. de JS-login() en verschijnt er nooit een foutmelding.
+    await waitForAppReady(page);
     await page.fill('#login-name', 'marco');
     await page.fill('#login-password', 'foutwoord');
     await page.click('#login-btn');
-    await page.waitForSelector('#login-error', { state: 'visible', timeout: 5_000 });
+    await page.waitForSelector('#login-error', { state: 'visible', timeout: 10_000 });
     const error = page.locator('#login-error');
     await expect(error).not.toHaveText('');
   });
