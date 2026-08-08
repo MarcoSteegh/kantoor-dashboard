@@ -388,6 +388,26 @@ kc-clients-list, kc-planning-list { display: block; }
 .modal-content.narrow { max-width: 440px; }
 .modal-content.wide { max-width: 1100px; }
 
+/* Sluitknop (×) rechtsboven in elke modal */
+.modal-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  padding: 0;
+}
+.modal-close:hover { background: var(--muted-panel); color: var(--text); opacity: 1; }
+
 /* ==================== Audit log ==================== */
 .audit-table { width: 100%; border-collapse: collapse; font-size: var(--font-base); }
 .audit-table th, .audit-table td { padding: 0.4rem 0.5rem; text-align: left; border-bottom: 1px solid var(--line); }
@@ -462,6 +482,9 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 
 /* ==================== Planning module ==================== */
 .planning-toolbar { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-md); flex-shrink: 0; position: sticky; top: 0; z-index: 1; background: var(--bg); }
+
+/* Actieknoppen in toolbars (rechts, eigen groep i.p.v. door elkaar) */
+.toolbar-actions { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; margin-left: auto; }
 
 /* Planning cards (list view) */
 .p-card { background: var(--panel); padding: var(--space-lg); margin-bottom: var(--space-md); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05); border-left: 4px solid var(--surface); }

@@ -60,6 +60,28 @@ export function refreshViews(): void {
   }
 }
 
+// Centrale afhandeling: elke modal op dezelfde manier sluiten (×-knop, Escape, klik buiten de modal)
+function closeModalById(modalId: string): void {
+  const closeMap: Record<string, () => void> = {
+    'task-modal': closeModal,
+    'users-modal': closeUsersModal,
+    'about-modal': closeAboutModal,
+    'audit-modal': closeAuditModal,
+    'confirm-modal': () => resolveConfirm(false),
+    'similar-clients-modal': () => resolveSimilar(false),
+    'client-modal': () => hideModal('client-modal'),
+    'client-detail-modal': () => hideModal('client-detail-modal'),
+    'planning-modal': () => hideModal('planning-modal'),
+    'planning-batch-modal': () => hideModal('planning-batch-modal'),
+    'credential-modal': () => hideModal('credential-modal'),
+    'import-modal': () => hideModal('import-modal'),
+    'type-detail-modal': () => hideModal('type-detail-modal'),
+    'settings-modal': () => hideModal('settings-modal'),
+    'template-upload-modal': () => hideModal('template-upload-modal'),
+  };
+  closeMap[modalId]?.();
+}
+
 function switchTab(tabName: string, el: HTMLElement | null): void {
   store.currentViewId = tabName;
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -244,25 +266,10 @@ setOnLogin(async () => {
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        const modalsToClose: Record<string, () => void> = {
-          'task-modal': closeModal,
-          'users-modal': closeUsersModal,
-          'about-modal': closeAboutModal,
-          'audit-modal': closeAuditModal,
-          'confirm-modal': () => resolveConfirm(false),
-          'client-modal': () => hideModal('client-modal'),
-          'client-detail-modal': () => hideModal('client-detail-modal'),
-          'planning-modal': () => hideModal('planning-modal'),
-          'planning-batch-modal': () => hideModal('planning-batch-modal'),
-          'credential-modal': () => hideModal('credential-modal'),
-          'import-modal': () => hideModal('import-modal'),
-          'type-detail-modal': () => hideModal('type-detail-modal'),
-          'settings-modal': () => hideModal('settings-modal'),
-          'similar-clients-modal': () => resolveSimilar(false),
-        };
-        for (const [id, close] of Object.entries(modalsToClose)) {
+        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal'];
+        for (const id of modalsToClose) {
           const m = document.getElementById(id);
-          if (m && m.style.display === 'flex') { close(); break; }
+          if (m && m.style.display === 'flex') { closeModalById(id); break; }
         }
       }
       if (e.key === 'Tab') trapFocus(e);
@@ -287,23 +294,7 @@ setOnLogin(async () => {
     document.querySelectorAll('.modal').forEach(modal => {
       modal.addEventListener('click', (e: Event) => {
         if (e.target === modal) {
-          const closeMap: Record<string, () => void> = {
-            'task-modal': closeModal,
-            'users-modal': closeUsersModal,
-            'about-modal': closeAboutModal,
-            'audit-modal': closeAuditModal,
-            'confirm-modal': () => resolveConfirm(false),
-            'client-modal': () => hideModal('client-modal'),
-            'client-detail-modal': () => hideModal('client-detail-modal'),
-            'planning-modal': () => hideModal('planning-modal'),
-            'planning-batch-modal': () => hideModal('planning-batch-modal'),
-            'credential-modal': () => hideModal('credential-modal'),
-            'import-modal': () => hideModal('import-modal'),
-            'type-detail-modal': () => hideModal('type-detail-modal'),
-            'settings-modal': () => hideModal('settings-modal'),
-            'similar-clients-modal': () => resolveSimilar(false),
-          };
-          closeMap[modal.id]?.();
+          closeModalById(modal.id);
         }
       });
     });
@@ -441,6 +432,7 @@ setOnLogin(async () => {
         case 'add-template': openUploadModal(); break;
         case 'save-template': void saveTemplate(); break;
         case 'close-template-upload': hideModal('template-upload-modal'); break;
+        case 'modal-close': { const id = el.dataset.modalId || ''; if (id) closeModalById(id); break; }
         case 'download-template': { const id = Number(el.dataset.id); if (id) void downloadTemplate(id); } break;
         case 'delete-template': { const id = Number(el.dataset.id); if (id) void deleteTemplate(id); } break;
       }

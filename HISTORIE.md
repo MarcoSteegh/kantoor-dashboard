@@ -354,3 +354,7 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **API**: `api/app-config.php` serveert `version` aan de frontend.
 - **Frontend**: `assets/config.ts` leest `version` en exporteert `APP_VERSION`; de Over-dialog in `index.html` toont de versie dynamisch (was hardcoded "1.9.5" en liep al vanaf 1.9.6 achter).
 - **Geen hardcoded versie meer** in de HTML — bij een release alleen `APP_VERSION` in `api/version.php` verhogen.
+
+### 1.9.15 - UX: ×-sluitknop in modals + toolbar-actieknoppen gegroepeerd
+- **×-knop rechtsboven in elke modal** (behalve login): absolute `.modal-close` in `.modal-content` (CSS) met `data-on="modal-close"` + `data-modal-id`. Centrale afhandeling in `app.ts` via `closeModalById()` — één map voor ×-knop, Escape en klik buiten de modal. Escape sluit nu ook het sjabloon-uploadvenster (was vergeten in de Escape-map).
+- **Toolbar overvol**: actieknoppen (Nieuw item / Jaarlijkse generatie / Export, etc.) zitten nu in een eigen `.toolbar-actions`-groep rechts (margin-left:auto) i.p.v. door elkaar tussen zoekveld en filters — toegepast op Planning, Klanten, Toegang en Modellenbank toolbars.

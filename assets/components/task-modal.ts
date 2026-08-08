@@ -290,6 +290,7 @@ export class KcTaskModal extends LitElement {
     const isEdit = store.editingId != null;
     return html`
       <div class="modal-content">
+        <button type="button" class="modal-close" data-on="modal-close" data-modal-id="task-modal" aria-label="Sluiten">&times;</button>
         <h2 id="modal-title">Nieuwe taak</h2>
         <form id="task-form">
           <div class="form-grid">

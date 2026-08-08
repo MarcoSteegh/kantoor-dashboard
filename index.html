@@ -92,9 +92,11 @@
     <select id="planning-filter-status" style="width:auto" aria-label="Filter op status"><option value="">Alle statussen</option></select>
     <select id="planning-filter-client-type" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
     <select id="planning-filter-client" style="width:auto" aria-label="Filter op klant"><option value="">Alle klanten</option></select>
-    <button data-on="add-planning">+ Nieuw item</button>
-    <button data-on="open-planning-batch" title="Genereer automatisch een jaarpakket voor meerdere klanten">Jaarlijkse generatie</button>
-    <button data-on="export-planning" title="Exporteer planning naar CSV">Export</button>
+    <div class="toolbar-actions">
+      <button data-on="add-planning">+ Nieuw item</button>
+      <button data-on="open-planning-batch" title="Genereer automatisch een jaarpakket voor meerdere klanten">Jaarlijkse generatie</button>
+      <button data-on="export-planning" title="Exporteer planning naar CSV">Export</button>
+    </div>
   </div>
   <div class="view-scroll" id="view-planning-scroll">
     <kc-planning-list id="planning-list"></kc-planning-list>
@@ -114,8 +116,10 @@
     <h2>Klanten</h2>
     <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px" aria-label="Zoeken in klanten">
     <select id="clients-type-filter" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
-    <button data-on="add-client">+ Nieuwe klant</button>
-    <button data-on="export-clients" title="Exporteer klanten naar CSV">Export</button>
+    <div class="toolbar-actions">
+      <button data-on="add-client">+ Nieuwe klant</button>
+      <button data-on="export-clients" title="Exporteer klanten naar CSV">Export</button>
+    </div>
   </div>
   <div id="birthday-banner" style="display:none"></div>
   <div id="clients-recent-section" style="display:none">
@@ -150,8 +154,10 @@
       <option value="software">Software</option>
       <option value="overig">Overig</option>
     </select>
-    <button data-on="add-credential">+ Nieuwe inlog</button>
-    <button data-on="import-document" hidden>📄 Importeer document</button>
+    <div class="toolbar-actions">
+      <button data-on="add-credential">+ Nieuwe inlog</button>
+      <button data-on="import-document" hidden>📄 Importeer document</button>
+    </div>
   </div>
   <div id="credentials-list" class="credentials-list" style="flex:1;overflow-y:auto"></div>
 </div>
@@ -201,13 +207,16 @@
   <div class="templates-toolbar">
     <input id="templates-search" type="search" placeholder="Zoek sjablonen..." aria-label="Zoeken in sjablonen" style="max-width:300px">
     <select id="templates-category-filter" aria-label="Categorie filter"><option value="">Alle categorieën</option></select>
-    <button data-on="add-template">+ Sjabloon uploaden</button>
+    <div class="toolbar-actions">
+      <button data-on="add-template">+ Sjabloon uploaden</button>
+    </div>
   </div>
   <div id="templates-list" class="templates-list"></div>
 </div>
 
 <div id="template-upload-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-upload-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-upload-modal" aria-label="Sluiten">&times;</button>
     <h2 id="template-upload-title">Sjabloon uploaden</h2>
     <div class="form-group"><label for="template-name">Naam</label><input id="template-name" type="text" placeholder="Bijv. Concept VPB" maxlength="255"></div>
     <div class="form-group"><label for="template-category">Categorie</label>
@@ -228,6 +237,7 @@
 
 <div id="type-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="type-detail-title">
   <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="type-detail-modal" aria-label="Sluiten">&times;</button>
     <h2 id="type-detail-title"></h2>
     <div id="type-detail-body"></div>
     <div class="actions">
@@ -240,6 +250,7 @@
 
 <div id="users-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="users-modal-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="users-modal" aria-label="Sluiten">&times;</button>
     <h2 id="users-modal-title">Medewerkers beheren</h2>
     <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Nieuwe medewerker</h3>
     <div class="form-group"><label for="new-user-name">Naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
@@ -271,6 +282,7 @@
 
 <div id="settings-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="settings-modal" aria-label="Sluiten">&times;</button>
     <h2 id="settings-title">Instellingen</h2>
     <div class="settings-section">
       <h3>Simplicate</h3>
@@ -292,6 +304,7 @@
 
 <div id="about-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="about-modal" aria-label="Sluiten">&times;</button>
     <h2 id="about-title">Over dit dashboard</h2>
     <div class="about-info">
       <p><strong>Versie:</strong> <span id="about-version"></span></p>
@@ -327,6 +340,7 @@
 
 <div id="audit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="audit-title">
   <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="audit-modal" aria-label="Sluiten">&times;</button>
     <h2 id="audit-title">Auditlogboek</h2>
     <kc-audit-log id="audit-entries" style="max-height:60vh;overflow-y:auto;"></kc-audit-log>
     <div class="audit-pagination"></div>
@@ -339,6 +353,7 @@
 
 <div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="confirm-modal" aria-label="Sluiten">&times;</button>
     <h3 id="confirm-title">Bevestigen</h3>
     <p id="confirm-text"></p>
     <div class="actions">
@@ -350,6 +365,7 @@
 
 <div id="similar-clients-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="similar-clients-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="similar-clients-modal" aria-label="Sluiten">&times;</button>
     <h3 id="similar-clients-title">Mogelijk dubbele klant</h3>
     <p id="similar-clients-text"></p>
     <div id="similar-clients-list"></div>
@@ -362,6 +378,7 @@
 
 <div id="client-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="client-modal" aria-label="Sluiten">&times;</button>
     <h2 id="client-modal-title">Nieuwe klant</h2>
     <input type="hidden" id="client-modal-id">
     <div class="form-group"><label for="client-name">Naam</label><input id="client-name" type="text" placeholder="Bijv. Brouwer BV" maxlength="200" required></div>
@@ -395,6 +412,7 @@
 
 <div id="planning-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="planning-modal-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="planning-modal" aria-label="Sluiten">&times;</button>
     <h2 id="planning-modal-title">Nieuw planningitem</h2>
     <input type="hidden" id="planning-modal-id">
     <div class="form-group"><label for="planning-client">Klant</label><select id="planning-client"></select></div>
@@ -413,6 +431,7 @@
 
 <div id="planning-batch-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="planning-batch-title">
   <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="planning-batch-modal" aria-label="Sluiten">&times;</button>
     <div class="modal-head">
       <h2 id="planning-batch-title">Jaarlijks pakket genereren</h2>
       <button type="button" class="batch-help-toggle" data-on="toggle-planning-batch-help" aria-expanded="false" title="Hoe werkt dit?" aria-label="Uitleg bij jaarlijks pakket genereren">?</button>
@@ -453,6 +472,7 @@
 
 <div id="client-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="client-detail-title">
   <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="client-detail-modal" aria-label="Sluiten">&times;</button>
     <h2 id="client-detail-title">Klantdetails</h2>
     <kc-client-detail id="client-detail-content"></kc-client-detail>
     <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-client-detail">Sluiten</button></div>
@@ -461,6 +481,7 @@
 
 <div id="credential-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="credential-modal-title">
   <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="credential-modal" aria-label="Sluiten">&times;</button>
     <h2 id="credential-modal-title">Nieuwe inlog</h2>
     <input type="hidden" id="credential-modal-id">
     <div class="form-group"><label for="credential-site-name">Site</label><input id="credential-site-name" type="text" placeholder="Bijv. Toeslagen.nl" maxlength="200" required></div>
@@ -478,6 +499,7 @@
 
 <div id="import-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
   <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="import-modal" aria-label="Sluiten">&times;</button>
     <h2 id="import-modal-title">Document importeren</h2>
     <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 12px">Upload een PDF of Word-document met inloggegevens. De inhoud wordt geparsed en mogelijke gebruikersnamen en wachtwoorden worden getoond.</p>
     <div id="import-upload-area" class="import-upload-area">
