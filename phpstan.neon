@@ -2,5 +2,12 @@ parameters:
     level: 5
     paths:
         - api
-    ignoreErrors:
-        - '#Constant APP_DEBUG not found\.#'
+    bootstrapFiles:
+        - api/config.php
+    dynamicConstantNames:
+        DB_HOST: string
+        DB_PORT: string
+        DB_NAME: string
+        DB_USER: string
+        DB_PASS: string
+        APP_DEBUG: bool
