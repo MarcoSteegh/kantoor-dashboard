@@ -14,15 +14,22 @@ test.describe('Credentials CRUD', () => {
   });
 
   test.afterEach(async ({ page }) => {
-    // Opruimen: verwijder alleen E2E-testdata via API
+    // Opruimen: verwijder alle E2E-testdata via API (met CSRF-token)
     if (createdSiteName) {
-      await page.evaluate(async (siteName) => {
-        const res = await fetch('/kantoor-dashboard/api/credentials.php?action=list');
-        const json = await res.json();
-        if (!json.ok || !json.data) return;
-        for (const cred of json.data) {
+      await page.evaluate(async () => {
+        const meRes = await fetch('/kantoor-dashboard/api/me.php');
+        const me = await meRes.json();
+        const token: string = me.user?.csrf_token || '';
+        const listRes = await fetch('/kantoor-dashboard/api/credentials.php');
+        const list = await listRes.json();
+        const payload = list.data;
+        const creds = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : []);
+        for (const cred of creds) {
           if (cred.site_name && cred.site_name.startsWith('E2E-')) {
-            await fetch(`/kantoor-dashboard/api/credentials.php?id=${cred.id}`, { method: 'DELETE' });
+            await fetch(`/kantoor-dashboard/api/credentials.php?id=${cred.id}`, {
+              method: 'DELETE',
+              headers: { 'X-CSRF-Token': token },
+            });
           }
         }
       }, createdSiteName);
@@ -69,7 +76,7 @@ test.describe('Credentials CRUD', () => {
     await expect(modal).toBeHidden({ timeout: 10_000 });
 
     // Zoek de E2E-credential en bewerk die
-    const e2eCard = page.locator('.credentials-card').filter({ hasText: createdSiteName }).first();
+    const e2eCard = page.locator('.cred-card').filter({ hasText: createdSiteName }).first();
     await expect(e2eCard).toBeVisible({ timeout: 5_000 });
     await e2eCard.locator('[data-on="edit-credential"]').click();
     await expect(modal).toBeVisible();
@@ -99,7 +106,7 @@ test.describe('Credentials CRUD', () => {
     await expect(modal).toBeHidden({ timeout: 10_000 });
 
     // Verwijder alleen de E2E-credential
-    const e2eCard = page.locator('.credentials-card').filter({ hasText: createdSiteName }).first();
+    const e2eCard = page.locator('.cred-card').filter({ hasText: createdSiteName }).first();
     await expect(e2eCard).toBeVisible({ timeout: 5_000 });
 
     page.on('dialog', dialog => dialog.accept());
@@ -133,7 +140,7 @@ test.describe('Credentials CRUD', () => {
     await search.fill('nonexistent12345');
     await page.waitForTimeout(300);
 
-    const cards = page.locator('.credentials-card');
+    const cards = page.locator('.cred-card');
     const count = await cards.count();
     expect(count).toBe(0);
   });

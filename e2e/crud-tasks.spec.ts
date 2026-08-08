@@ -14,12 +14,18 @@ test.describe('Dossier CRUD', () => {
   test.afterEach(async ({ page }) => {
     if (createdTaskTitle) {
       await page.evaluate(async () => {
+        const meRes = await fetch('/kantoor-dashboard/api/me.php');
+        const me = await meRes.json();
+        const token: string = me.user?.csrf_token || '';
         const res = await fetch('/kantoor-dashboard/api/tasks.php?action=list');
         const json = await res.json();
         if (!json.ok || !json.data) return;
         for (const task of json.data) {
           if (task.title && task.title.startsWith('E2E-')) {
-            await fetch(`/kantoor-dashboard/api/tasks.php?id=${task.id}`, { method: 'DELETE' });
+            await fetch(`/kantoor-dashboard/api/tasks.php?id=${task.id}`, {
+              method: 'DELETE',
+              headers: { 'X-CSRF-Token': token },
+            });
           }
         }
       });
