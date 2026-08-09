@@ -94,17 +94,23 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Beveiliging**: user_id in audit_log, taakopmerkingen, terugkerende taken
 - ✅ **Modellenbank vereenvoudigd**: directe download i.p.v. variabele substitutie
 
+### Fase 9 — Monitoring & deploy
+- ✅ **Healthcheck + foutenlogboek**: `api/health.php` (alleen beheerder) toont DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies; `app_log`-tabel (migratie 024) met `logAppError()` op alle API-catches
+- ✅ **CLI-migratierunner**: `scripts/migrate.php` — idempotent, `--dry-run`/`--backup`/`--env`, exit-codes voor de pipeline; lokaal + CI getest
+- ✅ **Deploy-pipeline template**: `.github/workflows/deploy.yml` — build → tarball (incl. vendor, excl. .env) → SSH → `migrate.php --backup`
+- 🟡 **Deploy-target**: pipeline gereed maar nog niet gekoppeld — keuze: server met publieke SSH (GitHub Actions) óf kantoor-LAN (lokale synchronisatie + CLI-migraties)
+
 ---
 
 ## 🟡 Toekomstige verbeteringen
 
 ### Monitoring & healthcheck
-- `GET /api/ping` → `{ ok: true, timestamp }`
-- Request-logging met timing
+- ✅ `GET /api/health.php` → statusoverzicht (DB, migraties, fouten, sessies) — zie Status-knop
+- Request-logging met timing (future work)
 
 ### Automatische deploys
-- GitHub Actions deploy naar staging bij merge naar `main`
-- Database migraties in pipeline
+- ✅ Deploy-pipeline gereed: `scripts/migrate.php` (CLI) + `.github/workflows/deploy.yml` (template)
+- 🟡 Koppelen aan productieserver (SSH-secrets of kantoor-LAN-route) zodra het target bekend is
 
 ### E2E tests
 - Playwright E2E tests voor kritieke flows (inloggen, CRUD taken/planning/credentials, edge cases, netwerkfouten)

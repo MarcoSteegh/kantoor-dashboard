@@ -1,0 +1,109 @@
+name: Deploy
+
+# Automatische deploy naar de (toekomstige) productieserver.
+#
+# LET OP: dit is een template die nog aan het deploy-target gekoppeld moet worden.
+# Zodra de productieserver bekend is:
+#   1. Zet in GitHub → Settings → Secrets and variables → Actions deze secrets:
+#        DEPLOY_HOST     (bijv. server.kantoor.nl of 192.168.x.x)
+#        DEPLOY_USER     (bijv. deploy)
+#        DEPLOY_PORT     (bijv. 22)
+#        DEPLOY_PATH     (webroot, bijv. /var/www/kantoor-dashboard)
+#        DEPLOY_SSH_KEY  (private SSH-sleutel van een deploy-account)
+#   2. Draai de workflow handmatig via Actions → Deploy → Run workflow.
+#
+# Gaat de server via een reverse proxy/VPN en is hij NIET publiek bereikbaar,
+# dan kan GitHub Actions hier niet rechtstreeks bij komen. Kies dan voor de
+# lokale route: scripts/migrate.php + een synchronisatie vanaf een werkstation
+# op het kantoor-LAN (zie README → Deploy).
+#
+# Zodra de secrets bestaan kan je desgewenst ook automatisch deployen bij een
+# merge naar main: haal dan de commentaar bij 'push' onderaan weg.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Bouw productie-archief
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.2
+          extensions: pdo_mysql, curl, mbstring, openssl
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Composer-dependencies (runtime)
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Maak deploy-tarball
+        run: |
+          tar -czf deploy.tar.gz \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.env' \
+            --exclude='node_modules' \
+            --exclude='tests' \
+            --exclude='e2e' \
+            --exclude='test-results' \
+            --exclude='backups' \
+            --exclude='uploads' \
+            --exclude='cookies.txt' \
+            -C . .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy
+          path: deploy.tar.gz
+          retention-days: 7
+
+  deploy:
+    name: Deploy + migraties
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deploy
+
+      - name: Deployen via SSH (bestanden + migraties met back-up)
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+          PATH: ${{ secrets.DEPLOY_PATH }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HOST:-}" ] || [ -z "${USER:-}" ] || [ -z "${PATH:-}" ] || [ -z "${SSH_KEY:-}" ]; then
+            echo "::error::Deploy-secrets (DEPLOY_HOST/DEPLOY_USER/DEPLOY_PATH/DEPLOY_SSH_KEY) zijn niet geconfigureerd in repository secrets."
+            exit 1
+          fi
+          PORT="${PORT:-22}"
+
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$PORT" "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+          scp -i ~/.ssh/deploy_key -P "$PORT" deploy.tar.gz "${USER}@${HOST}:/tmp/kantoor-deploy.tar.gz"
+
+          ssh -i ~/.ssh/deploy_key -p "$PORT" "${USER}@${HOST}" "
+            set -e
+            mkdir -p '${PATH}'
+            cd '${PATH}'
+            tar -xzf /tmp/kantoor-deploy.tar.gz
+            rm -f /tmp/kantoor-deploy.tar.gz
+            echo '---- Migraties (met back-up) ----'
+            php scripts/migrate.php --backup
+          "

@@ -227,13 +227,67 @@ Deze uitzonderingen gelden alleen voor loopback-verkeer. In productie (niet-loop
 
 ## Deploy
 
+### Lokale omgeving (bijv. thuis / kantoor-LAN)
+
 ```bash
 npm run build               # maak dist/
-npm run deploy:local        # kopieer dist/ naar XAMPP htdocs (overschrijft bron-index.html niet)
+npm run deploy:local        # kopieer dist/ naar XAMPP htdocs
 ```
 
-> Gebruik `npm run build` en kopieer `dist/` naar de productieserver. De bronbestanden (JS-modules) hoeven niet mee.
+Daarna database-migraties draaien via de CLI-runner (idempotent):
+
+```
+php scripts/migrate.php              # toont status + draait pending migraties
+php scripts/migrate.php --dry-run    # alleen tonen wat er zou draaien
+php scripts/migrate.php --backup     # eerst mysqldump-back-up buiten de webroot
+```
+
 > **Opgelet**: `deploy:local` overschrijft `index.html` in de bronmap — herstel met `git checkout index.html` indien nodig.
+
+### Geautomatiseerde deploy (GitHub Actions)
+
+`.github/workflows/deploy.yml` is een kant-en-klare template die de frontend bouwt,
+een productie-archief maakt (incl. `vendor/`, exclusief `.env`/testbestanden) en via
+SSH op de server plaatst. Daarna draait hij automatisch de database-migraties met
+back-up: `php scripts/migrate.php --backup`.
+
+De template is bedoeld voor een **vanuit GitHub bereikbare server** (publiek IP of
+VPN-poort-forward). Configureren:
+
+1. GitHub → **Settings → Secrets and variables → Actions** → voeg toe:
+   - `DEPLOY_HOST` — bijv. `192.168.x.x`
+   - `DEPLOY_USER` — SSH-gebruiker van een deploy-account
+   - `DEPLOY_PORT` — SSH-poort (default `22`)
+   - `DEPLOY_PATH` — webroot, bijv. `/var/www/kantoor-dashboard`
+   - `DEPLOY_SSH_KEY` — private SSH-sleutel van dat account
+2. Open **Actions → Deploy → Run workflow**.
+
+Op de server moet PHP 8.2+ met `pdo_mysql` en een `.env` aanwezig zijn (via
+`install.php` bij de eerste keer). De workflow is optioneel automatisch te koppelen
+aan merges naar `main` (zie de commentaar in `deploy.yml`).
+
+> **Kantoor-LAN zonder publieke SSH-toegang**: GitHub Actions kan dan niet direct bij
+> de server. Deploy dan vanaf een werkstation op het LAN: `npm run build`, de map
+> synchroniseren (bijv. via een netwerkschijf), daarna
+> `php scripts/migrate.php --backup` op de server zelf.
+
+### CLI-migraties in elke omgeving
+
+`scripts/migrate.php` werkt overal waar PHP + de `.env` aanwezig zijn en is bedoeld
+voor zowel de pipeline als handmatig gebruik:
+
+| Optie | Werking |
+|---|---|
+| *(geen)* | Toont huidige versie en draait alle pending migraties |
+| `--dry-run` | Toont alleen welke migraties er zouden draaien |
+| `--backup` | Maakt eerst een `mysqldump`-back-up (buiten de webroot) |
+| `--env=<pad>` | Wijst een specifiek `.env`-bestand aan |
+| `--backup-dir=<pad>` | Wijzigt de back-upmap (default: `..\backups`) |
+
+Exit-code `0` = niets pending of alles gelukt, `1` = fout. Zo faalt de deploy-pipeline
+netjes als een migratie mislukt. Een verse database zonder `db_version`-tabel geeft
+een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
+
 
 ## Licentie
 
