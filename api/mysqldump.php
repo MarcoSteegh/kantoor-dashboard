@@ -40,11 +40,13 @@ function findMysqldump(): ?string {
  *
  * @param string[] $extraArgs Opties ná de standaard connectie-opties,
  *                            bijv. ['--no-tablespaces', DB_NAME].
- * @param int|null $exitCode  Exit-code van mysqldump (per referentie).
- * @param string|null $stderr Stderr-uitvoer (per referentie).
+ * @param int $exitCode  Exit-code van mysqldump (per referentie).
+ * @param-out int $exitCode
+ * @param string $stderr Stderr-uitvoer (per referentie).
+ * @param-out string $stderr
  * @return string|null De dump (stdout), of null bij fout.
  */
-function runMysqldump(array $extraArgs, ?int &$exitCode, ?string &$stderr = null): ?string {
+function runMysqldump(array $extraArgs, int &$exitCode, string &$stderr = null): ?string {
     $exitCode = -1;
     $stderr = '';
     $mysqldump = findMysqldump();
