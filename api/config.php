@@ -24,7 +24,9 @@ function env(string $key, string $default = ''): string {
     return ($val === false || $val === '') ? $default : $val;
 }
 
-loadEnv(__DIR__ . '/../.env');
+// Standaard .env in projectroot; via KANTOOR_ENV_FILE te overrulen (bijv. voor tests).
+$envFile = getenv('KANTOOR_ENV_FILE') ?: __DIR__ . '/../.env';
+loadEnv($envFile);
 
 define('DB_HOST', env('DB_HOST', '127.0.0.1'));
 define('DB_PORT', env('DB_PORT', '3306'));

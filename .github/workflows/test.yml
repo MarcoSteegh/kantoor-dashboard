@@ -53,3 +53,63 @@ jobs:
           else
             echo "PowerShell not available, skipping validation"
           fi
+
+  api-integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: kantoor_dashboard
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.2
+          extensions: pdo_mysql, curl, mbstring, openssl
+
+      - name: Bootstrap test database
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: kantoor_dashboard
+          DB_USER: test
+          DB_PASS: test
+          APP_DEBUG: 'true'
+          CREDENTIALS_KEY: '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
+          TEST_ADMIN_NAME: admin
+          TEST_ADMIN_PASS: 'AdminTest1234!'
+          TEST_WORKER_NAME: medewerker
+          TEST_WORKER_PASS: 'MedewerkerTest1234!'
+          ENV_FILE: '${{ runner.temp }}/kantoor-test.env'
+          KANTOOR_ENV_FILE: '${{ runner.temp }}/kantoor-test.env'
+        run: php scripts/api-integration-setup.php
+
+      - name: Start API-server en draai integratietests
+        env:
+          KANTOOR_ENV_FILE: '${{ runner.temp }}/kantoor-test.env'
+          API_BASE_URL: http://127.0.0.1:8080
+        run: |
+          php -S 127.0.0.1:8080 > /tmp/php-server.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://127.0.0.1:8080/api/version.php && break
+            sleep 1
+          done
+          php scripts/api-integration.php
+          RESULT=$?
+          echo "---- PHP-serverlog ----"
+          cat /tmp/php-server.log
+          kill $SERVER_PID 2>/dev/null || true
+          exit $RESULT

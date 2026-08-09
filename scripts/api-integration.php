@@ -1,0 +1,458 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * scripts/api-integration.php
+ *
+ * HTTP-integratietests voor de API tegen een echte MySQL-database.
+ * Vereist een draaiende PHP-server (php -S 127.0.0.1:8080) met KANTOOR_ENV_FILE
+ * die naar een (test-)omgeving verwijst.
+ *
+ * Gebruik:
+ *   php scripts/api-integration.php [base-url]
+ *   (base-url default: http://127.0.0.1:8080)
+ *
+ * Exit-code 0 = alle tests geslaagd, 1 = minimaal één test gefaald.
+ */
+
+error_reporting(E_ALL);
+
+const DEFAULT_BASE_URL = 'http://127.0.0.1:8080';
+
+// ---------------------------------------------------------------- ApiClient
+
+final class ApiClient {
+    private string $csrfToken = '';
+    private string $cookieJar;
+
+    public function __construct(private readonly string $baseUrl) {
+        $this->cookieJar = tempnam(sys_get_temp_dir(), 'api-test-cookie');
+    }
+
+    public function __destruct() {
+        @unlink($this->cookieJar);
+    }
+
+    /** Log in en bewaar het CSRF-token voor muterende requests. */
+    public function login(string $name, string $password): array {
+        $response = $this->request('POST', '/api/login.php', ['name' => $name, 'password' => $password], false);
+        $token = $response['json']['user']['csrf_token'] ?? '';
+        if (is_string($token) && $token !== '') {
+            $this->csrfToken = $token;
+        }
+        return $response;
+    }
+
+    /** @return array{status:int, json:array, raw:string} */
+    public function request(string $method, string $path, ?array $body = null, ?bool $withCsrf = true): array {
+        $ch = curl_init($this->baseUrl . $path);
+        $headers = ['Accept: application/json'];
+
+        $options = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_COOKIEFILE => $this->cookieJar,
+            CURLOPT_COOKIEJAR => $this->cookieJar,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_HTTPHEADER => $headers,
+        ];
+
+        if ($body !== null) {
+            $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $headers[] = 'Content-Type: application/json';
+        }
+
+        $sendCsrf = $withCsrf && $this->csrfToken !== '' && !in_array($method, ['GET', 'HEAD', 'OPTIONS'], true);
+        if ($sendCsrf) {
+            $headers[] = 'X-CSRF-Token: ' . $this->csrfToken;
+        }
+
+        $options[CURLOPT_HTTPHEADER] = $headers;
+        curl_setopt_array($ch, $options);
+
+        $raw = curl_exec($ch);
+        if ($raw === false) {
+            throw new RuntimeException('cURL-fout: ' . curl_error($ch));
+        }
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+
+        $decoded = json_decode($raw, true);
+        return [
+            'status' => $status,
+            'json' => is_array($decoded) ? $decoded : [],
+            'raw' => $raw,
+        ];
+    }
+}
+
+// ---------------------------------------------------------------- Runner
+
+final class TestRunner {
+    private int $passed = 0;
+    private int $failed = 0;
+    private array $failures = [];
+    private string $section = '';
+
+    public function section(string $name): void {
+        $this->section = $name;
+        echo "\n== $name ==\n";
+    }
+
+    public function ok(string $name, bool $condition, string $detail = ''): void {
+        if ($condition) {
+            $this->passed++;
+            echo "  [OK]   $name\n";
+            return;
+        }
+        $this->failed++;
+        $this->failures[] = "[$this->section] $name" . ($detail !== '' ? " — $detail" : '');
+        echo "  [FAIL] $name" . ($detail !== '' ? " — $detail" : '') . "\n";
+    }
+
+    public function status(array $response, string $name, int $expected): void {
+        $this->ok($name . " (HTTP $expected)", $response['status'] === $expected, 'kreeg HTTP ' . $response['status']);
+    }
+
+    public function eq(string $name, mixed $actual, mixed $expected): void {
+        $this->ok($name, $actual === $expected, 'kreeg ' . var_export($actual, true) . ', verwacht ' . var_export($expected, true));
+    }
+
+    public function matches(string $name, string $haystack, string $pattern): void {
+        $this->ok($name, preg_match($pattern, $haystack) === 1, 'kreeg "' . $haystack . '"');
+    }
+
+    public function summary(): int {
+        echo "\n" . str_repeat('=', 50) . "\n";
+        echo "Resultaat: {$this->passed} geslaagd, {$this->failed} gefaald\n";
+        if ($this->failures !== []) {
+            echo "\nGefaalde tests:\n";
+            foreach ($this->failures as $failure) {
+                echo "  - $failure\n";
+            }
+        }
+        return $this->failed > 0 ? 1 : 0;
+    }
+}
+
+// ---------------------------------------------------------------- tests
+
+function fetchUserIdByName(ApiClient $client, string $name): int {
+    $r = $client->request('GET', '/api/users.php');
+    if (($r['json']['ok'] ?? null) !== true) return 0;
+    foreach (($r['json']['data'] ?? []) as $u) {
+        if (($u['name'] ?? '') === $name) return (int)$u['id'];
+    }
+    return 0;
+}
+
+function runTests(string $baseUrl): int {
+    $t = new TestRunner();
+    $stamp = date('YmdHis') . random_int(100, 999);
+
+    $admin = new ApiClient($baseUrl);
+    $worker = new ApiClient($baseUrl);
+    $anon = new ApiClient($baseUrl);
+
+    // ---------- Auth & beveiliging ----------
+    $t->section('Auth & beveiliging');
+
+    $r = $anon->request('GET', '/api/app-config.php');
+    $t->status($r, 'app-config is publiek', 200);
+    $t->ok('app-config ok:true', ($r['json']['ok'] ?? null) === true);
+    $t->ok('app-config heeft statuses', in_array('In voorbereiding', $r['json']['data']['statuses'] ?? [], true));
+    $t->ok('app-config heeft planningTypes', count($r['json']['data']['planningTypes'] ?? []) >= 1);
+    $t->matches('app-config versie-formaat', (string)($r['json']['data']['version'] ?? ''), '/^\d+\.\d+\.\d+$/');
+
+    $r = $anon->request('GET', '/api/me.php');
+    $t->ok('me zonder sessie -> niet ingelogd', ($r['json']['ok'] ?? null) === false);
+
+    $r = $anon->request('GET', '/api/users.php');
+    $t->status($r, 'users zonder sessie -> 401', 401);
+
+    $r = $anon->request('POST', '/api/login.php', ['name' => 'admin', 'password' => 'fout-wachtwoord'], false);
+    $t->status($r, 'login met fout wachtwoord', 200);
+    $t->ok('login fout -> ok:false', ($r['json']['ok'] ?? null) === false);
+    $t->matches('login fout melding', (string)($r['json']['error'] ?? ''), '/Ongeldige combinatie/');
+
+    $r = $admin->login('admin', 'AdminTest1234!');
+    $t->status($r, 'login admin', 200);
+    $t->ok('login admin ok', ($r['json']['ok'] ?? null) === true);
+    $t->eq('login admin rol', $r['json']['user']['role'] ?? null, 'beheerder');
+    $t->ok('login geeft csrf_token', ($r['json']['user']['csrf_token'] ?? '') !== '');
+
+    $r = $admin->request('GET', '/api/me.php');
+    $t->ok('me na login', ($r['json']['ok'] ?? null) === true && ($r['json']['user']['name'] ?? '') === 'admin');
+
+    $r = $admin->request('POST', '/api/tasks.php', ['title' => 'x', 'status' => 'In voorbereiding', 'deadline' => '2030-01-01'], false);
+    $t->status($r, 'muterend zonder CSRF -> 403', 403);
+    $t->matches('CSRF-foutmelding', (string)($r['json']['error'] ?? ''), '/Ongeldig CSRF-token/');
+
+    // ---------- Clienten ----------
+    $t->section('Clienten');
+
+    $clientName = "Integratietest Klant $stamp";
+    $clientNumber = 'IT-' . $stamp;
+
+    $r = $anon->request('GET', '/api/check-client-number.php?client_number=' . urlencode($clientNumber));
+    $t->ok('clientnummer bestaat nog niet', ($r['json']['data']['exists'] ?? true) === false);
+
+    $r = $admin->request('POST', '/api/clients.php', [
+        'name' => $clientName,
+        'client_number' => $clientNumber,
+        'birthdate' => '1990-05-01',
+        'legal_form' => 'eenmanszaak',
+    ]);
+    $t->status($r, 'client aanmaken', 200);
+    $t->ok('client aanmaken ok', ($r['json']['ok'] ?? null) === true);
+    $clientId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('client id > 0', $clientId > 0);
+
+    $r = $admin->request('POST', '/api/clients.php', ['name' => $clientName . ' 2', 'client_number' => $clientNumber]);
+    $t->ok('duplicaat clientnummer -> error', ($r['json']['ok'] ?? null) === false);
+    $t->matches('duplicaat melding', (string)($r['json']['error'] ?? ''), '/Klantnummer bestaat al/');
+
+    $r = $admin->request('POST', '/api/clients.php', ['name' => $clientName]);
+    $t->ok('vergelijkbare klant -> similar_clients', isset($r['json']['data']['similar_clients']));
+
+    $r = $admin->request('POST', '/api/clients.php', ['name' => $clientName, 'force' => true]);
+    $t->ok('client met force aanmaken', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('GET', '/api/clients.php?search=' . urlencode('Integratietest Klant'));
+    $t->status($r, 'clients zoeken', 200);
+    $found = array_filter($r['json']['data'] ?? [], static fn($c) => ($c['client_number'] ?? null) === $clientNumber);
+    $t->ok('client in zoekresultaten', count($found) >= 1);
+
+    $r = $admin->request('PUT', '/api/clients.php?id=' . $clientId, ['name' => $clientName . ' Gewijzigd', 'client_number' => $clientNumber]);
+    $t->ok('client bijwerken', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('GET', '/api/check-client-number.php?client_number=' . urlencode($clientNumber));
+    $t->ok('clientnummer bestaat nu', ($r['json']['data']['exists'] ?? false) === true);
+
+    // ---------- Taken + opmerkingen ----------
+    $t->section('Taken & opmerkingen');
+
+    $deadline = date('Y-m-d', strtotime('+30 days'));
+    $taskTitle = "Integratietaak $stamp";
+
+    $r = $admin->request('POST', '/api/tasks.php', [
+        'title' => $taskTitle,
+        'status' => 'In voorbereiding',
+        'deadline' => $deadline,
+        'notes' => 'testnoot',
+    ]);
+    $t->status($r, 'taak aanmaken', 200);
+    $taskId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('taak id > 0', $taskId > 0);
+    $t->eq('taak status', $r['json']['data']['status'] ?? null, 'In voorbereiding');
+
+    $r = $admin->request('POST', '/api/tasks.php', ['title' => 'x', 'status' => 'Bogus', 'deadline' => $deadline]);
+    $t->ok('ongeldige status -> error', ($r['json']['ok'] ?? null) === false);
+    $t->matches('status-validatie', (string)($r['json']['error'] ?? ''), '/Status moet een van/');
+
+    $r = $admin->request('POST', '/api/task-comments.php', ['task_id' => $taskId, 'text' => 'Integratieopmerking']);
+    $t->ok('opmerking toevoegen', ($r['json']['ok'] ?? null) === true);
+    $commentId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('opmerking id > 0', $commentId > 0);
+
+    $r = $admin->request('GET', '/api/task-comments.php?task_id=' . $taskId);
+    $t->ok('opmerkingen ophalen', ($r['json']['ok'] ?? null) === true);
+    $t->ok('opmerking in lijst', in_array($commentId, array_column($r['json']['data']['data'] ?? [], 'id'), true));
+
+    $r = $admin->request('DELETE', '/api/task-comments.php?id=' . $commentId);
+    $t->ok('opmerking verwijderen', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('GET', '/api/tasks.php?page=1&limit=5');
+    $t->ok('taken-lijst ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('taken total >= 1', ($r['json']['total'] ?? 0) >= 1);
+    $t->ok('taak in lijst', in_array($taskId, array_column($r['json']['data'] ?? [], 'id'), true));
+
+    $r = $admin->request('PUT', '/api/tasks.php?id=' . $taskId, ['status' => 'Afgerond']);
+    $t->ok('taak bijwerken', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('DELETE', '/api/tasks.php?id=' . $taskId);
+    $t->ok('taak verwijderen', ($r['json']['ok'] ?? null) === true);
+
+    // ---------- Planning ----------
+    $t->section('Planning');
+
+    $year = (int)date('Y') + 1;
+
+    $r = $admin->request('POST', '/api/clients.php', ['name' => "Planning Klant $stamp", 'legal_form' => 'eenmanszaak', 'force' => true]);
+    $t->ok('planning-klant aanmaken', ($r['json']['ok'] ?? null) === true);
+    $planningClientId = (int)($r['json']['data']['id'] ?? 0);
+
+    $r = $admin->request('POST', '/api/planning.php', [
+        'client_id' => $planningClientId,
+        'year' => $year,
+        'type' => 'ib',
+        'deadline' => "$year-05-01",
+        'status' => 'open',
+    ]);
+    $t->ok('planningitem aanmaken', ($r['json']['ok'] ?? null) === true);
+    $planningId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('planning id > 0', $planningId > 0);
+
+    $r = $admin->request('POST', '/api/planning.php', [
+        'client_id' => $planningClientId,
+        'year' => $year,
+        'type' => 'ib',
+        'deadline' => "$year-05-01",
+        'status' => 'open',
+    ]);
+    $t->ok('duplicaat planningitem -> error', ($r['json']['ok'] ?? null) === false);
+    $t->matches('duplicaat planning melding', (string)($r['json']['error'] ?? ''), '/bestaat al een planningitem/');
+
+    $r = $admin->request('GET', "/api/planning.php?action=list&year=$year");
+    $t->ok('planning-lijst ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('planningitem in lijst', in_array($planningId, array_column($r['json']['data'] ?? [], 'id'), true));
+
+    $r = $admin->request('PUT', "/api/planning.php?id=$planningId", ['status' => 'gereed']);
+    $t->ok('planningitem bijwerken', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('POST', '/api/clients.php', ['name' => "Batch Klant $stamp", 'legal_form' => 'eenmanszaak', 'force' => true]);
+    $t->ok('batch-klant aanmaken', ($r['json']['ok'] ?? null) === true);
+    $batchClientId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('batch-klant id > 0', $batchClientId > 0);
+
+    $r = $admin->request('POST', '/api/planning.php', ['action' => 'batch_preview', 'year' => $year, 'types' => ['ib']]);
+    $t->ok('batch preview ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('batch preview created >= 1', ($r['json']['data']['created'] ?? 0) >= 1);
+
+    $r = $admin->request('POST', '/api/planning.php', ['action' => 'batch_create', 'year' => $year, 'types' => ['ib']]);
+    $t->ok('batch create ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('batch create levert ids', is_array($r['json']['data']['ids'] ?? null));
+
+    $r = $admin->request('DELETE', "/api/planning.php?id=$planningId");
+    $t->ok('planningitem verwijderen', ($r['json']['ok'] ?? null) === true);
+
+    if ($batchClientId > 0) {
+        $r = $admin->request('DELETE', '/api/clients.php?id=' . $batchClientId);
+        $t->ok('batch-klant opruimen', ($r['json']['ok'] ?? null) === true);
+    }
+
+    // ---------- Gebruikersbeheer ----------
+    $t->section('Gebruikersbeheer');
+
+    $workerName = 'testmedewerker' . $stamp;
+    $workerPassword = 'Wachtwoord123!';
+
+    $r = $admin->request('POST', '/api/users.php', [
+        'name' => $workerName,
+        'password' => $workerPassword,
+        'role' => 'medewerker',
+        'extension' => '1234',
+    ]);
+    $t->ok('medewerker aanmaken', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('GET', '/api/users.php');
+    $t->ok('users-lijst ok', ($r['json']['ok'] ?? null) === true);
+    $foundUsers = array_filter($r['json']['data'] ?? [], static fn($u) => ($u['name'] ?? '') === $workerName);
+    $t->ok('medewerker in lijst', count($foundUsers) >= 1);
+    $workerUserId = (int)(current($foundUsers)['id'] ?? 0);
+    $t->ok('medewerker id > 0', $workerUserId > 0);
+
+    $r = $admin->request('POST', '/api/users.php', ['name' => 'te-kort', 'password' => 'kort1', 'role' => 'medewerker']);
+    $t->ok('zwak wachtwoord -> error', ($r['json']['ok'] ?? null) === false);
+
+    $r = $worker->login($workerName, $workerPassword);
+    $t->ok('medewerker kan inloggen', ($r['json']['ok'] ?? null) === true);
+
+    $r = $worker->request('POST', '/api/users.php', ['name' => 'mag-niet', 'password' => 'Wachtwoord456!', 'role' => 'medewerker']);
+    $t->status($r, 'medewerker mag geen gebruiker aanmaken -> 403', 403);
+
+    $r = $admin->request('PUT', '/api/users.php?id=' . $workerUserId, ['name' => $workerName, 'role' => 'beheerder']);
+    $t->ok('rol bijwerken', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('DELETE', '/api/users.php?id=' . $workerUserId);
+    $t->ok('medewerker verwijderen', ($r['json']['ok'] ?? null) === true);
+
+    // ---------- Herkoppeling (reassign) ----------
+    $t->section('Herkoppeling');
+
+    $userA = 'reassignA' . $stamp;
+    $userB = 'reassignB' . $stamp;
+    $r = $admin->request('POST', '/api/users.php', ['name' => $userA, 'password' => 'Wachtwoord123!', 'role' => 'medewerker']);
+    $t->ok('gebruiker A aanmaken', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('POST', '/api/users.php', ['name' => $userB, 'password' => 'Wachtwoord123!', 'role' => 'medewerker']);
+    $t->ok('gebruiker B aanmaken', ($r['json']['ok'] ?? null) === true);
+
+    $idA = fetchUserIdByName($admin, $userA);
+    $idB = fetchUserIdByName($admin, $userB);
+    $t->ok('twee testgebruikers aangemaakt', $idA > 0 && $idB > 0);
+
+    if ($idA > 0 && $idB > 0) {
+        $r = $admin->request('POST', '/api/tasks.php', ['title' => "Reassigntaak $stamp", 'status' => 'Uitvoeren', 'deadline' => $deadline, 'user_id' => $idA]);
+        $t->ok('taak met toewijzing aanmaken', ($r['json']['ok'] ?? null) === true);
+        $reassignTaskId = (int)($r['json']['data']['id'] ?? 0);
+
+        $r = $admin->request('POST', '/api/reassign.php', ['from_user_id' => $idA, 'to_user_id' => $idB]);
+        $t->ok('herkoppeling ok', ($r['json']['ok'] ?? null) === true);
+        $t->ok('herkoppeling heeft minstens 1 item verplaatst', ($r['json']['data']['bijgewerkt'] ?? 0) >= 1);
+
+        $r = $admin->request('DELETE', '/api/tasks.php?id=' . $reassignTaskId);
+        $t->ok('reassigntaak opruimen', ($r['json']['ok'] ?? null) === true);
+        $r = $admin->request('DELETE', '/api/users.php?id=' . $idA);
+        $r = $admin->request('DELETE', '/api/users.php?id=' . $idB);
+    }
+
+    // ---------- Credentials (versleuteld) ----------
+    $t->section('Credentials');
+
+    $credentialName = 'Integratietest Site ' . $stamp;
+    $r = $admin->request('POST', '/api/credentials.php', [
+        'site_name' => $credentialName,
+        'username' => 'gebruiker1',
+        'password' => 'Geheim123!',
+        'category' => 'overig',
+        'url' => 'https://example.com',
+        'notes' => 'test',
+    ]);
+    $t->ok('credential aanmaken', ($r['json']['ok'] ?? null) === true);
+    $credentialId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('credential id > 0', $credentialId > 0);
+
+    $r = $admin->request('GET', '/api/credentials.php?action=password&id=' . $credentialId);
+    $t->eq('credential wachtwoord round-trip', $r['json']['data']['password'] ?? null, 'Geheim123!');
+
+    $r = $admin->request('GET', '/api/credentials.php?search=' . urlencode('Integratietest Site'));
+    $t->ok('credentials zoeken', ($r['json']['data']['total'] ?? 0) >= 1);
+
+    $r = $admin->request('PUT', '/api/credentials.php?id=' . $credentialId, [
+        'site_name' => $credentialName,
+        'username' => 'gebruiker2',
+        'password' => 'NieuwGeheim456!',
+    ]);
+    $t->ok('credential bijwerken', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/credentials.php?action=password&id=' . $credentialId);
+    $t->eq('credential nieuw wachtwoord', $r['json']['data']['password'] ?? null, 'NieuwGeheim456!');
+
+    $r = $admin->request('DELETE', '/api/credentials.php?id=' . $credentialId);
+    $t->ok('credential verwijderen', ($r['json']['ok'] ?? null) === true);
+
+    // ---------- Audit & overig ----------
+    $t->section('Audit & overig');
+
+    $r = $admin->request('GET', '/api/audit.php?limit=20');
+    $t->ok('audit-lijst ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('audit heeft entries', ($r['json']['total'] ?? 0) >= 1);
+
+    $r = $admin->request('GET', '/api/folder-templates.php');
+    $t->ok('folder-templates ophalen', ($r['json']['ok'] ?? null) === true);
+
+    // ---------- Uitloggen ----------
+    $t->section('Uitloggen');
+
+    $r = $admin->request('POST', '/api/logout.php', null, false);
+    $t->ok('logout ok', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('GET', '/api/me.php');
+    $t->ok('na logout niet meer ingelogd', ($r['json']['ok'] ?? null) === false);
+
+    return $t->summary();
+}
+
+// ---------------------------------------------------------------- main
+
+$baseUrl = $argv[1] ?? getenv('API_BASE_URL') ?: DEFAULT_BASE_URL;
+exit(runTests(rtrim($baseUrl, '/')));
