@@ -8,6 +8,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/migrate.php';
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/crypto.php';
+require_once __DIR__ . '/usage-summary.php';
 
 handleApiRequest(function($method) {
     if ($method !== 'GET') return error('Methode niet toegestaan.');
@@ -39,12 +40,13 @@ handleApiRequest(function($method) {
     $errors7d = 0;
     $recentErrors = [];
     try {
-        $stmt = $pdo->prepare('SELECT COUNT(*) FROM app_log WHERE created_at >= ?');
+        // Tellers tellen alleen openstaande (niet-opgeloste) fouten.
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM app_log WHERE created_at >= ? AND resolved_at IS NULL');
         $stmt->execute([date('Y-m-d H:i:s', time() - 86400)]);
         $errors24 = (int)$stmt->fetchColumn();
         $stmt->execute([date('Y-m-d H:i:s', time() - 7 * 86400)]);
         $errors7d = (int)$stmt->fetchColumn();
-        $recentErrors = $pdo->query('SELECT id, level, message, context, user_id, ip_address, created_at FROM app_log ORDER BY id DESC LIMIT 10')->fetchAll();
+        $recentErrors = $pdo->query('SELECT id, level, message, context, user_id, ip_address, created_at, resolved_at, resolved_by FROM app_log ORDER BY id DESC LIMIT 10')->fetchAll();
     } catch (\Throwable $e) {
         // app_log ontbreekt nog (vóór migratie 024)
     }
@@ -59,7 +61,10 @@ handleApiRequest(function($method) {
 
     $activeSessions = 0;
     try {
-        $activeSessions = (int)$pdo->query('SELECT COUNT(*) FROM active_sessions')->fetchColumn();
+        // Alleen sessies die binnen SESSION_LIFETIME (8 uur) zijn gezien tellen als actief.
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM active_sessions WHERE last_activity >= ?');
+        $stmt->execute([date('Y-m-d H:i:s', time() - 28800)]);
+        $activeSessions = (int)$stmt->fetchColumn();
     } catch (\Throwable $e) {
         // tabel ontbreekt op oude database
     }
@@ -91,5 +96,6 @@ handleApiRequest(function($method) {
         ],
         'active_sessions' => $activeSessions,
         'last_activity' => $lastActivity,
+        'usage' => usageSummary($pdo, 7),
     ]);
 });

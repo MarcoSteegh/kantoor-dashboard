@@ -12,6 +12,7 @@ require_once __DIR__ . '/api/config.php';
 require_once __DIR__ . '/api/db.php';
 require_once __DIR__ . '/api/auth.php';
 require_once __DIR__ . '/api/migrate.php';
+require_once __DIR__ . '/api/mysqldump.php';
 
 $user = requireAdmin();
 ensureCsrfToken();
@@ -35,37 +36,16 @@ if ($action === 'backup') {
     $ts = date('Y-m-d_Hi');
     $file = $backupDir . "/pre_update_{$ts}.sql";
 
-    $mysqldump = 'mysqldump';
-    $found = null;
-    foreach ([$mysqldump, 'C:\xampp\mysql\bin\mysqldump.exe', '/usr/bin/mysqldump'] as $bin) {
-        if (file_exists($bin) || shell_exec('where ' . escapeshellarg($bin) . ' 2>nul')) {
-            $found = $bin;
-            break;
-        }
-    }
-
-    if ($found === null) {
+    if (findMysqldump() === null) {
         $backupError = 'mysqldump niet gevonden. Back-up overgeslagen.';
     } else {
-        $cmd = sprintf('%s -h %s -P %s -u %s',
-            escapeshellarg($found),
-            escapeshellarg(DB_HOST),
-            escapeshellarg(DB_PORT),
-            escapeshellarg(DB_USER)
-        );
-        $tempCnf = null;
-        if (DB_PASS !== '') {
-            $tempCnf = sys_get_temp_dir() . '/kantoor_update_' . uniqid() . '.cnf';
-            file_put_contents($tempCnf, "[client]\nuser=\"" . DB_USER . "\"\npassword=\"" . DB_PASS . "\"\n");
-            $cmd .= ' --defaults-extra-file=' . escapeshellarg($tempCnf) . ' --no-tablespaces';
-        }
-        $cmd .= ' ' . escapeshellarg(DB_NAME) . ' 2>&1';
-        $output = shell_exec($cmd);
-        if ($tempCnf !== null) @unlink($tempCnf);
-        if ($output === null) {
-            $backupError = 'mysqldump commando mislukt.';
+        $exitCode = -1;
+        $stderr = '';
+        $dump = runMysqldump(['--no-tablespaces', DB_NAME], $exitCode, $stderr);
+        if ($exitCode !== 0 || $dump === null || $dump === '') {
+            $backupError = 'mysqldump commando mislukt: ' . trim($stderr !== '' ? $stderr : 'exit-code ' . $exitCode);
         } else {
-            file_put_contents($file, $output);
+            file_put_contents($file, $dump);
         }
     }
 }

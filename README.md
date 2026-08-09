@@ -19,7 +19,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
 - **Web Updater** — `update.php` voor schema-migraties met backup vooraf
 - **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline)
-- **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d, actieve sessies; fouten worden centraal gelogd in `app_log`
+- **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker; fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
 
 > Backups worden buiten de webroot opgeslagen om directe HTTP-toegang te voorkomen.
 
@@ -151,6 +151,7 @@ Oude records worden automatisch opgeruimd bij het aanroepen van betreffende endp
 - **`login_attempts`**: pogingen ouder dan 90 dagen worden verwijderd
 - **`audit_log`**: logs ouder dan 90 dagen worden verwijderd
 - **`api_requests`**: rate-limit tellingen ouder dan 90 dagen worden verwijderd
+- **`usage_log`**: modulebezoeken ouder dan 90 dagen worden verwijderd (steekproefsgewijs tijdens het loggen)
 
 Geen handmatige cron job nodig — de opschoning draait mee met normaal gebruik.
 

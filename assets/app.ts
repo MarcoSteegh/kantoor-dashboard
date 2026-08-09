@@ -24,6 +24,7 @@ import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteT
 import { exportPlanning, exportClients } from './export.ts';
 import { checkDeadlines } from './notifications.ts';
 import { resetSSE, stopSSE } from './sse.ts';
+import { trackUsage } from './usage.ts';
 
 declare global {
   interface Window {
@@ -87,7 +88,16 @@ function closeModalById(modalId: string): void {
   closeMap[modalId]?.();
 }
 
+// Wanneer switchMode() direct een sub-tab activeert, wordt alleen de module
+// gelogd (niet ook de automatisch geopende eerste sub-tab).
+let suppressNextTab = false;
+
 function switchTab(tabName: string, el: HTMLElement | null): void {
+  if (suppressNextTab) {
+    suppressNextTab = false;
+  } else {
+    trackUsage(store.currentMode, tabName);
+  }
   store.currentViewId = tabName;
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   if (el) el.classList.add('active');
@@ -99,6 +109,7 @@ function switchTab(tabName: string, el: HTMLElement | null): void {
 
 function switchMode(mode: string): void {
   store.currentMode = mode;
+  trackUsage(mode);
   document.body.classList.toggle('mode-planning', mode === 'planning');
   document.body.classList.toggle('mode-dashboard', mode === 'dashboard');
   document.body.classList.toggle('mode-credentials', mode === 'credentials');
@@ -134,11 +145,13 @@ function switchMode(mode: string): void {
   } else if (mode === 'dossiers') {
     if (tabs) tabs.style.display = '';
     const firstTab = document.querySelector<HTMLElement>('#tabs-dossiers .tab');
+    suppressNextTab = true;
     if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
     else switchTab('kanban', null);
   } else {
     if (planningTabs) planningTabs.style.display = '';
     const firstTab = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab]');
+    suppressNextTab = true;
     if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
     else switchTab('planning', null);
   }
@@ -247,6 +260,7 @@ setOnLogin(async () => {
   checkDeadlines();
   resetSSE();
   showHealthButton();
+  trackUsage(store.currentMode, store.currentViewId);
 });
 
 (function init(): void {
@@ -363,6 +377,7 @@ setOnLogin(async () => {
         case 'tab': switchTab(el.dataset.tab || '', el); break;
         case 'planning-user-tab': {
           store.currentMode = 'planning';
+          trackUsage('planning', 'planning-year');
           document.body.classList.add('mode-planning');
           document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
           const mt = document.querySelector('.main-tab[data-mode="planning"]');

@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+// api/usage-summary.php — gedeelde aggregatie voor gebruiksstatistieken
+// (welke modules/tabs zijn bezocht). Wordt gebruikt door api/usage.php (GET)
+// en api/health.php. De tabel kan ontbreken vóór migratie 025: dan wordt een
+// leeg resultaat teruggegeven.
+
+require_once __DIR__ . '/db.php';
+
+const VALID_USAGE_MODES = ['dashboard', 'planning', 'dossiers', 'mappenstructuur', 'templates', 'credentials'];
+
+/**
+ * Tel modulebezoeken van de afgelopen `$days` dagen.
+ *
+ * @return array{days:int,total:int,by_mode:array<int,array{mode:string,count:int}>,by_user:array<int,array{name:string,count:int}>}
+ */
+function usageSummary(PDO $pdo, int $days = 7): array {
+    $empty = ['days' => $days, 'total' => 0, 'by_mode' => [], 'by_user' => []];
+    try {
+        $since = date('Y-m-d H:i:s', time() - max(1, $days) * 86400);
+
+        $stmt = $pdo->prepare('SELECT mode, COUNT(*) AS cnt FROM usage_log WHERE created_at >= ? GROUP BY mode ORDER BY cnt DESC, mode');
+        $stmt->execute([$since]);
+        $byMode = $stmt->fetchAll();
+
+        $stmt = $pdo->prepare(
+            'SELECT u.name, COUNT(*) AS cnt FROM usage_log ul
+             LEFT JOIN users u ON u.id = ul.user_id
+             WHERE ul.created_at >= ?
+             GROUP BY ul.user_id
+             ORDER BY cnt DESC
+             LIMIT 8'
+        );
+        $stmt->execute([$since]);
+        $byUser = $stmt->fetchAll();
+
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM usage_log WHERE created_at >= ?');
+        $stmt->execute([$since]);
+        $total = (int)$stmt->fetchColumn();
+
+        return [
+            'days' => $days,
+            'total' => $total,
+            'by_mode' => array_map(
+                static fn(array $r): array => ['mode' => (string)($r['mode'] ?? ''), 'count' => (int)$r['cnt']],
+                $byMode
+            ),
+            'by_user' => array_map(
+                static fn(array $r): array => ['name' => (string)($r['name'] ?? 'onbekend'), 'count' => (int)$r['cnt']],
+                $byUser
+            ),
+        ];
+    } catch (\Throwable $e) {
+        // usage_log ontbreekt nog (vóór migratie 025): leeg resultaat, niets kapotmaken.
+        return $empty;
+    }
+}

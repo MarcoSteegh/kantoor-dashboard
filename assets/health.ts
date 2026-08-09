@@ -3,6 +3,8 @@ import { store } from './store.ts';
 import { escapeText } from './utils.ts';
 import { showModal, hideModal } from './modal.ts';
 import { byId } from './dom.ts';
+import { apiRequest } from './api.ts';
+import { showNotice } from './render.ts';
 
 interface HealthPending {
   version: number;
@@ -17,6 +19,15 @@ interface HealthErrorRow {
   user_id: number | null;
   ip_address: string | null;
   created_at: string;
+  resolved_at: string | null;
+  resolved_by: number | null;
+}
+
+interface UsageSummary {
+  days: number;
+  total: number;
+  by_mode: { mode: string; count: number }[];
+  by_user: { name: string; count: number }[];
 }
 
 interface HealthData {
@@ -34,7 +45,17 @@ interface HealthData {
   errors: { last_24h: number; last_7d: number; recent: HealthErrorRow[] };
   active_sessions: number;
   last_activity: string | null;
+  usage: UsageSummary;
 }
+
+const MODE_LABELS: Record<string, string> = {
+  dashboard: 'Dashboard',
+  planning: 'Planning',
+  dossiers: 'Taken',
+  mappenstructuur: 'Mappenstructuur',
+  templates: 'Modellenbank',
+  credentials: 'Toegang',
+};
 
 /** Toon de Status-knop alleen voor beheerders. */
 export function showHealthButton(): void {
@@ -47,46 +68,144 @@ function badge(ok: boolean, label: string): string {
   return `<span class="badge" style="background:${color}">${escapeText(label)}</span>`;
 }
 
+let lastErrors: HealthErrorRow[] = [];
+let errorListenersAttached = false;
+
+function errorRow(e: HealthErrorRow): string {
+  const resolved = e.resolved_at !== null;
+  const status = resolved
+    ? '<span class="badge" style="background:var(--success)">Opgelost</span>'
+    : '<span class="badge" style="background:var(--muted)">Open</span>';
+  const action = resolved
+    ? `<button type="button" class="btn-sm" data-error-action="reopen" data-id="${e.id}" title="Opnieuw openen">Heropen</button>`
+    : `<button type="button" class="btn-sm" data-error-action="resolve" data-id="${e.id}">Markeer opgelost</button>`;
+  const date = e.created_at.length >= 16 ? e.created_at.slice(0, 16) : e.created_at;
+  return `<tr data-error-id="${e.id}" data-resolved="${resolved ? '1' : '0'}"${resolved ? ' class="health-resolved"' : ''}>`
+    + `<td>${escapeText(date)}</td>`
+    + `<td>${escapeText(e.context ?? '-')}</td>`
+    + `<td class="health-msg" title="${escapeText(e.message)}">${escapeText(e.message)}</td>`
+    + `<td>${status}</td>`
+    + `<td>${action}</td>`
+    + `</tr>`;
+}
+
+function renderErrorRows(): void {
+  const tbody = byId<HTMLTableSectionElement>('health-error-rows');
+  const filter = byId<HTMLSelectElement>('health-error-filter');
+  if (!tbody) return;
+  const value = filter ? filter.value : 'all';
+  const rows = lastErrors.filter(e =>
+    value === 'all' || (value === 'resolved' ? e.resolved_at !== null : e.resolved_at === null)
+  );
+  if (!rows.length) {
+    const label = value === 'all' ? 'Geen fouten vastgelegd.' : (value === 'resolved' ? 'Geen opgeloste fouten.' : 'Geen openstaande fouten.');
+    tbody.innerHTML = `<tr><td colspan="5" class="health-empty">${escapeText(label)}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map(errorRow).join('');
+}
+
+async function setErrorResolved(id: number, action: 'resolve' | 'reopen'): Promise<void> {
+  try {
+    const res = await apiRequest<{ id: number; resolved: boolean }>('POST', `${API_BASE}/api/errors.php`, { id, action });
+    if (!res.data) throw new Error('Geen antwoord');
+    showNotice(action === 'resolve' ? 'Foutmelding als opgelost gemarkeerd.' : 'Foutmelding heropend.', 'success');
+    await loadHealth();
+  } catch (e: unknown) {
+    showNotice('Fout bij bijwerken: ' + (e instanceof Error ? e.message : String(e)), 'error');
+  }
+}
+
+function attachErrorHandlers(): void {
+  const container = byId<HTMLDivElement>('health-content');
+  if (!container) return;
+  const filter = byId<HTMLSelectElement>('health-error-filter');
+  if (filter) filter.addEventListener('change', renderErrorRows);
+  if (!errorListenersAttached) {
+    container.addEventListener('click', (ev) => {
+      const btn = (ev.target as HTMLElement).closest('[data-error-action]') as HTMLElement | null;
+      if (!btn) return;
+      const id = Number(btn.dataset.id || 0);
+      const action = btn.dataset.errorAction as 'resolve' | 'reopen' | undefined;
+      if (!id || !action) return;
+      (btn as HTMLButtonElement).disabled = true;
+      void setErrorResolved(id, action);
+    });
+    errorListenersAttached = true;
+  }
+}
+
 function renderHealth(h: HealthData): void {
   const container = byId<HTMLDivElement>('health-content');
   if (!container) return;
 
+  lastErrors = h.errors.recent;
+
   const pendingNames = h.db.pending.map(p => `v${p.version} ${escapeText(p.name)}`).join(', ');
+  const pendingWarn = h.db.pending.length
+    ? `<div class="field-hint warning health-warn">Openstaande migraties: ${pendingNames}. Voer ze uit via /update.php of de deploy-pipeline.</div>`
+    : '';
   const envWarn = h.debug
-    ? '<div class="field-hint warning" style="margin-top:6px">Let op: debug-modus staat aan. Schakel APP_DEBUG uit in productie.</div>'
+    ? '<div class="field-hint warning health-warn">Let op: debug-modus staat aan. Schakel APP_DEBUG uit in productie.</div>'
     : '';
 
-  let recentRows = '<tr><td colspan="3" style="color:var(--muted)">Geen fouten vastgelegd.</td></tr>';
-  if (h.errors.recent.length) {
-    recentRows = h.errors.recent
-      .map(e => `<tr><td>${escapeText(String(e.created_at))}</td><td>${escapeText(e.context ?? '-')}</td><td>${escapeText(e.message)}</td></tr>`)
-      .join('');
-  }
+  const modeRows = h.usage.by_mode.length
+    ? h.usage.by_mode.map(m => `<tr><td>${escapeText(MODE_LABELS[m.mode] ?? m.mode)}</td><td>${m.count}</td></tr>`).join('')
+    : '<tr><td colspan="2" class="health-empty">Nog geen bezoeken geregistreerd.</td></tr>';
+  const userRows = h.usage.by_user.length
+    ? h.usage.by_user.map(u => `<tr><td>${escapeText(u.name)}</td><td>${u.count}</td></tr>`).join('')
+    : '<tr><td colspan="2" class="health-empty">Nog geen bezoeken geregistreerd.</td></tr>';
 
   container.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--space-lg)">
+    <div class="summary-grid">
+      <div class="metric"><span>Fouten (24u)</span><strong>${h.errors.last_24h}</strong></div>
+      <div class="metric"><span>Fouten (7d)</span><strong>${h.errors.last_7d}</strong></div>
+      <div class="metric"><span>Actieve sessies</span><strong>${h.active_sessions}</strong></div>
+      <div class="metric"><span>Modulebezoeken (7d)</span><strong>${h.usage.total}</strong></div>
+    </div>
+    <div class="health-grid">
       <div class="dash-card">
-        <h3>Status</h3>
-        <p style="margin:0">Versie <strong>${escapeText(h.version)}</strong> · PHP ${escapeText(h.php_version)}</p>
-        <p style="margin:0">Database: ${badge(h.db.ok, h.db.ok ? 'bereikbaar' : 'niet bereikbaar')}</p>
-        <p style="margin:0">Migraties: ${badge(h.db.up_to_date, h.db.up_to_date ? 'up-to-date' : 'in behandeling')} ${h.db.schema_version}/${h.db.expected_version}</p>
-        <p style="margin:0">Credentials-key: ${badge(h.credential_key_set, h.credential_key_set ? 'ingesteld' : 'ontbreekt')}</p>
+        <h3>Systeem</h3>
+        <dl class="health-kv">
+          <dt>Versie</dt><dd>${escapeText(h.version)} · PHP ${escapeText(h.php_version)}</dd>
+          <dt>Database</dt><dd>${badge(h.db.ok, h.db.ok ? 'bereikbaar' : 'niet bereikbaar')}</dd>
+          <dt>Migraties</dt><dd>${badge(h.db.up_to_date, h.db.up_to_date ? 'up-to-date' : 'in behandeling')} <span style="color:var(--muted)">${h.db.schema_version}/${h.db.expected_version}</span></dd>
+          <dt>Credentials-key</dt><dd>${badge(h.credential_key_set, h.credential_key_set ? 'ingesteld' : 'ontbreekt')}</dd>
+          <dt>Laatste activiteit</dt><dd>${escapeText(h.last_activity ?? 'onbekend')}</dd>
+        </dl>
         ${envWarn}
       </div>
       <div class="dash-card">
-        <h3>Activiteit</h3>
-        <p style="margin:0">Fouten (24u): <strong>${h.errors.last_24h}</strong></p>
-        <p style="margin:0">Fouten (7d): <strong>${h.errors.last_7d}</strong></p>
-        <p style="margin:0">Actieve sessies: <strong>${h.active_sessions}</strong></p>
-        <p style="margin:0">Laatste activiteit: <strong>${escapeText(h.last_activity ?? 'onbekend')}</strong></p>
+        <h3>Gebruik (${h.usage.days}d)</h3>
+        <div class="health-usage">
+          <table class="audit-table">
+            <thead><tr><th>Module</th><th>Bezoeken</th></tr></thead>
+            <tbody>${modeRows}</tbody>
+          </table>
+          <table class="audit-table">
+            <thead><tr><th>Medewerker</th><th>Bezoeken</th></tr></thead>
+            <tbody>${userRows}</tbody>
+          </table>
+        </div>
       </div>
     </div>
-    ${h.db.pending.length ? `<div class="field-hint warning" style="margin-top:var(--space-md)">Openstaande migraties: ${pendingNames}. Voer ze uit via /update.php of de deploy-pipeline.</div>` : ''}
-    <h3 style="margin:var(--space-xl) 0 var(--space-sm)">Recente fouten</h3>
+    ${pendingWarn}
+    <div class="health-section-title">
+      <h3>Recente fouten</h3>
+      <label class="health-filter" for="health-error-filter">Toon
+        <select id="health-error-filter">
+          <option value="all">Alle</option>
+          <option value="open">Openstaand</option>
+          <option value="resolved">Opgelost</option>
+        </select>
+      </label>
+    </div>
     <table class="audit-table">
-      <thead><tr><th>Datum</th><th>Bron</th><th>Melding</th></tr></thead>
-      <tbody>${recentRows}</tbody>
+      <thead><tr><th>Datum</th><th>Bron</th><th>Melding</th><th>Status</th><th></th></tr></thead>
+      <tbody id="health-error-rows"></tbody>
     </table>`;
+  attachErrorHandlers();
+  renderErrorRows();
 }
 
 export async function loadHealth(): Promise<void> {

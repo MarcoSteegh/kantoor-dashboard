@@ -195,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.9.17 — Augustus 2026
+1.9.19 — Augustus 2026
 
 ## Eerdere fases
 
@@ -384,3 +384,21 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Deploy-pipeline template** `.github/workflows/deploy.yml`: bouwt de frontend, installeert Composer-runtime-deps en maakt een tarball (incl. `vendor/`, exclusief `.env`/tests). Via SSH worden de bestanden geplaatst en draait daarna automatisch `php scripts/migrate.php --backup` op de server. Gekoppeld aan `workflow_dispatch`; secrets `DEPLOY_HOST`/`DEPLOY_USER`/`DEPLOY_PORT`/`DEPLOY_PATH`/`DEPLOY_SSH_KEY` bepalen het target (nog niet geconfigureerd).
 - **Lokaal getest**: v23 → v24 met back-up (exit 0), opnieuw draaien → "up-to-date", lege DB → foutmelding + exit 1.
 - **Documentatie**: README en PLAN aangevuld met deploy-richtlijnen en de keuze SSH-route vs. kantoor-LAN.
+
+### 1.9.18 - Gebruiksstatistieken (usage metrics)
+- **Tracking**: migratie `025_usage_log.sql` voegt `usage_log` toe; `assets/usage.ts` logt elke module- en tabwisseling fire-and-forget naar `POST /api/usage.php` (met 5s-dedupe voor de initiële switchMode→switchTab-cascade en zonder de per-gebruiker rate limit te verbruiken).
+- **API**: `api/usage.php` (POST loggen voor elke ingelogde gebruiker, GET-overzicht alleen beheerders) + gedeelde aggregatie `api/usage-summary.php`; `api/health.php` geeft `usage` (7d) mee.
+- **Status-scherm**: nieuwe kaart "Gebruik" — modulebezoeken, per module en per medewerker.
+- **Opschoning**: `usage_log` opgenomen in `cleanupOldRecords()` (steekproefsgewijs aangeroepen vanuit de POST).
+- **Tests**: unit-test `tests/usage.test.ts` + integratiesectie "Usage metrics" (anon → 403 CSRF, 200 medewerker, 403 medewerker-overzicht, 200 beheerder + datashape).
+- **Bugfix back-ups**: `mysqldump`-back-ups faalden op Windows/MariaDB met "unknown variable 'defaults-extra-file=…'". Nieuwe gedeelde helper `api/mysqldump.php` gebruikt `--defaults-file` als allereerste optie via `proc_open` (geen cmd.exe-quoting) en controleert de exit-code vóór het migreren. `scripts/migrate.php --backup`, `update.php` en `api/backup.php` gebruiken nu alle drie de helper; een mislukte back-up stopt voortaan de migratie (exit 1).
+
+### 1.9.19 - Fouten als opgelost markeren
+- **Probleem**: verholpen fouten bleven tot de opschoning zichtbaar in "Recente fouten" onder Status; er was geen onderscheid tussen openstaande en opgeloste fouten.
+- **Migratie** `026_app_log_resolved.sql`: `app_log` krijgt `resolved_at` + `resolved_by` en een index op `resolved_at`.
+- **API**: nieuw `api/errors.php` (alleen beheerders) — POST `action=resolve|reopen` markeert een foutmelding als opgelost/heropend en legt een audit-entry vast (`error_resolve`/`error_reopen`).
+- **Healthcheck**: `api/health.php` levert `resolved_at`/`resolved_by` mee; de tellers Fouten (24u/7d) tellen alleen nog openstaande fouten.
+- **Status-scherm**: "Recente fouten" toont per regel een Status-badge (Open/Opgelost) en actieknoppen "Markeer opgelost"/"Heropen" voor beheerders; opgeloste regels worden uitgegrijsd en er is een filter (Alle/Openstaand/Opgelost).
+- **Opschoning**: `app_log` opgenomen in `cleanupOldRecords()` (90 dagen bewaartermijn, zoals de rest van het logboek).
+- **Actieve sessies kloppend**: de teller "Actieve sessies" groeide op localhost oneindig — elke inlogbeurt voegde een `active_sessions`-rij toe en de opruimstap werd voor localhost overgeslagen (1279 rijen, waarvan 1278 verlopen). Migratie `027_active_sessions_last_activity.sql` voegt `last_activity` toe; `getSessionUser()` registreert nu per request een hartslag, verlopen sessies (> 8 uur) worden bij inloggen opgeruimd (`pruneStaleUserSessions()`), en de Status-teller telt alleen sessies die binnen 8 uur zijn gezien.
+- **Tests**: integratiesectie "Fouten markeren" — maakt via een ongeldige-JSON-request een `app_log`-regel aan, markeert als opgelost (200 admin, status-badge zichtbaar), heropent, en controleert 403/401 voor niet-beheerders.

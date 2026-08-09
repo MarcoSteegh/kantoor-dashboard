@@ -48,7 +48,7 @@ final class ApiClient {
     }
 
     /** @return array{status:int, json:array, raw:string} */
-    public function request(string $method, string $path, ?array $body = null, ?bool $withCsrf = true): array {
+    public function request(string $method, string $path, ?array $body = null, ?bool $withCsrf = true, ?string $rawBody = null): array {
         $ch = curl_init($this->baseUrl . $path);
         $headers = ['Accept: application/json'];
 
@@ -63,6 +63,10 @@ final class ApiClient {
 
         if ($body !== null) {
             $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $headers[] = 'Content-Type: application/json';
+        } elseif ($rawBody !== null) {
+            // Rauwe body (bijv. ongeldige JSON om bewust een app_log-regel te genereren).
+            $options[CURLOPT_POSTFIELDS] = $rawBody;
             $headers[] = 'Content-Type: application/json';
         }
 
@@ -510,6 +514,32 @@ function runTests(string $baseUrl): int {
     $t->ok('health recente fouten is array', is_array($r['json']['data']['errors']['recent'] ?? null));
     $t->ok('health actieve sessies >= 1', ($r['json']['data']['active_sessions'] ?? 0) >= 1);
     $t->ok('health laatste activiteit gevuld', ($r['json']['data']['last_activity'] ?? '') !== null && $r['json']['data']['last_activity'] !== null);
+    $t->ok('health bevat usage-overzicht', is_array($r['json']['data']['usage'] ?? null));
+
+    // ---------- Usage metrics ----------
+    $t->section('Usage metrics');
+
+    $r = $anon->request('POST', '/api/usage.php', ['mode' => 'dashboard']);
+    $t->status($r, 'usage anon -> 403 (CSRF eerst)', 403);
+
+    $r = $healthWorker->request('POST', '/api/usage.php', ['mode' => 'dashboard']);
+    $t->ok('usage als medewerker loggen', ($r['json']['ok'] ?? null) === true);
+
+    $r = $healthWorker->request('POST', '/api/usage.php', ['mode' => 'dossiers', 'view_id' => 'calendar']);
+    $t->ok('usage met view_id loggen', ($r['json']['ok'] ?? null) === true);
+
+    $r = $healthWorker->request('POST', '/api/usage.php', ['mode' => 'onbekend']);
+    $t->ok('usage ongeldige module afgewezen', ($r['json']['ok'] ?? null) === false);
+
+    $r = $healthWorker->request('GET', '/api/usage.php?days=7');
+    $t->status($r, 'usage-overzicht als medewerker -> 403', 403);
+
+    $r = $admin->request('GET', '/api/usage.php?days=7');
+    $t->status($r, 'usage-overzicht als beheerder -> 200', 200);
+    $t->ok('usage ok:true', ($r['json']['ok'] ?? null) === true);
+    $t->ok('usage totaal >= 2', ($r['json']['data']['total'] ?? 0) >= 2);
+    $t->ok('usage by_mode is array', is_array($r['json']['data']['by_mode'] ?? null));
+    $t->ok('usage by_user is array', is_array($r['json']['data']['by_user'] ?? null));
 
     $healthWorkerId = fetchUserIdByName($admin, $healthWorkerName);
     if ($healthWorkerId > 0) {
@@ -517,8 +547,53 @@ function runTests(string $baseUrl): int {
         $t->ok('health-medewerker opruimen', ($r['json']['ok'] ?? null) === true);
     }
 
+    // ---------- Fouten markeren (app_log) ----------
+    $t->section('Fouten markeren');
+
+    // Deterministic nieuwe app_log-regel maken: een ongeldige JSON-body wordt
+    // door apiRequest.php afgewezen én vastgelegd via logAppError().
+    $r = $admin->request('GET', '/api/health.php');
+    $beforeIds = array_map(static fn(array $e): int => (int)($e['id'] ?? 0), $r['json']['data']['errors']['recent'] ?? []);
+
+    $r = $anon->request('POST', '/api/health.php', null, false, 'ongeldige json');
+    $t->status($r, 'ongeldige JSON -> 400', 400);
+    $t->ok('ongeldige JSON gemeld', str_contains($r['raw'], 'ongeldige JSON'));
+
+    $r = $admin->request('GET', '/api/health.php');
+    $newOnes = array_values(array_filter($r['json']['data']['errors']['recent'] ?? [], static fn(array $e): bool => !in_array((int)($e['id'] ?? 0), $beforeIds, true)));
+    $t->ok('ongeldige JSON als fout gelogd', count($newOnes) >= 1);
+    $errId = (int)($newOnes[0]['id'] ?? 0);
+    $t->ok('nieuwe fout begint als open', ($newOnes[0]['resolved_at'] ?? null) === null);
+
+    $r = $healthWorker->request('POST', '/api/errors.php', ['id' => $errId, 'action' => 'resolve']);
+    $t->status($r, 'resolve als medewerker -> 403', 403);
+
+    $r = $anon->request('POST', '/api/errors.php', ['id' => $errId, 'action' => 'resolve'], false);
+    $t->status($r, 'resolve zonder sessie -> 403 (CSRF eerst)', 403);
+
+    $r = $admin->request('POST', '/api/errors.php', ['id' => $errId, 'action' => 'resolve']);
+    $t->ok('resolve als beheerder -> ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('resolve geeft resolved:true', ($r['json']['data']['resolved'] ?? null) === true);
+    $t->ok('resolve geeft resolved_at', is_string($r['json']['data']['resolved_at'] ?? null));
+
+    $r = $admin->request('GET', '/api/health.php');
+    $row = null;
+    foreach ($r['json']['data']['errors']['recent'] ?? [] as $e) {
+        if ((int)($e['id'] ?? 0) === $errId) $row = $e;
+    }
+    $t->ok('opgeloste fout nog zichtbaar in recent (met resolved_at)', is_array($row) && ($row['resolved_at'] ?? null) !== null);
+
+    $r = $admin->request('POST', '/api/errors.php', ['id' => $errId, 'action' => 'reopen']);
+    $t->ok('reopen als beheerder -> ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('reopen geeft resolved:false', ($r['json']['data']['resolved'] ?? null) === false);
+
+    $r = $admin->request('POST', '/api/errors.php', ['id' => 999999999, 'action' => 'resolve']);
+    $t->ok('resolve onbekend id afgewezen', ($r['json']['ok'] ?? null) === false);
+
+    $r = $admin->request('POST', '/api/errors.php', ['id' => $errId, 'action' => 'boom']);
+    $t->ok('ongeldige actie afgewezen', ($r['json']['ok'] ?? null) === false);
+
     // ---------- Uitloggen ----------
-    $t->section('Uitloggen');
 
     $r = $admin->request('POST', '/api/logout.php', null, false);
     $t->ok('logout ok', ($r['json']['ok'] ?? null) === true);

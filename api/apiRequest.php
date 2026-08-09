@@ -19,7 +19,7 @@ function paginated(array $data, int $total, int $page, int $limit): array {
     return ['ok' => true, 'data' => $data, 'total' => $total, 'page' => $page, 'limit' => $limit];
 }
 
-function handleApiRequest(callable $callback, bool $skipCsrf = false) {
+function handleApiRequest(callable $callback, bool $skipCsrf = false, bool $skipUserRateLimit = false) {
     header('Content-Type: application/json; charset=utf-8');
     header('X-Frame-Options: DENY');
     header('X-Content-Type-Options: nosniff');
@@ -70,7 +70,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
         }
 
         // Rate limiting op muterende requests
-        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) && !$skipUserRateLimit) {
             $sessionUser = getSessionUser();
             if ($sessionUser) {
                 $rateErr = checkApiRateLimit($sessionUser['id']);

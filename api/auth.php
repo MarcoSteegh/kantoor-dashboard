@@ -32,7 +32,8 @@ function getSessionUser(): ?array {
     }
     $_SESSION['last_activity'] = time();
 
-    // Controleer of sessie nog geldig is in active_sessions
+    // Controleer of sessie nog geldig is in active_sessions en registreer
+    // tegelijk een 'laatst gezien'-hartslag voor de actieve-sessies-teller.
     $sessionId = session_id();
     $pdo = db();
     $stmt = $pdo->prepare('SELECT id FROM active_sessions WHERE session_id = ? AND user_id = ?');
@@ -41,6 +42,8 @@ function getSessionUser(): ?array {
         destroyCurrentSession();
         return null;
     }
+    $upd = $pdo->prepare('UPDATE active_sessions SET last_activity = ? WHERE session_id = ? AND user_id = ?');
+    $upd->execute([date('Y-m-d H:i:s'), $sessionId, (int)$_SESSION['user_id']]);
 
     return [
         'id' => (int)$_SESSION['user_id'],
@@ -69,14 +72,22 @@ function registerSession(int $userId): void {
     $pdo = db();
     $sessionId = session_id();
     $ip = getClientIp();
-    $stmt = $pdo->prepare('INSERT INTO active_sessions (user_id, session_id, ip_address) VALUES (?, ?, ?)');
-    $stmt->execute([$userId, $sessionId, $ip]);
+    $stmt = $pdo->prepare('INSERT INTO active_sessions (user_id, session_id, ip_address, last_activity) VALUES (?, ?, ?, ?)');
+    $stmt->execute([$userId, $sessionId, $ip, date('Y-m-d H:i:s')]);
 }
 
 function removeAllUserSessions(int $userId): void {
     $pdo = db();
     $stmt = $pdo->prepare('DELETE FROM active_sessions WHERE user_id = ?');
     $stmt->execute([$userId]);
+}
+
+/** Verwijder sessies van een gebruiker die langer dan SESSION_LIFETIME niet actief zijn geweest. */
+function pruneStaleUserSessions(int $userId): void {
+    $pdo = db();
+    $cutoff = date('Y-m-d H:i:s', time() - SESSION_LIFETIME);
+    $stmt = $pdo->prepare('DELETE FROM active_sessions WHERE user_id = ? AND last_activity < ?');
+    $stmt->execute([$userId, $cutoff]);
 }
 
 function requireAuth(): array {
@@ -159,7 +170,7 @@ function checkAccountLockout(int $userId): ?string {
 }
 
 function cleanupOldRecords(PDO $pdo, string $table): void {
-    $allowed = ['login_attempts', 'audit_log', 'api_requests', 'ip_requests', 'active_sessions'];
+    $allowed = ['login_attempts', 'audit_log', 'api_requests', 'ip_requests', 'active_sessions', 'usage_log', 'app_log'];
     if (!in_array($table, $allowed, true)) return;
     $cutoff = date('Y-m-d H:i:s', strtotime('-'.CLEANUP_RETENTION.' days'));
     $col = match($table) {

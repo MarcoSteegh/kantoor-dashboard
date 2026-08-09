@@ -58,6 +58,9 @@ handleApiRequest(function($method, $query, $body) {
         if (!isLoopbackIp($ip)) {
             removeAllUserSessions((int)$user['id']);
         }
+        // Ruim ook op localhost verlopen sessies op, zodat de actieve-sessies-teller
+        // niet blijft groeien met oude inlogmomenten.
+        pruneStaleUserSessions((int)$user['id']);
 
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int)$user['id'];

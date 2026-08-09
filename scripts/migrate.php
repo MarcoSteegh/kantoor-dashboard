@@ -54,55 +54,24 @@ foreach (array_slice($args, 1) as $arg) {
 require_once __DIR__ . '/../api/config.php';
 require_once __DIR__ . '/../api/db.php';
 require_once __DIR__ . '/../api/migrate.php';
-
-/** Zoek een mysqldump-binary (zelfde aanpak als update.php). */
-function findMysqldump(): ?string {
-    $candidates = ['mysqldump', 'C:\xampp\mysql\bin\mysqldump.exe', '/usr/bin/mysqldump'];
-    foreach ($candidates as $bin) {
-        if (file_exists($bin)) return $bin;
-        $output = [];
-        $code = 1;
-        if (PHP_OS_FAMILY === 'Windows') {
-            exec('where ' . escapeshellarg($bin) . ' 2>nul', $output, $code);
-        } else {
-            exec('command -v ' . escapeshellarg($bin) . ' 2>/dev/null', $output, $code);
-        }
-        if ($code === 0 && ($output[0] ?? '') !== '') return $output[0];
-    }
-    return null;
-}
+require_once __DIR__ . '/../api/mysqldump.php';
 
 /** Maak een back-up via mysqldump. Geeft null bij succes, anders een foutmelding. */
 function makeBackup(string $dir): ?string {
     if (!is_dir($dir) && !mkdir($dir, 0777, true) && !is_dir($dir)) {
         return 'Back-upmap kon niet aangemaakt worden: ' . $dir;
     }
-    $mysqldump = findMysqldump();
-    if ($mysqldump === null) {
-        return 'mysqldump niet gevonden. Back-up overgeslagen.';
+
+    $exitCode = -1;
+    $stderr = '';
+    $dump = runMysqldump(['--no-tablespaces', DB_NAME], $exitCode, $stderr);
+    if ($exitCode !== 0 || $dump === null || $dump === '') {
+        $detail = trim($stderr !== '' ? $stderr : 'exit-code ' . $exitCode);
+        return 'mysqldump mislukt: ' . $detail;
     }
 
-    $cmd = sprintf('%s -h %s -P %s -u %s',
-        escapeshellarg($mysqldump),
-        escapeshellarg(DB_HOST),
-        escapeshellarg(DB_PORT),
-        escapeshellarg(DB_USER)
-    );
-    $tempCnf = null;
-    if (DB_PASS !== '') {
-        $tempCnf = sys_get_temp_dir() . '/kantoor_migrate_' . uniqid() . '.cnf';
-        file_put_contents($tempCnf, "[client]\nuser=\"" . DB_USER . "\"\npassword=\"" . DB_PASS . "\"\n");
-        $cmd .= ' --defaults-extra-file=' . escapeshellarg($tempCnf) . ' --no-tablespaces';
-    }
-    $cmd .= ' ' . escapeshellarg(DB_NAME) . ' 2>&1';
-    $output = shell_exec($cmd);
-    if ($tempCnf !== null) @unlink($tempCnf);
-
-    if ($output === null) {
-        return 'mysqldump-commando mislukt.';
-    }
     $file = $dir . '/pre_migrate_' . date('Y-m-d_His') . '.sql';
-    file_put_contents($file, $output);
+    file_put_contents($file, $dump);
     return null;
 }
 

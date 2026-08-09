@@ -8,6 +8,7 @@ require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/mysqldump.php';
 
 if (PHP_SAPI === 'cli') {
     // CLI mode: backup uitvoeren zonder authenticatie
@@ -23,11 +24,7 @@ handleApiRequest(function ($method, $query, $body) {
 });
 
 function runBackup(?int $userId = null): array {
-    $host = DB_HOST;
-    $port = DB_PORT;
     $database = DB_NAME;
-    $user = DB_USER;
-    $pass = DB_PASS;
 
     $backupDir = dirname(__DIR__) . '/backups';
     if (!is_dir($backupDir)) {
@@ -38,83 +35,46 @@ function runBackup(?int $userId = null): array {
     $filename = "kantoor_dashboard_$timestamp.sql";
     $filepath = $backupDir . '/' . $filename;
 
-    // Zoek mysqldump
-    $mysqldump = findMysqldump();
-    if ($mysqldump === null) {
+    if (findMysqldump() === null) {
         return error('mysqldump niet gevonden. Installeer MySQL client tools.');
     }
 
-    // Gebruik temp config bestand om wachtwoord niet te lekken
-    $tempCnf = tempnam(sys_get_temp_dir(), 'kantoor_backup_');
-    file_put_contents($tempCnf, "[client]\nuser=\"$user\"\npassword=\"$pass\"\n");
+    $exitCode = -1;
+    $stderr = '';
+    $dump = runMysqldump(['--databases', $database, '--routines', '--skip-lock-tables'], $exitCode, $stderr);
+    if ($exitCode !== 0 || $dump === null || $dump === '') {
+        @unlink($filepath);
+        $detail = trim($stderr !== '' ? $stderr : 'exit-code ' . $exitCode);
+        error_log('Backup mislukt: ' . $detail);
+        logAppError('Backup mislukt: ' . $detail, 'backup');
+        return error('Backup mislukt. Controleer de server-log.');
+    }
+    file_put_contents($filepath, $dump);
 
-    try {
-        $cmd = sprintf(
-            '%s --defaults-extra-file="%s" -h %s -P %s --databases %s --routines --skip-lock-tables > "%s" 2>&1',
-            escapeshellcmd($mysqldump),
-            escapeshellarg($tempCnf),
-            escapeshellarg($host),
-            escapeshellarg($port),
-            escapeshellarg($database),
-            escapeshellarg($filepath)
-        );
-
-        exec($cmd, $output, $exitCode);
-
-        if ($exitCode !== 0) {
+    // Comprimeer als zip (indien zip extensie beschikbaar)
+    $finalPath = $filepath;
+    if (extension_loaded('zip')) {
+        $zipPath = $filepath . '.zip';
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
+            $zip->addFile($filepath, $filename);
+            $zip->close();
             @unlink($filepath);
-            error_log('Backup mislukt: ' . implode("\n", $output));
-            logAppError('Backup mislukt: ' . implode(' | ', $output), 'backup');
-            return error('Backup mislukt. Controleer de server-log.');
+            $finalPath = $zipPath;
         }
-
-        // Comprimeer als zip (indien zip extensie beschikbaar)
-        $finalPath = $filepath;
-        if (extension_loaded('zip')) {
-            $zipPath = $filepath . '.zip';
-            $zip = new ZipArchive();
-            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
-                $zip->addFile($filepath, $filename);
-                $zip->close();
-                @unlink($filepath);
-                $finalPath = $zipPath;
-            }
-        }
-
-        // Cleanup oude backups (max 30)
-        cleanupOldBackups($backupDir);
-
-        $size = filesize($finalPath);
-        logAudit(db(), 'backup', 'system', null, "Database backup gemaakt: " . basename($finalPath) . " ($size bytes)", $userId);
-
-        return ok([
-            'file' => basename($finalPath),
-            'size' => $size,
-            'path' => str_replace(dirname(__DIR__), '', $finalPath),
-        ]);
-    } finally {
-        @unlink($tempCnf);
-    }
-}
-
-function findMysqldump(): ?string {
-    // Zoek via PATH
-    $result = shell_exec('where mysqldump 2>nul');
-    if ($result !== null && trim($result) !== '') {
-        return trim(explode("\n", $result)[0]);
     }
 
-    // Standaard XAMPP pad
-    $xampMysql = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-    if (file_exists($xampMysql)) return $xampMysql;
+    // Cleanup oude backups (max 30)
+    cleanupOldBackups($backupDir);
 
-    // Linux/Mac standaard paden
-    $linuxPaths = ['/usr/bin/mysqldump', '/usr/local/bin/mysqldump', '/opt/homebrew/bin/mysqldump'];
-    foreach ($linuxPaths as $p) {
-        if (file_exists($p)) return $p;
-    }
+    $size = filesize($finalPath);
+    logAudit(db(), 'backup', 'system', null, "Database backup gemaakt: " . basename($finalPath) . " ($size bytes)", $userId);
 
-    return null;
+    return ok([
+        'file' => basename($finalPath),
+        'size' => $size,
+        'path' => str_replace(dirname(__DIR__), '', $finalPath),
+    ]);
 }
 
 function cleanupOldBackups(string $dir): void {
