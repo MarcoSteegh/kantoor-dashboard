@@ -58,6 +58,7 @@ function destroyCurrentSession(): void {
             $stmt->execute([$sessionId]);
         } catch (\Throwable $e) {
             error_log('Failed to remove session: ' . $e->getMessage());
+            logAppError('Failed to remove session: ' . $e->getMessage(), 'auth');
         }
     }
     $_SESSION = [];

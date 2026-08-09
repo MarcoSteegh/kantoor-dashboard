@@ -6,6 +6,7 @@ import { hydrateTask } from './hydrate.ts';
 import { fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, rebuildReassignSelect } from './selects.ts';
 import { hideModal, showModal, closeModal, closeUsersModal, closeAboutModal, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, trapFocus } from './modal.ts';
 import { closeAuditModal, openAuditModal, clearAuditLog, loadAudit } from './audit.ts';
+import { showHealthButton, openHealthModal, closeHealthModal, loadHealth } from './health.ts';
 import { resolveConfirm } from './confirm.ts';
 import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from './users-admin.ts';
 import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
@@ -39,6 +40,9 @@ declare global {
     openAuditModal: typeof openAuditModal;
     closeAuditModal: typeof closeAuditModal;
     clearAuditLog: typeof clearAuditLog;
+    openHealthModal: typeof openHealthModal;
+    closeHealthModal: typeof closeHealthModal;
+    loadHealth: typeof loadHealth;
     addUserFromModule: typeof addUserFromModule;
     removeUserFromModule: typeof removeUserFromModule;
     showNotice: typeof showNotice;
@@ -67,6 +71,7 @@ function closeModalById(modalId: string): void {
     'users-modal': closeUsersModal,
     'about-modal': closeAboutModal,
     'audit-modal': closeAuditModal,
+    'health-modal': closeHealthModal,
     'confirm-modal': () => resolveConfirm(false),
     'similar-clients-modal': () => resolveSimilar(false),
     'client-modal': () => hideModal('client-modal'),
@@ -194,6 +199,9 @@ window.closeAboutModal = closeAboutModal;
 window.openAuditModal = openAuditModal;
 window.closeAuditModal = closeAuditModal;
 window.clearAuditLog = clearAuditLog;
+window.openHealthModal = openHealthModal;
+window.closeHealthModal = closeHealthModal;
+window.loadHealth = loadHealth;
 window.addUserFromModule = addUserFromModule;
 window.removeUserFromModule = removeUserFromModule;
 window.showNotice = showNotice;
@@ -238,6 +246,7 @@ setOnLogin(async () => {
   await refreshAll();
   checkDeadlines();
   resetSSE();
+  showHealthButton();
 });
 
 (function init(): void {
@@ -266,7 +275,7 @@ setOnLogin(async () => {
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal'];
+        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal'];
         for (const id of modalsToClose) {
           const m = document.getElementById(id);
           if (m && m.style.display === 'flex') { closeModalById(id); break; }
@@ -319,6 +328,9 @@ setOnLogin(async () => {
       switch (action) {
         case 'about': openAboutModal(); break;
         case 'audit': openAuditModal(); break;
+        case 'open-health': openHealthModal(); break;
+        case 'refresh-health': void loadHealth(); break;
+        case 'close-health-modal': closeHealthModal(); break;
         case 'logout': stopSSE(); logout(); break;
         case 'new-dossier': openModal(); break;
         case 'users': openUsersModal(); break;

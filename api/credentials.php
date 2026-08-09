@@ -177,6 +177,7 @@ handleApiRequest(function ($method, $query, $body) {
         return error('Ongeldige HTTP-methode.');
     } catch (Exception $e) {
         error_log('Credentials API fout: ' . $e->getMessage());
+        logAppError('Credentials API fout: ' . $e->getMessage(), 'credentials');
         return error('Er is een fout opgetreden.');
     }
 });

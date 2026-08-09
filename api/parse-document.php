@@ -65,6 +65,7 @@ handleApiRequest(function ($method, $query, $body) {
         if ($mimeType !== 'application/octet-stream' && $mimeType !== $expectedMime) {
             // Waarschuw maar blokkeer niet — sommige tools produceren alternatieve MIME types
             error_log("MIME mismatch: ext=$ext, expected=$expectedMime, got=$mimeType");
+            logAppError("MIME mismatch: ext=$ext, expected=$expectedMime, got=$mimeType", 'parse-document');
         }
 
         $text = '';
@@ -121,6 +122,7 @@ handleApiRequest(function ($method, $query, $body) {
         ]);
     } catch (\Throwable $e) {
         error_log('Parse document fout: ' . $e->getMessage());
+        logAppError('Parse document fout: ' . $e->getMessage(), 'parse-document');
         return error('Kon document niet verwerken. Controleer of het bestand niet beschadigd is.');
     }
 });

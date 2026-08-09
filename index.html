@@ -21,6 +21,7 @@
     <button id="dark-toggle" class="dark-toggle" aria-label="Donker/Licht modus wisselen">Donker</button>
     <button class="dark-toggle" data-on="about">Over</button>
     <button class="dark-toggle" data-on="audit">Logboek</button>
+    <button id="health-toggle" class="dark-toggle" data-on="open-health" style="display:none" aria-label="Status">Status</button>
     <button class="dark-toggle" data-on="open-settings" aria-label="Instellingen">⚙️</button>
     <span class="header-divider"></span>
     <div class="user-dropdown" id="user-dropdown" style="display:none">
@@ -347,6 +348,18 @@
     <div class="actions">
       <button id="btn-clear-audit" class="danger-button" data-on="clear-audit" style="display:none">Wis logboek</button>
       <button class="cancel" data-on="close-audit-modal">Sluiten</button>
+    </div>
+  </div>
+</div>
+
+<div id="health-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="health-title">
+  <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="health-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="health-title">Status</h2>
+    <div id="health-content" style="max-height:60vh;overflow-y:auto;"></div>
+    <div class="actions">
+      <button data-on="refresh-health">Vernieuwen</button>
+      <button class="cancel" data-on="close-health-modal">Sluiten</button>
     </div>
   </div>
 </div>

@@ -87,6 +87,7 @@ handleApiRequest(function($method, $query, $body) {
         return error('Methode niet toegestaan.');
     } catch (PDOException $e) {
         error_log('task-comments.php DB-fout: ' . $e->getMessage());
+        logAppError('task-comments.php DB-fout: ' . $e->getMessage(), 'task-comments');
         return error('Databasefout.');
     }
 });

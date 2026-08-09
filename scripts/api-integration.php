@@ -440,6 +440,42 @@ function runTests(string $baseUrl): int {
     $r = $admin->request('GET', '/api/folder-templates.php');
     $t->ok('folder-templates ophalen', ($r['json']['ok'] ?? null) === true);
 
+    // ---------- Status (healthcheck) ----------
+    $t->section('Status (healthcheck)');
+
+    $r = $anon->request('GET', '/api/health.php');
+    $t->status($r, 'health zonder sessie -> 401', 401);
+
+    $healthWorkerName = 'healthworker' . $stamp;
+    $r = $admin->request('POST', '/api/users.php', ['name' => $healthWorkerName, 'password' => 'Wachtwoord123!', 'role' => 'medewerker']);
+    $t->ok('health-medewerker aanmaken', ($r['json']['ok'] ?? null) === true);
+
+    $healthWorker = new ApiClient($baseUrl);
+    $r = $healthWorker->login($healthWorkerName, 'Wachtwoord123!');
+    $t->ok('health-medewerker kan inloggen', ($r['json']['ok'] ?? null) === true);
+
+    $r = $healthWorker->request('GET', '/api/health.php');
+    $t->status($r, 'health als medewerker -> 403', 403);
+
+    $r = $admin->request('GET', '/api/health.php');
+    $t->status($r, 'health als beheerder -> 200', 200);
+    $t->ok('health ok:true', ($r['json']['ok'] ?? null) === true);
+    $t->matches('health versie-formaat', (string)($r['json']['data']['version'] ?? ''), '/^\d+\.\d+\.\d+$/');
+    $t->ok('health db.ok', ($r['json']['data']['db']['ok'] ?? null) === true);
+    $t->ok('health db up-to-date', ($r['json']['data']['db']['up_to_date'] ?? null) === true);
+    $t->ok('health db schema-version >= 24', ($r['json']['data']['db']['schema_version'] ?? 0) >= 24);
+    $t->ok('health credentials-key ingesteld', ($r['json']['data']['credential_key_set'] ?? null) === true);
+    $t->ok('health errors-telling is getal', is_int($r['json']['data']['errors']['last_24h'] ?? null));
+    $t->ok('health recente fouten is array', is_array($r['json']['data']['errors']['recent'] ?? null));
+    $t->ok('health actieve sessies >= 1', ($r['json']['data']['active_sessions'] ?? 0) >= 1);
+    $t->ok('health laatste activiteit gevuld', ($r['json']['data']['last_activity'] ?? '') !== null && $r['json']['data']['last_activity'] !== null);
+
+    $healthWorkerId = fetchUserIdByName($admin, $healthWorkerName);
+    if ($healthWorkerId > 0) {
+        $r = $admin->request('DELETE', '/api/users.php?id=' . $healthWorkerId);
+        $t->ok('health-medewerker opruimen', ($r['json']['ok'] ?? null) === true);
+    }
+
     // ---------- Uitloggen ----------
     $t->section('Uitloggen');
 

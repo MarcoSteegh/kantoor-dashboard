@@ -87,6 +87,7 @@ handleApiRequest(function($method, $query, $body) {
         return error('Methode niet toegestaan.');
     } catch (PDOException $e) {
         error_log('users.php DB-fout: ' . $e->getMessage());
+        logAppError('users.php DB-fout: ' . $e->getMessage(), 'users');
         return error('Databasefout.');
     }
 });

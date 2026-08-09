@@ -64,6 +64,7 @@ function runBackup(?int $userId = null): array {
         if ($exitCode !== 0) {
             @unlink($filepath);
             error_log('Backup mislukt: ' . implode("\n", $output));
+            logAppError('Backup mislukt: ' . implode(' | ', $output), 'backup');
             return error('Backup mislukt. Controleer de server-log.');
         }
 

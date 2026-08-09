@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/log.php';
 
 /** @return array{ok: true, data?: mixed} */
 function ok(mixed $data = null): array {
@@ -43,7 +44,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
                     $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
                     $body = $decoded;
                 } catch (JsonException $e) {
-                    error_log('Ongeldige JSON in request body: ' . $e->getMessage());
+                    logAppError('Ongeldige JSON in request body: ' . $e->getMessage(), 'apiRequest');
                     http_response_code(400);
                     echo json_encode(['ok' => false, 'error' => 'Verzoek bevat ongeldige JSON.']);
                     exit;
@@ -100,6 +101,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
         echo $json;
 
     } catch (JsonException $e) {
+        logAppError('Fout bij JSON-parsing: ' . $e->getMessage(), 'apiRequest');
         http_response_code(400);
         $details = APP_DEBUG ? $e->getMessage() : null;
         echo json_encode([
@@ -109,6 +111,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false) {
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
     } catch (\Throwable $e) {
+        logAppError($e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine(), 'apiRequest');
         http_response_code(500);
         $details = APP_DEBUG ? $e->getMessage() : null;
         echo json_encode([

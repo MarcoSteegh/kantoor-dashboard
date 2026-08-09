@@ -80,6 +80,7 @@ handleApiRequest(function($method, $query, $body) {
         ];
     } catch (PDOException $e) {
         error_log('login.php DB-fout: ' . $e->getMessage());
+        logAppError('login.php DB-fout: ' . $e->getMessage(), 'login');
         return error('Databasefout.');
     }
 }, true);

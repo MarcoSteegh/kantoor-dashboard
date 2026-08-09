@@ -44,6 +44,7 @@ handleApiRequest(function($method, $query, $body) {
         return ok(['bijgewerkt' => $taskCount + $planCount]);
     } catch (PDOException $e) {
         error_log('reassign.php DB-fout: ' . $e->getMessage());
+        logAppError('reassign.php DB-fout: ' . $e->getMessage(), 'reassign');
         return error('Databasefout.');
     }
 });

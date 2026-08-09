@@ -65,6 +65,7 @@ function extractVariables(array $files): array {
         }
     } catch (\Throwable $e) {
         error_log('Template variable extraction failed: ' . $e->getMessage());
+        logAppError('Template variable extraction failed: ' . $e->getMessage(), 'templates');
     }
 
     return $vars;

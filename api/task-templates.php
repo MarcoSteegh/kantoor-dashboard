@@ -140,6 +140,7 @@ handleApiRequest(function($method, $query, $body) {
         return error('Methode niet toegestaan.');
     } catch (PDOException $e) {
         error_log('task-templates.php DB-fout: ' . $e->getMessage());
+        logAppError('task-templates.php DB-fout: ' . $e->getMessage(), 'task-templates');
         return error('Databasefout.');
     }
 });

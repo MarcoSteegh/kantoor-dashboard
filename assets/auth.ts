@@ -1,6 +1,7 @@
 import { API_BASE } from './config.ts';
 import { store, User } from './store.ts';
 import { showModal, hideModal } from './modal.ts';
+import { showHealthButton } from './health.ts';
 
 interface SessionApiUser {
   id: number;
@@ -86,6 +87,7 @@ export async function logout(): Promise<void> {
   store.currentUser = null;
   store.csrfToken = null;
   hideGreeting();
+  showHealthButton();
   const passEl = document.getElementById('login-password') as HTMLInputElement | null;
   if (passEl) passEl.value = '';
   const errorEl = document.getElementById('login-error');

@@ -199,6 +199,7 @@ handleApiRequest(function($method, $query, $body) {
         return paginated($rows, $total, $page, $limit);
     } catch (PDOException $e) {
         error_log('tasks.php DB-fout: ' . $e->getMessage());
+        logAppError('tasks.php DB-fout: ' . $e->getMessage(), 'tasks');
         return error('Databasefout.');
     }
 });
