@@ -165,6 +165,11 @@ function splitStatements(string $sql): array {
     return $statements;
 }
 
+/** Strip voorafgaande SQL-commentaar (--, #, blok) van een statement voor patroonherkenning. */
+function stripLeadingComments(string $stmt): string {
+    return preg_replace('/^\s*((--[^\n]*(?:\n|$))|(\#[^\n]*(?:\n|$))|(\/\*.*?\*\/))+/is', '', $stmt) ?? $stmt;
+}
+
 /** Voer een SQL-bestand uit, statement voor statement, tolerant bij duplicates. */
 function execSqlFile(PDO $pdo, string $path, array &$errors, callable $shouldSkip): void {
     $sql = file_get_contents($path);
@@ -182,7 +187,7 @@ $errors = [];
 
 // 1) schema.sql (skip CREATE DATABASE / CREATE USER / GRANT / FLUSH / USE)
 $skipStatements = static function (string $stmt): bool {
-    $upper = strtoupper(substr($stmt, 0, 20));
+    $upper = strtoupper(substr(stripLeadingComments($stmt), 0, 20));
     return str_contains($upper, 'CREATE DATABASE')
         || str_contains($upper, 'CREATE USER')
         || str_contains($upper, 'GRANT')
@@ -207,7 +212,7 @@ ksort($migrationFiles);
 foreach ($migrationFiles as $version => $file) {
     // Migraties eindigen met INSERT INTO db_version; versie-administratie doet dit script zelf.
     $skipDbVersion = static function (string $stmt): bool {
-        $cleaned = preg_replace('/^\s*((--[^\n]*(?:\n|$))|(\#[^\n]*(?:\n|$))|(\/\*.*?\*\/))+/is', '', $stmt) ?? $stmt;
+        $cleaned = stripLeadingComments($stmt);
         return preg_match('/^INSERT\s+INTO\s+`?db_version`?\s/i', $cleaned) === 1;
     };
     execSqlFile($pdo, $file, $errors, $skipDbVersion);
