@@ -1,0 +1,14 @@
+# Docker build context: repo wordt via bind-mount gemount,
+# deze bestanden hoeven niet naar de builder gestuurd te worden.
+.git
+node_modules
+vendor
+dist
+backups
+test-results
+uploads
+Mappenstruuctuur
+*.log
+.env
+.env.docker
+cookies.txt

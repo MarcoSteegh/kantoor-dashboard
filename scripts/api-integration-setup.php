@@ -27,6 +27,9 @@ function envStr(string $key, string $default = ''): string {
 }
 
 $root = dirname(__DIR__);
+
+require_once __DIR__ . '/sql-runner.php';
+
 $dbHost = envStr('DB_HOST', '127.0.0.1');
 $dbPort = envStr('DB_PORT', '3306');
 $dbName = envStr('DB_NAME', 'kantoor_dashboard');
@@ -70,116 +73,6 @@ for ($i = 0; $i < 20; $i++) {
             exit(1);
         }
         sleep(1);
-    }
-}
-
-/** Voer SQL uit, negeer 'duplicate column/index' en 'can't drop' (idempotent). */
-function execTolerant(PDO $pdo, string $sql, array &$errors, string $label): void {
-    try {
-        $pdo->exec($sql);
-    } catch (PDOException $e) {
-        $code = (int)($e->errorInfo[1] ?? 0); // MySQL-specifieke foutcode (1060/1061/1091)
-        // 1060 = duplicate column, 1061 = duplicate key, 1091 = can't drop (ontbreekt al)
-        if (in_array($code, [1060, 1061, 1091], true)) {
-            return;
-        }
-        $errors[] = "$label: " . $e->getMessage();
-    }
-}
-
-/**
- * Splits SQL op ';' maar respecteert commentaar en string-literals,
- * zodat een ';' in een commentaar of string het statement niet breekt.
- * Ondersteunt -- / # lijncommentaar en blokcommentaar.
- */
-function splitStatements(string $sql): array {
-    $statements = [];
-    $current = '';
-    $len = strlen($sql);
-    $inString = null;
-    $inLineComment = false;
-    $inBlockComment = false;
-
-    for ($i = 0; $i < $len; $i++) {
-        $c = $sql[$i];
-        $next = $i + 1 < $len ? $sql[$i + 1] : '';
-
-        if ($inLineComment) {
-            $current .= $c;
-            if ($c === "\n") $inLineComment = false;
-            continue;
-        }
-        if ($inBlockComment) {
-            $current .= $c;
-            if ($c === '*' && $next === '/') {
-                $current .= $next;
-                $inBlockComment = false;
-                $i++;
-            }
-            continue;
-        }
-        if ($inString !== null) {
-            $current .= $c;
-            if ($c === '\\' && $next !== '') {
-                $current .= $next;
-                $i++;
-                continue;
-            }
-            if ($c === $inString) $inString = null;
-            continue;
-        }
-
-        if ($c === '-' && $next === '-') {
-            $inLineComment = true;
-            $current .= '--';
-            $i++;
-            continue;
-        }
-        if ($c === '#') {
-            $inLineComment = true;
-            $current .= $c;
-            continue;
-        }
-        if ($c === '/' && $next === '*') {
-            $inBlockComment = true;
-            $current .= '/*';
-            $i++;
-            continue;
-        }
-        if ($c === "'" || $c === '"' || $c === '`') {
-            $inString = $c;
-            $current .= $c;
-            continue;
-        }
-        if ($c === ';') {
-            $trimmed = trim($current);
-            if ($trimmed !== '') $statements[] = $trimmed;
-            $current = '';
-            continue;
-        }
-        $current .= $c;
-    }
-    $trimmed = trim($current);
-    if ($trimmed !== '') $statements[] = $trimmed;
-
-    return $statements;
-}
-
-/** Strip voorafgaande SQL-commentaar (--, #, blok) van een statement voor patroonherkenning. */
-function stripLeadingComments(string $stmt): string {
-    return preg_replace('/^\s*((--[^\n]*(?:\n|$))|(\#[^\n]*(?:\n|$))|(\/\*.*?\*\/))+/is', '', $stmt) ?? $stmt;
-}
-
-/** Voer een SQL-bestand uit, statement voor statement, tolerant bij duplicates. */
-function execSqlFile(PDO $pdo, string $path, array &$errors, callable $shouldSkip): void {
-    $sql = file_get_contents($path);
-    if ($sql === false) {
-        $errors[] = "Kan bestand niet lezen: $path";
-        return;
-    }
-    foreach (splitStatements($sql) as $stmt) {
-        if ($shouldSkip($stmt)) continue;
-        execTolerant($pdo, $stmt, $errors, basename($path));
     }
 }
 

@@ -8,6 +8,10 @@ declare(strict_types=1);
  * Vereist een draaiende PHP-server (php -S 127.0.0.1:8080) met KANTOOR_ENV_FILE
  * die naar een (test-)omgeving verwijst.
  *
+ * BELANGRIJK: zonder KANTOOR_ENV_FILE leest api/config.php de project-.env en
+ * koppelt de server aan de LIVE database — login met testwachtwoord faalt dan.
+ * Een preflight-check vangt dit af vóór de tests beginnen.
+ *
  * Gebruik:
  *   php scripts/api-integration.php [base-url]
  *   (base-url default: http://127.0.0.1:8080)
@@ -146,9 +150,46 @@ function fetchUserIdByName(ApiClient $client, string $name): int {
     return 0;
 }
 
+/**
+ * Controleer vóór de tests dat de server een testomgeving draait (test-DB).
+ * Zonder KANTOOR_ENV_FILE leest api/config.php de project-.env en verbindt de
+ * server met de LIVE database; inloggen met het testwachtwoord faalt dan.
+ * Return: null = ok, anders een foutmelding.
+ */
+function preflightTestEnv(string $baseUrl): ?string {
+    $adminName = getenv('TEST_ADMIN_NAME') ?: 'admin';
+    $adminPass = getenv('TEST_ADMIN_PASS') ?: 'AdminTest1234!';
+
+    $client = new ApiClient($baseUrl);
+    $r = $client->request('POST', '/api/login.php', ['name' => $adminName, 'password' => $adminPass], false);
+
+    if (($r['json']['ok'] ?? null) === true) {
+        return null;
+    }
+
+    $error = (string)($r['json']['error'] ?? ('HTTP ' . $r['status']));
+    if (str_contains($error, 'Ongeldige combinatie')) {
+        return 'Preflight mislukt: inloggen als "' . $adminName . '" met het testwachtwoord werkt niet (' . $error . ").\n"
+            . 'Mogelijke oorzaken:'
+            . "\n  1. testdatabase niet opgezet -> draai scripts/api-integration-setup.php"
+            . "\n  2. server draait tegen de LIVE database -> herstart de server met KANTOOR_ENV_FILE"
+            . ' naar de testomgeving (bijv. KANTOOR_ENV_FILE=<pad>/kantoor-test.env php -S 127.0.0.1:8080)';
+    }
+    if (str_contains($error, 'Databasefout')) {
+        return 'Preflight mislukt: de server kan de testdatabase niet bereiken (' . $error . ').';
+    }
+    return 'Preflight mislukt: ' . $error;
+}
+
 function runTests(string $baseUrl): int {
     $t = new TestRunner();
     $stamp = date('YmdHis') . random_int(100, 999);
+
+    $preflight = preflightTestEnv($baseUrl);
+    if ($preflight !== null) {
+        echo $preflight . "\n";
+        return 1;
+    }
 
     $admin = new ApiClient($baseUrl);
     $worker = new ApiClient($baseUrl);

@@ -1,5 +1,9 @@
 import { defineConfig } from 'vite';
 
+// Proxy-target voor de API. Lokaal (XAMPP) default 'http://localhost';
+// in de Docker-omgeving via VITE_API_TARGET op 'http://php' te zetten.
+const proxyTarget = process.env.VITE_API_TARGET || 'http://localhost';
+
 export default defineConfig({
   root: '.',
   base: '/kantoor-dashboard/',
@@ -10,13 +14,13 @@ export default defineConfig({
   server: {
     proxy: {
       '/kantoor-dashboard/api/sse.php': {
-        target: 'http://localhost',
+        target: proxyTarget,
         changeOrigin: true,
         timeout: 0,       // geen proxy-timeout voor de SSE long-poll
         proxyTimeout: 0
       },
       '/kantoor-dashboard/api': {
-        target: 'http://localhost',
+        target: proxyTarget,
         changeOrigin: true
       }
     }

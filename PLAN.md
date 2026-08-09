@@ -6,11 +6,11 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 154+ tests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 156+ unit tests + 104 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
-| Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit logging |
-| Testdekking | 🟢 9/10 | 154 Vitest + 50 Playwright E2E tests (CRUD flows, edge cases, netwerkfouten) |
+| Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
+| Testdekking | 🟢 9/10 | 156 Vitest + 50 Playwright E2E + 104 API-integratietests (CRUD flows, edge cases, netwerkfouten) |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -35,7 +35,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Lit componenten (12)**: alle componenten gemigreerd naar TypeScript
 - ✅ **Volledige TS-migratie**: `store.ts`, `config.ts`, `api.ts`, `auth.ts`, `validate.ts`, `app.ts`, alle componenten
 - ✅ **Legacy .js verwijderd**: geen JavaScript bestanden meer in de frontend
-- ✅ **154 tests + 50 E2E tests**: alle onderdelen gedekt
+- ✅ **156 tests + 50 E2E tests + 104 API-integratietests**: alle onderdelen gedekt
 - ✅ **Backup restore-test**: `scripts/test_restore.ps1`, CI syntax check
 
 ### Fase 3 — Security hardening

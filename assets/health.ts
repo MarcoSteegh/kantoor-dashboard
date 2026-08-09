@@ -104,6 +104,7 @@ export async function loadHealth(): Promise<void> {
 }
 
 export function openHealthModal(): void {
+  showModal('health-modal');
   void loadHealth();
 }
 

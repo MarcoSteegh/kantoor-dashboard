@@ -346,13 +346,14 @@ export async function handleDocumentUpload(): Promise<void> {
     }
 
     if (entriesListEl) {
-      let html = '<table class="audit-table"><thead><tr><th style="width:40px"><input type="checkbox" id="import-check-all" checked></th><th>Site</th><th>Gebruikersnaam</th><th>Wachtwoord</th></tr></thead><tbody>';
+      let html = '<table class="audit-table"><thead><tr><th style="width:40px"><input type="checkbox" id="import-check-all" aria-label="Alle rijen selecteren" checked></th><th>Site</th><th>Gebruikersnaam</th><th>Wachtwoord</th></tr></thead><tbody>';
       entries.forEach((entry, i) => {
         const maskedPw = entry.password ? '••••••••' : '<em style="color:var(--muted)">geen</em>';
+        const rowNr = i + 1;
         html += `<tr>
-          <td><input type="checkbox" class="import-entry-check" data-index="${i}" checked></td>
-          <td><input type="text" class="import-site-edit" data-index="${i}" value="${escapeText(entry.site_name)}" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
-          <td><input type="text" class="import-user-edit" data-index="${i}" value="${escapeText(entry.username)}" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
+          <td><input type="checkbox" class="import-entry-check" data-index="${i}" aria-label="Rij ${rowNr} selecteren" checked></td>
+          <td><input type="text" class="import-site-edit" data-index="${i}" value="${escapeText(entry.site_name)}" aria-label="Site (rij ${rowNr})" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
+          <td><input type="text" class="import-user-edit" data-index="${i}" value="${escapeText(entry.username)}" aria-label="Gebruikersnaam (rij ${rowNr})" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
           <td style="font-family:monospace">${maskedPw}</td>
         </tr>`;
       });

@@ -139,6 +139,7 @@ body {
   border-radius: var(--radius); opacity: 0.85; white-space: nowrap;
 }
 .user-dropdown-trigger:hover { opacity: 1; background: rgba(255,255,255,0.1); }
+.user-dropdown-trigger.has-badge { padding-right: 26px; }
 .dropdown-menu {
   display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px);
   background: var(--panel); border: 1px solid var(--border);
@@ -427,6 +428,9 @@ kc-clients-list, kc-planning-list { display: block; }
 .form-group { margin-bottom: var(--space-lg); }
 .form-group.full { grid-column: 1 / -1; }
 label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
+.batch-types-fieldset { border: 0; padding: 0; margin: 0; }
+.batch-types-fieldset legend { display: block; padding: 0; margin-bottom: var(--space-xs); font-weight: 600; }
+.batch-type-checkbox { display: flex; align-items: center; gap: var(--space-sm); flex: 0 0 auto; cursor: pointer; margin-bottom: 0; }
 .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); flex-wrap: wrap; }
 .cancel { background: transparent; color: var(--muted); border: none; }
 .date-hint { color: var(--muted); font-weight: 300; font-size: 0.8em; }

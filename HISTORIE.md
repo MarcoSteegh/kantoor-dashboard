@@ -37,6 +37,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `assets/error-boundary.ts` | Globale error handlers + renderErrorFallback per component |
 | `assets/notifications.ts` | Deadline-notificaties bij inloggen |
 | `assets/export.ts` | CSV-export voor planning en klanten |
+| `assets/health.ts` | Status-scherm: haalt `api/health.php` op en rendert de status (alleen beheerder) |
 
 ### Backend (REST API)
 | Bestand | Functie |
@@ -50,11 +51,12 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/login.php` | Inloggen met bcrypt-verificatie, rate limiting, login attempt logging |
 | `api/logout.php` | Uitloggen + sessie vernietigen |
 | `api/me.php` | Sessieherstel (wie ben ik?) |
+| `api/health.php` | Statusoverzicht (alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies |
 | `api/users.php` | CRUD gebruikers (alleen beheerder) |
 | `api/tasks.php` | CRUD dossiers met paginering (max 500) |
 | `api/clients.php` | CRUD klanten met contactpersonen (KVK-validatie, uniek klantnummer) |
 | `api/planning.php` | CRUD planningitems met jaar/user/client/status filters |
-| `api/log.php` | Auditlogging met trusted proxy support |
+| `api/log.php` | Foutenlogging (`logAppError()` → `app_log`) met trusted proxy support |
 | `api/audit.php` | Auditlogboek raadplegen/wissen |
 | `api/reassign.php` | Bulk herkoppelen dossiers + planning (admin-only, met validatie) |
 | `api/migrate.php` | Database migratie-engine |
@@ -75,14 +77,19 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/templates.php` | CRUD sjablonen: upload, lijst, download (direct), verwijderen |
 
 ### Database (MySQL/MariaDB)
-15 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_comments`, `task_templates`  
-Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization)
+16 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_comments`, `task_templates`, `app_log`  
+Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`
 
 ### Overige
 | Bestand | Functie |
 |---|---|
 | `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
+| `scripts/migrate.php` | CLI-migratierunner: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes (pipeline + lokaal) |
+| `scripts/api-integration.php` | HTTP-integratietests (104 checks) tegen echte MySQL |
+| `scripts/api-integration-setup.php` | Idempotente test-DB-opbouw voor CI en lokaal |
+| `.github/workflows/test.yml` | CI: frontend (lint/typecheck/contract/unit/build), PHPStan, backup-scripts, API-integratietests |
+| `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
 | `tests/` | 156 Vitest unit tests + 50 Playwright E2E tests |
@@ -170,9 +177,16 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 154 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
+- 156 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
+- 104 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck)
 - 50 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases)
 - TypeScript strict mode — 0 fouten
+
+### Monitoring & Deploy
+- Status-scherm (`api/health.php` + Status-knop in de header, alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies
+- Foutenlogboek `app_log` (migratie 024): `logAppError()` op centrale API-catches en alle endpoint-foutpaden, met fallback naar `error_log`
+- CLI-migratierunner `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes
+- Deploy-pipeline template `.github/workflows/deploy.yml`: build → tarball (incl. vendor, excl. `.env`) → SSH → `migrate.php --backup`
 
 ### Validatie
 - Centrale validatieconstanten in `api/validate.php`
@@ -181,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.9.2 — Augustus 2026
+1.9.17 — Augustus 2026
 
 ## Eerdere fases
 
@@ -358,3 +372,15 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 ### 1.9.15 - UX: ×-sluitknop in modals + toolbar-actieknoppen gegroepeerd
 - **×-knop rechtsboven in elke modal** (behalve login): absolute `.modal-close` in `.modal-content` (CSS) met `data-on="modal-close"` + `data-modal-id`. Centrale afhandeling in `app.ts` via `closeModalById()` — één map voor ×-knop, Escape en klik buiten de modal. Escape sluit nu ook het sjabloon-uploadvenster (was vergeten in de Escape-map).
 - **Toolbar overvol**: actieknoppen (Nieuw item / Jaarlijkse generatie / Export, etc.) zitten nu in een eigen `.toolbar-actions`-groep rechts (margin-left:auto) i.p.v. door elkaar tussen zoekveld en filters — toegepast op Planning, Klanten, Toegang en Modellenbank toolbars.
+
+### 1.9.16 - Healthcheck + foutenlogboek
+- **Status-scherm**: nieuwe `api/health.php` (alleen beheerder) geeft een statusoverzicht — DB bereikbaarheid + versie, migratiestatus (schema vs. beschikbare migraties), `CREDENTIALS_KEY` geldig, `APP_DEBUG`-status, fouten 24u/7d + 10 recente uit `app_log`, actieve sessies, laatste audit-activiteit.
+- **Foutenlogboek**: migratie `024_app_log.sql` voegt `app_log` toe; `api/log.php` krijgt `logAppError()` (INSERT met fallback, daarna altijd `error_log`). Alle API-endpoint-catches en de centrale handlers in `api/apiRequest.php` (JSON/Throwable) loggen nu naar `app_log`.
+- **Frontend**: Status-knop in de header (alleen zichtbaar voor beheerders), Status-modal met statuskaarten, migratiewaarschuwing en recente-fouten-tabel (`assets/health.ts`, `index.html`, `app.ts`, `auth.ts`).
+- **Tests**: `scripts/api-integration.php` uitgebreid met health-sectie (401 anon, 403 medewerker, 200 admin + datashape) → totaal 104 checks.
+
+### 1.9.17 - CLI-migratierunner + deploy-pipeline template
+- **CLI-migratierunner** `scripts/migrate.php`: idempotent, werkt zonder webserver. Opties `--dry-run` (alleen tonen), `--backup` (mysqldump buiten webroot via temp `.cnf`), `--env=<pad>` en `--backup-dir`. Exit-code 0 = niets pending / alles gelukt, 1 = fout. Duidelijke melding bij ontbrekende `db_version` (eerst install.php/schema.sql).
+- **Deploy-pipeline template** `.github/workflows/deploy.yml`: bouwt de frontend, installeert Composer-runtime-deps en maakt een tarball (incl. `vendor/`, exclusief `.env`/tests). Via SSH worden de bestanden geplaatst en draait daarna automatisch `php scripts/migrate.php --backup` op de server. Gekoppeld aan `workflow_dispatch`; secrets `DEPLOY_HOST`/`DEPLOY_USER`/`DEPLOY_PORT`/`DEPLOY_PATH`/`DEPLOY_SSH_KEY` bepalen het target (nog niet geconfigureerd).
+- **Lokaal getest**: v23 → v24 met back-up (exit 0), opnieuw draaien → "up-to-date", lege DB → foutmelding + exit 1.
+- **Documentatie**: README en PLAN aangevuld met deploy-richtlijnen en de keuze SSH-route vs. kantoor-LAN.

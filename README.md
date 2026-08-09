@@ -18,6 +18,8 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
 - **Web Updater** — `update.php` voor schema-migraties met backup vooraf
+- **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline)
+- **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d, actieve sessies; fouten worden centraal gelogd in `app_log`
 
 > Backups worden buiten de webroot opgeslagen om directe HTTP-toegang te voorkomen.
 
@@ -209,10 +211,12 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (154)
+npm test          # Vitest unit tests (156)
 npm run test:e2e  # Playwright E2E tests (50)
+php scripts/api-integration.php   # HTTP-integratietests (104 checks, echte MySQL)
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump
+php scripts/migrate.php --dry-run  # migratiestatus checken / migraties draaien
 ```
 
 ### Lokale E2E-stabiliteit (localhost)

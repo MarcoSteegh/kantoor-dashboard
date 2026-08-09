@@ -16,6 +16,7 @@ httpsopncd.*
 
 # Environment
 .env
+.env.docker
 
 # Leftovers / generated
 cookies.txt

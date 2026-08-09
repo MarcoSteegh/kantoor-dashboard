@@ -20,17 +20,18 @@ let lastNotificationHash = '';
 
 function showNotificationBadge(notifications: Notification[]): void {
   const total = notifications.reduce((s, n) => s + n.count, 0);
+  const trigger = document.getElementById('user-dropdown-trigger');
   let badge = document.getElementById('notification-badge');
   if (!badge) {
     badge = document.createElement('span');
     badge.id = 'notification-badge';
     badge.style.cssText = 'position:absolute;top:-4px;right:-4px;background:var(--color-danger,#e53e3e);color:#fff;border-radius:50%;min-width:18px;height:18px;font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:600;z-index:100;pointer-events:none;padding:0 4px';
-    const trigger = document.getElementById('user-dropdown-trigger');
     if (trigger) {
       trigger.style.position = 'relative';
       trigger.appendChild(badge);
     }
   }
+  if (trigger) trigger.classList.toggle('has-badge', total > 0);
   if (total > 0) {
     badge.textContent = String(total);
     badge.style.display = 'flex';

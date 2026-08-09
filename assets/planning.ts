@@ -514,12 +514,14 @@ function renderBatchTypeRows() {
 
     container.innerHTML = '';
     for (const [key, cfg] of Object.entries(PLANNING_TYPE_CFG)) {
-        const row = document.createElement('label');
+        const row = document.createElement('div');
         row.className = 'batch-type-row';
         row.innerHTML = `
-            <span>${escapeText(cfg.label)}</span>
+            <label class="batch-type-checkbox">
+                <input type="checkbox" data-type-key="${key}" ${defaults.includes(key) ? 'checked' : ''}>
+                <span>${escapeText(cfg.label)}</span>
+            </label>
             <input type="date" data-type-deadline="${key}" value="${batchDeadlineFor(year, key)}" aria-label="Deadline ${escapeText(cfg.label)}">
-            <input type="checkbox" data-type-key="${key}" ${defaults.includes(key) ? 'checked' : ''}>
         `;
         container.appendChild(row);
     }

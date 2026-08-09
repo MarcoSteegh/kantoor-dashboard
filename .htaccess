@@ -1,5 +1,6 @@
 # Bescherm gevoelige bestanden tegen directe HTTP-toegang
-<FilesMatch "\.(env|bak|sql|log)$">
+# (dekken ook varianten als .env.docker en .env.production af)
+<FilesMatch "\.env(\.|$)|\.(bak|sql|log)$">
     Require all denied
 </FilesMatch>
 

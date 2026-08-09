@@ -100,7 +100,7 @@ export class KcKanbanBoard extends LitElement {
         <div class="card-meta"><strong>Deadline:</strong> ${due.formattedDeadline || 'geen datum'} ${due.message ? html`- ${due.message}` : ''}</div>
         <div class="card-meta"><strong>Notitie:</strong> ${meta.note || 'geen'}</div>
         <div class="card-actions">
-          <select class="card-status-select" data-task-id="${t.id}" @change=${(e: Event) => this._onStatusChange(e, t)}>
+          <select class="card-status-select" data-task-id="${t.id}" aria-label="Status van ${meta.client || t.title}" @change=${(e: Event) => this._onStatusChange(e, t)}>
             ${STATUSES.map(s => html`<option value="${s}" ?selected=${s === t.status}>${s}</option>`)}
           </select>
           <button class="btn-sm" data-on="edit-task" data-id="${t.id}">Bewerken</button>

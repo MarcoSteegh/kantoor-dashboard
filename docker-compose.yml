@@ -1,0 +1,74 @@
+# Kantoor-Dashboard — Docker-dev-omgeving
+#
+# Services:
+#   php    Apache + PHP 8.2, docroot /var/www/html  → app op /kantoor-dashboard/
+#   mysql  MySQL 8.0 (data in named volume)
+#   vite   Vite dev-server met HMR; proxied /kantoor-dashboard/api naar php
+#
+# Gebruik: docker compose up --build
+#   Frontend (dev, hot reload): http://localhost:5173/kantoor-dashboard/
+#   Apache/API:                 http://localhost:8080/kantoor-dashboard/
+#   MySQL (hostpoort i.v.m. XAMPP op 3306): 3307
+#
+# Dev-aanmelding na eerste start: admin / AdminDocker1234!
+# (overschrijfbaar via ADMIN_NAME / ADMIN_PASS, DB via DB_PASS)
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: kantoor_dashboard
+      MYSQL_USER: kantoor
+      MYSQL_PASSWORD: kantoor_dev
+      MYSQL_ROOT_PASSWORD: kantoor_root
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pkantoor_root"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  php:
+    build: ./docker/php
+    restart: unless-stopped
+    environment:
+      KANTOOR_ENV_FILE: /var/www/html/kantoor-dashboard/.env.docker
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: kantoor_dashboard
+      DB_USER: kantoor
+      DB_PASS: kantoor_dev
+      ADMIN_NAME: admin
+      ADMIN_PASS: AdminDocker1234!
+    volumes:
+      - .:/var/www/html/kantoor-dashboard
+      - php_vendor:/var/www/html/kantoor-dashboard/vendor
+    ports:
+      - "8080:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  vite:
+    image: node:22-alpine
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      VITE_API_TARGET: http://php
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - php
+
+volumes:
+  mysql_data:
+  php_vendor:
+  node_modules:
