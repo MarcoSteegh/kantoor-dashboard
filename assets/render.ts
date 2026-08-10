@@ -9,6 +9,12 @@ import './components/audit-log.ts';
 export function showNotice(message: string, type: string = 'info'): void {
   const container = byId<HTMLDivElement>('toast-container');
   if (!container) return;
+  // Voorkom dubbele meldingen: checkDeadlines() bij inloggen + de SSE-
+  // notificatie bij het verbinden tonen dezelfde tekst. Verwijder een
+  // bestaande toast met dezelfde boodschap en toon deze opnieuw (timer reset).
+  for (const existing of Array.from(container.children)) {
+    if (existing.textContent === message) existing.remove();
+  }
   const toast = document.createElement('div');
   toast.className = 'toast' + (type === 'error' ? ' toast-error' : type === 'success' ? ' toast-success' : '');
   toast.textContent = message;

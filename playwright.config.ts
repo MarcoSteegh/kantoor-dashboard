@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 30_000,
   retries: 1,
   use: {
-    baseURL: 'http://localhost:5173/kantoor-dashboard/',
+    baseURL: 'http://localhost:5174/kantoor-dashboard/',
     headless: true,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
@@ -14,9 +14,9 @@ export default defineConfig({
     { name: 'chromium', use: { browserName: 'chromium' } },
   ],
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173/kantoor-dashboard/',
+    command: 'node scripts/e2e-server.cjs',
+    url: 'http://localhost:5174/kantoor-dashboard/',
     reuseExistingServer: true,
-    timeout: 30_000,
+    timeout: 60_000,
   },
 });

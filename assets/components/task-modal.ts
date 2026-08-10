@@ -190,9 +190,9 @@ export class KcTaskModal extends LitElement {
 
     try {
       await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`, data);
-      const { refreshAll } = await import('../app.ts');
-      await refreshAll();
       this.close();
+      const { refreshAll } = await import('../app.ts');
+      void refreshAll();
     } catch (e) {
       window.showNotice(`Fout bij opslaan: ${(e as Error).message}`, 'error');
     } finally {
@@ -206,9 +206,9 @@ export class KcTaskModal extends LitElement {
 
     try {
       await apiRequest('DELETE', `${API_BASE}/api/tasks.php?id=${id}`);
-      const { refreshAll } = await import('../app.ts');
-      await refreshAll();
       this.close();
+      const { refreshAll } = await import('../app.ts');
+      void refreshAll();
     } catch (e) {
       window.showNotice(`Fout bij verwijderen: ${(e as Error).message}`, 'error');
     }

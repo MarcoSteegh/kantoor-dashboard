@@ -62,7 +62,7 @@ test.describe('Dossier CRUD', () => {
     await page.click('[data-on="save-task"]');
 
     await expect(modal).toBeHidden({ timeout: 10_000 });
-    await expect(page.locator('#kanban-columns')).toContainText(createdTaskTitle);
+    await expect(page.locator('#kanban-columns')).toContainText(createdTaskTitle, { timeout: 10_000 });
   });
 
   test('taak bewerken', async ({ page }) => {
@@ -84,7 +84,7 @@ test.describe('Dossier CRUD', () => {
 
     // Zoek de E2E-taak en bewerk die
     const e2eCard = page.locator('#kanban-columns .card').filter({ hasText: createdTaskTitle }).first();
-    await expect(e2eCard).toBeVisible({ timeout: 5_000 });
+    await expect(e2eCard).toBeVisible({ timeout: 10_000 });
     await e2eCard.locator('[data-on="edit-task"]').click();
     await expect(modal).toBeVisible();
 
@@ -114,7 +114,7 @@ test.describe('Dossier CRUD', () => {
 
     // Verwijder alleen de E2E-taak
     const e2eCard = page.locator('#kanban-columns .card').filter({ hasText: createdTaskTitle }).first();
-    await expect(e2eCard).toBeVisible({ timeout: 5_000 });
+    await expect(e2eCard).toBeVisible({ timeout: 10_000 });
 
     await e2eCard.locator('[data-on="delete-task"]').click();
 
@@ -143,11 +143,11 @@ test.describe('Dossier CRUD', () => {
     await page.click('[data-on="save-task"]');
     await expect(modal).toBeHidden({ timeout: 10_000 });
 
-    const initialCount = await page.locator('#kanban-columns .card').count();
-
     // Annuleer verwijdering
     const e2eCard = page.locator('#kanban-columns .card').filter({ hasText: createdTaskTitle }).first();
-    await expect(e2eCard).toBeVisible({ timeout: 5_000 });
+    await expect(e2eCard).toBeVisible({ timeout: 10_000 });
+
+    const initialCount = await page.locator('#kanban-columns .card').count();
 
     await e2eCard.locator('[data-on="delete-task"]').click();
 

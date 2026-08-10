@@ -1,6 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 
-export const BASE_URL = 'http://localhost:5173/kantoor-dashboard/';
+export const BASE_URL = 'http://localhost:5174/kantoor-dashboard/';
 
 export async function waitForAppReady(page: Page) {
   // De login-modal is statisch display:flex in de HTML, dus "modal zichtbaar" is géén signaal dat
@@ -12,7 +12,9 @@ export async function waitForAppReady(page: Page) {
   }, { timeout: 10_000 });
 }
 
-export async function login(page: Page, name = 'marco', password = 'Vincent06042005!') {
+// E2E draait tegen de TEST-database (kantoor_dashboard_test) via de eigen
+// Vite/PHP-testserver (scripts/e2e-server.cjs) — nooit tegen de live-DB.
+export async function login(page: Page, name = 'admin', password = 'AdminTest1234!') {
   // SSE blokkeren: anders her-rendert refreshAll (SSE tasks_updated/planning_updated van andere tests)
   // lijsten midden in een interactie -> losgekoppelde elementen / modals die blijven hangen.
   await page.route('**/api/sse.php*', route => route.abort());

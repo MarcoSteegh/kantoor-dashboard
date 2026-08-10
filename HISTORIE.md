@@ -402,3 +402,9 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Opschoning**: `app_log` opgenomen in `cleanupOldRecords()` (90 dagen bewaartermijn, zoals de rest van het logboek).
 - **Actieve sessies kloppend**: de teller "Actieve sessies" groeide op localhost oneindig — elke inlogbeurt voegde een `active_sessions`-rij toe en de opruimstap werd voor localhost overgeslagen (1279 rijen, waarvan 1278 verlopen). Migratie `027_active_sessions_last_activity.sql` voegt `last_activity` toe; `getSessionUser()` registreert nu per request een hartslag, verlopen sessies (> 8 uur) worden bij inloggen opgeruimd (`pruneStaleUserSessions()`), en de Status-teller telt alleen sessies die binnen 8 uur zijn gezien.
 - **Tests**: integratiesectie "Fouten markeren" — maakt via een ongeldige-JSON-request een `app_log`-regel aan, markeert als opgelost (200 admin, status-badge zichtbaar), heropent, en controleert 403/401 voor niet-beheerders.
+
+### 1.9.20 - Dubbele deadline-melding + E2E voor Status
+- **Probleem**: "1 taak verlopen!" verscheen twee keer bij inloggen. `checkDeadlines()` toont de melding bij login én de SSE-verbinding stuurt direct daarna dezelfde notificatie (de server deed de eerste deadline-check op `$lastDeadlineCheck = 0` direct bij verbinden).
+- **Oplossing**: `showNotice()` de-dupliceert identieke toasts — een bestaande toast met dezelfde boodschap wordt vervangen (en de timer gereset) i.p.v. er een tweede naast te zetten. Dit dekt ook andere broncombinaties af.
+- **504 in F12**: dev-only artefact van de Vite-proxy ("Outdated Request" tijdens dependency-optimalisatie); treedt niet op in productie (dist).
+- **Tests**: nieuwe E2E-suite `e2e/status.spec.ts` (4 tests) — Status-modal-inhoud, actieve-sessies-teller ≥ 1 na login, modulebezoeken stijgen na tab-wissel, en fouten opgelost-markeren/filteren/heropenen via de UI (seed via ongeldige JSON, id via health-API opgezocht). Aangevuld met unit-tests voor de toast-de-duplicatie.

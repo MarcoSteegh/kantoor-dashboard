@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { login, waitForDashboard, BASE_URL } from './fixtures';
 
 test.describe('Edge Cases — Lege states', () => {
@@ -60,6 +60,25 @@ test.describe('Edge Cases — Netwerkfouten', () => {
     await waitForDashboard(page);
   });
 
+  // Wacht tot de klant-select gevuld is (async geladen). Als de modal eerder
+  // opent dan dat de klantlijst binnen is, blijft de select leeg tot heropenen;
+  // daarom sluiten+heropenen tot de opties er zijn (anders fikt selectOption
+  // op de test-timeout).
+  async function waitForClientOptions(page: Page, selector: string, reopenTrigger: string) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const ready = await page.evaluate(
+        (sel) => (document.querySelector(sel)?.options?.length ?? 0) > 1,
+        selector,
+      );
+      if (ready) return;
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(150);
+      await page.click(reopenTrigger);
+      await page.waitForTimeout(300);
+    }
+    throw new Error(`Klant-select ${selector} bleef leeg na meerdere pogingen.`);
+  }
+
   test('API fout bij laden dossiers toont geen crash', async ({ page }) => {
     await page.route('**/api/tasks.php', route => route.abort('failed'));
 
@@ -102,6 +121,7 @@ test.describe('Edge Cases — Netwerkfouten', () => {
     await page.click('[data-on="new-dossier"]');
     await page.waitForSelector('#task-modal', { state: 'visible' });
 
+    await waitForClientOptions(page, '#dossier-client', '[data-on="new-dossier"]');
     await page.selectOption('#dossier-client', { index: 1 });
     await page.fill('#task-title', 'Test taak voor fout');
     await page.fill('#task-deadline', '2026-12-31');
@@ -126,6 +146,7 @@ test.describe('Edge Cases — Netwerkfouten', () => {
     await page.click('[data-on="add-planning"]');
     await page.waitForSelector('#planning-modal', { state: 'visible' });
 
+    await waitForClientOptions(page, '#planning-client', '[data-on="add-planning"]');
     await page.selectOption('#planning-client', { index: 1 });
     await page.fill('#planning-deadline', '2026-12-31');
     await page.click('[data-on="save-planning"]');
@@ -205,7 +226,7 @@ test.describe('Edge Cases — Langzame connectie', () => {
     await page.goto(BASE_URL);
     await page.waitForSelector('#login-modal', { state: 'visible', timeout: 10_000 });
 
-    await page.route('**/api/auth.php', async route => {
+    await page.route('**/api/login.php', async route => {
       await new Promise(r => setTimeout(r, 5000));
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Fout' }) });
     });
@@ -214,8 +235,7 @@ test.describe('Edge Cases — Langzame connectie', () => {
     await page.fill('#login-password', 'fout');
     await page.click('#login-btn');
 
-    await page.waitForTimeout(6000);
     await expect(page.locator('#login-modal')).toBeVisible();
-    await expect(page.locator('#login-error')).toBeVisible();
+    await expect(page.locator('#login-error')).toBeVisible({ timeout: 10_000 });
   });
 });

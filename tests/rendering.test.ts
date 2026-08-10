@@ -133,6 +133,22 @@ describe('showNotice', () => {
     expect(container.children.length).toBe(0);
     vi.useRealTimers();
   });
+
+  it('dedupeert identieke toasts (bijv. verlopen-melding bij login + SSE)', () => {
+    showNotice('1 taak verlopen!', 'error');
+    showNotice('1 taak verlopen!', 'error');
+    const container = document.getElementById('toast-container');
+    expect(container.children.length).toBe(1);
+    expect(container.children[0].textContent).toBe('1 taak verlopen!');
+    expect(container.children[0].classList.contains('toast-error')).toBe(true);
+  });
+
+  it('laat verschillende boodschappen naast elkaar staan', () => {
+    showNotice('Eén', 'info');
+    showNotice('Twee', 'error');
+    const container = document.getElementById('toast-container');
+    expect(container.children.length).toBe(2);
+  });
 });
 
 describe('askConfirm / resolveConfirm', () => {

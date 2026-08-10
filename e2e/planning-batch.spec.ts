@@ -56,8 +56,13 @@ test.describe('Planning bulkgeneratie', () => {
       }
     }
 
+    // Match alleen de batch-create (niet de debounced batch-preview), zodat
+    // body.data.ids altijd de aangemaakte items bevat en de afterEach kan
+    // opruimen.
     const responsePromise = page.waitForResponse(resp =>
-      resp.url().includes('/api/planning.php') && resp.request().method() === 'POST'
+      resp.url().includes('/api/planning.php') &&
+      resp.request().method() === 'POST' &&
+      (resp.request().postData() || '').includes('batch_create')
     );
     await page.click('[data-on="save-planning-batch"]');
     const response = await responsePromise;
