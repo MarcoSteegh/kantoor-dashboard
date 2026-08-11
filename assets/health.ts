@@ -55,6 +55,13 @@ interface RequestSummary {
   slowest: RequestSlowestRow[];
 }
 
+interface HealthAlert {
+  severity: 'warning' | 'critical';
+  code: string;
+  title: string;
+  detail: string;
+}
+
 interface HealthData {
   version: string;
   php_version: string;
@@ -72,6 +79,7 @@ interface HealthData {
   last_activity: string | null;
   usage: UsageSummary;
   requests: RequestSummary;
+  alerts: HealthAlert[];
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -97,6 +105,20 @@ function badge(ok: boolean, label: string): string {
 function formatDuration(ms: number): string {
   if (ms >= 1000) return (ms / 1000).toFixed(1).replace('.', ',') + ' s';
   return String(ms) + ' ms';
+}
+
+function renderAlerts(alerts: HealthAlert[]): string {
+  if (!alerts.length) {
+    return '<div class="health-alerts"><div class="health-alert ok">Geen waarschuwingen.</div></div>';
+  }
+  const rows = alerts.map(a => {
+    const label = a.severity === 'critical' ? 'Kritiek' : 'Waarschuwing';
+    return `<div class="health-alert ${a.severity}" role="alert">
+      <div class="health-alert-head"><span class="badge" style="background:${a.severity === 'critical' ? 'var(--error)' : 'var(--warning)'}">${label}</span><strong>${escapeText(a.title)}</strong></div>
+      <div class="health-alert-detail">${escapeText(a.detail)}</div>
+    </div>`;
+  }).join('');
+  return `<div class="health-alerts">${rows}</div>`;
 }
 
 function formatEndpoint(path: string): string {
@@ -206,6 +228,7 @@ function renderHealth(h: HealthData): void {
     : '<tr><td colspan="4" class="health-empty">Geen verzoeken om te tonen.</td></tr>';
 
   container.innerHTML = `
+    ${renderAlerts(h.alerts ?? [])}
     <div class="summary-grid">
       <div class="metric"><span>Fouten (24u)</span><strong>${h.errors.last_24h}</strong></div>
       <div class="metric"><span>Fouten (7d)</span><strong>${h.errors.last_7d}</strong></div>

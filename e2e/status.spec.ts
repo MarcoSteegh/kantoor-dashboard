@@ -48,6 +48,29 @@ test.describe('Status (healthcheck)', () => {
     await expect(page.locator('#health-modal')).toBeHidden();
   });
 
+  test('drempel-alerting-sectie rendert en is consistent met de API', async ({ page }) => {
+    // API-contract: alerts-array aanwezig.
+    const health = await (await page.request.get(BASE_URL + 'api/health.php')).json();
+    const alerts: unknown[] = health?.data?.alerts ?? null;
+    expect(Array.isArray(alerts)).toBe(true);
+
+    await openHealth(page);
+    const container = page.locator('.health-alerts');
+    await expect(container).toBeVisible();
+
+    // Tolerantie: gezonde omgeving toont "Geen waarschuwingen.", anders
+    // kaarten met severity/code/title/detail (ook in de DOM aanwezig).
+    if (alerts!.length === 0) {
+      await expect(container).toHaveText(/Geen waarschuwingen\./);
+    } else {
+      await expect(container.locator('.health-alert').first()).toBeVisible();
+      for (const alert of alerts! as { code: string; title: string; detail: string }[]) {
+        await expect(container.locator('.health-alert', { hasText: alert.title })).toBeVisible();
+      }
+    }
+    await closeHealth(page);
+  });
+
   test('actieve sessies teller is na inloggen minimaal 1', async ({ page }) => {
     await openHealth(page);
     expect(await metricValue(page, 'Actieve sessies')).toBeGreaterThanOrEqual(1);

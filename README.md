@@ -20,7 +20,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
 - **Web Updater** — `update.php` voor schema-migraties met backup vooraf
 - **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline)
-- **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker; fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
+- **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker, request-timing (totaal/per-endpoint); drempel-alerting toont waarschuwingen/kritieke meldingen bovenaan (trage response-tijden, veel fouten, openstaande migraties, `APP_DEBUG`, DB/CREDENTIALS_KEY-problemen); fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
 
 > Backups worden buiten de webroot opgeslagen om directe HTTP-toegang te voorkomen.
 
@@ -213,9 +213,10 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (156)
-npm run test:e2e  # Playwright E2E tests (50)
-php scripts/api-integration.php   # HTTP-integratietests (104 checks, echte MySQL)
+npm test          # Vitest unit tests (172)
+npm run test:e2e  # Playwright E2E tests (58)
+php scripts/api-integration.php   # HTTP-integratietests (163 checks, echte MySQL)
+php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump
 php scripts/migrate.php --dry-run  # migratiestatus checken / migraties draaien

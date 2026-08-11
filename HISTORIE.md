@@ -177,13 +177,13 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 156 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
-- 104 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck)
-- 50 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases)
+- 172 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
+- 163 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts)
+- 58 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting)
 - TypeScript strict mode — 0 fouten
 
 ### Monitoring & Deploy
-- Status-scherm (`api/health.php` + Status-knop in de header, alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies
+- Status-scherm (`api/health.php` + Status-knop in de header, alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies, request-timing + drempel-alerting (`api/health-alerts.php`)
 - Foutenlogboek `app_log` (migratie 024): `logAppError()` op centrale API-catches en alle endpoint-foutpaden, met fallback naar `error_log`
 - CLI-migratierunner `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes
 - Deploy-pipeline template `.github/workflows/deploy.yml`: build → tarball (incl. vendor, excl. `.env`) → SSH → `migrate.php --backup`
@@ -195,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.1 — Augustus 2026
+1.10.2 — Augustus 2026
 
 ## Eerdere fases
 
@@ -425,6 +425,17 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **E2E**: `e2e/totp.ts` (TOTP-generator voor tests), `e2e/login.spec.ts` uitgebreid met MFA-login en enroll-flow (unieke testbeheerders + cleanup).
 - **Bugs opgelost in deze fase**: CSP blokkeerde de inline `onsubmit="return false"` (index.html) — form-submit wordt nu via `e.preventDefault()` in de click-delegatie van `assets/app.ts` onderschept; de frontend las `data.enabled` i.p.v. de geneste `data`-wrapper van `ok()` → de instellingen-modal toonde "niet ingeschakeld" ondanks `totp_enabled=1`.
 - **Tests**: 169 Vitest-tests + 57 Playwright-e2e-tests groen.
+
+### 1.10.2 - Drempel-alerting in het Status-scherm
+- **Backend** `api/health-alerts.php`: nieuwe gedeelde module die op basis van de health-data alerts berekent (constantes in dezelfde file, geen DB-afhankelijkheid → eenvoudig unit-testbaar):
+  - Kritiek: database niet bereikbaar, `CREDENTIALS_KEY` ontbreekt
+  - Waarschuwing: `APP_DEBUG` aan, openstaande migraties, gemiddelde response-tijd ≥ 1000 ms, traagste verzoek ≥ 5000 ms, per-endpoint gemiddelde ≥ 1000 ms, ≥ 5 openstaande fouten in 24u
+- **API** `api/health.php`: levert de berekende `alerts`-array mee (severity `warning`/`critical` + code/title/detail); geen nieuwe tabel of migratie nodig.
+- **Frontend** `assets/health.ts`: alerts-sectie bovenaan de Status-modal — kritieke meldingen rood, waarschuwingen amber, bij een gezonde omgeving "Geen waarschuwingen."; styling in `assets/style.css` (`.health-alerts`/`.health-alert`).
+- **Tests**:
+  - Nieuw `scripts/test_health_alerts.php`: unit-tests voor alle drempels + alert-vorm (12 checks, exit-code zoals `test_totp.php`)
+  - `scripts/api-integration.php` uitgebreid met alerts-shape-checks → totaal 163 checks
+  - `e2e/status.spec.ts`: nieuwe test dat de alert-sectie rendert en consistent is met de API → totaal 58 e2e-tests
 
 ### 1.10.1 - Datumweergave altijd Europees (dd-mm-jjjj)
 - **Probleem**: een aantal datumaanduidingen toonde nog het ISO/Amerikaanse formaat (`jjjj-mm-dd` of `jjjj-mm-dd uu:mm:ss`) in plaats van het Nederlandse dd-mm-jjjj.

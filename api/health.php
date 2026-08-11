@@ -10,6 +10,7 @@ require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/crypto.php';
 require_once __DIR__ . '/usage-summary.php';
 require_once __DIR__ . '/request-summary.php';
+require_once __DIR__ . '/health-alerts.php';
 
 handleApiRequest(function($method) {
     if ($method !== 'GET') return error('Methode niet toegestaan.');
@@ -78,7 +79,7 @@ handleApiRequest(function($method) {
         // tabel ontbreekt op oude database
     }
 
-    return ok([
+    $health = [
         'version' => APP_VERSION,
         'php_version' => PHP_VERSION,
         'debug' => APP_DEBUG,
@@ -99,5 +100,7 @@ handleApiRequest(function($method) {
         'last_activity' => $lastActivity,
         'usage' => usageSummary($pdo, 7),
         'requests' => requestSummary($pdo, 1),
-    ]);
+    ];
+    $health['alerts'] = healthAlerts($health);
+    return ok($health);
 });

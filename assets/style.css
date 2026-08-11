@@ -417,6 +417,21 @@ kc-clients-list, kc-planning-list { display: block; }
   font-size: var(--font-base);
 }
 .health-warn { margin-top: var(--space-md); }
+/* Drempel-alerting: waarschuwingen/kritieke meldingen bovenaan het Status-scherm */
+.health-alerts { display: flex; flex-direction: column; gap: var(--space-sm); margin-bottom: var(--space-lg); }
+.health-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  font-size: var(--font-base);
+}
+.health-alert.warning { background: color-mix(in srgb, var(--warning, #aa7814) 12%, transparent); border: 1px solid var(--warning, #aa7814); }
+.health-alert.critical { background: color-mix(in srgb, var(--error, #b71c1c) 12%, transparent); border: 1px solid var(--error, #b71c1c); }
+.health-alert.ok { color: var(--muted); padding: var(--space-xs) var(--space-md); }
+.health-alert-head { display: flex; align-items: center; gap: 0.5rem; }
+.health-alert-detail { color: var(--muted); font-size: var(--font-sm); }
 /* Gereserveerde scrollbar-ruimte: inhoud verschuift niet bij verschijnen van
    de scrollbar en de scrollbar zit niet tegen de inhoud aan. */
 #health-content { scrollbar-gutter: stable; }

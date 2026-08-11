@@ -638,6 +638,12 @@ function runTests(string $baseUrl): int {
     $t->ok('health request-avg is getal', is_int($r['json']['data']['requests']['avg_duration_ms'] ?? null));
     $t->ok('health request-by_endpoint is array', is_array($r['json']['data']['requests']['by_endpoint'] ?? null));
     $t->ok('health request-slowest is array', is_array($r['json']['data']['requests']['slowest'] ?? null));
+    $t->ok('health alerts is array', is_array($r['json']['data']['alerts'] ?? null));
+    foreach ($r['json']['data']['alerts'] ?? [] as $alert) {
+        $t->ok('health alert heeft severity', in_array($alert['severity'] ?? '', ['warning', 'critical'], true));
+        $t->ok('health alert heeft code/title/detail',
+            ($alert['code'] ?? '') !== '' && ($alert['title'] ?? '') !== '' && ($alert['detail'] ?? '') !== '');
+    }
 
     // ---------- Usage metrics ----------
     $t->section('Usage metrics');
