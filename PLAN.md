@@ -117,6 +117,9 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - 🟡 **Alerting op falende back-ups** + periodieke restore-test
 - 🟡 **Productieserver-harden**: `APP_DEBUG` uit, HTTPS, correcte `TRUSTED_PROXY_IPS`
 
+### Efficiëntie & rapportage
+- 🟡 **Agenda-export (.ics) van planning-deadlines per medewerker**: knop "Agenda (.ics)" in de Planning-toolbar naast "Export"; bouwt client-side (zoals de CSV-export in `assets/export.ts`) een RFC 5545-bestand uit de huidige (gefilterde) weergave — medewerker-filter maakt het vanzelf "per medewerker". All-day events (`DTSTART;VALUE=DATE`), stabiele UID `planning-{id}@fisc-account.nl`, `SUMMARY` = type + klantnaam, `DESCRIPTION` = notities, `STATUS` afgeleid van planningstatus (concept/wacht → TENTATIVE, gereed → CANCELLED), CRLF/UTF-8, escaping van `, ; \` en newlines. Tests: Vitest-unit-test voor de ICS-bouwer + Playwright-downloadcheck. Later, apart punt: webcal-tokenfeed (per medewerker geheime URL) zodra de server publiek bereikbaar is.
+
 ### Kwaliteit & testdekking
 - ✅ E2E-suite uitgebreid voor recente flows: `e2e/status.spec.ts` (5 tests) dekt gebruiksstatistieken (modulebezoeken stijgen na tab-wissel), fouten-opgelost-markeren (markeren/filteren/heropenen), de actieve-sessies-teller én de drempel-alerting-sectie
 - ✅ Status-scherm verder uitgebouwd met drempel-alerting (1.10.2): `api/health-alerts.php` berekent alerts op response-tijden (avg ≥ 1000 ms, max ≥ 5000 ms, per-endpoint avg ≥ 1000 ms), foutentelling (≥ 5 in 24u), omgevings- en kritieke zaken (DB down, `CREDENTIALS_KEY` ontbreekt, `APP_DEBUG`, openstaande migraties); `api/health.php` levert `alerts` mee, het Status-scherm toont ze bovenaan in de modal
