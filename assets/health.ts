@@ -1,6 +1,6 @@
 import { API_BASE } from './config.ts';
 import { store } from './store.ts';
-import { escapeText } from './utils.ts';
+import { escapeText, formatDateTimeNL } from './utils.ts';
 import { showModal, hideModal } from './modal.ts';
 import { byId } from './dom.ts';
 import { apiRequest } from './api.ts';
@@ -115,7 +115,7 @@ function errorRow(e: HealthErrorRow): string {
   const action = resolved
     ? `<button type="button" class="btn-sm" data-error-action="reopen" data-id="${e.id}" title="Opnieuw openen">Heropen</button>`
     : `<button type="button" class="btn-sm" data-error-action="resolve" data-id="${e.id}">Markeer opgelost</button>`;
-  const date = e.created_at.length >= 16 ? e.created_at.slice(0, 16) : e.created_at;
+  const date = formatDateTimeNL(e.created_at);
   return `<tr data-error-id="${e.id}" data-resolved="${resolved ? '1' : '0'}"${resolved ? ' class="health-resolved"' : ''}>`
     + `<td>${escapeText(date)}</td>`
     + `<td>${escapeText(e.context ?? '-')}</td>`
@@ -221,7 +221,7 @@ function renderHealth(h: HealthData): void {
           <dt>Database</dt><dd>${badge(h.db.ok, h.db.ok ? 'bereikbaar' : 'niet bereikbaar')}</dd>
           <dt>Migraties</dt><dd>${badge(h.db.up_to_date, h.db.up_to_date ? 'up-to-date' : 'in behandeling')} <span style="color:var(--muted)">${h.db.schema_version}/${h.db.expected_version}</span></dd>
           <dt>Credentials-key</dt><dd>${badge(h.credential_key_set, h.credential_key_set ? 'ingesteld' : 'ontbreekt')}</dd>
-          <dt>Laatste activiteit</dt><dd>${escapeText(h.last_activity ?? 'onbekend')}</dd>
+          <dt>Laatste activiteit</dt><dd>${escapeText(formatDateTimeNL(h.last_activity ?? null) === 'geen datum' ? 'onbekend' : formatDateTimeNL(h.last_activity ?? null))}</dd>
         </dl>
         ${envWarn}
       </div>

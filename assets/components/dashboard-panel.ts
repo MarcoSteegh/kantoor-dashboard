@@ -1,7 +1,7 @@
 import { LitElement, html } from 'lit';
 import { store } from '../store.ts';
 import type { Task, Client } from '../store.ts';
-import { escapeText } from '../utils.ts';
+import { escapeText, formatDateNL } from '../utils.ts';
 
 interface BirthdayGroup {
   date: Date;
@@ -214,7 +214,7 @@ export class DashboardPanel extends LitElement {
       <div class="task-row">
         <span class="task-status ${statusCls}"></span>
         <span class="task-title">${escapeText(t.title)}</span>
-        <span class="task-deadline ${isOverdue ? 'overdue' : ''}">${t.deadline || '—'}</span>
+        <span class="task-deadline ${isOverdue ? 'overdue' : ''}">${t.deadline ? formatDateNL(t.deadline) : '—'}</span>
       </div>
     `;
   }

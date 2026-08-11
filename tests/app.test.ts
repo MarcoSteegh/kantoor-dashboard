@@ -12,7 +12,7 @@ vi.mock('../assets/config.ts', () => ({
   configReady: Promise.resolve(),
 }));
 
-import { escapeText, formatDateNL, parseDateOnly, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, inferTypeFromText, inferLegacyMeta, normalizeSearchText, getSortedUsers } from '../assets/utils.ts';
+import { escapeText, formatDateNL, formatDateTimeNL, parseDateOnly, getDueMeta, normalizeMeta, parseTaskMeta, encodeTaskNotes, inferTypeFromText, inferLegacyMeta, normalizeSearchText, getSortedUsers } from '../assets/utils.ts';
 import { hydrateTask } from '../assets/hydrate.ts';
 import { store } from '../assets/store.ts';
 
@@ -43,6 +43,21 @@ describe('formatDateNL', () => {
   it('returns placeholder for empty input', () => {
     expect(formatDateNL('')).toBe('geen datum');
     expect(formatDateNL(null)).toBe('geen datum');
+  });
+});
+
+describe('formatDateTimeNL', () => {
+  it('formats YYYY-MM-DD HH:MM:SS to DD-MM-YYYY HH:MM', () => {
+    expect(formatDateTimeNL('2026-08-11 21:06:05')).toBe('11-08-2026 21:06');
+  });
+
+  it('formats date-only input to DD-MM-YYYY', () => {
+    expect(formatDateTimeNL('2026-06-27')).toBe('27-06-2026');
+  });
+
+  it('returns placeholder for empty input', () => {
+    expect(formatDateTimeNL('')).toBe('geen datum');
+    expect(formatDateTimeNL(undefined)).toBe('geen datum');
   });
 });
 

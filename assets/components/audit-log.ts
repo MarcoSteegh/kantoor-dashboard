@@ -1,4 +1,5 @@
 import { LitElement, html } from 'lit';
+import { formatDateTimeNL } from '../utils.ts';
 
 export class KcAuditLog extends LitElement {
   static properties = {
@@ -44,7 +45,7 @@ export class KcAuditLog extends LitElement {
         <tbody>
           ${this.rows.map(r => html`
             <tr>
-              <td>${r.created_at}</td>
+              <td>${formatDateTimeNL(r.created_at)}</td>
               <td>${r.user_name ?? '-'}</td>
               <td>${r.action}</td>
               <td>${r.entity_type}</td>

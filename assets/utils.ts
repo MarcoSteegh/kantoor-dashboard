@@ -15,6 +15,16 @@ export function formatDateNL(dateStr: string | null | undefined): string {
   return `${day}-${month}-${year}`;
 }
 
+export function formatDateTimeNL(dateTimeStr: string | null | undefined): string {
+  if (!dateTimeStr) return 'geen datum';
+  const [datePart, timePart] = dateTimeStr.split(' ');
+  if (!datePart) return 'geen datum';
+  const [year, month, day] = datePart.split('-');
+  if (!year || !month || !day) return 'geen datum';
+  const time = timePart && timePart.length >= 5 ? timePart.slice(0, 5) : '';
+  return `${day}-${month}-${year}${time ? ' ' + time : ''}`;
+}
+
 export function parseDateOnly(dateStr: string | null | undefined): Date | null {
   if (!dateStr) return null;
   const [year, month, day] = dateStr.split('-').map(Number);

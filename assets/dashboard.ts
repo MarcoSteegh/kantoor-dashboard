@@ -1,6 +1,6 @@
 import { store } from './store.ts';
 import type { Task, Client, PlanningItem } from './store.ts';
-import { escapeText } from './utils.ts';
+import { escapeText, formatDateNL } from './utils.ts';
 
 interface BirthdayGroup {
   date: Date;
@@ -44,7 +44,7 @@ function getBirthdaysThisWeek(): BirthdayGroup[] {
 function renderTask(t: Task, isOverdue: boolean, daysUntil?: number): string {
   const statusCls = t.status === 'bezig' ? 'bezig' : 'open';
   const deadlineCls = isOverdue ? ' overdue' : '';
-  let deadlineText = t.deadline || '—';
+  let deadlineText = formatDateNL(t.deadline) === 'geen datum' ? '—' : formatDateNL(t.deadline);
   if (!isOverdue && daysUntil !== undefined) {
     if (daysUntil === 0) deadlineText += ' (vandaag)';
     else if (daysUntil === 1) deadlineText += ' (morgen)';

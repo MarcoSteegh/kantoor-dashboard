@@ -5,7 +5,7 @@ import { apiRequest } from '../api.ts';
 import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.ts';
 import { askConfirm } from '../confirm.ts';
 import { validate, required, maxLength } from '../validate.ts';
-import { normalizeMeta, encodeTaskNotes, escapeText } from '../utils.ts';
+import { normalizeMeta, encodeTaskNotes, escapeText, formatDateTimeNL } from '../utils.ts';
 import { showModal } from '../modal.ts';
 
 interface TaskComment {
@@ -362,7 +362,7 @@ export class KcTaskModal extends LitElement {
               <div class="comment-item" style="display:flex;justify-content:space-between;align-items:flex-start;padding:var(--space-xs) 0;border-bottom:1px solid var(--border-light)">
                 <div style="flex:1">
                   <strong style="font-size:0.85rem">${escapeText(c.user_name)}</strong>
-                  <span style="font-size:0.75rem;color:var(--text-muted);margin-left:var(--space-xs)">${c.created_at}</span>
+                  <span style="font-size:0.75rem;color:var(--text-muted);margin-left:var(--space-xs)">${formatDateTimeNL(c.created_at)}</span>
                   <p style="margin:2px 0 0;font-size:0.85rem;white-space:pre-wrap">${escapeText(c.text)}</p>
                 </div>
                 ${(c.user_id === store.currentUser?.id || store.currentUser?.role === 'beheerder') ? html`

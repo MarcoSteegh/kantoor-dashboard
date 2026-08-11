@@ -195,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.0 — Augustus 2026
+1.10.1 — Augustus 2026
 
 ## Eerdere fases
 
@@ -425,3 +425,13 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **E2E**: `e2e/totp.ts` (TOTP-generator voor tests), `e2e/login.spec.ts` uitgebreid met MFA-login en enroll-flow (unieke testbeheerders + cleanup).
 - **Bugs opgelost in deze fase**: CSP blokkeerde de inline `onsubmit="return false"` (index.html) — form-submit wordt nu via `e.preventDefault()` in de click-delegatie van `assets/app.ts` onderschept; de frontend las `data.enabled` i.p.v. de geneste `data`-wrapper van `ok()` → de instellingen-modal toonde "niet ingeschakeld" ondanks `totp_enabled=1`.
 - **Tests**: 169 Vitest-tests + 57 Playwright-e2e-tests groen.
+
+### 1.10.1 - Datumweergave altijd Europees (dd-mm-jjjj)
+- **Probleem**: een aantal datumaanduidingen toonde nog het ISO/Amerikaanse formaat (`jjjj-mm-dd` of `jjjj-mm-dd uu:mm:ss`) in plaats van het Nederlandse dd-mm-jjjj.
+- **Oplossing**: nieuwe helper `formatDateTimeNL()` in `assets/utils.ts` (dd-mm-jjjj uu:mm); toegepast op alle resterende plekken:
+  - Dashboard takenlijst (`assets/dashboard.ts` + `kc-dashboard-panel`): deadline nu dd-mm-jjjj
+  - Auditlogboek (`assets/audit.ts` + `kc-audit-log`): datum+tijd nu dd-mm-jjjj uu:mm
+  - Status-scherm "Recente fouten" (`assets/health.ts`): datum+tijd nu dd-mm-jjjj uu:mm
+  - Status-scherm "Laatste activiteit" (`assets/health.ts`): datum+tijd nu dd-mm-jjjj uu:mm
+  - Taakopmerkingen (`assets/components/task-modal.ts`): datum+tijd nu dd-mm-jjjj uu:mm
+- **Tests**: unit-tests voor `formatDateTimeNL()` toegevoegd (172 Vitest-tests totaal).

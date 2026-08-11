@@ -1,6 +1,6 @@
 import { API_BASE } from './config.ts';
 import { store } from './store.ts';
-import { escapeText } from './utils.ts';
+import { escapeText, formatDateTimeNL } from './utils.ts';
 import { apiRequest } from './api.ts';
 import { showModal, hideModal, getOpenModalId } from './modal.ts';
 import { askConfirm } from './confirm.ts';
@@ -34,7 +34,7 @@ export async function loadAudit(page: number = 1): Promise<void> {
     const tbody = document.createElement('tbody');
     rows.forEach((r: Record<string, unknown>) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${escapeText(String(r.created_at))}</td><td>${escapeText(String(r.user_name ?? '-'))}</td><td>${escapeText(String(r.action))}</td><td>${escapeText(String(r.entity_type))}</td><td>${r.entity_id ?? '-'}</td><td>${escapeText(String(r.summary))}</td><td>${escapeText(r.ip_address === '::1' || r.ip_address === '127.0.0.1' ? 'lokaal' : String(r.ip_address ?? '-'))}</td>`;
+      tr.innerHTML = `<td>${escapeText(formatDateTimeNL(String(r.created_at ?? '')))}</td><td>${escapeText(String(r.user_name ?? '-'))}</td><td>${escapeText(String(r.action))}</td><td>${escapeText(String(r.entity_type))}</td><td>${r.entity_id ?? '-'}</td><td>${escapeText(String(r.summary))}</td><td>${escapeText(r.ip_address === '::1' || r.ip_address === '127.0.0.1' ? 'lokaal' : String(r.ip_address ?? '-'))}</td>`;
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
