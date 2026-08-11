@@ -15,16 +15,26 @@ vi.mock('../assets/modal.ts', () => ({
   hideModal: modalMocks.hideModal,
 }));
 
-import { checkAuth, login, logout, setOnLogin } from '../assets/auth.ts';
+import { checkAuth, login, logout, setOnLogin, submitMfa, cancelMfa, isMfaStepVisible } from '../assets/auth.ts';
 import { store } from '../assets/store.ts';
 
 function setupDOM() {
   document.body.innerHTML = `
     <div id="loading"></div>
-    <div id="login-modal" class="modal" style="display:flex"></div>
-    <input id="login-name" value="Marco">
-    <input id="login-password" value="SterkWachtwoord1">
-    <div id="login-error" style="display:none"></div>
+    <div id="login-modal" class="modal" style="display:flex">
+      <form id="login-form">
+        <div class="form-group"><input id="login-name" value="Marco"></div>
+        <div class="form-group"><input id="login-password" value="SterkWachtwoord1"></div>
+        <div id="login-error" style="display:none"></div>
+        <div class="actions"><button id="login-btn"></button></div>
+        <div id="login-mfa" style="display:none">
+          <div id="login-mfa-enroll" style="display:none"><canvas id="mfa-qr"></canvas><div id="mfa-secret"></div></div>
+          <input id="login-mfa-code">
+          <div id="login-mfa-error" style="display:none"></div>
+          <button id="login-mfa-btn"></button>
+        </div>
+      </form>
+    </div>
     <div id="user-dropdown" style="display:none"></div>
     <button id="user-dropdown-trigger"></button>
     <div id="user-dropdown-menu" class="open"></div>
@@ -116,5 +126,95 @@ describe('auth', () => {
     expect(store.csrfToken).toBe('csrf-999');
     expect(modalMocks.hideModal).toHaveBeenCalledWith('login-modal');
     expect(onLogin).toHaveBeenCalled();
+  });
+
+  it('shows the 2FA step when login requires MFA', async () => {
+    const onLogin = vi.fn(async () => undefined);
+    setOnLogin(onLogin);
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({
+        ok: true,
+        mfaRequired: true,
+        mfaToken: 'token-abc',
+        enrollRequired: false,
+      }),
+    })));
+
+    await login();
+
+    expect(store.currentUser).toBeNull();
+    expect(onLogin).not.toHaveBeenCalled();
+    expect(modalMocks.hideModal).not.toHaveBeenCalled();
+    expect(isMfaStepVisible()).toBe(true);
+    // Naam/wachtwoord zijn verborgen tijdens de 2FA-stap.
+    const groups = document.querySelectorAll('#login-form > .form-group');
+    groups.forEach(el => expect((el as HTMLElement).style.display).toBe('none'));
+  });
+
+  it('completes login via the 2FA step', async () => {
+    const onLogin = vi.fn(async () => undefined);
+    setOnLogin(onLogin);
+    let step = 1;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const body = step === 1
+        ? { ok: true, mfaRequired: true, mfaToken: 'token-abc', enrollRequired: true, secret: 'SECRET', otpauthUri: 'otpauth://totp/x' }
+        : { ok: true, user: { id: 1, name: 'Marco', role: 'beheerder', csrf_token: 'csrf-456' } };
+      step++;
+      return { json: async () => body };
+    }));
+
+    await login();
+    expect(isMfaStepVisible()).toBe(true);
+
+    (document.getElementById('login-mfa-code') as HTMLInputElement).value = '123456';
+    await submitMfa();
+
+    expect(store.currentUser).toMatchObject({ name: 'Marco', role: 'beheerder' });
+    expect(store.csrfToken).toBe('csrf-456');
+    expect(modalMocks.hideModal).toHaveBeenCalledWith('login-modal');
+    expect(isMfaStepVisible()).toBe(false);
+    expect(onLogin).toHaveBeenCalled();
+  });
+
+  it('shows an error when the 2FA code is wrong', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({ ok: false, error: 'De opgegeven code is onjuist of verlopen.' }),
+    })));
+
+    await login();
+    (document.getElementById('login-mfa-code') as HTMLInputElement).value = '000000';
+    await submitMfa();
+
+    const errEl = document.getElementById('login-mfa-error') as HTMLDivElement;
+    expect(errEl.style.display).toBe('block');
+    expect(errEl.textContent).toContain('onjuist');
+    expect(store.currentUser).toBeNull();
+  });
+
+  it('requires a code before submitting the 2FA step', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({ ok: true, mfaRequired: true, mfaToken: 'token-abc' }),
+    })));
+    await login();
+    (document.getElementById('login-mfa-code') as HTMLInputElement).value = '';
+    await submitMfa();
+
+    const errEl = document.getElementById('login-mfa-error') as HTMLDivElement;
+    expect(errEl.style.display).toBe('block');
+    expect(errEl.textContent).toBe('Vul de 6-cijferige code in.');
+  });
+
+  it('cancels the 2FA step and returns to credentials', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({ ok: true, mfaRequired: true, mfaToken: 'token-abc' }),
+    })));
+    await login();
+    expect(isMfaStepVisible()).toBe(true);
+
+    cancelMfa();
+
+    expect(isMfaStepVisible()).toBe(false);
+    const groups = document.querySelectorAll('#login-form > .form-group');
+    groups.forEach(el => expect((el as HTMLElement).style.display).toBe(''));
   });
 });

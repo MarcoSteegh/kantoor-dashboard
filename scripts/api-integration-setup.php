@@ -43,6 +43,11 @@ $adminPass = envStr('TEST_ADMIN_PASS', '');
 $workerName = envStr('TEST_WORKER_NAME', 'medewerker');
 $workerPass = envStr('TEST_WORKER_PASS', '');
 
+// Vast TOTP-testgeheim voor de testbeheerder. Must match TOTP_TEST_SECRET in
+// scripts/api-integration.php en e2e/totp.ts, zodat elke testrun (ook parallel)
+// de 6-cijferige code kan berekenen. Base32, geen padding.
+const TEST_TOTP_SECRET = 'KANTOOR2FATESTSEEDABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
 if ($adminPass === '' || $workerPass === '') {
     fwrite(STDERR, "TEST_ADMIN_PASS en TEST_WORKER_PASS zijn verplicht.\n");
     exit(1);
@@ -114,12 +119,15 @@ foreach ($migrationFiles as $version => $file) {
 }
 
 // 3) testgebruikers (beheerder + medewerker)
+// De beheerder krijgt 2FA vooraf ingeschakeld met een vast testgeheim, zodat de
+// integratie- én e2e-tests (parallel) elke keer de code kunnen berekenen.
 $seed = $pdo->prepare(
-    'INSERT INTO users (name, password_hash, role) VALUES (?, ?, ?) ' .
-    'ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = VALUES(role)'
+    'INSERT INTO users (name, password_hash, role, totp_secret, totp_enabled) VALUES (?, ?, ?, ?, ?) ' .
+    'ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = VALUES(role), ' .
+    'totp_secret = VALUES(totp_secret), totp_enabled = VALUES(totp_enabled)'
 );
-$seed->execute([$adminName, password_hash($adminPass, PASSWORD_DEFAULT), 'beheerder']);
-$seed->execute([$workerName, password_hash($workerPass, PASSWORD_DEFAULT), 'medewerker']);
+$seed->execute([$adminName, password_hash($adminPass, PASSWORD_DEFAULT), 'beheerder', TEST_TOTP_SECRET, 1]);
+$seed->execute([$workerName, password_hash($workerPass, PASSWORD_DEFAULT), 'medewerker', null, 0]);
 
 if ($errors !== []) {
     fwrite(STDERR, "Setup-fouten (" . count($errors) . "):\n" . implode("\n", $errors) . "\n");

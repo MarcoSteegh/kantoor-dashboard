@@ -2,6 +2,7 @@ import { API_BASE } from './config.ts';
 import { store, User } from './store.ts';
 import { showModal, hideModal } from './modal.ts';
 import { showHealthButton } from './health.ts';
+import QRCode from 'qrcode';
 
 interface SessionApiUser {
   id: number;
@@ -10,7 +11,23 @@ interface SessionApiUser {
   csrf_token?: string;
 }
 
+interface LoginResponse {
+  ok: boolean;
+  error?: string;
+  user?: SessionApiUser;
+  mfaRequired?: boolean;
+  mfaToken?: string;
+  enrollRequired?: boolean;
+  secret?: string;
+  otpauthUri?: string;
+  account?: string;
+}
+
 let _onLogin: (() => Promise<void>) | null = null;
+
+// MFA-stap (beheerders)
+let _mfaToken = '';
+let _mfaEnroll = false;
 
 function showGreeting(name: string): void {
   const dropdown = document.getElementById('user-dropdown');
@@ -50,13 +67,81 @@ export function setOnLogin(cb: () => Promise<void>): void {
   _onLogin = cb;
 }
 
+function setError(el: HTMLElement | null, message: string): void {
+  if (!el) return;
+  el.textContent = message;
+  el.style.display = 'block';
+}
+
+async function renderMfaQr(uri: string, secret: string): Promise<void> {
+  const enroll = document.getElementById('login-mfa-enroll');
+  const canvas = document.getElementById('mfa-qr') as HTMLCanvasElement | null;
+  const secretEl = document.getElementById('mfa-secret');
+  if (!enroll) return;
+  enroll.style.display = 'block';
+  if (secretEl) secretEl.textContent = secret;
+  if (canvas) {
+    try {
+      await QRCode.toCanvas(canvas, uri, { width: 220, margin: 1 });
+    } catch {
+      canvas.style.display = 'none';
+    }
+  }
+}
+
+function showMfaStep(data: LoginResponse): void {
+  _mfaToken = data.mfaToken || '';
+  _mfaEnroll = !!data.enrollRequired;
+  const enroll = document.getElementById('login-mfa-enroll');
+  if (enroll) enroll.style.display = 'none';
+  const mfaStep = document.getElementById('login-mfa');
+  if (mfaStep) mfaStep.style.display = 'block';
+  // Verberg de naam/wachtwoord-velden (directe kinderen van het formulier).
+  document.querySelectorAll<HTMLElement>('#login-form > .form-group').forEach(el => { el.style.display = 'none'; });
+  document.querySelectorAll<HTMLElement>('#login-form > .actions').forEach(el => { el.style.display = 'none'; });
+
+  const codeEl = document.getElementById('login-mfa-code') as HTMLInputElement | null;
+  const errEl = document.getElementById('login-mfa-error');
+  if (errEl) errEl.style.display = 'none';
+  if (codeEl) { codeEl.value = ''; codeEl.focus(); }
+
+  if (_mfaEnroll && data.secret && data.otpauthUri) {
+    void renderMfaQr(data.otpauthUri, data.secret);
+  }
+}
+
+function hideMfaStep(): void {
+  const mfaStep = document.getElementById('login-mfa');
+  const enroll = document.getElementById('login-mfa-enroll');
+  if (mfaStep) mfaStep.style.display = 'none';
+  if (enroll) enroll.style.display = 'none';
+  document.querySelectorAll<HTMLElement>('#login-form > .form-group').forEach(el => { el.style.display = ''; });
+  document.querySelectorAll<HTMLElement>('#login-form > .actions').forEach(el => { el.style.display = ''; });
+  _mfaToken = '';
+  _mfaEnroll = false;
+}
+
+export function isMfaStepVisible(): boolean {
+  const mfaStep = document.getElementById('login-mfa');
+  return !!mfaStep && mfaStep.style.display === 'block';
+}
+
+function applyLoginSuccess(data: LoginResponse): void {
+  store.currentUser = data.user ? ({ id: data.user.id, name: data.user.name, role: data.user.role } as User) : null;
+  store.csrfToken = data.user?.csrf_token || null;
+  showGreeting(data.user!.name);
+  hideMfaStep();
+  hideModal('login-modal');
+  if (_onLogin) void _onLogin();
+}
+
 export async function login(): Promise<void> {
   const name = (document.getElementById('login-name') as HTMLInputElement | null)?.value.trim();
   const password = (document.getElementById('login-password') as HTMLInputElement | null)?.value;
   const errorEl = document.getElementById('login-error');
   const btn = document.getElementById('login-btn') as HTMLButtonElement | null;
   if (!name || !password) {
-    if (errorEl) { errorEl.textContent = 'Vul naam en wachtwoord in.'; errorEl.style.display = 'block'; }
+    setError(errorEl, 'Vul naam en wachtwoord in.');
     return;
   }
   if (btn) btn.disabled = true;
@@ -66,18 +151,51 @@ export async function login(): Promise<void> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, password })
     });
-    const data = await res.json() as { ok: boolean; error?: string; user?: SessionApiUser };
+    const data = await res.json() as LoginResponse;
     if (!data.ok) throw new Error(data.error);
-    store.currentUser = data.user ? ({ id: data.user.id, name: data.user.name, role: data.user.role } as User) : null;
-    store.csrfToken = data.user?.csrf_token || null;
-    showGreeting(data.user!.name);
-    hideModal('login-modal');
-    if (_onLogin) await _onLogin();
+    if (data.mfaRequired) {
+      if (errorEl) errorEl.style.display = 'none';
+      showMfaStep(data);
+      return;
+    }
+    applyLoginSuccess(data);
   } catch (e: unknown) {
-    if (errorEl) { errorEl.textContent = e instanceof Error ? e.message : String(e); errorEl.style.display = 'block'; }
+    setError(errorEl, e instanceof Error ? e.message : String(e));
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+
+export async function submitMfa(): Promise<void> {
+  const code = (document.getElementById('login-mfa-code') as HTMLInputElement | null)?.value.trim() || '';
+  const errorEl = document.getElementById('login-mfa-error');
+  const btn = document.getElementById('login-mfa-btn') as HTMLButtonElement | null;
+  if (code === '') {
+    setError(errorEl, 'Vul de 6-cijferige code in.');
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/api/login.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'mfa', mfaToken: _mfaToken, code })
+    });
+    const data = await res.json() as LoginResponse;
+    if (!data.ok) throw new Error(data.error);
+    applyLoginSuccess(data);
+  } catch (e: unknown) {
+    setError(errorEl, e instanceof Error ? e.message : String(e));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+export function cancelMfa(): void {
+  hideMfaStep();
+  const errEl = document.getElementById('login-mfa-error');
+  if (errEl) errEl.style.display = 'none';
+  (document.getElementById('login-password') as HTMLInputElement | null)?.focus();
 }
 
 export async function logout(): Promise<void> {
@@ -92,6 +210,7 @@ export async function logout(): Promise<void> {
   if (passEl) passEl.value = '';
   const errorEl = document.getElementById('login-error');
   if (errorEl) errorEl.style.display = 'none';
+  hideMfaStep();
   showModal('login-modal');
   (document.getElementById('login-name') as HTMLInputElement | null)?.focus();
 }
@@ -108,7 +227,7 @@ export async function checkAuth(): Promise<void> {
     store.csrfToken = data.user.csrf_token || null;
     showGreeting(data.user.name);
     hideModal('login-modal');
-    if (_onLogin) await _onLogin();
+    if (_onLogin) void _onLogin();
   } catch {
     showModal('login-modal');
   }

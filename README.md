@@ -14,6 +14,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **3CX Telefonie** — Direct bellen vanuit klantdetails of klantenlijst via 3CX Call Control API; belhistorie per gebruiker
 - **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker` en `beheerder`; 3CX-extensie per medewerker; bulk herkoppelen dossiers + planning
 - **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (30 muterende requests per gebruiker per minuut)
+- **MFA (2FA/TOTP)** — Tweefactorauthenticatie voor beheerdersaccounts: verplicht bij inloggen, eenmalige enroll-flow voor nieuwe beheerders, self-service in-/uitschakelen in de instellingen met QR-code of handmatige sleutel (`api/mfa.php` + `api/totp.php`)
 - **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer); raadpleegbaar met paginering
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)

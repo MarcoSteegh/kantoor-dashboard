@@ -517,6 +517,8 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); flex-wrap: wrap; }
 #health-modal .actions { margin-top: var(--space-lg); }
 .cancel { background: transparent; color: var(--muted); border: none; }
+.settings-section h3 { margin: 0 0 6px; }
+.settings-section input[type="text"] { max-width: 180px; }
 .date-hint { color: var(--muted); font-weight: 300; font-size: 0.8em; }
 
 /* ==================== Toast notifications ==================== */

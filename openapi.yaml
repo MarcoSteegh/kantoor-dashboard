@@ -16,7 +16,11 @@ paths:
     post:
       tags: [Auth]
       summary: Inloggen
-      description: Authenticeert met naam + wachtwoord, start sessie
+      description: |
+        Authenticeert met naam + wachtwoord, start sessie.
+        Beheerders krijgen bij een geldig wachtwoord `mfaRequired: true` terug en
+        moeten daarna dezelfde endpoint aanroepen met `action: mfa` + de 6-cijferige
+        code en het eerder ontvangen `mfaToken`.
       requestBody:
         required: true
         content:
@@ -32,9 +36,61 @@ paths:
                   type: string
                   format: password
                   example: test123
+                action:
+                  type: string
+                  enum: [mfa]
+                  description: Stap 2 (alleen voor beheerders met MFA)
+                mfaToken:
+                  type: string
+                  description: Token uit stap 1 (alleen bij action=mfa)
+                code:
+                  type: string
+                  description: 6-cijferige TOTP-code (alleen bij action=mfa)
       responses:
         "200":
-          description: Inloggen gelukt
+          description: Inloggen gelukt (of MFA-stap vereist)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - oneOf:
+                      - type: object
+                        properties:
+                          user:
+                            $ref: "#/components/schemas/UserSession"
+                      - type: object
+                        properties:
+                          mfaRequired:
+                            type: boolean
+                            enum: [true]
+                          mfaToken:
+                            type: string
+                          enrollRequired:
+                            type: boolean
+                          secret:
+                            type: string
+                            description: TOTP-geheim (alleen bij enrollRequired)
+                          otpauthUri:
+                            type: string
+                            description: otpauth://-URI voor de QR-code
+                          account:
+                            type: string
+        "401":
+          description: Inloggen mislukt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/mfa.php:
+    get:
+      tags: [Auth]
+      summary: 2FA-status opvragen (alleen beheerder)
+      description: Geeft terug of twee-factor-authenticatie is ingeschakeld.
+      responses:
+        "200":
+          description: Status
           content:
             application/json:
               schema:
@@ -42,14 +98,55 @@ paths:
                   - $ref: "#/components/schemas/ApiResponse"
                   - type: object
                     properties:
-                      user:
-                        $ref: "#/components/schemas/UserSession"
-        "401":
-          description: Inloggen mislukt
+                      enabled:
+                        type: boolean
+        "403":
+          description: Geen beheerdersrechten
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+    post:
+      tags: [Auth]
+      summary: 2FA beheren (alleen beheerder)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum: [generate, enable, disable]
+                code:
+                  type: string
+                  description: 6-cijferige TOTP-code (bij enable en disable)
+      responses:
+        "200":
+          description: Resultaat
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      enabled:
+                        type: boolean
+                      secret:
+                        type: string
+                        description: Alleen bij action=generate
+                      otpauthUri:
+                        type: string
+                        description: Alleen bij action=generate
+        "400":
+          description: Ongeldige actie of code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
 
   /api/logout.php:
     post:

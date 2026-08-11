@@ -1,4 +1,5 @@
 import { type Page, expect } from '@playwright/test';
+import { totpCode, TEST_TOTP_SECRET } from './totp';
 
 export const BASE_URL = 'http://localhost:5174/kantoor-dashboard/';
 
@@ -12,6 +13,15 @@ export async function waitForAppReady(page: Page) {
   }, { timeout: 10_000 });
 }
 
+/**
+ * Doorloop de 2FA-stap in de login-modal met een gegeven code.
+ * De modal verdwijnt pas als de MFA-commit gelukt is (login-stap 2).
+ */
+export async function completeMfaStep(page: Page, code: string) {
+  await page.fill('#login-mfa-code', code);
+  await page.click('#login-mfa-btn');
+}
+
 // E2E draait tegen de TEST-database (kantoor_dashboard_test) via de eigen
 // Vite/PHP-testserver (scripts/e2e-server.cjs) — nooit tegen de live-DB.
 export async function login(page: Page, name = 'admin', password = 'AdminTest1234!') {
@@ -22,10 +32,20 @@ export async function login(page: Page, name = 'admin', password = 'AdminTest123
   await page.waitForSelector('#login-modal', { state: 'visible', timeout: 10_000 });
   await waitForAppReady(page);
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     await page.fill('#login-name', name);
     await page.fill('#login-password', password);
     await page.click('#login-btn');
+
+    // Beheerders doorlopen na stap 1 de 2FA-stap. De code wordt uit het vaste
+    // testgeheim berekend (beheerder is vooraf ingeschreven door de setup).
+    const mfaShown = await page
+      .waitForSelector('#login-mfa', { state: 'visible', timeout: 6_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (mfaShown) {
+      await completeMfaStep(page, totpCode(TEST_TOTP_SECRET));
+    }
 
     const loggedIn = await page
       .waitForSelector('#login-modal', { state: 'hidden', timeout: 6_000 })
@@ -36,9 +56,10 @@ export async function login(page: Page, name = 'admin', password = 'AdminTest123
       return;
     }
 
-    if (attempt === 1) {
+    if (attempt === 2) {
       const loginError = (await page.locator('#login-error').textContent())?.trim();
-      throw new Error(loginError ? `Login mislukt: ${loginError}` : 'Login mislukt: login modal bleef zichtbaar.');
+      const mfaError = (await page.locator('#login-mfa-error').textContent())?.trim();
+      throw new Error(loginError || mfaError || 'Login mislukt: login modal bleef zichtbaar.');
     }
   }
 }

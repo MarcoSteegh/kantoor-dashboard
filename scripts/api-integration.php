@@ -23,6 +23,12 @@ error_reporting(E_ALL);
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8080';
 
+// Vast TOTP-testgeheim voor de testbeheerder (zie api-integration-setup.php).
+// Must match TEST_TOTP_SECRET in scripts/api-integration-setup.php en e2e/totp.ts.
+const TEST_TOTP_SECRET = 'KANTOOR2FATESTSEEDABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+require_once __DIR__ . '/../api/totp.php';
+
 // ---------------------------------------------------------------- ApiClient
 
 final class ApiClient {
@@ -37,14 +43,37 @@ final class ApiClient {
         @unlink($this->cookieJar);
     }
 
-    /** Log in en bewaar het CSRF-token voor muterende requests. */
-    public function login(string $name, string $password): array {
+    /**
+     * Log in en bewaar het CSRF-token voor muterende requests.
+     * Beheerders doorlopen automatisch de MFA-stap: bij een enroll-response wordt
+     * het meegegeven geheim gebruikt, anders de meegegeven $mfaSecret (of het vaste
+     * TEST_TOTP_SECRET voor de vooraf ingeschreven testbeheerder).
+     */
+    public function login(string $name, string $password, ?string $mfaSecret = null): array {
         $response = $this->request('POST', '/api/login.php', ['name' => $name, 'password' => $password], false);
-        $token = $response['json']['user']['csrf_token'] ?? '';
+        $json = $response['json'];
+        if (($json['ok'] ?? null) === true && !empty($json['mfaRequired'])) {
+            $secret = $mfaSecret
+                ?? (is_string($json['secret'] ?? null) ? $json['secret'] : '')
+                ?? '';
+            if ($secret === '') $secret = TEST_TOTP_SECRET;
+            $response = $this->request('POST', '/api/login.php', [
+                'action' => 'mfa',
+                'mfaToken' => (string)($json['mfaToken'] ?? ''),
+                'code' => totpCurrentCode($secret),
+            ], false);
+            $json = $response['json'];
+        }
+        $token = $json['user']['csrf_token'] ?? '';
         if (is_string($token) && $token !== '') {
             $this->csrfToken = $token;
         }
         return $response;
+    }
+
+    /** Zet het CSRF-token handmatig (bijv. na een handmatig doorlopen MFA-login). */
+    public function setCsrfToken(string $token): void {
+        $this->csrfToken = $token;
     }
 
     /** @return array{status:int, json:array, raw:string} */
@@ -168,6 +197,22 @@ function preflightTestEnv(string $baseUrl): ?string {
     $r = $client->request('POST', '/api/login.php', ['name' => $adminName, 'password' => $adminPass], false);
 
     if (($r['json']['ok'] ?? null) === true) {
+        // Beheerder doorloopt de MFA-stap; ook die moet hier werken.
+        if (($r['json']['mfaRequired'] ?? null) === true) {
+            $secret = is_string($r['json']['secret'] ?? null) ? $r['json']['secret'] : TEST_TOTP_SECRET;
+            $r = $client->request('POST', '/api/login.php', [
+                'action' => 'mfa',
+                'mfaToken' => (string)($r['json']['mfaToken'] ?? ''),
+                'code' => totpCurrentCode($secret),
+            ], false);
+            if (($r['json']['ok'] ?? null) === true) {
+                return null;
+            }
+            return 'Preflight mislukt: de MFA-stap faalt (' . (string)($r['json']['error'] ?? 'onbekend') . ").\n"
+                . "Mogelijke oorzaken:\n"
+                . '  1. CREDENTIALS_KEY ontbreekt in de test-.env (MFA is dan uitgeschakeld)\n'
+                . '  2. het testgeheim in de DB verschilt van TEST_TOTP_SECRET -> draai scripts/api-integration-setup.php opnieuw';
+        }
         return null;
     }
 
@@ -474,6 +519,80 @@ function runTests(string $baseUrl): int {
 
     $r = $admin->request('DELETE', '/api/credentials.php?id=' . $credentialId);
     $t->ok('credential verwijderen', ($r['json']['ok'] ?? null) === true);
+
+    // ---------- MFA (2FA/TOTP) ----------
+    $t->section('MFA (2FA/TOTP)');
+
+    $r = $anon->request('GET', '/api/mfa.php');
+    $t->status($r, 'mfa zonder sessie -> 401', 401);
+    $r = $worker->request('GET', '/api/mfa.php');
+    $t->status($r, 'mfa als medewerker -> 403', 403);
+
+    $r = $admin->request('GET', '/api/mfa.php');
+    $t->ok('mfa-status beheerder ok', ($r['json']['ok'] ?? null) === true);
+    $t->ok('testbeheerder heeft 2FA aan', ($r['json']['data']['enabled'] ?? null) === true);
+
+    // Nieuwe beheerder: eerste login toont de enroll-stap (server genereert geheim).
+    $mfaAdminName = 'mfaadmin' . $stamp;
+    $mfaAdminPass = 'MfaAdmin123!';
+    $r = $admin->request('POST', '/api/users.php', ['name' => $mfaAdminName, 'password' => $mfaAdminPass, 'role' => 'beheerder']);
+    $t->ok('mfa-beheerder aanmaken', ($r['json']['ok'] ?? null) === true);
+    $mfaAdminId = fetchUserIdByName($admin, $mfaAdminName);
+
+    $mfaAdmin = new ApiClient($baseUrl);
+    $r = $mfaAdmin->request('POST', '/api/login.php', ['name' => $mfaAdminName, 'password' => $mfaAdminPass], false);
+    $t->ok('login zonder 2FA -> mfaRequired', ($r['json']['mfaRequired'] ?? null) === true);
+    $t->ok('enroll verplicht', ($r['json']['enrollRequired'] ?? null) === true);
+    $enrollSecret = (string)($r['json']['secret'] ?? '');
+    $t->ok('enroll geeft geheim', $enrollSecret !== '');
+    $t->matches('enroll geeft otpauthUri', (string)($r['json']['otpauthUri'] ?? ''), '/^otpauth:\/\/totp\//');
+
+    $mfaToken = (string)$r['json']['mfaToken'];
+    $r = $mfaAdmin->request('POST', '/api/login.php', ['action' => 'mfa', 'mfaToken' => $mfaToken, 'code' => '000000'], false);
+    $t->ok('verkeerde 2FA-code -> fout', ($r['json']['ok'] ?? null) === false);
+
+    $r = $mfaAdmin->request('POST', '/api/login.php', ['action' => 'mfa', 'mfaToken' => $mfaToken, 'code' => totpCurrentCode($enrollSecret)], false);
+    $t->ok('geldige 2FA-code -> ingelogd', ($r['json']['ok'] ?? null) === true);
+    $t->ok('mfa-login geeft csrf_token', ($r['json']['user']['csrf_token'] ?? '') !== '');
+    $mfaAdmin->setCsrfToken((string)($r['json']['user']['csrf_token'] ?? ''));
+
+    $r = $mfaAdmin->request('GET', '/api/mfa.php');
+    $t->ok('mfa-status na enroll aan', ($r['json']['data']['enabled'] ?? null) === true);
+
+    // Tweede login: nu ingeschreven, geen geheim meer in de response.
+    $r = $mfaAdmin->login($mfaAdminName, $mfaAdminPass, $enrollSecret);
+    $t->ok('tweede login met MFA -> ingelogd', ($r['json']['ok'] ?? null) === true);
+
+    // Uitschakelen via Instellingen: verkeerde code faalt, goede code slaagt.
+    $r = $mfaAdmin->request('POST', '/api/mfa.php', ['action' => 'disable', 'code' => '000000']);
+    $t->ok('disable met verkeerde code -> fout', ($r['json']['ok'] ?? null) === false);
+    $r = $mfaAdmin->request('POST', '/api/mfa.php', ['action' => 'disable', 'code' => totpCurrentCode($enrollSecret)]);
+    $t->ok('disable met geldige code', ($r['json']['ok'] ?? null) === true);
+    $r = $mfaAdmin->request('GET', '/api/mfa.php');
+    $t->ok('mfa na disable uit', ($r['json']['data']['enabled'] ?? null) === false);
+
+    // Inschakelen vereist eerst een nieuw geheim.
+    $r = $mfaAdmin->request('POST', '/api/mfa.php', ['action' => 'enable', 'code' => totpCurrentCode($enrollSecret)]);
+    $t->ok('enable zonder generate -> fout', ($r['json']['ok'] ?? null) === false);
+
+    $r = $mfaAdmin->request('POST', '/api/mfa.php', ['action' => 'generate']);
+    $genSecret = (string)($r['json']['data']['secret'] ?? '');
+    $t->ok('generate geeft geheim', $genSecret !== '');
+    $t->matches('generate geeft otpauthUri', (string)($r['json']['data']['otpauthUri'] ?? ''), '/^otpauth:\/\/totp\//');
+    $r = $mfaAdmin->request('GET', '/api/mfa.php');
+    $t->ok('na generate nog niet actief', ($r['json']['data']['enabled'] ?? null) === false);
+
+    $r = $mfaAdmin->request('POST', '/api/mfa.php', ['action' => 'enable', 'code' => '000000']);
+    $t->ok('enable met verkeerde code -> fout', ($r['json']['ok'] ?? null) === false);
+    $r = $mfaAdmin->request('POST', '/api/mfa.php', ['action' => 'enable', 'code' => totpCurrentCode($genSecret)]);
+    $t->ok('enable met geldige code', ($r['json']['ok'] ?? null) === true);
+    $r = $mfaAdmin->request('GET', '/api/mfa.php');
+    $t->ok('mfa na enable weer aan', ($r['json']['data']['enabled'] ?? null) === true);
+
+    if ($mfaAdminId > 0) {
+        $r = $admin->request('DELETE', '/api/users.php?id=' . $mfaAdminId);
+        $t->ok('mfa-beheerder opruimen', ($r['json']['ok'] ?? null) === true);
+    }
 
     // ---------- Audit & overig ----------
     $t->section('Audit & overig');

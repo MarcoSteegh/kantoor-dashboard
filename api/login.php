@@ -1,17 +1,104 @@
 <?php
 declare(strict_types=1);
-// api/login.php — inloggen met rate limiting (skipCsrf: token wordt hier gegenereerd)
+// api/login.php — inloggen met rate limiting (skipCsrf: token wordt hier gegenereerd).
+// Beheerders doorlopen daarna een MFA-stap (TOTP): eerst naam+wachtwoord, dan de
+// 6-cijferige code. Een beheerder zonder ingeschakelde 2FA moet eerst enrollen.
 
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/totp.php';
+
+/** Bouw de sessie op voor een geverifieerde gebruiker (gedeeld door beide stappen). */
+function finalizeLogin(PDO $pdo, array $user): array {
+    clearLoginAttempts(getClientIp());
+    clearLoginAttemptsForUser((int)$user['id']);
+
+    // Verwijder oude sessies (force-logout bij nieuw login), behalve op localhost voor lokale dev/e2e.
+    if (!isLoopbackIp(getClientIp())) {
+        removeAllUserSessions((int)$user['id']);
+    }
+    // Ruim ook op localhost verlopen sessies op, zodat de actieve-sessies-teller
+    // niet blijft groeien met oude inlogmomenten.
+    pruneStaleUserSessions((int)$user['id']);
+
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = (int)$user['id'];
+    $_SESSION['user_name'] = $user['name'];
+    $_SESSION['role'] = $user['role'];
+    $_SESSION['last_activity'] = time();
+    ensureCsrfToken();
+
+    // Registreer nieuwe sessie
+    registerSession((int)$user['id']);
+
+    return [
+        'ok' => true,
+        'user' => [
+            'id' => (int)$user['id'],
+            'name' => $user['name'],
+            'role' => $user['role'],
+            'csrf_token' => $_SESSION['csrf_token']
+        ]
+    ];
+}
 
 handleApiRequest(function($method, $query, $body) {
     try {
         if ($method !== 'POST') return error('Methode niet toegestaan.');
 
+        $ip = getClientIp();
+        $action = trim((string)($body['action'] ?? ''));
+
+        // ── Stap 2: TOTP-code verifiëren ───────────────────────────────────
+        if ($action === 'mfa') {
+            $code = (string)($body['code'] ?? '');
+            $mfaToken = (string)($body['mfaToken'] ?? '');
+            if ($code === '' || $mfaToken === '') {
+                return error('De 6-cijferige code ontbreekt.');
+            }
+
+            $key = env('CREDENTIALS_KEY');
+            if ($key === '') {
+                logAppError('MFA niet beschikbaar: CREDENTIALS_KEY ontbreekt in .env', 'login');
+                return error('Twee-factor-authenticatie is niet beschikbaar (serverconfiguratie).');
+            }
+            $userId = mfaVerifyToken($mfaToken, $key);
+            if ($userId === null) {
+                return error('De 2FA-stap is verlopen. Log opnieuw in.');
+            }
+
+            $rateError = checkRateLimit($ip);
+            if ($rateError) return error($rateError);
+
+            $pdo = db();
+            $stmt = $pdo->prepare('SELECT id, name, password_hash, role, totp_secret, totp_enabled FROM users WHERE id = ?');
+            $stmt->execute([$userId]);
+            $user = $stmt->fetch();
+
+            if (!$user || $user['role'] !== 'beheerder' || !$user['totp_secret']) {
+                return error('Onjuiste 2FA-sessie. Log opnieuw in.');
+            }
+
+            if (!totpVerify((string)$user['totp_secret'], $code)) {
+                recordLoginAttempt($ip, (string)$user['name'], $userId);
+                $lockErr = checkAccountLockout($userId);
+                if ($lockErr) return error($lockErr);
+                return error('De opgegeven code is onjuist of verlopen. Probeer het opnieuw.');
+            }
+
+            // Eerste keer inschakelen (enroll) activeren.
+            if ((int)$user['totp_enabled'] !== 1) {
+                $upd = $pdo->prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?');
+                $upd->execute([$userId]);
+                logAudit($pdo, 'mfa_enable', 'user', $userId, 'Twee-factor-authenticatie ingeschakeld', $userId);
+            }
+
+            return finalizeLogin($pdo, $user);
+        }
+
+        // ── Stap 1: naam + wachtwoord ──────────────────────────────────────
         $name = trim($body['name'] ?? '');
         $password = $body['password'] ?? '';
-        $ip = getClientIp();
 
         if (!$name || !$password) {
             return error('Naam en wachtwoord zijn verplicht.');
@@ -22,7 +109,7 @@ handleApiRequest(function($method, $query, $body) {
 
         $pdo = db();
         cleanupOldRecords($pdo, 'login_attempts');
-        $stmt = $pdo->prepare('SELECT id, name, password_hash, role FROM users WHERE name = ?');
+        $stmt = $pdo->prepare('SELECT id, name, password_hash, role, totp_secret, totp_enabled FROM users WHERE name = ?');
         $stmt->execute([$name]);
         $user = $stmt->fetch();
 
@@ -51,36 +138,40 @@ handleApiRequest(function($method, $query, $body) {
             return error($errorMsg);
         }
 
-        clearLoginAttempts($ip);
-        clearLoginAttemptsForUser((int)$user['id']);
+        // Wachtwoord klopt: beheerder doorloopt de MFA-stap.
+        if ($user['role'] === 'beheerder') {
+            $key = env('CREDENTIALS_KEY');
+            if ($key === '') {
+                logAppError('MFA niet beschikbaar: CREDENTIALS_KEY ontbreekt in .env', 'login');
+                return error('Twee-factor-authenticatie is niet beschikbaar (serverconfiguratie).');
+            }
 
-        // Verwijder oude sessies (force-logout bij nieuw login), behalve op localhost voor lokale dev/e2e.
-        if (!isLoopbackIp($ip)) {
-            removeAllUserSessions((int)$user['id']);
+            $enrolled = (int)$user['totp_enabled'] === 1;
+            $secret = is_string($user['totp_secret']) ? $user['totp_secret'] : '';
+
+            $response = [
+                'ok' => true,
+                'mfaRequired' => true,
+                'mfaToken' => mfaSignToken((int)$user['id'], $key),
+                'enrollRequired' => !$enrolled,
+                'account' => $user['name'],
+            ];
+
+            if (!$enrolled) {
+                // Nog geen geheim: genereer en bewaar het als 'pending' tot de code klopt.
+                if ($secret === '') {
+                    $secret = totpGenerateSecret();
+                    $upd = $pdo->prepare('UPDATE users SET totp_secret = ? WHERE id = ?');
+                    $upd->execute([$secret, (int)$user['id']]);
+                }
+                $response['secret'] = $secret;
+                $response['otpauthUri'] = totpUri($secret, 'Fisc-Account', (string)$user['name']);
+            }
+
+            return $response;
         }
-        // Ruim ook op localhost verlopen sessies op, zodat de actieve-sessies-teller
-        // niet blijft groeien met oude inlogmomenten.
-        pruneStaleUserSessions((int)$user['id']);
 
-        session_regenerate_id(true);
-        $_SESSION['user_id'] = (int)$user['id'];
-        $_SESSION['user_name'] = $user['name'];
-        $_SESSION['role'] = $user['role'];
-        $_SESSION['last_activity'] = time();
-        ensureCsrfToken();
-
-        // Registreer nieuwe sessie
-        registerSession((int)$user['id']);
-
-        return [
-            'ok' => true,
-            'user' => [
-                'id' => (int)$user['id'],
-                'name' => $user['name'],
-                'role' => $user['role'],
-                'csrf_token' => $_SESSION['csrf_token']
-            ]
-        ];
+        return finalizeLogin($pdo, $user);
     } catch (PDOException $e) {
         error_log('login.php DB-fout: ' . $e->getMessage());
         logAppError('login.php DB-fout: ' . $e->getMessage(), 'login');

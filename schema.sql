@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS users (
     name VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NULL,
     role VARCHAR(50) NOT NULL DEFAULT 'medewerker',
-    extension VARCHAR(20) NULL
+    extension VARCHAR(20) NULL,
+    totp_secret VARCHAR(64) NULL,
+    totp_enabled TINYINT(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS tasks (

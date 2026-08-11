@@ -11,7 +11,8 @@ import { resolveConfirm } from './confirm.ts';
 import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from './users-admin.ts';
 import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
 import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid, resolveSimilar } from './planning.ts';
-import { login, logout, checkAuth, setOnLogin } from './auth.ts';
+import { login, logout, checkAuth, setOnLogin, submitMfa, cancelMfa, isMfaStepVisible } from './auth.ts';
+import { loadMfaSettings, startMfaEnrollment, activateMfa, cancelMfaEnrollment, showMfaDisableForm, confirmMfaDisable } from './mfa.ts';
 import { callCustomer, apiRequest } from './api.ts';
 import './components/task-modal.ts';
 import './components/kanban-board.ts';
@@ -300,7 +301,11 @@ setOnLogin(async () => {
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF') { e.preventDefault(); document.getElementById('search-input')?.focus(); }
       if (e.key === 'Enter') {
         const loginModal = document.getElementById('login-modal');
-        if (loginModal && loginModal.style.display === 'flex') { login(); return; }
+        if (loginModal && loginModal.style.display === 'flex') {
+          if (isMfaStepVisible()) { e.preventDefault(); void submitMfa(); }
+          else void login();
+          return;
+        }
         const active = document.activeElement;
         if (active && (active as HTMLElement).tagName === 'TEXTAREA') return;
         const focusedModal = (active as HTMLElement)?.closest('.modal');
@@ -405,7 +410,9 @@ setOnLogin(async () => {
         case 'remove-user': void removeUserFromModule(false); break;
         case 'reassign-user': void removeUserFromModule(true); break;
         case 'close-about-modal': closeAboutModal(); break;
-        case 'login': login(); break;
+        case 'login': e.preventDefault(); void login(); break;
+        case 'login-mfa': e.preventDefault(); void submitMfa(); break;
+        case 'login-mfa-cancel': e.preventDefault(); cancelMfa(); break;
         case 'edit-task': { const id = Number(el.dataset.id); if (id) editTask(id); } break;
         case 'delete-task': { const id = Number(el.dataset.id); if (id) void deleteTaskFunc(id); } break;
         case 'audit-prev': void loadAudit(store.currentAuditPage - 1); break;
@@ -425,8 +432,22 @@ setOnLogin(async () => {
         case 'export-clients': exportClients(); break;
         case 'sync-simplicate': void syncSimplicate(); break;
         case 'close-client-detail': hideModal('client-detail-modal'); break;
-        case 'open-settings': showModal('settings-modal'); break;
+        case 'open-settings': {
+          showModal('settings-modal');
+          if (store.currentUser?.role === 'beheerder') void loadMfaSettings();
+          break;
+        }
         case 'close-settings': hideModal('settings-modal'); break;
+        case 'mfa-enable': void startMfaEnrollment(); break;
+        case 'mfa-activate': void activateMfa(); break;
+        case 'mfa-cancel-enroll': cancelMfaEnrollment(); break;
+        case 'mfa-disable': showMfaDisableForm(); break;
+        case 'mfa-confirm-disable': void confirmMfaDisable(); break;
+        case 'mfa-cancel-disable': {
+          const form = document.getElementById('mfa-disable-form') as HTMLElement | null;
+          if (form) form.style.display = 'none';
+          break;
+        }
         case 'add-planning': {
           const clientId = Number(el.dataset.client) || 0;
           window.openPlanningModal();

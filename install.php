@@ -87,8 +87,8 @@ if ($step === 'install') {
             $stmt = $pdo->prepare('INSERT INTO users (name, password_hash, role) VALUES (?, ?, ?)');
             $stmt->execute([$adminName, $hash, 'beheerder']);
 
-            // .env schrijven
-            $envContent = "DB_HOST={$dbHost}\nDB_PORT={$dbPort}\nDB_NAME={$dbName}\nDB_USER={$dbUser}\nDB_PASS={$dbPass}\nAPP_DEBUG=false\n";
+            // .env schrijven (inclusief unieke encryptie-/MFA-sleutel)
+            $envContent = "DB_HOST={$dbHost}\nDB_PORT={$dbPort}\nDB_NAME={$dbName}\nDB_USER={$dbUser}\nDB_PASS={$dbPass}\nAPP_DEBUG=false\nCREDENTIALS_KEY=" . bin2hex(random_bytes(32)) . "\n";
             file_put_contents($envPath, $envContent);
 
             // Installer beschermen tegen hergebruik

@@ -14,7 +14,7 @@ export class KcKanbanBoard extends LitElement {
 
   declare tasks: Task[];
   _now: Date;
-  _tick!: number;
+  _tick!: ReturnType<typeof setInterval>;
 
   createRenderRoot() { return this; }
 

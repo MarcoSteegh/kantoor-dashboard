@@ -195,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.9.19 — Augustus 2026
+1.10.0 — Augustus 2026
 
 ## Eerdere fases
 
@@ -415,3 +415,13 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Healthcheck**: gedeelde aggregatie `api/request-summary.php`; `api/health.php` levert `requests` mee — totaal 24u, gemiddelde/max duur, per-endpoint (count/gem/max) en de 5 traagste verzoeken.
 - **Status-scherm**: nieuwe metriek "API-verzoeken (24u)" en de kaart "Verzoeken (1d)" met response-tijden per endpoint en de traagste verzoeken.
 - **Tests**: integratiesectie uitgebreid met request-shape-checks; E2E-status-spec controleert de nieuwe metriek én de kaart op data.
+
+### 1.10.0 - MFA (2FA/TOTP) voor beheerdersaccounts
+- **Migratie** `029_mfa.sql`: `users` krijgt `totp_secret` + `totp_enabled`.
+- **TOTP-engine** `api/totp.php`: `totpGenerateSecret()`, `totpCurrentCode()`, `totpVerify()` (SHA1, 6 cijfers, 30s-venster met ±1 tolerantie), `totpUri()` (issuer "Fisc-Account").
+- **Login-flow** `api/login.php`: beheerders met 2FA aan krijgen `mfaRequired` + `mfaToken`; stap 2 valideert de code en start pas daarna de sessie. Nieuwe beheerders zonder 2FA kunnen eenmalig enrol (stap 1 → secret, stap 2 → activeren) tijdens het eerste inloggen.
+- **Self-service** `api/mfa.php` (alleen beheerder): GET status, POST `generate`/`enable`/`disable` — altijd met geldige TOTP-code voor mutaties, audit-logging via `logAudit()`.
+- **Frontend**: `assets/mfa.ts` — instellingen-modal met status, QR-code (qrcode), handmatige sleutel, in-/uitschakelen; `assets/auth.ts` — MFA-stap in het loginmodal.
+- **E2E**: `e2e/totp.ts` (TOTP-generator voor tests), `e2e/login.spec.ts` uitgebreid met MFA-login en enroll-flow (unieke testbeheerders + cleanup).
+- **Bugs opgelost in deze fase**: CSP blokkeerde de inline `onsubmit="return false"` (index.html) — form-submit wordt nu via `e.preventDefault()` in de click-delegatie van `assets/app.ts` onderschept; de frontend las `data.enabled` i.p.v. de geneste `data`-wrapper van `ok()` → de instellingen-modal toonde "niet ingeschakeld" ondanks `totp_enabled=1`.
+- **Tests**: 169 Vitest-tests + 57 Playwright-e2e-tests groen.

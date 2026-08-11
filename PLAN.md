@@ -104,6 +104,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Request-logging met timing** (1.9.21): `request_log` (migratie 028) legt elke API-request met duur vast; Status-scherm toont per-endpoint response-tijden + traagste verzoeken
 - ✅ **Backup-fix Windows/MariaDB**: gedeelde `api/mysqldump.php` (`--defaults-file` als eerste optie + `proc_open`); mislukte back-up stopt de migratie
 - ✅ **Deploy-target (kantoor-LAN)**: `scripts/deploy-lan.ps1` — build → tarball (zelfde uitsluitingen als de pipeline) → scp → SSH → `php scripts/migrate.php --backup`; config via `deploy-lan.config.json` (niet in git), voorbeeld in `deploy-lan.config.example.json`; draait met `npm run deploy:lan`
+- ✅ **MFA (2FA/TOTP)** voor beheerdersaccounts (1.10.0): `totp_secret`/`totp_enabled` (migratie 029), `api/totp.php` (SHA1/6 cijfers/30s ±1), MFA-stap in login + eenmalige enroll bij nieuwe beheerders, self-service in/uitschakelen via `api/mfa.php`, QR-code + handmatige sleutel in de instellingen-modal
 
 ---
 
@@ -113,7 +114,6 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - 🟡 **Automatisch deployen bij merges naar `main`** (optioneel, via `workflow_dispatch` → `push` in `deploy.yml`) en/of SSH-route voor een publiek bereikbare server
 
 ### Beveiliging (CTO-review Q3 2026)
-- 🟡 **MFA (2FA/TOTP)** voor beheerdersaccounts
 - 🟡 **Alerting op falende back-ups** + periodieke restore-test
 - 🟡 **Productieserver-harden**: `APP_DEBUG` uit, HTTPS, correcte `TRUSTED_PROXY_IPS`
 
