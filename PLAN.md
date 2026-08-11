@@ -101,16 +101,16 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Gebruiksstatistieken** (1.9.18): `usage_log` (migratie 025) + `trackUsage()`-tracking in de frontend; "Gebruik"-kaart in het Status-scherm (per module en per medewerker)
 - ✅ **Fouten als opgelost markeren** (1.9.19): `app_log.resolved_at/resolved_by` (migratie 026), `api/errors.php` (beheerder), badges + filter + markeer/Heropen-knoppen in het Status-scherm; tellers 24u/7d tellen alleen openstaande fouten
 - ✅ **Actieve sessies kloppend** (1.9.19): `active_sessions.last_activity` (migratie 027) als hartslag per request; verlopen sessies worden bij inloggen opgeruimd; Status-teller telt alleen sessies binnen 8 uur
+- ✅ **Request-logging met timing** (1.9.21): `request_log` (migratie 028) legt elke API-request met duur vast; Status-scherm toont per-endpoint response-tijden + traagste verzoeken
 - ✅ **Backup-fix Windows/MariaDB**: gedeelde `api/mysqldump.php` (`--defaults-file` als eerste optie + `proc_open`); mislukte back-up stopt de migratie
-- 🟡 **Deploy-target**: pipeline gereed maar nog niet gekoppeld — keuze: server met publieke SSH (GitHub Actions) óf kantoor-LAN (lokale synchronisatie + CLI-migraties)
+- ✅ **Deploy-target (kantoor-LAN)**: `scripts/deploy-lan.ps1` — build → tarball (zelfde uitsluitingen als de pipeline) → scp → SSH → `php scripts/migrate.php --backup`; config via `deploy-lan.config.json` (niet in git), voorbeeld in `deploy-lan.config.example.json`; draait met `npm run deploy:lan`
 
 ---
 
 ## 🟡 Toekomstige verbeteringen
 
 ### Deploy & infrastructuur
-- 🟡 **Deploy-target koppelen**: pipeline is gereed — keuze publieke SSH (GitHub Actions, secrets klaar) óf kantoor-LAN (lokale synchronisatie + `scripts/migrate.php --backup`)
-- 🟡 **Request-logging met timing** in de healthcheck (future work)
+- 🟡 **Automatisch deployen bij merges naar `main`** (optioneel, via `workflow_dispatch` → `push` in `deploy.yml`) en/of SSH-route voor een publiek bereikbare server
 
 ### Beveiliging (CTO-review Q3 2026)
 - 🟡 **MFA (2FA/TOTP)** voor beheerdersaccounts
@@ -119,7 +119,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 ### Kwaliteit & testdekking
 - 🟢 Playwright E2E uitbreiden voor recente flows (gebruiksstatistieken, fouten-opgelost-markeren, actieve-sessies-teller)
-- 🟢 Status-scherm verder uitbouwen (bijv. per-endpoint response-tijden)
+- 🟢 Status-scherm verder uitbouwen (bijv. alerting op drempelwaarden van response-tijden)
 
 ### Performance
 - ✅ Lazy loading voor clients-list en planning-list (50 items, load-more bij scroll)

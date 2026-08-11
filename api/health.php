@@ -9,6 +9,7 @@ require_once __DIR__ . '/migrate.php';
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/crypto.php';
 require_once __DIR__ . '/usage-summary.php';
+require_once __DIR__ . '/request-summary.php';
 
 handleApiRequest(function($method) {
     if ($method !== 'GET') return error('Methode niet toegestaan.');
@@ -97,5 +98,6 @@ handleApiRequest(function($method) {
         'active_sessions' => $activeSessions,
         'last_activity' => $lastActivity,
         'usage' => usageSummary($pdo, 7),
+        'requests' => requestSummary($pdo, 1),
     ]);
 });

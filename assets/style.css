@@ -361,10 +361,12 @@ kc-clients-list, kc-planning-list { display: block; }
 /* ==================== Status-modal ==================== */
 .health-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-lg);
 }
-.health-grid .dash-card { padding: var(--space-lg); }
+/* De "Verzoeken"-kaart (laatste) krijgt de volle breedte voor de tabellen. */
+.health-grid .dash-card:last-child { grid-column: 1 / -1; }
+.health-grid .dash-card { padding: var(--space-lg); min-width: 0; }
 .health-kv {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -378,6 +380,15 @@ kc-clients-list, kc-planning-list { display: block; }
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-lg);
+}
+.health-usage .audit-table {
+  min-width: 0;
+}
+/* Alleen de endpoint-tabellen onder "Verzoeken" krijgen een vaste kolomverdeling
+   (met ellipsis op de endpoint-kolom). Gebruik/naam-tabellen mogen hun kolommen
+   op natuurlijke breedte houden, zodat "Mappenstructuur" op één regel past. */
+.health-usage .audit-table.health-req-table {
+  table-layout: fixed;
 }
 .health-empty { color: var(--muted); }
 .health-resolved { opacity: 0.55; }
@@ -393,6 +404,9 @@ kc-clients-list, kc-planning-list { display: block; }
   justify-content: space-between;
   gap: var(--space-md);
   margin: var(--space-xl) 0 var(--space-sm);
+  /* Ruimte rechts van het "Toon"-filter, zodat de dropdown niet over de
+     modal-rand heen valt en de scrollbar niet tegen de rand kleeft. */
+  padding-right: 1rem;
 }
 .health-section-title h3 { margin: 0; }
 .health-filter {
@@ -403,7 +417,11 @@ kc-clients-list, kc-planning-list { display: block; }
   font-size: var(--font-base);
 }
 .health-warn { margin-top: var(--space-md); }
+/* Gereserveerde scrollbar-ruimte: inhoud verschuift niet bij verschijnen van
+   de scrollbar en de scrollbar zit niet tegen de inhoud aan. */
+#health-content { scrollbar-gutter: stable; }
 @media (max-width: 700px) {
+  .health-grid { grid-template-columns: 1fr; }
   .health-usage { grid-template-columns: 1fr; }
 }
 
@@ -450,6 +468,9 @@ kc-clients-list, kc-planning-list { display: block; }
 
 .modal-content.narrow { max-width: 440px; }
 .modal-content.wide { max-width: 1100px; }
+
+/* Status-modal: extra breed zodat de kaarten en tabellen ademruimte hebben. */
+#health-modal .modal-content { width: min(1200px, 96vw); }
 
 /* Sluitknop (×) rechtsboven in elke modal */
 .modal-close {

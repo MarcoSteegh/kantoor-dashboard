@@ -170,7 +170,7 @@ function checkAccountLockout(int $userId): ?string {
 }
 
 function cleanupOldRecords(PDO $pdo, string $table): void {
-    $allowed = ['login_attempts', 'audit_log', 'api_requests', 'ip_requests', 'active_sessions', 'usage_log', 'app_log'];
+    $allowed = ['login_attempts', 'audit_log', 'api_requests', 'ip_requests', 'active_sessions', 'usage_log', 'app_log', 'request_log'];
     if (!in_array($table, $allowed, true)) return;
     $cutoff = date('Y-m-d H:i:s', strtotime('-'.CLEANUP_RETENTION.' days'));
     $col = match($table) {

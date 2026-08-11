@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "deploy:local": "npm run build && xcopy /E /Y dist\\* C:\\xampp\\htdocs\\kantoor-dashboard\\",
+    "deploy:lan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-lan.ps1",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npx playwright test",

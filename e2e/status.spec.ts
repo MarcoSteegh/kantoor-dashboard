@@ -32,13 +32,17 @@ test.describe('Status (healthcheck)', () => {
     await openHealth(page);
     await expect(page.locator('#health-title')).toHaveText('Status');
 
-    for (const label of ['Fouten (24u)', 'Fouten (7d)', 'Actieve sessies', 'Modulebezoeken (7d)']) {
+    for (const label of ['Fouten (24u)', 'Fouten (7d)', 'Actieve sessies', 'Modulebezoeken (7d)', 'API-verzoeken (24u)']) {
       await expect(page.locator('.metric', { hasText: label })).toBeVisible();
     }
     await expect(page.locator('.dash-card h3', { hasText: 'Systeem' })).toBeVisible();
     await expect(page.locator('.dash-card h3', { hasText: 'Gebruik (7d)' })).toBeVisible();
+    await expect(page.locator('.dash-card h3', { hasText: 'Verzoeken (1d)' })).toBeVisible();
     await expect(page.locator('.health-kv', { hasText: 'bereikbaar' })).toBeVisible();
     await expect(page.locator('#health-error-filter')).toBeVisible();
+    // Request-logging: na inloggen zijn er zeker API-verzoeken vastgelegd.
+    expect(await metricValue(page, 'API-verzoeken (24u)')).toBeGreaterThan(0);
+    await expect(page.locator('#health-request-rows tr').first()).toBeVisible();
 
     await closeHealth(page);
     await expect(page.locator('#health-modal')).toBeHidden();

@@ -249,6 +249,35 @@ php scripts/migrate.php --backup     # eerst mysqldump-back-up buiten de webroot
 
 > **Opgelet**: `deploy:local` overschrijft `index.html` in de bronmap — herstel met `git checkout index.html` indien nodig.
 
+### Kantoor-LAN (productie via OpenSSH)
+
+De aanbevolen route wanneer de productieserver alleen op het kantoor-LAN bereikbaar
+is (geen publieke SSH-toegang): `scripts/deploy-lan.ps1` doet build → tarball
+(dezelfde uitsluitingen als de GitHub-pipeline) → scp → SSH → migraties met back-up.
+
+1. Maak `deploy-lan.config.json` (kopie van `deploy-lan.config.example.json`) en
+   vul het adres/deploy-gebruiker/webroot van de server in:
+   ```json
+   {
+     "sshHost": "192.168.1.20",
+     "user": "deploy",
+     "port": 22,
+     "path": "C:/xampp/htdocs/kantoor-dashboard",
+     "sshKey": "C:/Users/<jij>/.ssh/id_ed25519",
+     "php": "php"
+   }
+   ```
+   `deploy-lan.config.json` staat in `.gitignore` (bevat servergegevens).
+2. Draai: `npm run deploy:lan`
+3. De server moet OpenSSH-server (optioneel onderdeel van Windows) draaien en PHP
+   8.2+ met `pdo_mysql` hebben, met een `.env` in de webroot (eerste keer via
+   `install.php`). De deploy-gebruiker moet schrijfrechten op de webroot hebben.
+
+Opties: `-SkipBuild` (dist/ al gebouwd), `-SkipMigrate` (alleen bestanden,
+migraties daarna handmatig op de server), `-RemoteShell bash` (indien de
+OpenSSH-server bash i.p.v. cmd als standaardshell gebruikt), `-DryRun`
+(alleen tonen welke commando's draaien).
+
 ### Geautomatiseerde deploy (GitHub Actions)
 
 `.github/workflows/deploy.yml` is een kant-en-klare template die de frontend bouwt,
@@ -271,10 +300,9 @@ Op de server moet PHP 8.2+ met `pdo_mysql` en een `.env` aanwezig zijn (via
 `install.php` bij de eerste keer). De workflow is optioneel automatisch te koppelen
 aan merges naar `main` (zie de commentaar in `deploy.yml`).
 
-> **Kantoor-LAN zonder publieke SSH-toegang**: GitHub Actions kan dan niet direct bij
-> de server. Deploy dan vanaf een werkstation op het LAN: `npm run build`, de map
-> synchroniseren (bijv. via een netwerkschijf), daarna
-> `php scripts/migrate.php --backup` op de server zelf.
+> **Kantoor-LAN zonder publieke SSH-toegang**: gebruik dan de geautomatiseerde
+> LAN-route hierboven (`scripts/deploy-lan.ps1`), die dezelfde stappen uitvoert
+> vanaf een werkstation op het LAN.
 
 ### CLI-migraties in elke omgeving
 

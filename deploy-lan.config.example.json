@@ -1,0 +1,8 @@
+{
+  "sshHost": "192.168.1.20",
+  "user": "deploy",
+  "port": 22,
+  "path": "C:/xampp/htdocs/kantoor-dashboard",
+  "sshKey": "C:/Users/<jij>/.ssh/id_ed25519",
+  "php": "php"
+}

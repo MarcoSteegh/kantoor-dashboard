@@ -30,6 +30,31 @@ interface UsageSummary {
   by_user: { name: string; count: number }[];
 }
 
+interface RequestEndpointStat {
+  endpoint: string;
+  count: number;
+  avg_duration_ms: number;
+  max_duration_ms: number;
+}
+
+interface RequestSlowestRow {
+  endpoint: string;
+  method: string;
+  status: number;
+  duration_ms: number;
+  user_name: string | null;
+  created_at: string;
+}
+
+interface RequestSummary {
+  days: number;
+  total: number;
+  avg_duration_ms: number;
+  max_duration_ms: number;
+  by_endpoint: RequestEndpointStat[];
+  slowest: RequestSlowestRow[];
+}
+
 interface HealthData {
   version: string;
   php_version: string;
@@ -46,6 +71,7 @@ interface HealthData {
   active_sessions: number;
   last_activity: string | null;
   usage: UsageSummary;
+  requests: RequestSummary;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -66,6 +92,16 @@ export function showHealthButton(): void {
 function badge(ok: boolean, label: string): string {
   const color = ok ? 'var(--success)' : 'var(--error)';
   return `<span class="badge" style="background:${color}">${escapeText(label)}</span>`;
+}
+
+function formatDuration(ms: number): string {
+  if (ms >= 1000) return (ms / 1000).toFixed(1).replace('.', ',') + ' s';
+  return String(ms) + ' ms';
+}
+
+function formatEndpoint(path: string): string {
+  const parts = path.split('/').filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : path;
 }
 
 let lastErrors: HealthErrorRow[] = [];
@@ -156,12 +192,26 @@ function renderHealth(h: HealthData): void {
     ? h.usage.by_user.map(u => `<tr><td>${escapeText(u.name)}</td><td>${u.count}</td></tr>`).join('')
     : '<tr><td colspan="2" class="health-empty">Nog geen bezoeken geregistreerd.</td></tr>';
 
+  const endpointRows = h.requests.by_endpoint.length
+    ? h.requests.by_endpoint.map(e =>
+      `<tr><td class="health-msg" title="${escapeText(e.endpoint)}">${escapeText(formatEndpoint(e.endpoint))}</td>`
+      + `<td>${e.count}</td><td>${formatDuration(e.avg_duration_ms)}</td><td>${formatDuration(e.max_duration_ms)}</td></tr>`
+    ).join('')
+    : '<tr><td colspan="4" class="health-empty">Nog geen API-verzoeken geregistreerd.</td></tr>';
+  const slowestRows = h.requests.slowest.length
+    ? h.requests.slowest.map(s =>
+      `<tr><td class="health-msg" title="${escapeText(s.endpoint)}">${escapeText(formatEndpoint(s.endpoint))}</td>`
+      + `<td>${formatDuration(s.duration_ms)}</td><td>${s.status}</td><td>${escapeText(s.user_name ?? '-')}</td></tr>`
+    ).join('')
+    : '<tr><td colspan="4" class="health-empty">Geen verzoeken om te tonen.</td></tr>';
+
   container.innerHTML = `
     <div class="summary-grid">
       <div class="metric"><span>Fouten (24u)</span><strong>${h.errors.last_24h}</strong></div>
       <div class="metric"><span>Fouten (7d)</span><strong>${h.errors.last_7d}</strong></div>
       <div class="metric"><span>Actieve sessies</span><strong>${h.active_sessions}</strong></div>
       <div class="metric"><span>Modulebezoeken (7d)</span><strong>${h.usage.total}</strong></div>
+      <div class="metric"><span>API-verzoeken (24u)</span><strong>${h.requests.total}</strong></div>
     </div>
     <div class="health-grid">
       <div class="dash-card">
@@ -185,6 +235,23 @@ function renderHealth(h: HealthData): void {
           <table class="audit-table">
             <thead><tr><th>Medewerker</th><th>Bezoeken</th></tr></thead>
             <tbody>${userRows}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="dash-card">
+        <h3>Verzoeken (${h.requests.days}d)</h3>
+        <dl class="health-kv">
+          <dt>Gemiddeld</dt><dd>${formatDuration(h.requests.avg_duration_ms)}</dd>
+          <dt>Traagst</dt><dd>${formatDuration(h.requests.max_duration_ms)}</dd>
+        </dl>
+        <div class="health-usage">
+          <table class="audit-table health-req-table">
+            <thead><tr><th>Endpoint</th><th>Verz.</th><th>Gem.</th><th>Max</th></tr></thead>
+            <tbody id="health-request-rows">${endpointRows}</tbody>
+          </table>
+          <table class="audit-table health-req-table">
+            <thead><tr><th>Traagste</th><th>Duur</th><th>Status</th><th>Wie</th></tr></thead>
+            <tbody>${slowestRows}</tbody>
           </table>
         </div>
       </div>

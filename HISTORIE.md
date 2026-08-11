@@ -77,7 +77,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/templates.php` | CRUD sjablonen: upload, lijst, download (direct), verwijderen |
 
 ### Database (MySQL/MariaDB)
-16 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_comments`, `task_templates`, `app_log`  
+18 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_comments`, `task_templates`, `app_log`, `usage_log`, `request_log`  
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`
 
 ### Overige
@@ -408,3 +408,10 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **Oplossing**: `showNotice()` de-dupliceert identieke toasts — een bestaande toast met dezelfde boodschap wordt vervangen (en de timer gereset) i.p.v. er een tweede naast te zetten. Dit dekt ook andere broncombinaties af.
 - **504 in F12**: dev-only artefact van de Vite-proxy ("Outdated Request" tijdens dependency-optimalisatie); treedt niet op in productie (dist).
 - **Tests**: nieuwe E2E-suite `e2e/status.spec.ts` (4 tests) — Status-modal-inhoud, actieve-sessies-teller ≥ 1 na login, modulebezoeken stijgen na tab-wissel, en fouten opgelost-markeren/filteren/heropenen via de UI (seed via ongeldige JSON, id via health-API opgezocht). Aangevuld met unit-tests voor de toast-de-duplicatie.
+
+### 1.9.21 - Request-logging met timing in de healthcheck
+- **Migratie** `028_request_log.sql` voegt `request_log` toe: elke API-request wordt vastgelegd met `user_id`, `method`, `endpoint`, HTTP-status en duur.
+- **Logging**: `api/apiRequest.php` registreert een shutdown-handler (`logRequestTiming()`) die direct na `require` start — zo worden ook vroegtijdige exits (rate limit, CSRF, ongeldige JSON) vastgelegd; een ontbrekende tabel breekt de response niet. `request_log` is opgenomen in `cleanupOldRecords()` (90 dagen).
+- **Healthcheck**: gedeelde aggregatie `api/request-summary.php`; `api/health.php` levert `requests` mee — totaal 24u, gemiddelde/max duur, per-endpoint (count/gem/max) en de 5 traagste verzoeken.
+- **Status-scherm**: nieuwe metriek "API-verzoeken (24u)" en de kaart "Verzoeken (1d)" met response-tijden per endpoint en de traagste verzoeken.
+- **Tests**: integratiesectie uitgebreid met request-shape-checks; E2E-status-spec controleert de nieuwe metriek én de kaart op data.

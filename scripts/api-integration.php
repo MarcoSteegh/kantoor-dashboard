@@ -515,6 +515,10 @@ function runTests(string $baseUrl): int {
     $t->ok('health actieve sessies >= 1', ($r['json']['data']['active_sessions'] ?? 0) >= 1);
     $t->ok('health laatste activiteit gevuld', ($r['json']['data']['last_activity'] ?? '') !== null && $r['json']['data']['last_activity'] !== null);
     $t->ok('health bevat usage-overzicht', is_array($r['json']['data']['usage'] ?? null));
+    $t->ok('health request-totaal >= 1', ($r['json']['data']['requests']['total'] ?? 0) >= 1);
+    $t->ok('health request-avg is getal', is_int($r['json']['data']['requests']['avg_duration_ms'] ?? null));
+    $t->ok('health request-by_endpoint is array', is_array($r['json']['data']['requests']['by_endpoint'] ?? null));
+    $t->ok('health request-slowest is array', is_array($r['json']['data']['requests']['slowest'] ?? null));
 
     // ---------- Usage metrics ----------
     $t->section('Usage metrics');

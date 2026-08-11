@@ -4,6 +4,36 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/log.php';
 
+// Request-logging met timing: registreer zo vroeg mogelijk, zodat ook
+// vroegtijdige exits (rate limit, CSRF, parse-fout) worden vastgelegd.
+$GLOBALS['__request_start'] = microtime(true);
+register_shutdown_function('logRequestTiming');
+
+/**
+ * Leg de huidige API-request vast in request_log (migratie 028), inclusief
+ * HTTP-status en duur. Draait als shutdown-handler, dus ook bij vroegtijdige
+ * exits; een ontbrekende tabel of DB-probleem breekt de response niet.
+ */
+function logRequestTiming(): void {
+    try {
+        $start = $GLOBALS['__request_start'] ?? null;
+        if ($start === null) return;
+        $durationMs = (int)round((microtime(true) - $start) * 1000);
+        $method = mb_substr((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), 0, 10);
+        $endpoint = parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+        if (!is_string($endpoint) || $endpoint === '') $endpoint = '/';
+        $status = (int)(http_response_code() ?: 200);
+        $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
+
+        $pdo = db();
+        $stmt = $pdo->prepare('INSERT INTO request_log (user_id, method, endpoint, status, duration_ms) VALUES (?, ?, ?, ?, ?)');
+        $stmt->execute([$userId, $method, mb_substr($endpoint, 0, 200), $status, $durationMs]);
+    } catch (\Throwable $e) {
+        // request_log ontbreekt nog (vóór migratie 028) of DB niet bereikbaar.
+        error_log('Request-logging mislukt: ' . $e->getMessage());
+    }
+}
+
 /** @return array{ok: true, data?: mixed} */
 function ok(mixed $data = null): array {
     return $data !== null ? ['ok' => true, 'data' => $data] : ['ok' => true];

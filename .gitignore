@@ -19,6 +19,9 @@ httpsopncd.*
 .env.docker
 .env.test
 
+# Deploy-target (LAN) - bevat servergegevens, niet in git
+deploy-lan.config.json
+
 # Leftovers / generated
 cookies.txt
 backups/
