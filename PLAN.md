@@ -6,11 +6,11 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 172 unit tests + 163 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 183 unit tests + 163 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 172 Vitest + 58 Playwright E2E + 163 API-integratietests (CRUD flows, edge cases, netwerkfouten, health-alerting) |
+| Testdekking | 🟢 9/10 | 183 Vitest + 59 Playwright E2E + 163 API-integratietests (CRUD flows, edge cases, netwerkfouten, health-alerting, agenda-export) |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -118,7 +118,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - 🟡 **Productieserver-harden**: `APP_DEBUG` uit, HTTPS, correcte `TRUSTED_PROXY_IPS`
 
 ### Efficiëntie & rapportage
-- 🟡 **Agenda-export (.ics) van planning-deadlines per medewerker**: knop "Agenda (.ics)" in de Planning-toolbar naast "Export"; bouwt client-side (zoals de CSV-export in `assets/export.ts`) een RFC 5545-bestand uit de huidige (gefilterde) weergave — medewerker-filter maakt het vanzelf "per medewerker". All-day events (`DTSTART;VALUE=DATE`), stabiele UID `planning-{id}@fisc-account.nl`, `SUMMARY` = type + klantnaam, `DESCRIPTION` = notities, `STATUS` afgeleid van planningstatus (concept/wacht → TENTATIVE, gereed → CANCELLED), CRLF/UTF-8, escaping van `, ; \` en newlines. Tests: Vitest-unit-test voor de ICS-bouwer + Playwright-downloadcheck. Later, apart punt: webcal-tokenfeed (per medewerker geheime URL) zodra de server publiek bereikbaar is.
+- ✅ **Agenda-export (.ics) van planning-deadlines per medewerker** (1.10.3): knop "Agenda" in de Planning-toolbar naast "Export"; `assets/ics.ts` (pure RFC 5545-bouwer: all-day events, stabiele UID `planning-{id}@fisc-account.nl`, CRLF/UTF-8, escaping, STATUS-mapping van planningstatus) + `exportPlanningICS()` bouwt uit de huidige (gefilterde) weergave — medewerker-filter maakt het per medewerker. Tests: 11 unit-tests + e2e-downloadcheck. Later, apart punt: webcal-tokenfeed (per medewerker geheime URL) zodra de server publiek bereikbaar is.
 
 ### Kwaliteit & testdekking
 - ✅ E2E-suite uitgebreid voor recente flows: `e2e/status.spec.ts` (5 tests) dekt gebruiksstatistieken (modulebezoeken stijgen na tab-wissel), fouten-opgelost-markeren (markeren/filteren/heropenen), de actieve-sessies-teller én de drempel-alerting-sectie

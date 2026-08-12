@@ -22,7 +22,7 @@ import { renderDashboard } from './dashboard.ts';
 import { loadCredentials, renderCredentialsList, openCredentialModal, saveCredential, deleteCredential, togglePassword, copyToClipboard, openImportModal, handleDocumentUpload, importSelectedEntries } from './credentials.ts';
 import { initMappenstructuur, handleFolderPick, handleFolderGenerate, handleFolderZip } from './mappenstructuur.ts';
 import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, loadTemplates } from './templates.ts';
-import { exportPlanning, exportClients } from './export.ts';
+import { exportPlanning, exportPlanningICS, exportClients } from './export.ts';
 import { checkDeadlines } from './notifications.ts';
 import { resetSSE, stopSSE } from './sse.ts';
 import { trackUsage } from './usage.ts';
@@ -429,6 +429,7 @@ setOnLogin(async () => {
         case 'close-client-modal': hideModal('client-modal'); break;
         case 'save-client': void window.saveClient(); break;
         case 'export-planning': exportPlanning(); break;
+        case 'export-planning-ics': exportPlanningICS(); break;
         case 'export-clients': exportClients(); break;
         case 'sync-simplicate': void syncSimplicate(); break;
         case 'close-client-detail': hideModal('client-detail-modal'); break;

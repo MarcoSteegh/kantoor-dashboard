@@ -6,7 +6,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 
 - **Dashboard** — Overzichtspagina met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
-- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie
+- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
 - **Toegang** — Beheer van inloggegevens (versleuteld met AES-256-GCM); categorieën: Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
 - **Mappenstructuur** — Directe mapaanmaak op de PC via File System Access API (Chrome/Edge); Zakelijk/Particulier templates met `{year}` placeholders; live preview; IB-dossier uitsluiten
 - **Modellenbank** — Sjablonen beheren (uploaden, downloaden, verwijderen); categorieën: Accountancy, Fiscaal, Juridisch, Overig
@@ -213,8 +213,8 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (172)
-npm run test:e2e  # Playwright E2E tests (58)
+npm test          # Vitest unit tests (183)
+npm run test:e2e  # Playwright E2E tests (59)
 php scripts/api-integration.php   # HTTP-integratietests (163 checks, echte MySQL)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 .\test.ps1        # smoke tests API (14 tests)

@@ -177,9 +177,9 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 172 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm)
+- 183 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm, ics)
 - 163 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts)
-- 58 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting)
+- 59 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export)
 - TypeScript strict mode — 0 fouten
 
 ### Monitoring & Deploy
@@ -195,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.2 — Augustus 2026
+1.10.3 — Augustus 2026
 
 ## Eerdere fases
 
@@ -425,6 +425,13 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
 - **E2E**: `e2e/totp.ts` (TOTP-generator voor tests), `e2e/login.spec.ts` uitgebreid met MFA-login en enroll-flow (unieke testbeheerders + cleanup).
 - **Bugs opgelost in deze fase**: CSP blokkeerde de inline `onsubmit="return false"` (index.html) — form-submit wordt nu via `e.preventDefault()` in de click-delegatie van `assets/app.ts` onderschept; de frontend las `data.enabled` i.p.v. de geneste `data`-wrapper van `ok()` → de instellingen-modal toonde "niet ingeschakeld" ondanks `totp_enabled=1`.
 - **Tests**: 169 Vitest-tests + 57 Playwright-e2e-tests groen.
+
+### 1.10.3 - Agenda-export (.ics) van planning-deadlines
+- **Nieuw** `assets/ics.ts`: pure RFC 5545-bouwer zonder imports — `buildIcs()` (all-day events via `DTSTART;VALUE=DATE`, stabiele UID `planning-{id}@fisc-account.nl`, CRLF-regels, UTF-8), `escapeIcsText()` (backslash/`;`/`, `/newlines) en `icsStatusFor()` (open/bezig → CONFIRMED, concept/wacht → TENTATIVE, gereed → CANCELLED).
+- **Export** `assets/export.ts`: `exportPlanningICS()` bouwt het .ics-bestand uit de huidige (gefilterde) weergave van `store.planningItems`; door het medewerker-filter te kiezen krijg je de agenda per medewerker. Titel = type + klantnaam, beschrijving = notities.
+- **UI**: knop "Agenda" in de Planning-toolbar naast "Export" (`index.html` + event-delegatie in `assets/app.ts`); downloadt `agenda-planning-{jaar}.ics`.
+- **Tests**: unit-tests voor de ICS-bouwer (`tests/export.test.ts`, 11 tests) + e2e-downloadcheck (`e2e/export-ics.spec.ts` — maakt unieke testklant + item, vangt de download, controleert UID/summary/notities/status).
+- **Bugfix in e2e-helper**: planningitem-create geeft `body.data.id` terug (de response van `api/planning.php` nest 'id' onder `data`); de CRUD-spec gebruikte `body.id` — daar ongebruikt, hier wél relevant.
 
 ### 1.10.2 - Drempel-alerting in het Status-scherm
 - **Backend** `api/health-alerts.php`: nieuwe gedeelde module die op basis van de health-data alerts berekent (constantes in dezelfde file, geen DB-afhankelijkheid → eenvoudig unit-testbaar):

@@ -1,9 +1,9 @@
 import { store } from './store.ts';
 import { formatDateNL } from './utils.ts';
+import { buildIcs, icsStatusFor } from './ics.ts';
 
-function downloadCSV(filename: string, csv: string): void {
-  const bom = '\uFEFF';
-  const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
+function downloadTextFile(filename: string, content: string, mime: string): void {
+  const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -14,11 +14,36 @@ function downloadCSV(filename: string, csv: string): void {
   URL.revokeObjectURL(url);
 }
 
+function downloadCSV(filename: string, csv: string): void {
+  const bom = '\uFEFF';
+  downloadTextFile(filename, bom + csv, 'text/csv;charset=utf-8;');
+}
+
 function escapeCSV(val: string): string {
   if (val.includes(',') || val.includes('"') || val.includes('\n')) {
     return '"' + val.replace(/"/g, '""') + '"';
   }
   return val;
+}
+
+/**
+ * Exporteert de planning-deadlines uit de huidige (gefilterde) weergave als
+ * een agenda-bestand. Door het medewerker-filter te kiezen krijg je de
+ * agenda per medewerker.
+ */
+export function exportPlanningICS(): void {
+  const events = store.planningItems
+    .filter(pi => pi.deadline)
+    .map(pi => ({
+      uid: `planning-${pi.id}@fisc-account.nl`,
+      date: pi.deadline,
+      summary: [pi.typeLabel || pi.typeCode || pi.type, pi.client_name].filter(Boolean).join(' – '),
+      description: pi.notes || '',
+      status: icsStatusFor(pi.status),
+    }));
+  const year = store.planningYear || new Date().getFullYear();
+  const calendar = buildIcs(events, `Planning Fisc-Account ${year}`, new Date());
+  downloadTextFile(`agenda-planning-${year}.ics`, calendar, 'text/calendar;charset=utf-8;');
 }
 
 export function exportPlanning(): void {
