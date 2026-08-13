@@ -4,6 +4,7 @@ import { escapeText } from './utils.ts';
 import { apiRequest } from './api.ts';
 import { showModal, hideModal } from './modal.ts';
 import { showNotice } from './render.ts';
+import { renderRotationBadge, renderRotationSummary } from './credential-rotation.ts';
 
 const CATEGORY_LABELS: Record<string, string> = {
   overheid: 'Overheid',
@@ -64,6 +65,9 @@ export function renderCredentialsList(): void {
 
   let html = '';
 
+  const summary = renderRotationSummary(store.credentials);
+  if (summary) html += summary;
+
   if (filterCat) {
     html += '<div class="cred-grid">';
     for (const cred of store.credentials) {
@@ -107,7 +111,10 @@ function renderCredCard(cred: Credential): string {
   const siteUrl = cred.url ? (cred.url.match(/^https?:\/\//) ? cred.url : 'https://' + cred.url) : '';
   const urlLink = siteUrl ? `<a href="${escapeText(siteUrl)}" target="_blank" rel="noopener" class="cred-url" title="Open site">↗</a>` : '';
 
-  return `<div class="cred-card" data-id="${cred.id}">
+  const rotationDue = cred.rotation?.rotation_due ?? false;
+  const rotationBadge = renderRotationBadge(cred);
+
+  return `<div class="cred-card${rotationDue ? ' cred-card-rotation' : ''}" data-id="${cred.id}">
     <div class="cred-header">
       <span class="cred-icon">${icon}</span>
       <div class="cred-title">
@@ -116,6 +123,7 @@ function renderCredCard(cred: Credential): string {
       </div>
       <span class="cred-category">${escapeText(catLabel)}</span>
     </div>
+    ${rotationBadge}
     <div class="cred-fields">
       <div class="cred-field">
         <span class="cred-label">Gebruikersnaam</span>

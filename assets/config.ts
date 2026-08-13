@@ -16,6 +16,7 @@ interface StatusLabel { label: string; class: string }
 export let PLANNING_TYPE_CFG: Record<string, TypeLabel> = {};
 export let PLANNING_STATUS_CFG: Record<string, StatusLabel> = {};
 export let APP_VERSION = '';
+export let CREDENTIAL_ROTATION_MONTHS = 6;
 
 interface AppConfig {
   ok: boolean;
@@ -28,6 +29,7 @@ interface AppConfig {
     planningStatuses: string[];
     planningTypeLabels: { key: string; code: string; label: string }[];
     planningStatusLabels: { key: string; label: string; class: string }[];
+    credentialRotationMonths?: number;
   };
   error?: string;
 }
@@ -46,6 +48,9 @@ export const configReady: Promise<void> = (async () => {
     planningStatuses = d.planningStatuses;
     PLANNING_TYPE_CFG = Object.fromEntries(d.planningTypeLabels.map(t => [t.key, { code: t.code, label: t.label }]));
     PLANNING_STATUS_CFG = Object.fromEntries(d.planningStatusLabels.map(s => [s.key, { label: s.label, class: s.class }]));
+    if (typeof d.credentialRotationMonths === 'number' && d.credentialRotationMonths > 0) {
+      CREDENTIAL_ROTATION_MONTHS = d.credentialRotationMonths;
+    }
     defaultMeta = Object.freeze({ client: '', dossierNumber: '', dossierType: dossierTypes[0] || '', priority: PRIORITIES[1] || '', progress: 0, note: '' });
   } catch (e) {
     console.error('Config load mislukt:', e);

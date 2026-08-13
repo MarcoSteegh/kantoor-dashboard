@@ -27,5 +27,6 @@ handleApiRequest(function($method) {
         'planningStatuses' => VALID_PLANNING_STATUSES,
         'planningTypeLabels' => $planningTypeLabels,
         'planningStatusLabels' => $planningStatusLabels,
+        'credentialRotationMonths' => CREDENTIAL_ROTATION_MONTHS,
     ]);
 });

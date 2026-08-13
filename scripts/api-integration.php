@@ -507,6 +507,14 @@ function runTests(string $baseUrl): int {
 
     $r = $admin->request('GET', '/api/credentials.php?search=' . urlencode('Integratietest Site'));
     $t->ok('credentials zoeken', ($r['json']['data']['total'] ?? 0) >= 1);
+    $created = null;
+    foreach (($r['json']['data']['data'] ?? []) as $c) {
+        if (($c['id'] ?? 0) === $credentialId) { $created = $c; break; }
+    }
+    $t->ok('credential heeft rotatieveld', is_array($created['rotation'] ?? null));
+    $t->ok('verse credential heeft password_changed_at', is_string($created['password_changed_at'] ?? null) && $created['password_changed_at'] !== '');
+    $t->ok('verse credential is niet vervallen', ($created['rotation']['rotation_due'] ?? true) === false);
+    $t->ok('wachtwoordleeftijd is een getal', is_numeric($created['rotation']['password_age_days'] ?? null));
 
     $r = $admin->request('PUT', '/api/credentials.php?id=' . $credentialId, [
         'site_name' => $credentialName,
@@ -516,6 +524,13 @@ function runTests(string $baseUrl): int {
     $t->ok('credential bijwerken', ($r['json']['ok'] ?? null) === true);
     $r = $admin->request('GET', '/api/credentials.php?action=password&id=' . $credentialId);
     $t->eq('credential nieuw wachtwoord', $r['json']['data']['password'] ?? null, 'NieuwGeheim456!');
+
+    $r = $admin->request('GET', '/api/credentials.php?search=' . urlencode('Integratietest Site'));
+    $updated = null;
+    foreach (($r['json']['data']['data'] ?? []) as $c) {
+        if (($c['id'] ?? 0) === $credentialId) { $updated = $c; break; }
+    }
+    $t->ok('na wachtwoordwijziging nog niet vervallen', ($updated['rotation']['rotation_due'] ?? true) === false);
 
     $r = $admin->request('DELETE', '/api/credentials.php?id=' . $credentialId);
     $t->ok('credential verwijderen', ($r['json']['ok'] ?? null) === true);

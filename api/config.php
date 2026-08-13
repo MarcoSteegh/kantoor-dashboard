@@ -35,6 +35,9 @@ define('DB_USER', env('DB_USER', 'kantoor'));
 define('DB_PASS', env('DB_PASS', ''));
 define('APP_DEBUG', filter_var(env('APP_DEBUG', 'false'), FILTER_VALIDATE_BOOLEAN));
 
+// Aantal maanden waarna een opgeslagen inlog om wachtwoord-rotatie vraagt.
+define('CREDENTIAL_ROTATION_MONTHS', (int)env('CREDENTIAL_ROTATION_MONTHS', '6'));
+
 if (!APP_DEBUG) {
     error_reporting(0);
     ini_set('display_errors', '0');

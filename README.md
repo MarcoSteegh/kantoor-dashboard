@@ -7,7 +7,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Dashboard** — Overzichtspagina met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
 - **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
-- **Toegang** — Beheer van inloggegevens (versleuteld met AES-256-GCM); categorieën: Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
+- **Toegang** — Beheer van inloggegevens (versleuteld met AES-256-GCM); categorieën: Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren; herinnering voor wachtwoord-rotatie zodra een inlog X maanden oud is (badge op de kaart + samenvattingsbanner; drempel via `CREDENTIAL_ROTATION_MONTHS`)
 - **Mappenstructuur** — Directe mapaanmaak op de PC via File System Access API (Chrome/Edge); Zakelijk/Particulier templates met `{year}` placeholders; live preview; IB-dossier uitsluiten
 - **Modellenbank** — Sjablonen beheren (uploaden, downloaden, verwijderen); categorieën: Accountancy, Fiscaal, Juridisch, Overig
 - **Simplicate Integratie** — Automatische synchronisatie van klantgegevens (personen & organisaties); klantclassificatie (person/organization); medewerkers gefilterd uit klantenlijst
@@ -140,6 +140,7 @@ http://server/kantoor-dashboard/
 | `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
 | `BACKUP_DIR` | `D:\backups\kantoor` | Map voor database-back-ups (standaard buiten de webroot, bijv. `C:\xampp\backups\`) |
+| `CREDENTIAL_ROTATION_MONTHS` | `6` | Aantal maanden waarna een opgeslagen inlog om wachtwoord-rotatie vraagt (standaard 6) |
 
 ## Productieserver-harden
 

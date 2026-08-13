@@ -7,6 +7,7 @@ require_once __DIR__ . '/log.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/validate.php';
 require_once __DIR__ . '/crypto.php';
+require_once __DIR__ . '/credential-rotation.php';
 
 const SITE_NAME_MAX = 200;
 const URL_MAX = 500;
@@ -59,11 +60,12 @@ handleApiRequest(function ($method, $query, $body) {
             $stmt->execute($params);
             $total = (int) $stmt->fetchColumn();
 
-            $stmt = $pdo->prepare("SELECT id, site_name, url, username, password_encrypted, category, notes, created_by, created_at, updated_at FROM credentials $whereSql ORDER BY site_name ASC");
+            $stmt = $pdo->prepare("SELECT id, site_name, url, username, password_encrypted, category, notes, created_by, created_at, updated_at, password_changed_at FROM credentials $whereSql ORDER BY site_name ASC");
             $stmt->execute($params);
             $rows = $stmt->fetchAll();
 
             $data = array_map(function ($row) {
+                $rotation = credential_rotation_status($row['password_changed_at'], CREDENTIAL_ROTATION_MONTHS);
                 return [
                     'id' => (int) $row['id'],
                     'site_name' => $row['site_name'],
@@ -74,6 +76,8 @@ handleApiRequest(function ($method, $query, $body) {
                     'created_by' => $row['created_by'] ? (int) $row['created_by'] : null,
                     'created_at' => $row['created_at'],
                     'updated_at' => $row['updated_at'],
+                    'password_changed_at' => $row['password_changed_at'],
+                    'rotation' => $rotation,
                 ];
             }, $rows);
 
@@ -98,7 +102,7 @@ handleApiRequest(function ($method, $query, $body) {
 
             $encrypted = encryptPassword($password);
 
-            $stmt = $pdo->prepare('INSERT INTO credentials (site_name, url, username, password_encrypted, category, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $stmt = $pdo->prepare('INSERT INTO credentials (site_name, url, username, password_encrypted, category, notes, created_by, password_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())');
             $stmt->execute([$siteName, $url, $username, $encrypted, $category, $notes, $user['id']]);
             $id = (int) $pdo->lastInsertId();
 
@@ -137,7 +141,7 @@ handleApiRequest(function ($method, $query, $body) {
 
             if (!empty($body['password'])) {
                 $encrypted = encryptPassword($body['password']);
-                $stmt = $pdo->prepare('UPDATE credentials SET site_name = ?, url = ?, username = ?, password_encrypted = ?, category = ?, notes = ? WHERE id = ?');
+                $stmt = $pdo->prepare('UPDATE credentials SET site_name = ?, url = ?, username = ?, password_encrypted = ?, category = ?, notes = ?, password_changed_at = NOW() WHERE id = ?');
                 $stmt->execute([$siteName, $url, $username, $encrypted, $category, $notes, $id]);
             } else {
                 $stmt = $pdo->prepare('UPDATE credentials SET site_name = ?, url = ?, username = ?, category = ?, notes = ? WHERE id = ?');

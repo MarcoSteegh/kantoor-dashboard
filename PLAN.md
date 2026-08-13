@@ -6,11 +6,11 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 183 unit tests + 172 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 193 unit tests + 183 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 183 Vitest + 60 Playwright E2E + 172 API-integratietests (CRUD flows, edge cases, netwerkfouten, health- en back-up-alerting, agenda-export, transportveiligheid) |
+| Testdekking | 🟢 9/10 | 193 Vitest + 60 Playwright E2E + 183 API-integratietests (CRUD flows, edge cases, netwerkfouten, health- en back-up-alerting, agenda-export, transportveiligheid, wachtwoord-rotatie) |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -116,6 +116,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 ### Beveiliging (CTO-review Q3 2026)
 - ✅ **Alerting op falende back-ups + periodieke restore-test** (1.10.4): nieuw `api/backup-status.php` (back-upmap via `BACKUP_DIR`, standaard buiten de webroot) + `backup`-object in `api/health.php`; het Status-scherm alert op `no_backup` (kritiek), `stale_backup` (≥ 48u), `backup_failed` (laatste poging uit `app_log`) en de wekelijks te plannen restore-test (`restore_test_failed`/`restore_test_stale`/`restore_test_missing`); `scripts/test_restore.ps1` kreeg `-Schedule` (Task Scheduler, zondag 06:00) en legt de uitkomst vast in `restore-test.json`; `api/backup.php` schrijft nu óók buiten de webroot. Tests: 16 unit-checks `test_backup_status.php`, 21 checks `test_health_alerts.php`, integratie-asserts incl. CI-dummy-back-up, e2e back-upkaart.
 - ✅ **Productieserver-harden** (1.10.5): het Status-scherm alert nu ook op `https_disabled` (verkeer over onversleuteld HTTP buiten loopback) en `proxy_untrusted` (forwarded-headers waarvan het bron-IP niet in `TRUSTED_PROXY_IPS` staat); `api/health.php` levert `https`/`loopback`/`proxy_headers`/`proxy_trusted` mee; de session-cookie is `secure` ook achter een TLS-terminerende reverse proxy (`isSecureRequest()`); nieuw `scripts/security-check.php` — CLI-hardening-checklist (PHP ≥ 8.2, `APP_DEBUG` uit, geldige `CREDENTIALS_KEY`, `install.php` geblokkeerd, `.env/.bak/.sql/.log`-bescherming via `.htaccess`/`web.config`, back-upmap buiten webroot, cookie-flags), exit-code 0/1 voor de pipeline. Tests: `test_health_alerts.php` 21 → 27 checks, nieuw `test_security_check.php` (17 checks), integratie-asserts 167 → 172.
+- ✅ **Wachtwoord-rotatie in de Toegang-module** (1.10.6): `credentials` krijgt `password_changed_at` (migratie 030, terugval = `created_at`); bij aanmaken en bij een bewerking met nieuw wachtwoord wordt de datum ververst; de lijst levert per regel `rotation` (`password_age_days`/`password_age_months`/`rotation_due`/`rotation_due_at`); drempel via `CREDENTIAL_ROTATION_MONTHS` (standaard 6) uit `.env`; badge op vervallen kaarten + samenvattingsbanner bovenaan de lijst (`assets/credential-rotation.ts`). Tests: `test_credential_rotation.php` (18 checks), 10 Vitest-tests, integratie-asserts 178 → 183.
 
 ### Efficiëntie & rapportage
 - ✅ **Agenda-export (.ics) van planning-deadlines per medewerker** (1.10.3): knop "Agenda" in de Planning-toolbar naast "Export"; `assets/ics.ts` (pure RFC 5545-bouwer: all-day events, stabiele UID `planning-{id}@fisc-account.nl`, CRLF/UTF-8, escaping, STATUS-mapping van planningstatus) + `exportPlanningICS()` bouwt uit de huidige (gefilterde) weergave — medewerker-filter maakt het per medewerker. Tests: 11 unit-tests + e2e-downloadcheck. Later, apart punt: webcal-tokenfeed (per medewerker geheime URL) zodra de server publiek bereikbaar is.

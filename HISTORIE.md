@@ -195,9 +195,17 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.5 — Augustus 2026
+1.10.6 — Augustus 2026
 
 ## Eerdere fases
+
+### 1.10.6 - Wachtwoord-rotatie in de Toegang-module
+- **Migratie** `030_credential_rotation.sql`: `credentials` krijgt `password_changed_at` (moment van laatste wachtwoord-wijziging); bestaande rijen krijgen `created_at` als terugvalwaarde.
+- **API** `api/credentials.php`: bij aanmaken en bij een bewerking met nieuw wachtwoord wordt `password_changed_at = NOW()` gezet; de lijst levert per regel een `rotation`-object: `password_age_days`, `password_age_months` (afgerond op 1 decimaal), `rotation_due` en `rotation_due_at` (datum waarop de drempel is overschreden).
+- **Zuivere logica** `api/credential-rotation.php`: `credential_password_age_months()`, `credential_rotation_due_at()`, `credential_rotation_status()` — geen DB/session-afhankelijkheid, direct unit-testbaar.
+- **Drempel** via `.env` (`CREDENTIAL_ROTATION_MONTHS`, standaard 6); wordt via `api/app-config.php` als `credentialRotationMonths` aan de frontend geleverd.
+- **Frontend**: `assets/credential-rotation.ts` (pure helpers `renderRotationBadge`/`renderRotationSummary`/`formatAgeMonthsNL`), badge op vervallen kaarten + samenvattingsbanner bovenaan de lijst; `assets/credentials.ts` en `assets/style.css` (`.cred-rotation-badge`, `.cred-rotation-summary`, `.cred-card-rotation`).
+- **Tests**: `scripts/test_credential_rotation.php` (18 checks), `tests/credential-rotation.test.ts` (10 Vitest-tests), `scripts/api-integration.php` +5 rotatie-asserts (totaal 183).
 
 ### 0.9 — JSON-architectuur (initieel)
 Oorspronkelijk gebouwd met JSON-bestanden als opslag (`data/tasks.json`, `data/users.json`), file-locking via `flock()`, geen authenticatie, `.htaccess`-beveiliging.  

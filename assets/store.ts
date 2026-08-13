@@ -96,6 +96,13 @@ export interface Credential {
   created_by?: number | null;
   created_at: string;
   updated_at: string;
+  password_changed_at?: string | null;
+  rotation?: {
+    password_age_days: number | null;
+    password_age_months: number | null;
+    rotation_due: boolean;
+    rotation_due_at: string | null;
+  };
 }
 
 export interface Store {
