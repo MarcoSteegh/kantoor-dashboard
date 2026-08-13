@@ -39,6 +39,13 @@ jobs:
           key: phpstan-${{ hashFiles('composer.json') }}
 
       - run: composer install --no-interaction --no-progress
+      - name: PHP unit tests
+        run: |
+          php scripts/test_totp.php
+          php scripts/test_health_alerts.php
+          php scripts/test_backup_status.php
+          php scripts/test_security_check.php
+          php scripts/test_credential_rotation.php
       - run: vendor/bin/phpstan analyse --no-progress
 
   backup:
