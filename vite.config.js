@@ -4,9 +4,10 @@ import { defineConfig } from 'vite';
 // in de Docker-omgeving via VITE_API_TARGET op 'http://php' te zetten.
 const proxyTarget = process.env.VITE_API_TARGET || 'http://localhost';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root: '.',
-  base: '/kantoor-dashboard/',
+  base: command === 'build' ? '/kantoor-dashboard/' : '/',
+
   define: {
     // Suppresses Lit's dev-mode warning; does not affect other behaviour
     'process.env.NODE_ENV': JSON.stringify('production')
@@ -34,4 +35,4 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['./tests/setup.js']
   }
-});
+}));
