@@ -11,6 +11,7 @@ require_once __DIR__ . '/crypto.php';
 require_once __DIR__ . '/usage-summary.php';
 require_once __DIR__ . '/request-summary.php';
 require_once __DIR__ . '/health-alerts.php';
+require_once __DIR__ . '/backup-status.php';
 
 handleApiRequest(function($method) {
     if ($method !== 'GET') return error('Methode niet toegestaan.');
@@ -79,6 +80,22 @@ handleApiRequest(function($method) {
         // tabel ontbreekt op oude database
     }
 
+    $backup = backupStatus();
+    $backup['last_failed'] = false;
+    $backup['last_failed_at'] = null;
+    try {
+        // Laatste mislukte back-uppoging (context 'backup' in app_log).
+        $stmt = $pdo->prepare("SELECT created_at FROM app_log WHERE level = 'error' AND context = 'backup' ORDER BY id DESC LIMIT 1");
+        $stmt->execute();
+        $v = $stmt->fetchColumn();
+        if ($v !== false && $v !== null) {
+            $backup['last_failed'] = true;
+            $backup['last_failed_at'] = (string)$v;
+        }
+    } catch (\Throwable $e) {
+        // app_log ontbreekt nog (vóór migratie 024)
+    }
+
     $health = [
         'version' => APP_VERSION,
         'php_version' => PHP_VERSION,
@@ -100,6 +117,7 @@ handleApiRequest(function($method) {
         'last_activity' => $lastActivity,
         'usage' => usageSummary($pdo, 7),
         'requests' => requestSummary($pdo, 1),
+        'backup' => $backup,
     ];
     $health['alerts'] = healthAlerts($health);
     return ok($health);

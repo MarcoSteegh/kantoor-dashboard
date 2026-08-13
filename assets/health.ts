@@ -62,6 +62,24 @@ interface HealthAlert {
   detail: string;
 }
 
+interface BackupRestoreStatus {
+  ran: boolean;
+  ok: boolean | null;
+  last_run: string | null;
+  detail: string | null;
+}
+
+interface BackupStatus {
+  dir: string;
+  exists: boolean;
+  latest: string | null;
+  latest_age_hours: number | null;
+  size: number | null;
+  last_failed: boolean;
+  last_failed_at: string | null;
+  restore: BackupRestoreStatus;
+}
+
 interface HealthData {
   version: string;
   php_version: string;
@@ -79,6 +97,7 @@ interface HealthData {
   last_activity: string | null;
   usage: UsageSummary;
   requests: RequestSummary;
+  backup: BackupStatus;
   alerts: HealthAlert[];
 }
 
@@ -124,6 +143,30 @@ function renderAlerts(alerts: HealthAlert[]): string {
 function formatEndpoint(path: string): string {
   const parts = path.split('/').filter(Boolean);
   return parts.length ? parts[parts.length - 1] : path;
+}
+
+function formatAgeHours(hours: number | null): string {
+  if (hours === null) return 'onbekend';
+  if (hours < 1) return 'minder dan een uur geleden';
+  if (hours < 24) return `${Math.round(hours)} uur geleden`;
+  return `${Math.round(hours / 24)} dag(en) geleden`;
+}
+
+function formatBytes(bytes: number | null): string {
+  if (bytes === null) return '—';
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
+  return `${Math.round(bytes / 1024)} KB`;
+}
+
+function restoreBadge(r: BackupRestoreStatus): string {
+  if (!r.ran) return badge(false, 'niet uitgevoerd');
+  return r.ok ? badge(true, 'geslaagd') : badge(false, 'mislukt');
+}
+
+function restoreDetail(r: BackupRestoreStatus): string {
+  if (!r.ran) return 'Plan wekelijks via: pwsh scripts\\test_restore.ps1 -Schedule';
+  if (r.ok) return 'laatst geslaagd op ' + escapeText(formatDateTimeNL(r.last_run));
+  return escapeText(r.detail ?? 'laatste restore-test is mislukt');
 }
 
 let lastErrors: HealthErrorRow[] = [];
@@ -227,6 +270,14 @@ function renderHealth(h: HealthData): void {
     ).join('')
     : '<tr><td colspan="4" class="health-empty">Geen verzoeken om te tonen.</td></tr>';
 
+  const b = h.backup;
+  const backupLatest = b.latest
+    ? `${escapeText(b.latest)}<br><span style="color:var(--muted)">${formatAgeHours(b.latest_age_hours)} · ${formatBytes(b.size)}</span>`
+    : '—';
+  const backupFailed = b.last_failed
+    ? `<span style="color:var(--error)">${escapeText(formatDateTimeNL(b.last_failed_at))}</span>`
+    : 'geen';
+
   container.innerHTML = `
     ${renderAlerts(h.alerts ?? [])}
     <div class="summary-grid">
@@ -277,6 +328,15 @@ function renderHealth(h: HealthData): void {
             <tbody>${slowestRows}</tbody>
           </table>
         </div>
+      </div>
+      <div class="dash-card">
+        <h3>Back-ups</h3>
+        <dl class="health-kv">
+          <dt>Status</dt><dd>${badge(b.exists, b.exists ? 'aanwezig' : 'ontbreekt')}</dd>
+          <dt>Laatste back-up</dt><dd>${backupLatest}</dd>
+          <dt>Laatste poging mislukt</dt><dd>${backupFailed}</dd>
+          <dt>Restore-test</dt><dd>${restoreBadge(b.restore)}<br><span style="color:var(--muted)">${restoreDetail(b.restore)}</span></dd>
+        </dl>
       </div>
     </div>
     ${pendingWarn}

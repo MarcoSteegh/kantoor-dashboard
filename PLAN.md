@@ -6,11 +6,11 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 183 unit tests + 163 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 183 unit tests + 167 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 183 Vitest + 59 Playwright E2E + 163 API-integratietests (CRUD flows, edge cases, netwerkfouten, health-alerting, agenda-export) |
+| Testdekking | 🟢 9/10 | 183 Vitest + 60 Playwright E2E + 167 API-integratietests (CRUD flows, edge cases, netwerkfouten, health- en back-up-alerting, agenda-export) |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -114,7 +114,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - 🟡 **Automatisch deployen bij merges naar `main`** (optioneel, via `workflow_dispatch` → `push` in `deploy.yml`) en/of SSH-route voor een publiek bereikbare server
 
 ### Beveiliging (CTO-review Q3 2026)
-- 🟡 **Alerting op falende back-ups** + periodieke restore-test
+- ✅ **Alerting op falende back-ups + periodieke restore-test** (1.10.4): nieuw `api/backup-status.php` (back-upmap via `BACKUP_DIR`, standaard buiten de webroot) + `backup`-object in `api/health.php`; het Status-scherm alert op `no_backup` (kritiek), `stale_backup` (≥ 48u), `backup_failed` (laatste poging uit `app_log`) en de wekelijks te plannen restore-test (`restore_test_failed`/`restore_test_stale`/`restore_test_missing`); `scripts/test_restore.ps1` kreeg `-Schedule` (Task Scheduler, zondag 06:00) en legt de uitkomst vast in `restore-test.json`; `api/backup.php` schrijft nu óók buiten de webroot. Tests: 16 unit-checks `test_backup_status.php`, 21 checks `test_health_alerts.php`, integratie-asserts incl. CI-dummy-back-up, e2e back-upkaart.
 - 🟡 **Productieserver-harden**: `APP_DEBUG` uit, HTTPS, correcte `TRUSTED_PROXY_IPS`
 
 ### Efficiëntie & rapportage

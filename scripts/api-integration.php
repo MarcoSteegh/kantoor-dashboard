@@ -645,6 +645,19 @@ function runTests(string $baseUrl): int {
             ($alert['code'] ?? '') !== '' && ($alert['title'] ?? '') !== '' && ($alert['detail'] ?? '') !== '');
     }
 
+    $bk = $r['json']['data']['backup'] ?? null;
+    $t->ok('health backup is array', is_array($bk));
+    $t->ok('health backup.exists is bool', is_bool($bk['exists'] ?? null));
+    $t->ok('health backup.latest is string|null', is_string($bk['latest'] ?? null) || ($bk['latest'] ?? null) === null);
+    $t->ok('health backup.latest_age_hours is getal|null', is_int($bk['latest_age_hours'] ?? null) || is_float($bk['latest_age_hours'] ?? null) || ($bk['latest_age_hours'] ?? null) === null);
+    $t->ok('health backup.restore is array', is_array($bk['restore'] ?? null));
+    $t->ok('health backup.restore.ran is bool', is_bool($bk['restore']['ran'] ?? null));
+    $t->ok('health backup.last_failed is bool', is_bool($bk['last_failed'] ?? null));
+    // CI: de setup plaatst een dummy-back-up; de healthcheck moet die zien.
+    $t->ok('health backup CI-dummy aanwezig', ($bk['exists'] ?? null) === true);
+    $t->ok('health backup CI-bestand herkend', ($bk['latest'] ?? '') === 'kantoor_dashboard_2026-01-01_000000.sql.zip');
+    $t->ok('health geen no_backup-alert in CI', !in_array('no_backup', array_column($r['json']['data']['alerts'] ?? [], 'code'), true));
+
     // ---------- Usage metrics ----------
     $t->section('Usage metrics');
 

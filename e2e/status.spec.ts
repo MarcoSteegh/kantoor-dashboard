@@ -77,6 +77,21 @@ test.describe('Status (healthcheck)', () => {
     await closeHealth(page);
   });
 
+  test('back-upstatus-kaart rendert en is consistent met de API', async ({ page }) => {
+    const health = await (await page.request.get(BASE_URL + 'api/health.php')).json();
+    const backup = health?.data?.backup ?? null;
+    expect(backup).not.toBeNull();
+    expect(typeof backup.exists).toBe('boolean');
+    expect(Array.isArray(backup.restore)).toBe(false);
+
+    await openHealth(page);
+    await expect(page.locator('.dash-card h3', { hasText: 'Back-ups' })).toBeVisible();
+    const card = page.locator('.dash-card', { hasText: 'Laatste back-up' });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Status');
+    await closeHealth(page);
+  });
+
   test('modulebezoeken stijgen na een tab-wissel', async ({ page }) => {
     await openHealth(page);
     const before = await metricValue(page, 'Modulebezoeken (7d)');

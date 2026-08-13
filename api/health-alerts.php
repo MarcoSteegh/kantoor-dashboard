@@ -7,6 +7,8 @@ declare(strict_types=1);
 const HEALTH_AVG_THRESHOLD_MS = 1000;   // gemiddelde response-tijd (per endpoint én totaal)
 const HEALTH_MAX_THRESHOLD_MS = 5000;   // traagste enkel verzoek
 const HEALTH_ERRORS_24H_THRESHOLD = 5;  // openstaande fouten in 24u
+const BACKUP_STALE_HOURS = 48;          // nieuwste back-up mag niet ouder zijn
+const RESTORE_TEST_STALE_HOURS = 192;   // restore-test mag niet ouder zijn (wekelijks gepland = 168u + marge)
 
 /**
  * Bepaalt alerts op basis van de verzamelde health-data.
@@ -99,6 +101,63 @@ function healthAlerts(array $h): array {
             'title' => 'Veel openstaande fouten (24u)',
             'detail' => $errors24 . ' openstaande fouten in de afgelopen 24 uur (drempel ' . HEALTH_ERRORS_24H_THRESHOLD . ').',
         ];
+    }
+
+    // --- Kritiek/waarschuwing: database-back-ups -----------------------------
+    $backup = (array)($h['backup'] ?? []);
+    if (empty($backup['exists'])) {
+        $alerts[] = [
+            'severity' => 'critical',
+            'code' => 'no_backup',
+            'title' => 'Geen database-back-up gevonden',
+            'detail' => 'Er is geen back-upbestand in ' . (string)($backup['dir'] ?? '') . '. Maak een back-up (backup.ps1 of api/backup.php) of controleer BACKUP_DIR.',
+        ];
+    } else {
+        $age = (float)($backup['latest_age_hours'] ?? 0.0);
+        if ($age >= BACKUP_STALE_HOURS) {
+            $alerts[] = [
+                'severity' => 'warning',
+                'code' => 'stale_backup',
+                'title' => 'Database-back-up verouderd',
+                'detail' => 'De nieuwste back-up (' . (string)($backup['latest'] ?? '?') . ') is ' . (string)(int)$age . ' uur oud (drempel ' . BACKUP_STALE_HOURS . ' uur).',
+            ];
+        }
+        if (!empty($backup['last_failed'])) {
+            $alerts[] = [
+                'severity' => 'warning',
+                'code' => 'backup_failed',
+                'title' => 'Laatste back-up mislukt',
+                'detail' => 'De laatste back-uppoging (op ' . (string)($backup['last_failed_at'] ?? '?') . ') is mislukt. Controleer de server-log.',
+            ];
+        }
+        $restore = (array)($backup['restore'] ?? []);
+        if (!empty($restore['ran'])) {
+            if (empty($restore['ok'])) {
+                $alerts[] = [
+                    'severity' => 'warning',
+                    'code' => 'restore_test_failed',
+                    'title' => 'Restore-test mislukt',
+                    'detail' => (string)($restore['detail'] ?? 'De laatste restore-test is mislukt. Controleer of de back-up herstelbaar is.'),
+                ];
+            } else {
+                $lastRun = isset($restore['last_run']) ? strtotime((string)$restore['last_run']) : false;
+                if ($lastRun !== false && (time() - $lastRun) >= RESTORE_TEST_STALE_HOURS * 3600) {
+                    $alerts[] = [
+                        'severity' => 'warning',
+                        'code' => 'restore_test_stale',
+                        'title' => 'Restore-test verouderd',
+                        'detail' => 'De laatste geslaagde restore-test (op ' . (string)$restore['last_run'] . ') is ouder dan ' . RESTORE_TEST_STALE_HOURS . ' uur.',
+                    ];
+                }
+            }
+        } else {
+            $alerts[] = [
+                'severity' => 'warning',
+                'code' => 'restore_test_missing',
+                'title' => 'Restore-test nog niet uitgevoerd',
+                'detail' => 'Plan de restore-test wekelijks in, bijv. via Task Scheduler: pwsh scripts\test_restore.ps1 -Schedule. Zo wordt herstel van de back-up regelmatig gecontroleerd.',
+            ];
+        }
     }
 
     return $alerts;

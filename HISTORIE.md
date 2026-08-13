@@ -195,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.3 — Augustus 2026
+1.10.4 — Augustus 2026
 
 ## Eerdere fases
 
@@ -453,3 +453,16 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
   - Status-scherm "Laatste activiteit" (`assets/health.ts`): datum+tijd nu dd-mm-jjjj uu:mm
   - Taakopmerkingen (`assets/components/task-modal.ts`): datum+tijd nu dd-mm-jjjj uu:mm
 - **Tests**: unit-tests voor `formatDateTimeNL()` toegevoegd (172 Vitest-tests totaal).
+
+### 1.10.4 - Back-up-alerting + periodieke restore-test
+- **Nieuw** `api/backup-status.php`: leest alleen het bestandssysteem (geen DB) en rapporteert `exists`/`latest`/`latest_age_hours`/`size` van het nieuwste `kantoor_dashboard_*`-bestand plus het resultaat van de laatste restore-test (`restore-test.json`). Back-upmap configureerbaar via `BACKUP_DIR`, standaard buiten de webroot (`dirname(__DIR__, 3)/backups`, zelfde locatie als `backup.ps1`/`migrate.php`).
+- **API** `api/health.php`: nieuw `backup`-object met ook `last_failed`/`last_failed_at` (laatste mislukte poging uit `app_log`, context `backup`).
+- **Alerting** `api/health-alerts.php`: nieuwe drempels — kritiek `no_backup` (geen bestand aanwezig); waarschuwing `stale_backup` (≥ 48 uur oud), `backup_failed` (laatste poging mislukt), `restore_test_failed` / `restore_test_stale` / `restore_test_missing` (periodieke herstelcontrole).
+- **Consistentie** `api/backup.php`: gebruikt nu `backupDir()` (back-ups buiten de webroot) i.p.v. een map in de projectroot.
+- **Restore-test** `scripts/test_restore.ps1`: `-Schedule` registreert een wekelijkse Task Scheduler-taak (zondag 06:00, `KantoorDashboard_RestoreTest`), `-BackupDir` overschrijft de map, en de uitkomst wordt als `restore-test.json` in de back-upmap vastgelegd (zichtbaar in het Status-scherm). Falen → exit 1.
+- **Frontend** `assets/health.ts`: nieuwe "Back-ups"-kaart in het Status-scherm (status, laatste back-up + leeftijd + grootte, laatste mislukte poging, restore-test met badge).
+- **Tests**:
+  - Nieuw `scripts/test_backup_status.php`: unit-tests voor mapscanning, nieuwste-bestand-selectie, leeftijd/grootte en `restore-test.json`-parsing (16 checks)
+  - `scripts/test_health_alerts.php` uitgebreid met de 7 back-upalerts (14 → 21 checks)
+  - `scripts/api-integration.php` + `api-integration-setup.php`: CI legt een dummy-back-up aan (temp-map via `BACKUP_DIR`) en controleert het `backup`-object en het uitblijven van `no_backup`
+  - `e2e/status.spec.ts`: nieuwe test voor de Back-ups-kaart (5 → 6 tests)

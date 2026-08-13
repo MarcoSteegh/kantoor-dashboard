@@ -59,6 +59,14 @@ $envContent = "DB_HOST=$dbHost\nDB_PORT=$dbPort\nDB_NAME=$dbName\nDB_USER=$dbUse
 if ($credentialsKey !== '') {
     $envContent .= "CREDENTIALS_KEY=$credentialsKey\n";
 }
+
+// Back-upstatus (healthcheck): een dummy-back-up op een CI-temp-map, zodat de
+// health-endpoint een aanwezige back-up rapporteert (i.p.v. no_backup).
+$ciBackupDir = rtrim(sys_get_temp_dir(), '/\\') . '/kantoor_ci_backups_' . getmypid();
+@mkdir($ciBackupDir, 0777, true);
+@file_put_contents($ciBackupDir . '/kantoor_dashboard_2026-01-01_000000.sql.zip', 'ci-dummy-backup');
+$envContent .= "BACKUP_DIR=$ciBackupDir\n";
+
 file_put_contents($envFile, $envContent);
 echo "Test-.env geschreven: $envFile\n";
 

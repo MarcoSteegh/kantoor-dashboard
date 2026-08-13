@@ -138,6 +138,7 @@ http://server/kantoor-dashboard/
 | `DB_PASS` | `...` | MySQL-wachtwoord |
 | `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
+| `BACKUP_DIR` | `D:\backups\kantoor` | Map voor database-back-ups (standaard buiten de webroot, bijv. `C:\xampp\backups\`) |
 | `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
 | `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
 | `SIMPLICATE_DOMAIN` | `fisc-account` | Simplicate subdomein (voor `.simplicate.nl`) |
@@ -174,11 +175,17 @@ Opties:
 
 ### Backups
 
-Backups worden opgeslagen buiten de webroot (bijv. `C:\xampp\backups\`) en zijn niet toegankelijk via HTTP.
+Backups worden opgeslagen buiten de webroot (bijv. `C:\xampp\backups\`) en zijn niet toegankelijk via HTTP. De map is in te stellen via `BACKUP_DIR` in `.env`; zonder deze variabele wordt `C:\xampp\backups` (of `..\backups` t.o.v. de webroot) gebruikt.
 
 ```powershell
 .\backup.ps1          # maak backup (max 30 worden bewaard)
 .\scripts\test_restore.ps1   # test of een backup hersteld kan worden
+```
+
+Plan de restore-test wekelijks in (bijv. via Task Scheduler). Het resultaat wordt vastgelegd in `restore-test.json` in de back-upmap en is zichtbaar in het Status-scherm, samen met back-up-alerts (ontbrekend, verouderd, mislukte poging):
+
+```powershell
+pwsh .\scripts\test_restore.ps1 -Schedule   # wekelijkse taak op zondag 06:00
 ```
 
 Backups bevatten `password_hash` waarden in plaintext. Berg backupbestanden veilig op.

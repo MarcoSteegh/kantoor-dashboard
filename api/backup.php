@@ -9,6 +9,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/mysqldump.php';
+require_once __DIR__ . '/backup-status.php';
 
 if (PHP_SAPI === 'cli') {
     // CLI mode: backup uitvoeren zonder authenticatie
@@ -26,7 +27,7 @@ handleApiRequest(function ($method, $query, $body) {
 function runBackup(?int $userId = null): array {
     $database = DB_NAME;
 
-    $backupDir = dirname(__DIR__) . '/backups';
+    $backupDir = backupDir();
     if (!is_dir($backupDir)) {
         mkdir($backupDir, 0755, true);
     }
