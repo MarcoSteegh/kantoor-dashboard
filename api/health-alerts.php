@@ -37,6 +37,24 @@ function healthAlerts(array $h): array {
         ];
     }
 
+    // --- Waarschuwing: transportbeveiliging ----------------------------------
+    if (empty($h['https']) && empty($h['loopback'])) {
+        $alerts[] = [
+            'severity' => 'warning',
+            'code' => 'https_disabled',
+            'title' => 'Geen HTTPS',
+            'detail' => 'Deze request kwam over onversleuteld HTTP binnen. Schakel TLS in (de .htaccess/web.config-redirect of een reverse proxy) zodat inloggegevens en sessies versleuteld worden.',
+        ];
+    }
+    if (!empty($h['proxy_headers']) && empty($h['proxy_trusted'])) {
+        $alerts[] = [
+            'severity' => 'warning',
+            'code' => 'proxy_untrusted',
+            'title' => 'Reverse proxy niet vertrouwd',
+            'detail' => 'De request bevat X-Forwarded-For/X-Real-IP, maar het bron-IP staat niet in TRUSTED_PROXY_IPS. Client-IPs worden dan als proxy-IP gelogd en de headers genegeerd. Voeg het proxy-IP toe aan TRUSTED_PROXY_IPS in .env.',
+        ];
+    }
+
     // --- Waarschuwing: omgeving ---------------------------------------------
     if (!empty($h['debug'])) {
         $alerts[] = [

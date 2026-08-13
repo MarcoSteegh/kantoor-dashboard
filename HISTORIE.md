@@ -195,7 +195,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.4 — Augustus 2026
+1.10.5 — Augustus 2026
 
 ## Eerdere fases
 
@@ -453,6 +453,17 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
   - Status-scherm "Laatste activiteit" (`assets/health.ts`): datum+tijd nu dd-mm-jjjj uu:mm
   - Taakopmerkingen (`assets/components/task-modal.ts`): datum+tijd nu dd-mm-jjjj uu:mm
 - **Tests**: unit-tests voor `formatDateTimeNL()` toegevoegd (172 Vitest-tests totaal).
+
+### 1.10.5 - Productieserver-harden
+- **Transportbeveiliging** `api/health-alerts.php`: nieuwe waarschuwing `https_disabled` — verkeer over onversleuteld HTTP (buiten loopback) wordt gemeld, zodat TLS-gebrek zichtbaar is in het Status-scherm; `proxy_untrusted` meldt forwarded-headers (X-Forwarded-For/X-Real-IP) waarvan het bron-IP niet in `TRUSTED_PROXY_IPS` staat.
+- **Omgevingsdetectie** `api/health.php`: nieuwe velden `https` (via `isSecureRequest()`, incl. `X-Forwarded-Proto` achter reverse proxy), `loopback`, `proxy_headers` en `proxy_trusted` — de input voor bovenstaande alerts.
+- **Secure-cookie + HSTS achter reverse proxy** `api/auth.php` + `api/config.php` + `api/apiRequest.php`: nieuwe helper `isSecureRequest()`; de session-cookie wordt nu ook `secure` als een reverse proxy TLS termineert (voorheen alleen bij `$_SERVER['HTTPS']`) en ook de HSTS-header wordt dan verzonden.
+- **CLI-hardening-checklist** nieuw `scripts/security-check.php`: controleert PHP ≥ 8.2, `APP_DEBUG` uit, geldige `CREDENTIALS_KEY` (64 hex), `DB_PASS`, `install.php` geblokkeerd/hernieuwd, bescherming van `.env/.bak/.sql/.log` (`.htaccess` en/of `web.config`), back-upmap buiten de webroot, session-cookie-flags en toont `TRUSTED_PROXY_IPS`; exit-code 0 = alles ok, 1 = minimaal één controle gefaald.
+- **Tests**:
+  - `scripts/test_health_alerts.php` uitgebreid met de 2 transport-alerts (21 → 27 checks)
+  - Nieuw `scripts/test_security_check.php`: unit-tests voor de checklist (17 checks, incl. negatieve gevallen via temp-mappen)
+  - `scripts/api-integration.php` uitgebreid met 5 health-asserts (transportvelden + geen `https_disabled`-alert op loopback-CI) → totaal 172 checks
+  - `assets/health.ts`: `HealthData`-interface uitgebreid met de transportvelden (de alerts zelf renderen al generiek)
 
 ### 1.10.4 - Back-up-alerting + periodieke restore-test
 - **Nieuw** `api/backup-status.php`: leest alleen het bestandssysteem (geen DB) en rapporteert `exists`/`latest`/`latest_age_hours`/`size` van het nieuwste `kantoor_dashboard_*`-bestand plus het resultaat van de laatste restore-test (`restore-test.json`). Back-upmap configureerbaar via `BACKUP_DIR`, standaard buiten de webroot (`dirname(__DIR__, 3)/backups`, zelfde locatie als `backup.ps1`/`migrate.php`).

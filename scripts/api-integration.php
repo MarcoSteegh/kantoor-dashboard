@@ -657,6 +657,11 @@ function runTests(string $baseUrl): int {
     $t->ok('health backup CI-dummy aanwezig', ($bk['exists'] ?? null) === true);
     $t->ok('health backup CI-bestand herkend', ($bk['latest'] ?? '') === 'kantoor_dashboard_2026-01-01_000000.sql.zip');
     $t->ok('health geen no_backup-alert in CI', !in_array('no_backup', array_column($r['json']['data']['alerts'] ?? [], 'code'), true));
+    $t->ok('health https is bool', is_bool($r['json']['data']['https'] ?? null));
+    $t->ok('health loopback is bool', is_bool($r['json']['data']['loopback'] ?? null));
+    $t->ok('health proxy_headers is bool', is_bool($r['json']['data']['proxy_headers'] ?? null));
+    $t->ok('health proxy_trusted is bool', is_bool($r['json']['data']['proxy_trusted'] ?? null));
+    $t->ok('health geen https_disabled-alert op loopback-CI', !in_array('https_disabled', array_column($r['json']['data']['alerts'] ?? [], 'code'), true));
 
     // ---------- Usage metrics ----------
     $t->section('Usage metrics');

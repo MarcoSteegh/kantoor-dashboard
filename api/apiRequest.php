@@ -55,7 +55,7 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false, bool $skip
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; worker-src blob:; connect-src 'self' http: https: ws: wss:");
-    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    if (isSecureRequest()) {
         header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
     }
 

@@ -84,6 +84,10 @@ interface HealthData {
   version: string;
   php_version: string;
   debug: boolean;
+  https: boolean;
+  loopback: boolean;
+  proxy_headers: boolean;
+  proxy_trusted: boolean;
   db: {
     ok: boolean;
     schema_version: number;

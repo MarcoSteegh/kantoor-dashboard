@@ -13,7 +13,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'httponly' => true,
         'samesite' => 'Strict',
-        'secure' => isset($_SERVER['HTTPS']),
+        'secure' => isSecureRequest(),
         'lifetime' => 0,
     ]);
     session_start();

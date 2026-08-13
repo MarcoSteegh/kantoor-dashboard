@@ -20,7 +20,8 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
 - **Web Updater** — `update.php` voor schema-migraties met backup vooraf
 - **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline)
-- **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker, request-timing (totaal/per-endpoint); drempel-alerting toont waarschuwingen/kritieke meldingen bovenaan (trage response-tijden, veel fouten, openstaande migraties, `APP_DEBUG`, DB/CREDENTIALS_KEY-problemen); fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
+- **Hardening-checklist** — `scripts/security-check.php`: CLI-controle op PHP ≥ 8.2, `APP_DEBUG`, `CREDENTIALS_KEY`, `install.php`, `.env/.bak/.sql/.log`-bescherming, back-upmap buiten webroot en cookie-flags; exit-code 0/1 voor de pipeline
+- **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker, request-timing (totaal/per-endpoint); drempel-alerting toont waarschuwingen/kritieke meldingen bovenaan (trage response-tijden, veel fouten, openstaande migraties, `APP_DEBUG`, DB/CREDENTIALS_KEY-problemen, geen HTTPS, onvertrouwde reverse proxy); fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
 
 > Backups worden buiten de webroot opgeslagen om directe HTTP-toegang te voorkomen.
 
@@ -139,6 +140,29 @@ http://server/kantoor-dashboard/
 | `APP_DEBUG` | `false` | `true` voor foutmeldingen in browser (alleen bij ontwikkeling) |
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
 | `BACKUP_DIR` | `D:\backups\kantoor` | Map voor database-back-ups (standaard buiten de webroot, bijv. `C:\xampp\backups\`) |
+
+## Productieserver-harden
+
+Draai vóór ingebruikname en na configuratiewijzigingen de checklist:
+
+```
+php scripts/security-check.php
+```
+
+Controles: PHP ≥ 8.2, `APP_DEBUG=false`, geldige `CREDENTIALS_KEY` (64 hex-tekens),
+`install.php` geblokkeerd/hernieuwd, `.env/.bak/.sql/.log` niet downloadbaar
+(`.htaccess` of `web.config`), back-upmap buiten de webroot en de session-cookie-flags.
+Exit-code `0` = alles ok, `1` = minimaal één controle gefaald.
+
+Het Status-scherm waarschuwt daarnaast op transportbeveiliging:
+- `https_disabled` — verkeer over onversleuteld HTTP buiten loopback; schakel TLS in
+  (`.htaccess`/`web.config`-redirect of reverse proxy die `X-Forwarded-Proto: https` zet).
+- `proxy_untrusted` — request bevat `X-Forwarded-For`/`X-Real-IP`, maar het bron-IP staat
+  niet in `TRUSTED_PROXY_IPS`; voeg het proxy-IP toe aan `.env` zodat client-IP's correct
+  worden gelogd.
+
+De session-cookie wordt `secure` gezet zodra de request via HTTPS of een TLS-terminerende
+reverse proxy (`X-Forwarded-Proto`) binnenkomt.
 | `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
 | `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
 | `SIMPLICATE_DOMAIN` | `fisc-account` | Simplicate subdomein (voor `.simplicate.nl`) |

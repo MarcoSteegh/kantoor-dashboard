@@ -96,10 +96,20 @@ handleApiRequest(function($method) {
         // app_log ontbreekt nog (vóór migratie 024)
     }
 
+    $remoteAddr = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $isLoopback = in_array($remoteAddr, ['127.0.0.1', '::1', 'localhost'], true);
+    $proxyHeadersPresent = ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '') !== ''
+        || ($_SERVER['HTTP_X_REAL_IP'] ?? '') !== '';
+    $trustedProxyIps = array_filter(array_map('trim', explode(',', env('TRUSTED_PROXY_IPS'))));
+
     $health = [
         'version' => APP_VERSION,
         'php_version' => PHP_VERSION,
         'debug' => APP_DEBUG,
+        'https' => isSecureRequest(),
+        'loopback' => $isLoopback,
+        'proxy_headers' => $proxyHeadersPresent,
+        'proxy_trusted' => $proxyHeadersPresent && $trustedProxyIps !== [] && in_array($remoteAddr, $trustedProxyIps, true),
         'db' => [
             'ok' => $dbOk,
             'schema_version' => $dbVersion,

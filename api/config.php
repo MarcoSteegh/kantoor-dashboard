@@ -39,3 +39,14 @@ if (!APP_DEBUG) {
     error_reporting(0);
     ini_set('display_errors', '0');
 }
+
+/**
+ * Is de huidige request over een versleutelde verbinding binnengekomen?
+ * Handelt ook TLS-terminatie door een reverse proxy af (X-Forwarded-Proto).
+ */
+function isSecureRequest(): bool {
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+    return strtolower(trim((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))) === 'https';
+}
