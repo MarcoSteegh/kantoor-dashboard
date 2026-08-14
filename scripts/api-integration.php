@@ -725,7 +725,7 @@ function runTests(string $baseUrl): int {
     // ---------- Alert-testmelding ----------
     $t->section('Alert-testmelding');
     $r = $anon->request('POST', '/api/health-alert-test.php');
-    $t->status($r, 'alert-test anon -> 401', 401);
+    $t->status($r, 'alert-test anon -> 403 (CSRF eerst)', 403);
     $r = $healthWorker->request('POST', '/api/health-alert-test.php');
     $t->status($r, 'alert-test als medewerker -> 403', 403);
     $r = $admin->request('POST', '/api/health-alert-test.php');

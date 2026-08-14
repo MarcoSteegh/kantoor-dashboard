@@ -95,7 +95,7 @@ $statePersisted = true;
 try {
     $seen = [];
     foreach ($alerts as $a) {
-        $code = (string)($a['code'] ?? '');
+        $code = $a['code'];
         if ($code === '') continue;
         $seen[$code] = true;
         $stmt = $pdo->prepare(
@@ -106,7 +106,7 @@ try {
                active = 1,
                last_change_at = IF(active = 1, last_change_at, VALUES(last_change_at))'
         );
-        $stmt->execute([$code, (string)($a['severity'] ?? 'warning'), $now]);
+        $stmt->execute([$code, $a['severity'], $now]);
     }
 
     // Herstelde alerts deactiveren.
