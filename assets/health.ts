@@ -174,7 +174,6 @@ function restoreDetail(r: BackupRestoreStatus): string {
 }
 
 let lastErrors: HealthErrorRow[] = [];
-let errorListenersAttached = false;
 
 function errorRow(e: HealthErrorRow): string {
   const resolved = e.resolved_at !== null;
@@ -226,7 +225,8 @@ function attachErrorHandlers(): void {
   if (!container) return;
   const filter = byId<HTMLSelectElement>('health-error-filter');
   if (filter) filter.addEventListener('change', renderErrorRows);
-  if (!errorListenersAttached) {
+  if (container.dataset.errorBound === undefined) {
+    container.dataset.errorBound = '1';
     container.addEventListener('click', (ev) => {
       const btn = (ev.target as HTMLElement).closest('[data-error-action]') as HTMLElement | null;
       if (!btn) return;
@@ -236,7 +236,6 @@ function attachErrorHandlers(): void {
       (btn as HTMLButtonElement).disabled = true;
       void setErrorResolved(id, action);
     });
-    errorListenersAttached = true;
   }
 }
 

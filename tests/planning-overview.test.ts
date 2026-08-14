@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+
+vi.mock('../assets/config.ts', () => ({
+  API_BASE: '/kantoor-dashboard',
+  PLANNING_TYPE_CFG: {
+    ib: { code: 'IB', label: 'Aangifte IB' },
+    vpb: { code: 'VPB', label: 'Aangifte VPB' },
+  },
+  PLANNING_STATUS_CFG: {
+    open: { label: 'Open', class: 'p-status-open' },
+    bezig: { label: 'Bezig', class: 'p-status-bezig' },
+    gereed: { label: 'Gereed', class: 'p-status-gereed' },
+  },
+}));
+
+vi.mock('../assets/render.ts', () => ({
+  showNotice: vi.fn(),
+}));
+
+vi.mock('../assets/api.ts', () => ({
+  apiRequest: vi.fn(),
+}));
+
+import { KcPlanningOverview } from '../assets/components/planning-overview.ts';
+import { store } from '../assets/store.ts';
+
+function item(overrides: any = {}) {
+  return {
+    id: overrides.id ?? 1,
+    type: overrides.type ?? 'ib',
+    typeCode: overrides.typeCode ?? 'IB',
+    status: overrides.status ?? 'open',
+    deadline: overrides.deadline ?? '2026-06-15',
+    user_id: overrides.user_id ?? null,
+    statusLabel: overrides.statusLabel,
+    ...overrides,
+  };
+}
+
+function makeOverview() {
+  document.body.innerHTML = '';
+  const el = new KcPlanningOverview();
+  document.body.appendChild(el);
+  return el;
+}
+
+beforeEach(() => {
+  store.planningItems = [];
+  store.users = [{ id: 1, name: 'Anna' }];
+  vi.clearAllMocks();
+});
+
+describe('KcPlanningOverview', () => {
+  it('toont een lege-melding zonder planningitems', async () => {
+    const el = makeOverview();
+    await el.updateComplete;
+    expect(el.textContent).toContain('Geen planningitems voor dit jaar.');
+  });
+
+  it('toont totalen per type en status met percentages', async () => {
+    store.planningItems = [
+      item({ id: 1, type: 'ib', typeCode: 'IB', status: 'open' }),
+      item({ id: 2, type: 'ib', typeCode: 'IB', status: 'open' }),
+      item({ id: 3, type: 'ib', typeCode: 'IB', status: 'gereed' }),
+      item({ id: 4, type: 'vpb', typeCode: 'VPB', status: 'bezig' }),
+    ];
+    const el = makeOverview();
+    await el.updateComplete;
+    const html = el.innerHTML;
+    expect(html).toContain('>IB<');
+    expect(html).toContain('>VPB<');
+    expect(html).toContain('Open');
+    expect(html).toContain('Bezig');
+    expect(html).toContain('Gereed');
+    const rows = Array.from(el.querySelectorAll('tbody tr'));
+    const ibRows = rows.filter(r => r.textContent.includes('IB'));
+    expect(ibRows.length).toBe(2);
+    expect(ibRows[0].textContent).toContain('33%');
+    expect(ibRows[1].textContent).toContain('67%');
+  });
+
+  it('dispatched show-type-detail met totalen per status en medewerker', () => {
+    store.planningItems = [
+      item({ id: 1, user_id: 1 }),
+      item({ id: 2, status: 'gereed', user_id: 1 }),
+      item({ id: 3, user_id: null }),
+    ];
+    const el = makeOverview();
+    const onDetail = vi.fn();
+    el.addEventListener('show-type-detail', onDetail);
+    (el as unknown as { _onTypeClick: (type: string, typeCode: string) => void })._onTypeClick('ib', 'IB');
+    expect(onDetail).toHaveBeenCalledTimes(1);
+    const detail = onDetail.mock.calls[0][0].detail;
+    expect(detail.type).toBe('ib');
+    expect(detail.typeCode).toBe('IB');
+    expect(detail.total).toBe(3);
+    expect(detail.byStatus).toEqual({ open: 2, bezig: 0, concept: 0, wacht: 0, gereed: 1 });
+    expect(detail.byUser[1].name).toBe('Anna');
+    expect(detail.byUser[0].name).toBe('Niet toegewezen');
+  });
+});

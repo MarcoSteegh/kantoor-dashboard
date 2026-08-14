@@ -217,4 +217,61 @@ describe('auth', () => {
     const groups = document.querySelectorAll('#login-form > .form-group');
     groups.forEach(el => expect((el as HTMLElement).style.display).toBe(''));
   });
+
+  it('does nothing when the user is already logged in', async () => {
+    store.currentUser = { id: 1, name: 'Marco', role: 'beheerder' };
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await checkAuth();
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(modalMocks.showModal).not.toHaveBeenCalled();
+  });
+
+  it('shows the login modal when /me returns a non-ok payload', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ ok: false }),
+    })));
+
+    await checkAuth();
+
+    expect(modalMocks.showModal).toHaveBeenCalledWith('login-modal');
+  });
+
+  it('shows the login modal when checkAuth hits a network error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('netwerk'); }));
+
+    await checkAuth();
+
+    expect(modalMocks.showModal).toHaveBeenCalledWith('login-modal');
+  });
+
+  it('keeps the session when the logout response is not ok', async () => {
+    store.currentUser = { id: 1, name: 'Marco', role: 'beheerder' };
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({ ok: false }),
+    })));
+
+    await logout();
+
+    expect(store.currentUser).not.toBeNull();
+    expect(modalMocks.showModal).not.toHaveBeenCalled();
+  });
+
+  it('toggles and closes the user dropdown via clicks', () => {
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    const trigger = document.getElementById('user-dropdown-trigger') as HTMLButtonElement;
+    const menu = document.getElementById('user-dropdown-menu') as HTMLDivElement;
+
+    menu.classList.add('open');
+    trigger.click();
+    expect(menu.classList.contains('open')).toBe(false);
+    trigger.click();
+    expect(menu.classList.contains('open')).toBe(true);
+
+    document.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(menu.classList.contains('open')).toBe(false);
+  });
 });

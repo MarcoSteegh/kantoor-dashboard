@@ -195,9 +195,15 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.8 — Augustus 2026
+1.10.9 — Augustus 2026
 
 ## Eerdere fases
+
+### 1.10.9 - Unit-testdekkingsdrempel
+- **Frontend-unit-testdekkingsdrempel 75%** in `vitest.config.js` (stmts/branch/funcs/lines) + `npm run test:coverage`-script; CI-stap in `.github/workflows/test.yml` laat de pipeline falen zodra een metric onder 75% zakt.
+- **Nieuwe tests** (359 Vitest-tests, 22 bestanden): `tests/config.test.ts` nieuw (configReady succes/fout/netwerk + `CREDENTIAL_ROTATION_MONTHS`-default); `tests/auth.test.ts` 9 → 15 (checkAuth early-return/foutpaden, logout niet-ok, dropdown toggle/close); `tests/audit.test.ts` 8 → 11 (prev/next-disabled, entity_id-null, ip `::1`, fetch-fout, clearAuditLog niet-admin/decline, loadAudit zonder container); `tests/planning.test.ts` 16 → 60 (initPlanning, refreshPlanningViews, renderBirthdayBanner, viewClient/recente klanten, client/planning-modals incl. similar-clients en confirm-flows, batch preview-paden, kc-planning-list-filters, kc-planning-year-grid-statussen).
+- **Resultaat**: dekking All files 54.8/40.5/55.6/57.5 → **93.04/78.46/93.27/95.66** (alle vier ≥75%).
+- Versie 1.10.9; README/HISTORIE/PLAN bijgewerkt.
 
 ### 1.10.8 - Dependency-veiligheid
 - **Composer-pinning** `composer.json`: wildcards vervangen door concrete ranges (`phpoffice/phpword: ^1.1`, `smalot/pdfparser: ^2.12` — waren `*`) zodat installs reproduceerbaar zijn; `license: proprietary` toegevoegd; lockfile-content-hash bijgewerkt (versies ongewijzigd). `composer audit`: geen advisories.

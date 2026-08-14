@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+
+vi.mock('../assets/config.ts', () => ({
+  APP_VERSION: '9.9.9',
+  API_BASE: '/kantoor-dashboard',
+  debugMode: false,
+  STATUSES: [],
+  PRIORITIES: [],
+  dossierTypes: [],
+  defaultMeta: Object.freeze({}),
+  PLANNING_TYPE_CFG: {},
+  PLANNING_STATUS_CFG: {},
+  configReady: Promise.resolve(),
+}));
+
+vi.mock('../assets/users-admin.ts', () => ({
+  populateEditUserSelect: vi.fn(),
+}));
+
+import {
+  getOpenModalId, trapFocus, showModal, hideModal, closeModal,
+  openModal, editTask, saveTask, deleteTask, openUsersModal,
+  closeUsersModal, openAboutModal, closeAboutModal,
+} from '../assets/modal.ts';
+import { populateEditUserSelect } from '../assets/users-admin.ts';
+
+function setupDOM() {
+  document.body.innerHTML = `
+    <button id="outside-btn">Buiten</button>
+    <div id="modal-a" class="modal" style="display:none">
+      <div class="modal-content">
+        <input id="input-a" type="text">
+        <button id="btn-last">Laatste</button>
+      </div>
+    </div>
+    <div id="task-modal" class="modal" style="display:none"></div>
+    <div id="users-modal" class="modal" style="display:none">
+      <input id="new-user-name" value="oud">
+      <input id="new-user-password" value="oud-pass">
+      <input id="new-user-extension" value="100">
+    </div>
+    <div id="about-modal" class="modal" style="display:none"><span id="about-version"></span></div>
+  `;
+}
+
+function taskModal(): HTMLElement & Record<string, any> {
+  return document.getElementById('task-modal') as any;
+}
+
+beforeEach(() => {
+  setupDOM();
+  vi.clearAllMocks();
+});
+
+describe('getOpenModalId', () => {
+  it('begint als null en volgt de modals', () => {
+    expect(getOpenModalId()).toBeNull();
+    showModal('modal-a');
+    expect(getOpenModalId()).toBe('modal-a');
+    hideModal('modal-a');
+    expect(getOpenModalId()).toBeNull();
+  });
+});
+
+describe('hideModal focus-restore', () => {
+  it('geeft focus terug aan het laatst actieve element', () => {
+    const outside = document.getElementById('outside-btn') as HTMLButtonElement;
+    outside.focus();
+    showModal('modal-a');
+    hideModal('modal-a');
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('herstellen van focus alleen als er geen andere modal open is', () => {
+    const outside = document.getElementById('outside-btn') as HTMLButtonElement;
+    outside.focus();
+    showModal('modal-a');
+    showModal('users-modal');
+    hideModal('users-modal');
+    expect(document.activeElement).not.toBe(outside);
+  });
+});
+
+describe('trapFocus', () => {
+  it('doet niets zonder open modal', () => {
+    const e = { shiftKey: false, preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    expect(() => trapFocus(e)).not.toThrow();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('verplaatst focus van laatste naar eerste met Tab', () => {
+    showModal('modal-a');
+    const e = { shiftKey: false, preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    (document.getElementById('btn-last') as HTMLButtonElement).focus();
+    trapFocus(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.getElementById('input-a'));
+  });
+
+  it('verplaatst focus van eerste naar laatste met Shift+Tab', () => {
+    showModal('modal-a');
+    const e = { shiftKey: true, preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    (document.getElementById('input-a') as HTMLInputElement).focus();
+    trapFocus(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.getElementById('btn-last'));
+  });
+
+  it('doet niets als de focus al binnen de modal is', () => {
+    showModal('modal-a');
+    const e = { shiftKey: false, preventDefault: vi.fn() } as unknown as KeyboardEvent;
+    trapFocus(e);
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+});
+
+describe('closeModal', () => {
+  it('roept close() aan op task-modal als die bestaat', () => {
+    const close = vi.fn();
+    taskModal().close = close;
+    closeModal();
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('verbergt task-modal als close() ontbreekt', () => {
+    showModal('task-modal');
+    closeModal();
+    expect(taskModal().style.display).toBe('none');
+  });
+});
+
+describe('openModal / editTask / saveTask / deleteTask', () => {
+  it('geeft de taak door aan show()', () => {
+    const show = vi.fn();
+    taskModal().show = show;
+    const task = { id: 1, title: 'X' } as any;
+    openModal(task);
+    expect(show).toHaveBeenCalledWith(task);
+  });
+
+  it('roept show(null) aan zonder taak', () => {
+    const show = vi.fn();
+    taskModal().show = show;
+    openModal();
+    expect(show).toHaveBeenCalledWith(null);
+  });
+
+  it('editTask delegeert naar het element', () => {
+    const edit = vi.fn();
+    taskModal().editTask = edit;
+    editTask(42);
+    expect(edit).toHaveBeenCalledWith(42);
+  });
+
+  it('saveTask retourneert het resultaat van save()', async () => {
+    const task = { id: 1, title: 'Opgeslagen' };
+    taskModal().save = vi.fn().mockResolvedValue(task);
+    await expect(saveTask()).resolves.toBe(task);
+  });
+
+  it('deleteTask delegeert het id', async () => {
+    const del = vi.fn().mockResolvedValue(undefined);
+    taskModal().deleteTask = del;
+    await deleteTask(7);
+    expect(del).toHaveBeenCalledWith(7);
+  });
+});
+
+describe('gebruikers- en over-modal', () => {
+  it('openUsersModal leegt de velden en toont de modal', async () => {
+    openUsersModal();
+    expect((document.getElementById('new-user-name') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('new-user-password') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('new-user-extension') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('users-modal') as HTMLDivElement).style.display).toBe('flex');
+    await vi.waitFor(() => expect(populateEditUserSelect).toHaveBeenCalled());
+  });
+
+  it('closeUsersModal verbergt de modal', () => {
+    showModal('users-modal');
+    closeUsersModal();
+    expect((document.getElementById('users-modal') as HTMLDivElement).style.display).toBe('none');
+  });
+
+  it('openAboutModal toont de versie en de modal', () => {
+    openAboutModal();
+    expect((document.getElementById('about-version') as HTMLElement).textContent).toBe('9.9.9');
+    expect((document.getElementById('about-modal') as HTMLDivElement).style.display).toBe('flex');
+  });
+
+  it('closeAboutModal verbergt de modal', () => {
+    showModal('about-modal');
+    closeAboutModal();
+    expect((document.getElementById('about-modal') as HTMLDivElement).style.display).toBe('none');
+  });
+});

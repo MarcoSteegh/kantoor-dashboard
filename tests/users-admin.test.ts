@@ -47,8 +47,7 @@ vi.mock('../assets/app.ts', () => ({
   refreshAll: appMocks.refreshAll,
 }));
 
-import { addUserFromModule, removeUserFromModule } from '../assets/users-admin.ts';
-import { store } from '../assets/store.ts';
+import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from '../assets/users-admin.ts';import { store } from '../assets/store.ts';
 
 function setupDOM() {
   document.body.innerHTML = `
@@ -58,6 +57,9 @@ function setupDOM() {
     <input id="new-user-extension" value="101">
     <select id="remove-user-select"><option value="1" selected>Marco</option></select>
     <select id="reassign-user-select"><option value="2" selected>Anna</option></select>
+    <select id="edit-user-select"><option value="1" selected>Marco</option></select>
+    <select id="edit-user-role"><option value="beheerder" selected>beheerder</option></select>
+    <input id="edit-user-extension" value="">
   `;
 }
 
@@ -126,6 +128,97 @@ describe('users-admin', () => {
     await removeUserFromModule(true);
 
     expect(renderMocks.showNotice).toHaveBeenCalledWith('Kies een andere medewerker om dossiers naar te herkoppelen.', 'error');
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without a name', async () => {
+    (document.getElementById('new-user-name') as HTMLInputElement).value = '   ';
+
+    await addUserFromModule();
+
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('shows a validation error for a weak password', async () => {
+    (document.getElementById('new-user-password') as HTMLInputElement).value = 'zwak';
+
+    await addUserFromModule();
+
+    expect(renderMocks.showNotice).toHaveBeenCalled();
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects reassignment when no target user is chosen', async () => {
+    (document.getElementById('reassign-user-select') as HTMLSelectElement).value = '';
+
+    await removeUserFromModule(true);
+
+    expect(renderMocks.showNotice).toHaveBeenCalledWith('Kies een medewerker om dossiers naar te herkoppelen.', 'error');
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('deletes a user without tasks after confirmation', async () => {
+    confirmMocks.askConfirm.mockResolvedValue(true);
+    apiMocks.apiRequest.mockResolvedValue({ ok: true });
+
+    await removeUserFromModule(false);
+
+    expect(confirmMocks.askConfirm).toHaveBeenCalledWith('Verwijder "Marco"?', { okText: 'Verwijderen' });
+    expect(apiMocks.apiRequest).toHaveBeenCalledWith('DELETE', '/kantoor-dashboard/api/users.php?id=1');
+    expect(appMocks.refreshAll).toHaveBeenCalled();
+    expect(modalMocks.closeUsersModal).toHaveBeenCalled();
+  });
+
+  it('stops when the removal confirmation is declined', async () => {
+    confirmMocks.askConfirm.mockResolvedValue(false);
+
+    await removeUserFromModule(false);
+
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('populates the edit and reassign selects', () => {
+    populateEditUserSelect();
+    const edit = document.getElementById('edit-user-select') as HTMLSelectElement;
+    const reassign = document.getElementById('reassign-user-select') as HTMLSelectElement;
+    expect(edit.innerHTML).toContain('>Marco<');
+    expect(edit.innerHTML).toContain('>Anna<');
+    expect(reassign.innerHTML).toContain('>Anna<');
+  });
+
+  it('returns early when the edit select is missing', () => {
+    (document.getElementById('edit-user-select') as HTMLElement).remove();
+    expect(() => populateEditUserSelect()).not.toThrow();
+  });
+
+  it('fills role and extension for the selected user', () => {
+    (document.getElementById('edit-user-role') as HTMLSelectElement).value = '';
+    (document.getElementById('edit-user-extension') as HTMLInputElement).value = '';
+
+    populateEditUserFields();
+
+    expect((document.getElementById('edit-user-role') as HTMLSelectElement).value).toBe('beheerder');
+  });
+
+  it('updates a user and closes the modal', async () => {
+    apiMocks.apiRequest.mockResolvedValue({ ok: true });
+
+    await editUserFromModule();
+
+    expect(apiMocks.apiRequest).toHaveBeenCalledWith('PUT', '/kantoor-dashboard/api/users.php?id=1', {
+      name: 'Marco',
+      role: 'beheerder',
+      extension: '',
+    });
+    expect(appMocks.refreshAll).toHaveBeenCalled();
+    expect(modalMocks.closeUsersModal).toHaveBeenCalled();
+  });
+
+  it('does nothing when the edit select is empty', async () => {
+    (document.getElementById('edit-user-select') as HTMLSelectElement).value = '';
+
+    await editUserFromModule();
+
     expect(apiMocks.apiRequest).not.toHaveBeenCalled();
   });
 });

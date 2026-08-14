@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const modalMocks = vi.hoisted(() => ({
   showModal: vi.fn(),
   hideModal: vi.fn(),
-  getOpenModalId: vi.fn(() => null),
+  getOpenModalId: vi.fn((): string | null => null),
 }));
 
 const confirmMocks = vi.hoisted(() => ({
@@ -134,5 +134,65 @@ describe('audit', () => {
   it('closes the audit modal via modal helper', () => {
     closeAuditModal();
     expect(modalMocks.hideModal).toHaveBeenCalledWith('audit-modal');
+  });
+
+  it('disables prev on the first page and next on the last page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({ ok: true, page: 1, total: 60, limit: 50, data: [{ id: 1, action: 'a', entity_type: 't', entity_id: 1, summary: 'x', ip_address: '::1' }] }),
+    })));
+
+    await loadAudit(1);
+
+    expect((document.getElementById('audit-prev') as HTMLButtonElement).disabled).toBe(true);
+    expect((document.getElementById('audit-next') as HTMLButtonElement).disabled).toBe(false);
+    expect(document.getElementById('audit-entries')?.innerHTML).toContain('lokaal');
+  });
+
+  it('shows a dash for missing entity ids and skips reopening the modal', async () => {
+    modalMocks.getOpenModalId.mockReturnValue('audit-modal');
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      json: async () => ({ ok: true, page: 2, total: 2, limit: 50, data: [{ action: 'a', entity_type: 't', entity_id: null, summary: 'x' }] }),
+    })));
+
+    await loadAudit(2);
+
+    expect(document.getElementById('audit-entries')?.innerHTML).toContain('>-</td>');
+    expect(modalMocks.showModal).not.toHaveBeenCalled();
+  });
+
+  it('renders an error message when the request fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ ok: false, error: 'Kapot' }) })));
+
+    await loadAudit(1);
+
+    expect(document.getElementById('audit-entries')?.innerHTML).toContain('Fout bij laden');
+    expect(document.getElementById('audit-entries')?.innerHTML).toContain('Kapot');
+  });
+
+  it('returns early when the entries container is missing', async () => {
+    document.getElementById('audit-entries')?.remove();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await loadAudit(1);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not clear the log for non-admins', async () => {
+    store.currentUser = { id: 2, name: 'Anna', role: 'medewerker' };
+
+    await clearAuditLog();
+
+    expect(confirmMocks.askConfirm).not.toHaveBeenCalled();
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not clear the log when confirmation is declined', async () => {
+    confirmMocks.askConfirm.mockResolvedValue(false);
+
+    await clearAuditLog();
+
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
   });
 });

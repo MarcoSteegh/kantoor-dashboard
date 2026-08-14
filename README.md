@@ -245,7 +245,8 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (193)
+npm test          # Vitest unit tests (359)
+npm run test:coverage  # Vitest + dekking (drempel 75% per metric)
 npm run test:e2e  # Playwright E2E tests (63)
 php scripts/api-integration.php   # HTTP-integratietests (220 checks, echte MySQL)
 php scripts/test_totp.php  # unit-test TOTP (MFA)

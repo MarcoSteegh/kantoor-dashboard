@@ -47,6 +47,7 @@ Mappenstructuur/Installer/Output/
 
 # Test output
 test-results/
+coverage/
 
 # Wegwerp-diagnosescripts (geen unit-tests; de echte tests staan in scripts/test_*.php)
 /test_parse.php

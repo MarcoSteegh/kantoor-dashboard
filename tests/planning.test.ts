@@ -30,22 +30,23 @@ vi.mock('../assets/api.ts', () => ({
   apiRequest: vi.fn(),
 }));
 
-import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews, openPlanningBatch, savePlanningBatch } from '../assets/planning.ts';
+import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews, openPlanningBatch, savePlanningBatch, initPlanning, resolveSimilar } from '../assets/planning.ts';
+import { resolveConfirm } from '../assets/confirm.ts';
 import '../assets/components/planning-list.js';
 import '../assets/components/planning-overview.js';
 import '../assets/components/planning-year-grid.js';
 import { store } from '../assets/store.ts';
 import { apiRequest } from '../assets/api.ts';
-import { apiCall } from '../assets/render.ts';
+import { apiCall, showNotice } from '../assets/render.ts';
 
 function setupDOM() {
   document.body.innerHTML = `
     <div id="planning-year-title"></div>
     <kc-planning-year-grid id="planning-year-grid"></kc-planning-year-grid>
-    <div id="planning-year-select" style="width:auto"><option value="2026" selected>2026</option></div>
+    <select id="planning-year-select"><option value="2026" selected>2026</option></select>
     <kc-planning-list id="planning-list"></kc-planning-list>
-    <div id="planning-filter-user"><option value="">Alle</option></div>
-    <div id="planning-filter-status"><option value="">Alle</option></div>
+    <select id="planning-filter-user"><option value="">Alle</option></select>
+    <select id="planning-filter-status"><option value="">Alle</option></select>
     <select id="planning-year-year"><option value="2026">2026</option></select>
     <select id="planning-year-ovw"><option value="2026">2026</option></select>
     <div id="birthday-banner" style="display:none"></div>
@@ -53,22 +54,36 @@ function setupDOM() {
     <div id="client-detail-content"></div>
     <kc-planning-overview id="planning-overview-content"></kc-planning-overview>
     <select id="planning-client"></select>
-    <div id="planning-type"></div>
-    <div id="planning-status"></div>
-    <div id="client-modal-id"></div>
-    <div id="client-name"></div>
-    <div id="client-number"></div>
-    <div id="client-birthdate"></div>
-    <div id="client-contact-name"></div>
-    <div id="client-contact-email"></div>
-    <div id="client-contact-role"></div>
-    <div id="client-modal-title"></div>
-    <div id="planning-modal-id"></div>
-    <div id="planning-modal-title"></div>
-    <div id="planning-deadline"></div>
-    <div id="planning-notes"></div>
-    <div id="planning-user"></div>
+    <select id="planning-type"></select>
+    <select id="planning-status"></select>
+    <input id="client-modal-id">
+    <input id="client-name">
+    <input id="client-number">
+    <input id="client-birthdate">
+    <input id="client-contact-name">
+    <input id="client-contact-email">
+    <input id="client-contact-role">
+    <h3 id="client-modal-title"></h3>
+    <input id="planning-modal-id">
+    <h3 id="planning-modal-title"></h3>
+    <input type="date" id="planning-deadline">
+    <textarea id="planning-notes"></textarea>
+    <select id="planning-user"></select>
     <div id="client-detail-modal" class="modal" style="display:none"></div>
+    <select id="planning-year"><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option></select>
+    <select id="client-legal-form"><option value="">—</option><option value="bv">B.V.</option></select>
+    <select id="planning-filter-client"></select>
+    <select id="planning-filter-client-type"></select>
+    <input id="planning-search">
+    <input id="clients-search">
+    <select id="clients-type-filter"></select>
+    <input id="client-contact-phone">
+    <div id="clients-recent-section" style="display:none"></div>
+    <div id="clients-recent-grid"></div>
+    <div id="client-modal" class="modal" style="display:none"></div>
+    <div id="planning-modal" class="modal" style="display:none"></div>
+    <div id="similar-clients-modal" class="modal" style="display:none"></div>
+    <div id="similar-clients-list"></div>
   `;
 }
 
@@ -82,6 +97,13 @@ beforeEach(() => {
   store.planningItems = [];
   store.planningYear = 2026;
   store.currentViewId = 'planning-year';
+  store.pendingSimilarResolve = null;
+  store.pendingConfirmResolve = null;
+  localStorage.clear();
+  (apiCall as unknown as ReturnType<typeof vi.fn>).mockReset();
+  (apiCall as unknown as ReturnType<typeof vi.fn>).mockImplementation((fn: () => Promise<unknown>) => fn());
+  (apiRequest as unknown as ReturnType<typeof vi.fn>).mockReset();
+  (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, data: [] });
 });
 
 describe('planningCard', () => {
@@ -323,5 +345,571 @@ describe('openPlanningBatch / savePlanningBatch', () => {
     expect(resultEl.style.display).toBe('block');
     expect(resultEl.textContent).toContain('5 items aangemaakt voor 3 klanten');
     expect(resultEl.textContent).toContain('2 bestaande items overgeslagen');
+  });
+});
+
+describe('initPlanning', () => {
+  it('vult jaar-, type- en status-selects', () => {
+    initPlanning();
+    const yearSel = document.getElementById('planning-year-year') as HTMLSelectElement;
+    expect(yearSel.options.length).toBe(5);
+    expect(yearSel.value).toBe('2026');
+    const typeSel = document.getElementById('planning-type') as HTMLSelectElement;
+    expect(typeSel.options.length).toBe(4);
+    expect(typeSel.options[0].value).toBe('jaarrekening');
+    const statusSel = document.getElementById('planning-status') as HTMLSelectElement;
+    expect(statusSel.options[0].value).toBe('open');
+    const filterStatus = document.getElementById('planning-filter-status') as HTMLSelectElement;
+    expect(filterStatus.options[0].value).toBe('');
+    expect(filterStatus.options.length).toBe(6);
+  });
+
+  it('werkt de planninglijst bij bij filter-wijziging', () => {
+    initPlanning();
+    const userFilter = document.getElementById('planning-filter-user') as HTMLSelectElement;
+    userFilter.innerHTML = '<option value="">Alle</option><option value="2">Anna</option>';
+    userFilter.value = '2';
+    const list = document.getElementById('planning-list') as any;
+    userFilter.dispatchEvent(new Event('change'));
+    expect(list.userId).toBe(2);
+
+    const statusFilter = document.getElementById('planning-filter-status') as HTMLSelectElement;
+    statusFilter.innerHTML = '<option value="">Alle statussen</option><option value="bezig">Bezig</option>';
+    statusFilter.value = 'bezig';
+    statusFilter.dispatchEvent(new Event('change'));
+    expect(list.statusFilter).toBe('bezig');
+
+    const clientType = document.getElementById('planning-filter-client-type') as HTMLSelectElement;
+    clientType.innerHTML = '<option value="">Alle</option><option value="organization">Organisaties</option>';
+    clientType.value = 'organization';
+    clientType.dispatchEvent(new Event('change'));
+    expect(list.clientType).toBe('organization');
+    expect(list.clientId).toBe(0);
+  });
+
+  it('werkt het jaartal bij via de jaar-select', async () => {
+    initPlanning();
+    const yearSel = document.getElementById('planning-year-year') as HTMLSelectElement;
+    yearSel.value = '2025';
+    yearSel.dispatchEvent(new Event('change'));
+    expect(store.planningYear).toBe(2025);
+    await new Promise(r => setTimeout(r, 10));
+    expect(apiRequest).toHaveBeenCalled();
+  });
+});
+
+describe('refreshPlanningViews views', () => {
+  it('ververst de planninglijst-filters bij viewId planning', () => {
+    store.currentViewId = 'planning';
+    const userFilter = document.getElementById('planning-filter-user') as HTMLSelectElement;
+    userFilter.innerHTML = '<option value="">Alle</option><option value="2">Anna</option>';
+    userFilter.value = '2';
+    const statusFilter = document.getElementById('planning-filter-status') as HTMLSelectElement;
+    statusFilter.innerHTML = '<option value="">Alle statussen</option><option value="bezig">Bezig</option>';
+    statusFilter.value = 'bezig';
+    const list = document.getElementById('planning-list') as any;
+    refreshPlanningViews();
+    expect(list.userId).toBe(2);
+    expect(list.statusFilter).toBe('bezig');
+  });
+
+  it('ververst het planning-overzicht bij viewId planning-overview', () => {
+    store.currentViewId = 'planning-overview';
+    const ovw = document.getElementById('planning-overview-content') as any;
+    const spy = vi.spyOn(ovw, 'requestUpdate');
+    refreshPlanningViews();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('rendert de klantenlijst bij viewId clients', async () => {
+    store.currentViewId = 'clients';
+    store.planningClients = [{ id: 1, name: 'Brouwer BV', client_number: 'CLI-001' }];
+    refreshPlanningViews();
+    const list = document.getElementById('clients-list') as any;
+    await list.updateComplete;
+    expect(list.innerHTML).toContain('Brouwer BV');
+  });
+});
+
+describe('renderBirthdayBanner', () => {
+  it('toont vandaag en morgen bij komende verjaardagen', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 7, 14));
+    store.currentViewId = 'clients';
+    store.planningClients = [
+      { id: 1, name: 'Jarig BV', birthdate: '1990-08-14', contacts: [{ name: 'Jan' }] },
+      { id: 2, name: 'Later BV', birthdate: '1990-08-15', contacts: [] },
+      { id: 3, name: 'Geen BV', birthdate: null },
+    ] as any;
+    refreshPlanningViews();
+    const banner = document.getElementById('birthday-banner') as HTMLDivElement;
+    expect(banner.style.display).toBe('');
+    expect(banner.className).toContain('today');
+    expect(banner.textContent).toContain('Vandaag');
+    expect(banner.textContent).toContain('Morgen');
+    expect(banner.textContent).toContain('Jan');
+    expect(banner.textContent).toContain('Later BV');
+    expect(banner.textContent).toContain('36 jaar');
+    vi.useRealTimers();
+  });
+
+  it('verbergt de banner zonder verjaardagen in de komende 7 dagen', () => {
+    store.currentViewId = 'clients';
+    store.planningClients = [{ id: 1, name: 'Brouwer BV', birthdate: '1980-01-01' }] as any;
+    refreshPlanningViews();
+    const banner = document.getElementById('birthday-banner') as HTMLDivElement;
+    expect(banner.style.display).toBe('none');
+    expect(banner.innerHTML).toBe('');
+  });
+});
+
+describe('viewClient / recente klanten', () => {
+  it('toont klantgegevens en onthoudt recente klanten', async () => {
+    store.planningClients = [{ id: 1, name: 'Brouwer BV', client_number: 'CLI-001' }];
+    store.planningItems = [{ id: 1, client_id: 1, year: 2026, deadline: '2026-03-31' } as any];
+    await window.viewClient(1);
+    const content = document.getElementById('client-detail-content') as any;
+    expect(content.client.id).toBe(1);
+    expect(content.planningItems.length).toBe(1);
+    expect(content.planningYear).toBe(2026);
+    expect((document.getElementById('client-detail-modal') as HTMLDivElement).style.display).toBe('flex');
+    expect(JSON.parse(localStorage.getItem('recentClientIds') as string)).toEqual([1]);
+  });
+
+  it('doet niets voor een onbekende klant', async () => {
+    await window.viewClient(999);
+    expect((document.getElementById('client-detail-modal') as HTMLDivElement).style.display).toBe('none');
+    expect(localStorage.getItem('recentClientIds')).toBe(null);
+  });
+
+  it('toont recente klanten bovenaan de klantenlijst', async () => {
+    store.currentViewId = 'clients';
+    store.planningClients = [
+      { id: 1, name: 'Brouwer BV' },
+      { id: 2, name: 'Dijkstra & Zn' },
+    ] as any;
+    localStorage.setItem('recentClientIds', '[2]');
+    refreshPlanningViews();
+    const grid = document.getElementById('clients-recent-grid');
+    expect(grid?.textContent).toContain('Dijkstra');
+    expect((document.getElementById('clients-recent-section') as HTMLDivElement).style.display).toBe('');
+  });
+
+  it('verbergt recente klanten bij een zoekterm', () => {
+    store.currentViewId = 'clients';
+    store.planningClients = [{ id: 2, name: 'Dijkstra & Zn' }] as any;
+    localStorage.setItem('recentClientIds', '[2]');
+    (document.getElementById('clients-search') as HTMLInputElement).value = 'dij';
+    refreshPlanningViews();
+    expect((document.getElementById('clients-recent-section') as HTMLDivElement).style.display).toBe('none');
+  });
+});
+
+describe('openClientModal / saveClient', () => {
+  it('vult het formulier voor een bestaande klant', () => {
+    store.planningClients = [{
+      id: 2, name: 'Dijkstra & Zn', client_number: 'CLI-002', legal_form: 'bv', birthdate: '1980-05-05',
+      contacts: [{ name: 'Piet', email: 'p@x.nl', phone: '0612345678', role: 'directeur' }],
+    }] as any;
+    window.openClientModal(2);
+    expect((document.getElementById('client-modal-id') as HTMLInputElement).value).toBe('2');
+    expect((document.getElementById('client-name') as HTMLInputElement).value).toBe('Dijkstra & Zn');
+    expect((document.getElementById('client-number') as HTMLInputElement).value).toBe('CLI-002');
+    expect((document.getElementById('client-legal-form') as HTMLSelectElement).value).toBe('bv');
+    expect((document.getElementById('client-birthdate') as HTMLInputElement).value).toBe('1980-05-05');
+    expect((document.getElementById('client-contact-name') as HTMLInputElement).value).toBe('Piet');
+    expect((document.getElementById('client-contact-email') as HTMLInputElement).value).toBe('p@x.nl');
+    expect((document.getElementById('client-contact-phone') as HTMLInputElement).value).toBe('0612345678');
+    expect((document.getElementById('client-contact-role') as HTMLInputElement).value).toBe('directeur');
+    expect((document.getElementById('client-modal-title') as HTMLElement).textContent).toBe('Klant bewerken');
+    expect((document.getElementById('client-modal') as HTMLDivElement).style.display).toBe('flex');
+  });
+
+  it('maakt een leeg nieuw formulier', () => {
+    window.openClientModal();
+    expect((document.getElementById('client-modal-id') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('client-modal-title') as HTMLElement).textContent).toBe('Nieuwe klant');
+  });
+
+  it('toont een validatiefout zonder naam', async () => {
+    await window.saveClient();
+    expect(showNotice).toHaveBeenCalled();
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('slaat een nieuwe klant op zonder vergelijkbare namen', async () => {
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Nieuwe BV';
+    await window.saveClient();
+    expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/clients.php', expect.objectContaining({ name: 'Nieuwe BV' }));
+    expect((document.getElementById('client-modal') as HTMLDivElement).style.display).toBe('none');
+  });
+
+  it('vraagt bevestiging bij vergelijkbare namen en stuurt force', async () => {
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Brouwer BV';
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { similar_clients: [{ id: 9, name: 'Brouwer BV', similarity: 0.95 }] } });
+    const promise = window.saveClient();
+    await new Promise(r => setTimeout(r, 0));
+    expect((document.getElementById('similar-clients-modal') as HTMLDivElement).style.display).toBe('flex');
+    expect((document.getElementById('similar-clients-list') as HTMLElement).textContent).toContain('95% gelijk');
+    resolveSimilar(true);
+    await promise;
+    expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/clients.php', expect.objectContaining({ force: true }));
+  });
+
+  it('annuleert opslaan als de bevestiging wordt afgewezen', async () => {
+    window.openClientModal();
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Brouwer BV';
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { similar_clients: [{ id: 9, name: 'Brouwer BV', similarity: 0.9 }] } });
+    const promise = window.saveClient();
+    await new Promise(r => setTimeout(r, 0));
+    resolveSimilar(false);
+    await promise;
+    const posts = (apiRequest as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c: unknown[]) => c[0] === 'POST');
+    expect(posts.length).toBe(1);
+    expect((document.getElementById('client-modal') as HTMLDivElement).style.display).toBe('flex');
+    expect((apiRequest as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c: unknown[]) => c[0] === 'POST').some((c: unknown[]) => (c[2] as { force?: boolean } | undefined)?.force === true)).toBe(false);
+  });
+
+  it('werkt een bestaande klant bij', async () => {
+    (document.getElementById('client-modal-id') as HTMLInputElement).value = '5';
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Bestaande BV';
+    (document.getElementById('client-contact-name') as HTMLInputElement).value = 'Kees';
+    await window.saveClient();
+    expect(apiRequest).toHaveBeenCalledWith('PUT', '/kantoor-dashboard/api/clients.php?id=5', expect.objectContaining({ name: 'Bestaande BV' }));
+  });
+});
+
+describe('openPlanningModal / savePlanningItem / deletePlanningItem', () => {
+  it('vult het formulier voor een bestaand planningitem', () => {
+    initPlanning();
+    store.planningClients = [{ id: 1, name: 'Brouwer BV' }];
+    store.planningItems = [{ id: 3, client_id: 1, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', user_id: 2, notes: 'Noot' } as any];
+    window.openPlanningModal(3);
+    expect((document.getElementById('planning-modal-id') as HTMLInputElement).value).toBe('3');
+    expect((document.getElementById('planning-client') as HTMLSelectElement).value).toBe('1');
+    expect((document.getElementById('planning-client') as HTMLSelectElement).disabled).toBe(true);
+    expect((document.getElementById('planning-type') as HTMLSelectElement).value).toBe('ib');
+    expect((document.getElementById('planning-year') as HTMLSelectElement).value).toBe('2026');
+    expect((document.getElementById('planning-deadline') as HTMLInputElement).value).toBe('2026-05-01');
+    expect((document.getElementById('planning-status') as HTMLSelectElement).value).toBe('open');
+    expect((document.getElementById('planning-user') as HTMLSelectElement).value).toBe('2');
+    expect((document.getElementById('planning-notes') as HTMLTextAreaElement).value).toBe('Noot');
+    expect((document.getElementById('planning-modal-title') as HTMLElement).textContent).toBe('Planningitem bewerken');
+    expect((document.getElementById('planning-modal') as HTMLDivElement).style.display).toBe('flex');
+  });
+
+  it('maakt een leeg nieuw planningitem met standaardwaarden', () => {
+    initPlanning();
+    window.openPlanningModal();
+    expect((document.getElementById('planning-modal-id') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('planning-client') as HTMLSelectElement).disabled).toBe(false);
+    expect((document.getElementById('planning-type') as HTMLSelectElement).value).toBe('jaarrekening');
+    expect((document.getElementById('planning-status') as HTMLSelectElement).value).toBe('open');
+    expect((document.getElementById('planning-year') as HTMLSelectElement).value).toBe('2026');
+  });
+
+  it('werkt het jaartal bij wanneer de deadline verandert', () => {
+    initPlanning();
+    window.openPlanningModal();
+    const deadline = document.getElementById('planning-deadline') as HTMLInputElement;
+    const yearSel = document.getElementById('planning-year') as HTMLSelectElement;
+    deadline.value = '2027-06-15';
+    deadline.dispatchEvent(new Event('change'));
+    expect(yearSel.value).toBe('2027');
+  });
+
+  it('editPlanningItem opent de modal', () => {
+    initPlanning();
+    store.planningItems = [{ id: 3, client_id: 1, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', user_id: 2, notes: '' } as any];
+    window.editPlanningItem(3);
+    expect((document.getElementById('planning-modal-id') as HTMLInputElement).value).toBe('3');
+  });
+
+  it('valideert ontbrekende velden', async () => {
+    initPlanning();
+    await window.savePlanningItem();
+    expect(showNotice).toHaveBeenCalled();
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('slaat een nieuw planningitem op', async () => {
+    initPlanning();
+    (document.getElementById('planning-client') as HTMLSelectElement).innerHTML = '<option value="1">Brouwer BV</option>';
+    (document.getElementById('planning-deadline') as HTMLInputElement).value = '2026-06-15';
+    await window.savePlanningItem();
+    expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/planning.php', expect.objectContaining({ client_id: 1, deadline: '2026-06-15', type: 'jaarrekening', year: 2026, status: 'open' }));
+    expect((document.getElementById('planning-modal') as HTMLDivElement).style.display).toBe('none');
+  });
+
+  it('werkt een bestaand planningitem bij', async () => {
+    initPlanning();
+    (document.getElementById('planning-modal-id') as HTMLInputElement).value = '7';
+    (document.getElementById('planning-client') as HTMLSelectElement).innerHTML = '<option value="1">Brouwer BV</option>';
+    (document.getElementById('planning-deadline') as HTMLInputElement).value = '2026-06-15';
+    await window.savePlanningItem();
+    expect(apiRequest).toHaveBeenCalledWith('PUT', '/kantoor-dashboard/api/planning.php?id=7', expect.objectContaining({ client_id: 1 }));
+  });
+
+  it('verwijdert een planningitem na bevestiging', async () => {
+    const promise = window.deletePlanningItem(3);
+    resolveConfirm(true);
+    await promise;
+    expect(apiRequest).toHaveBeenCalledWith('DELETE', '/kantoor-dashboard/api/planning.php?id=3');
+  });
+
+  it('verwijdert niet bij afwijzen', async () => {
+    const promise = window.deletePlanningItem(3);
+    resolveConfirm(false);
+    await promise;
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('planning batch preview paden', () => {
+  function setupBatchDOM() {
+    document.body.innerHTML += `
+      <div id="planning-batch-modal" class="modal" style="display:none">
+        <div class="modal-content">
+          <select id="planning-batch-year"></select>
+          <select id="planning-batch-client-type"><option value="">Alle klanten</option></select>
+          <select id="planning-batch-user"></select>
+          <div id="planning-batch-types"></div>
+          <div id="planning-batch-preview" style="display:none"></div>
+          <div id="planning-batch-result" style="display:none"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  it('waarschuwt als er geen type gekozen is', async () => {
+    setupBatchDOM();
+    await savePlanningBatch();
+    expect(showNotice).toHaveBeenCalledWith('Selecteer minstens één type.', 'error');
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('toont een lege preview zonder gekozen types', async () => {
+    setupBatchDOM();
+    openPlanningBatch();
+    document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+    await new Promise(r => setTimeout(r, 300));
+    expect((document.getElementById('planning-batch-preview') as HTMLDivElement).style.display).toBe('none');
+  });
+
+  it('verbergt de preview bij een api-fout', async () => {
+    setupBatchDOM();
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('fail'));
+    openPlanningBatch();
+    await new Promise(r => setTimeout(r, 300));
+    expect((document.getElementById('planning-batch-preview') as HTMLDivElement).style.display).toBe('none');
+  });
+
+  it('stuurt de gekozen toewijzing mee in de preview', async () => {
+    setupBatchDOM();
+    openPlanningBatch();
+    (document.getElementById('planning-batch-user') as HTMLSelectElement).value = '2';
+    await new Promise(r => setTimeout(r, 300));
+    expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/planning.php', expect.objectContaining({ assign: 'all', user_id: 2 }));
+  });
+});
+
+describe('kc-planning-list filters', () => {
+  function item(id: number, clientId: number, over: Partial<Record<string, unknown>> = {}) {
+    return {
+      id, client_id: clientId, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31',
+      status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig',
+      client_name: 'Klant ' + id, ...over,
+    } as any;
+  }
+
+  it('filtert op status', async () => {
+    store.planningItems = [item(1, 1, { status: 'open', statusLabel: 'Open' }), item(2, 1, { status: 'bezig' })];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.statusFilter = 'bezig';
+    el.requestUpdate();
+    await el.updateComplete;
+    const html = el.innerHTML as string;
+    expect(html).toContain('Klant 2');
+    expect(html).not.toContain('Klant 1');
+  });
+
+  it('filtert op klant-id', async () => {
+    store.planningItems = [item(1, 1), item(2, 2)];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.clientId = 2;
+    el.requestUpdate();
+    await el.updateComplete;
+    const html = el.innerHTML as string;
+    expect(html).toContain('Klant 2');
+    expect(html).not.toContain('Klant 1');
+  });
+
+  it('filtert op klantsoort en slaat onbekende klanten over', async () => {
+    store.planningClients = [
+      { id: 1, name: 'Brouwer BV', type: 'organization' },
+      { id: 2, name: 'Jan', type: 'person' },
+    ] as any;
+    store.planningItems = [item(1, 1), item(2, 2), item(3, 99)];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.clientType = 'organization';
+    el.requestUpdate();
+    await el.updateComplete;
+    const html = el.innerHTML as string;
+    expect(html).toContain('Klant 1');
+    expect(html).not.toContain('Klant 2');
+    expect(html).not.toContain('Klant 3');
+  });
+
+  it('zoekt op naam, notities en typecode', async () => {
+    store.planningItems = [
+      item(1, 1, { notes: 'belangrijke noot', client_name: 'KlantA' }),
+      item(2, 1, { typeCode: 'IB', typeLabel: 'Aangifte IB', client_name: 'KlantB' }),
+    ];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    const check = async (search: string, expectName: string) => {
+      el.search = search;
+      el.requestUpdate();
+      await el.updateComplete;
+      expect(el.innerHTML).toContain(expectName);
+    };
+    await check('noot', 'KlantA');
+    await check('ib', 'KlantB');
+    await check('klanta', 'KlantA');
+    el.search = 'zzz';
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('Geen planningitems gevonden');
+  });
+
+  it('toont de toegewezen gebruiker, een onbekende of geen toewijzing', async () => {
+    store.planningItems = [
+      item(1, 1, { user_id: 1, client_name: 'KlantA' }),
+      item(2, 1, { user_id: 99, client_name: 'KlantB' }),
+      item(3, 1, { user_id: 0, client_name: 'KlantC' }),
+    ];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.requestUpdate();
+    await el.updateComplete;
+    const html = el.innerHTML as string;
+    expect(html).toContain('Marco');
+    expect(html).toContain('Onbekend');
+    expect(html).toContain('Nog niet toegewezen');
+  });
+
+  it('toont deadline-meta bij een verlopen item', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 7, 14));
+    store.planningItems = [item(1, 1, { deadline: '2026-08-10' })];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.requestUpdate();
+    await el.updateComplete;
+    const html = el.innerHTML as string;
+    expect(html).toContain('dagen geleden');
+    expect(html).toContain('overdue');
+    vi.useRealTimers();
+  });
+
+  it('groepeert items in deze maand en later', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 7, 14));
+    store.planningItems = [
+      item(1, 1, { deadline: '2026-08-01', client_name: 'KlantA' }),
+      item(2, 1, { deadline: '2026-08-25', client_name: 'KlantB' }),
+      item(3, 1, { deadline: '2026-09-10', client_name: 'KlantC' }),
+    ];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.requestUpdate();
+    await el.updateComplete;
+    const html = el.innerHTML as string;
+    expect(html).toContain('Verlopen');
+    expect(html).toContain('Deze maand');
+    expect(html).toContain('Later');
+    expect(html).not.toContain('Deze week');
+    expect(html.indexOf('KlantA')).toBeLessThan(html.indexOf('KlantB'));
+    expect(html.indexOf('KlantB')).toBeLessThan(html.indexOf('KlantC'));
+    vi.useRealTimers();
+  });
+
+  it('toont een laad-hint bij meer dan 50 items', async () => {
+    store.planningItems = Array.from({ length: 55 }, (_, i) => item(i + 1, 1, { client_name: 'Klant ' + i }));
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('scroll naar beneden');
+  });
+
+  it('laadt meer items bij scrollen naar de onderkant', async () => {
+    store.planningItems = Array.from({ length: 55 }, (_, i) => item(i + 1, 1, { client_name: 'Klant ' + i }));
+    const sc = document.createElement('div');
+    sc.className = 'view-scroll';
+    document.body.appendChild(sc);
+    const el = document.createElement('kc-planning-list') as any;
+    sc.appendChild(el);
+    el.userId = 0;
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.innerHTML).toContain('scroll naar beneden');
+
+    Object.defineProperty(sc, 'scrollTop', { value: 400, configurable: true });
+    Object.defineProperty(sc, 'clientHeight', { value: 500, configurable: true });
+    Object.defineProperty(sc, 'scrollHeight', { value: 1000, configurable: true });
+    sc.dispatchEvent(new Event('scroll'));
+    await el.updateComplete;
+    expect(el.innerHTML).not.toContain('scroll naar beneden');
+  });
+});
+
+describe('kc-planning-year-grid statussen', () => {
+  function gridItem(id: number, month: number, status: string) {
+    return {
+      id, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-01-31',
+      status, notes: '', month, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: status,
+    } as any;
+  }
+
+  it('kleurt de maand op de zwaarste status en lege maanden leeg', async () => {
+    store.planningItems = [
+      gridItem(1, 1, 'open'),
+      gridItem(2, 1, 'bezig'),
+      gridItem(3, 2, 'bezig'),
+      gridItem(4, 3, 'concept'),
+      gridItem(5, 4, 'wacht'),
+      gridItem(6, 5, 'gereed'),
+    ];
+    renderPlanningYearGrid(1, 'Marco');
+    const grid = document.getElementById('planning-year-grid') as any;
+    await grid.updateComplete;
+    const html = grid.innerHTML as string;
+    expect(html).toContain('p-cell-open');
+    expect(html).toContain('p-cell-bezig');
+    expect(html).toContain('p-cell-concept');
+    expect(html).toContain('p-cell-wacht');
+    expect(html).toContain('p-cell-gereed');
+    expect(html).toContain('p-cell-empty');
+  });
+
+  it('toont het klantnummer in het grid-label', async () => {
+    store.planningClients = [
+      { id: 1, name: 'Brouwer BV', client_number: 'CLI-001' },
+      { id: 2, name: 'Dijkstra & Zn', client_number: null },
+    ] as any;
+    store.planningItems = [gridItem(1, 1, 'open'), gridItem(2, 1, 'open')];
+    store.planningItems[1].client_id = 2;
+    renderPlanningYearGrid(1, 'Marco');
+    const grid = document.getElementById('planning-year-grid') as any;
+    await grid.updateComplete;
+    const html = grid.innerHTML as string;
+    expect(html).toContain('#CLI-001 Brouwer BV');
+    expect(html).toContain('Dijkstra &amp; Zn');
+    expect(html).not.toContain('#Dijkstra');
   });
 });

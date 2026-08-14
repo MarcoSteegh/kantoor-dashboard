@@ -81,7 +81,7 @@ describe('renderRotationBadge', () => {
         rotation_due_at: '2026-06-13',
       },
     });
-    c.rotation.password_age_months = null;
+    c.rotation!.password_age_months = null;
     const html = renderRotationBadge(c);
     expect(html).toContain('onbekend oud');
   });

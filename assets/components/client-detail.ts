@@ -61,8 +61,9 @@ export class KcClientDetail extends LitElement {
     if (client.birthdate) {
       const today = new Date();
       const bd = new Date(client.birthdate);
+      const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
       const nextBd = new Date(today.getFullYear(), bd.getMonth(), bd.getDate());
-      if (nextBd < today) nextBd.setFullYear(nextBd.getFullYear() + 1);
+      if (nextBd < todayMidnight) nextBd.setFullYear(nextBd.getFullYear() + 1);
       const diffDays = Math.ceil((nextBd.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
       const age = nextBd.getFullYear() - bd.getFullYear();
       if (diffDays === 0) {

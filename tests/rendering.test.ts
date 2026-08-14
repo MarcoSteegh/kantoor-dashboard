@@ -75,59 +75,59 @@ describe('showModal / hideModal', () => {
   it('hides a modal by setting display none', () => {
     showModal('modal-a');
     hideModal('modal-a');
-    expect(document.getElementById('modal-a').style.display).toBe('none');
+    expect((document.getElementById('modal-a') as HTMLDivElement).style.display).toBe('none');
   });
 
   it('assigns increasing z-index for stacked modals', () => {
     showModal('modal-a');
     showModal('modal-b');
-    const zA = parseInt(document.getElementById('modal-a').style.zIndex);
-    const zB = parseInt(document.getElementById('modal-b').style.zIndex);
+    const zA = parseInt((document.getElementById('modal-a') as HTMLDivElement).style.zIndex);
+    const zB = parseInt((document.getElementById('modal-b') as HTMLDivElement).style.zIndex);
     expect(zB).toBeGreaterThan(zA);
   });
 
   it('clears z-index on hide', () => {
     showModal('modal-a');
     hideModal('modal-a');
-    expect(document.getElementById('modal-a').style.zIndex).toBe('');
+    expect((document.getElementById('modal-a') as HTMLDivElement).style.zIndex).toBe('');
   });
 
   it('sets openModalId to null when no modals remain', () => {
     showModal('modal-a');
     hideModal('modal-a');
-    expect(document.getElementById('modal-a').style.display).toBe('none');
+    expect((document.getElementById('modal-a') as HTMLDivElement).style.display).toBe('none');
   });
 });
 
 describe('showNotice', () => {
   it('creates a toast element', () => {
     showNotice('Test bericht', 'info');
-    const container = document.getElementById('toast-container');
+    const container = document.getElementById('toast-container') as HTMLElement;
     expect(container.children.length).toBe(1);
     expect(container.children[0].textContent).toBe('Test bericht');
   });
 
   it('does nothing when toast-container is missing', () => {
-    document.getElementById('toast-container').remove();
+    (document.getElementById('toast-container') as HTMLElement).remove();
     expect(() => showNotice('test', 'info')).not.toThrow();
   });
 
   it('adds error class for error type', () => {
     showNotice('Fout!', 'error');
-    const toast = document.getElementById('toast-container').children[0];
+    const toast = (document.getElementById('toast-container') as HTMLElement).children[0];
     expect(toast.classList.contains('toast-error')).toBe(true);
   });
 
   it('adds success class for success type', () => {
     showNotice('Gelukt!', 'success');
-    const toast = document.getElementById('toast-container').children[0];
+    const toast = (document.getElementById('toast-container') as HTMLElement).children[0];
     expect(toast.classList.contains('toast-success')).toBe(true);
   });
 
   it('removes toast after timeout', async () => {
     vi.useFakeTimers();
     showNotice('Tijdelijk', 'info');
-    const container = document.getElementById('toast-container');
+    const container = document.getElementById('toast-container') as HTMLElement;
     expect(container.children.length).toBe(1);
     vi.advanceTimersByTime(3000);
     expect(container.children.length).toBe(0);
@@ -137,7 +137,7 @@ describe('showNotice', () => {
   it('dedupeert identieke toasts (bijv. verlopen-melding bij login + SSE)', () => {
     showNotice('1 taak verlopen!', 'error');
     showNotice('1 taak verlopen!', 'error');
-    const container = document.getElementById('toast-container');
+    const container = document.getElementById('toast-container') as HTMLElement;
     expect(container.children.length).toBe(1);
     expect(container.children[0].textContent).toBe('1 taak verlopen!');
     expect(container.children[0].classList.contains('toast-error')).toBe(true);
@@ -146,7 +146,7 @@ describe('showNotice', () => {
   it('laat verschillende boodschappen naast elkaar staan', () => {
     showNotice('Eén', 'info');
     showNotice('Twee', 'error');
-    const container = document.getElementById('toast-container');
+    const container = document.getElementById('toast-container') as HTMLElement;
     expect(container.children.length).toBe(2);
   });
 });
@@ -154,9 +154,9 @@ describe('showNotice', () => {
 describe('askConfirm / resolveConfirm', () => {
   it('shows confirm modal and returns promise', () => {
     askConfirm('Weet je het zeker?', { okText: 'Ja' });
-    expect(document.getElementById('confirm-modal').style.display).toBe('flex');
-    expect(document.getElementById('confirm-text').textContent).toBe('Weet je het zeker?');
-    expect(document.getElementById('confirm-ok-button').textContent).toBe('Ja');
+    expect((document.getElementById('confirm-modal') as HTMLDivElement).style.display).toBe('flex');
+    expect((document.getElementById('confirm-text') as HTMLElement).textContent).toBe('Weet je het zeker?');
+    expect((document.getElementById('confirm-ok-button') as HTMLElement).textContent).toBe('Ja');
   });
 
   it('resolves true when confirmed', async () => {
@@ -164,7 +164,7 @@ describe('askConfirm / resolveConfirm', () => {
     resolveConfirm(true);
     const result = await promise;
     expect(result).toBe(true);
-    expect(document.getElementById('confirm-modal').style.display).toBe('none');
+    expect((document.getElementById('confirm-modal') as HTMLDivElement).style.display).toBe('none');
   });
 
   it('resolves false when cancelled', async () => {
@@ -181,7 +181,7 @@ describe('askConfirm / resolveConfirm', () => {
   });
 });
 
-function makeTask(overrides = {}) {
+function makeTask(overrides: Record<string, any> = {}) {
   return {
     id: overrides.id ?? 1,
     title: overrides.title ?? 'Test taak',
@@ -197,16 +197,16 @@ function makeTask(overrides = {}) {
 describe('renderKanban', () => {
   it('shows empty message when no tasks exist', async () => {
     await renderKanban();
-    const el = document.getElementById('kanban-columns');
+    const el = document.getElementById('kanban-columns') as HTMLElement;
     expect(el.querySelector('.empty-state')).toBeTruthy();
     expect(el.textContent).toContain('Nog geen taken');
   });
 
   it('shows filter message when tasks exist but none match', async () => {
     store.tasks = [makeTask({ id: 1 })];
-    document.getElementById('search-input').value = 'onmogelijk-filter';
+    (document.getElementById('search-input') as HTMLInputElement).value = 'onmogelijk-filter';
     await renderKanban();
-    const el = document.getElementById('kanban-columns');
+    const el = document.getElementById('kanban-columns') as HTMLElement;
     expect(el.querySelector('.empty-state')).toBeTruthy();
     expect(el.textContent).toContain('Geen dossiers gevonden');
   });
@@ -220,7 +220,7 @@ describe('renderKanban', () => {
     await renderKanban();
     const columns = document.querySelectorAll('.column');
     expect(columns.length).toBe(4);
-    const h3s = Array.from(columns).map(c => c.querySelector('h3').textContent);
+    const h3s = Array.from(columns).map(c => (c.querySelector('h3') as HTMLElement).textContent);
     expect(h3s.find(h => h.startsWith('In voorbereiding'))).toContain('(2)');
     expect(h3s.find(h => h.startsWith('Uitvoeren'))).toContain('(1)');
     expect(h3s.find(h => h.startsWith('Afgerond'))).toContain('(0)');
@@ -241,7 +241,7 @@ describe('renderKanban', () => {
   it('renders card details: title, dossierType, priority, buttons', async () => {
     store.tasks = [makeTask({ id: 42 })];
     await renderKanban();
-    const card = document.querySelector('.card');
+    const card = document.querySelector('.card') as HTMLElement;
     expect(card).toBeTruthy();
     expect(card.innerHTML).toContain('Test taak');
     expect(card.innerHTML).toContain('Advies');
@@ -254,7 +254,7 @@ describe('renderKanban', () => {
     store.users = [{ id: 1, name: 'Anna' }];
     store.tasks = [makeTask({ id: 1, userId: 1, user: 'Anna', meta: { client: 'X BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: 'Let op deadline' } })];
     await renderKanban();
-    const card = document.querySelector('.card');
+    const card = document.querySelector('.card') as HTMLElement;
     expect(card.textContent).toContain('Anna');
     expect(card.textContent).toContain('Let op deadline');
   });
@@ -284,7 +284,7 @@ describe('renderKanban', () => {
 describe('renderCalendar', () => {
   it('shows empty message when no tasks', async () => {
     await renderCalendar();
-    const list = document.getElementById('calendar-list');
+    const list = document.getElementById('calendar-list') as HTMLElement;
     expect(list.textContent).toContain('Geen termijnen gevonden');
   });
 
@@ -294,7 +294,7 @@ describe('renderCalendar', () => {
       makeTask({ id: 2, status: 'In voorbereiding', deadline: '2026-06-15', meta: { client: 'Actief BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' } }),
     ];
     await renderCalendar();
-    const list = document.getElementById('calendar-list');
+    const list = document.getElementById('calendar-list') as HTMLElement;
     expect(list.textContent).not.toContain('Afgerond');
     expect(list.textContent).toContain('Actief BV');
   });
@@ -316,7 +316,7 @@ describe('renderCalendar', () => {
     vi.setSystemTime(new Date('2026-06-01'));
     store.tasks = [makeTask({ id: 1, deadline: '2026-06-15', userId: 1, user: 'Anna', meta: { client: 'BV X', dossierNumber: '', dossierType: 'Advies', priority: 'Hoog', progress: 0, note: '' } })];
     await renderCalendar();
-    const html = document.getElementById('calendar-list').innerHTML;
+    const html = (document.getElementById('calendar-list') as HTMLElement).innerHTML;
     expect(html).toContain('BV X');
     expect(html).toContain('Test taak');
     expect(html).toContain('Anna');
@@ -345,9 +345,9 @@ describe('renderCalendar', () => {
 describe('renderSummary', () => {
   it('shows zeros when no tasks', async () => {
     await renderSummary();
-    expect(Number(document.getElementById('open-dossiers-count').textContent)).toBe(0);
-    expect(Number(document.getElementById('overdue-count').textContent)).toBe(0);
-    expect(document.getElementById('avg-progress-count').textContent).toBe('0%');
+    expect(Number((document.getElementById('open-dossiers-count') as HTMLElement).textContent)).toBe(0);
+    expect(Number((document.getElementById('overdue-count') as HTMLElement).textContent)).toBe(0);
+    expect((document.getElementById('avg-progress-count') as HTMLElement).textContent).toBe('0%');
   });
 
   it('counts open and overdue tasks', async () => {
@@ -359,9 +359,9 @@ describe('renderSummary', () => {
       makeTask({ id: 4, status: 'Uitvoeren', deadline: '2026-05-01' }),
     ];
     await renderSummary();
-    expect(Number(document.getElementById('open-dossiers-count').textContent)).toBe(3);
-    expect(Number(document.getElementById('overdue-count').textContent)).toBe(1);
-    expect(Number(document.getElementById('due-soon-count').textContent)).toBe(1);
+    expect(Number((document.getElementById('open-dossiers-count') as HTMLElement).textContent)).toBe(3);
+    expect(Number((document.getElementById('overdue-count') as HTMLElement).textContent)).toBe(1);
+    expect(Number((document.getElementById('due-soon-count') as HTMLElement).textContent)).toBe(1);
     vi.useRealTimers();
   });
 
@@ -371,7 +371,7 @@ describe('renderSummary', () => {
       makeTask({ id: 2, status: 'In voorbereiding' }),
     ];
     await renderSummary();
-    expect(Number(document.getElementById('client-wait-count').textContent)).toBe(1);
+    expect(Number((document.getElementById('client-wait-count') as HTMLElement).textContent)).toBe(1);
   });
 
   it('shows average progress', async () => {
@@ -380,7 +380,7 @@ describe('renderSummary', () => {
       makeTask({ id: 2, status: 'Uitvoeren', meta: { client: '', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 80, note: '' } }),
     ];
     await renderSummary();
-    expect(document.getElementById('avg-progress-count').textContent).toBe('60%');
+    expect((document.getElementById('avg-progress-count') as HTMLElement).textContent).toBe('60%');
   });
 
   it('counts tasks per user and dossier type', async () => {
@@ -390,16 +390,16 @@ describe('renderSummary', () => {
       makeTask({ id: 3, status: 'In voorbereiding', user: 'Bram', meta: { client: '', dossierNumber: '', dossierType: 'IB', priority: 'Normaal', progress: 0, note: '' } }),
     ];
     await renderSummary();
-    const usersText = document.querySelector('#summary-panel .panel-list').textContent;
+    const usersText = (document.querySelector('#summary-panel .panel-list') as HTMLElement).textContent;
     const typesText = document.querySelectorAll('#summary-panel .panel-list')[1].textContent;
     expect(usersText).toContain('Anna');
     expect(usersText).toContain('Bram');
     const annaCount = usersText.match(/Anna(\d+)/);
     expect(annaCount).toBeTruthy();
-    expect(Number(annaCount[1])).toBe(2);
+    expect(Number(annaCount![1])).toBe(2);
     const ibCount = typesText.match(/IB(\d+)/);
     expect(ibCount).toBeTruthy();
-    expect(Number(ibCount[1])).toBe(2);
+    expect(Number(ibCount![1])).toBe(2);
   });
 
   it('applies filters before calculating summary metrics', async () => {
@@ -421,23 +421,23 @@ describe('renderSummary', () => {
 
 describe('trapFocus', () => {
   it('does nothing when no modal is open', () => {
-    const e = { shiftKey: false, preventDefault: vi.fn() };
+    const e = { shiftKey: false, preventDefault: vi.fn() } as unknown as KeyboardEvent;
     expect(() => trapFocus(e)).not.toThrow();
   });
 
   it('focuses first element when Tab from outside', () => {
     showModal('modal-a');
-    document.activeElement.blur();
-    const e = { shiftKey: false, target: document.body, preventDefault: vi.fn() };
+    (document.activeElement as HTMLElement | null)?.blur();
+    const e = { shiftKey: false, target: document.body, preventDefault: vi.fn() } as unknown as KeyboardEvent;
     trapFocus(e);
     expect(document.activeElement).toBe(document.getElementById('btn-a'));
   });
 
   it('wraps focus from last to first on Tab', () => {
     showModal('modal-a');
-    const btn = document.getElementById('btn-a');
+    const btn = document.getElementById('btn-a') as HTMLButtonElement;
     btn.focus();
-    const e = { shiftKey: false, preventDefault: vi.fn() };
+    const e = { shiftKey: false, preventDefault: vi.fn() } as unknown as KeyboardEvent;
     trapFocus(e);
     expect(e.preventDefault).toHaveBeenCalled();
     expect(document.activeElement).toBe(btn);
