@@ -6,11 +6,11 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 193 unit tests + 183 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 193 unit tests + 220 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 193 Vitest + 60 Playwright E2E + 183 API-integratietests (CRUD flows, edge cases, netwerkfouten, health- en back-up-alerting, agenda-export, transportveiligheid, wachtwoord-rotatie) |
+| Testdekking | 🟢 9/10 | 193 Vitest + 63 Playwright E2E + 220 API-integratietests (CRUD flows, edge cases, netwerkfouten, health- en back-up-alerting, agenda-export, transportveiligheid, wachtwoord-rotatie, modellenbank) |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -120,6 +120,9 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 ### Efficiëntie & rapportage
 - ✅ **Agenda-export (.ics) van planning-deadlines per medewerker** (1.10.3): knop "Agenda" in de Planning-toolbar naast "Export"; `assets/ics.ts` (pure RFC 5545-bouwer: all-day events, stabiele UID `planning-{id}@fisc-account.nl`, CRLF/UTF-8, escaping, STATUS-mapping van planningstatus) + `exportPlanningICS()` bouwt uit de huidige (gefilterde) weergave — medewerker-filter maakt het per medewerker. Tests: 11 unit-tests + e2e-downloadcheck. Later, apart punt: webcal-tokenfeed (per medewerker geheime URL) zodra de server publiek bereikbaar is.
+
+### Modellenbank
+- ✅ **Vaste documenten in de Modellenbank** (1.10.7): type-onderscheid `template` vs `document` (migratie 031, bestaande rijen → `template`), filter "Alle / Sjablonen / Vaste documenten", badge/icoon en géén variabele-hint bij documenten; formats uitgebreid met `pdf` (+ MIME-check via `finfo`); PDF-preview via inline + iframe-modal (`GET ?id=X&action=view`, `frame-ancestors 'self'`; docx/xlsx download-only); kaart toont bijwerkdatum; upload met zelfde naam vervangt (audit-log + `updated_at`); "Belangrijk"-pin zet documenten bovenaan. Rol-zichtbaarheid bewust NIET gewenst. Security: `uploads/` geblokkeerd via `.htaccess`/`web.config` (security-check #10), alleen geauthenticeerd downloaden, `nosniff`. Tests: 35 integratie-asserts, 3 e2e-tests, security-check-unit-tests 18 → 20. Synergie: dossierindeling-PDF later koppelbaar vanuit de Mappenstructuur-module.
 
 ### Kwaliteit & testdekking
 - ✅ PHP-unit-tests in versiebeheer + CI: `scripts/test_*.php` (TOTP 18, drempel-alerting 27, back-up-status 16, security-check 18, wachtwoord-rotatie 18 — totaal 97 checks) zijn getracked en draaien in de `php`-GitHub-Actions-job vóór PHPStan; root-diagnosescripts (`test_parse.php`, `test_crypto.php`) blijven buiten git.

@@ -21,7 +21,7 @@ import './components/summary-panel.ts';
 import { renderDashboard } from './dashboard.ts';
 import { loadCredentials, renderCredentialsList, openCredentialModal, saveCredential, deleteCredential, togglePassword, copyToClipboard, openImportModal, handleDocumentUpload, importSelectedEntries } from './credentials.ts';
 import { initMappenstructuur, handleFolderPick, handleFolderGenerate, handleFolderZip } from './mappenstructuur.ts';
-import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, loadTemplates } from './templates.ts';
+import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, loadTemplates, previewTemplate, toggleTemplatePin, updateUploadTypeHint } from './templates.ts';
 import { exportPlanning, exportPlanningICS, exportClients } from './export.ts';
 import { checkDeadlines } from './notifications.ts';
 import { resetSSE, stopSSE } from './sse.ts';
@@ -85,6 +85,7 @@ function closeModalById(modalId: string): void {
     'type-detail-modal': () => hideModal('type-detail-modal'),
     'settings-modal': () => hideModal('settings-modal'),
     'template-upload-modal': () => hideModal('template-upload-modal'),
+    'template-preview-modal': () => hideModal('template-preview-modal'),
   };
   closeMap[modalId]?.();
 }
@@ -290,7 +291,7 @@ setOnLogin(async () => {
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal'];
+        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-preview-modal'];
         for (const id of modalsToClose) {
           const m = document.getElementById(id);
           if (m && m.style.display === 'flex') { closeModalById(id); break; }
@@ -483,6 +484,9 @@ setOnLogin(async () => {
         case 'close-template-upload': hideModal('template-upload-modal'); break;
         case 'modal-close': { const id = el.dataset.modalId || ''; if (id) closeModalById(id); break; }
         case 'download-template': { const id = Number(el.dataset.id); if (id) void downloadTemplate(id); } break;
+        case 'preview-template': { const id = Number(el.dataset.id); if (id) previewTemplate(id); } break;
+        case 'toggle-template-pin': { const id = Number(el.dataset.id); if (id) void toggleTemplatePin(id, el.dataset.pinned !== '1'); } break;
+        case 'close-template-preview': hideModal('template-preview-modal'); break;
         case 'delete-template': { const id = Number(el.dataset.id); if (id) void deleteTemplate(id); } break;
       }
     });
@@ -516,6 +520,8 @@ setOnLogin(async () => {
 
     document.getElementById('templates-search')?.addEventListener('input', debounce(() => void loadTemplates(), 200));
     document.getElementById('templates-category-filter')?.addEventListener('change', () => void loadTemplates());
+    document.getElementById('templates-type-filter')?.addEventListener('change', () => void loadTemplates());
+    document.getElementById('template-type')?.addEventListener('change', () => updateUploadTypeHint());
 
     document.getElementById('planning-overview-content')?.addEventListener('show-type-detail', ((e: CustomEvent) => {
       const { typeCode, total, byStatus, byUser } = e.detail;

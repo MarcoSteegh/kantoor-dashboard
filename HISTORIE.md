@@ -195,9 +195,17 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.6 — Augustus 2026
+1.10.7 — Augustus 2026
 
 ## Eerdere fases
+
+### 1.10.7 - Vaste documenten in de Modellenbank
+- **Migratie** `031_template_types.sql`: `templates` krijgt `type` (`template`/`document`, terugval `template`), `is_pinned` (Belangrijk) en `updated_at` (bijwerkdatum); `file_type` uitgebreid met `pdf`.
+- **API** `api/templates.php`: uploads kennen nu een type — sjablonen alleen `.docx`/`.xlsx` (variabele-detectie), vaste documenten ook `.pdf` (MIME-check via `finfo`, geen HTML/SVG). Lijst filterbaar op `type`, gesorteerd op pin + bijwerkdatum, levert `type`/`is_pinned`/`updated_at`. Vervangen: upload met dezelfde naam overschrijft het bestaande item (audit-log `template_replace` + `updated_at`). Bestandsserving: `GET ?id=X&action=view` (inline PDF met `frame-ancestors 'self'` + `SAMEORIGIN`, alleen pdf) en `?id=X&action=download` (attachment); `POST action=pin` zet/verwijdert de Belangrijk-markering.
+- **Beveiliging** `uploads/.htaccess` (`Require all denied`) + `uploads/web.config`; `security-check.php` kreeg check #10 "uploads/ niet direct bereikbaar" (unit-tests 18 → 20).
+- **Frontend** `assets/templates.ts`: filter "Alle / Sjablonen / Vaste documenten", type-badge (Sjabloon / Vast document), ander icoon, géén variabele-hint bij documenten, bijwerkdatum op de kaart, 📌-pin, PDF-preview-modal met iframe ("Bekijken"), upload-modal met type-keuze + hint. `index.html` + `app.ts` + `assets/style.css` bijgewerkt.
+- **Tests**: `scripts/api-integration.php` +35 Modellenbank-asserts (upload docx/pdf, nep-PDF afgewezen, PDF-als-sjabloon afgewezen, type-filter, pin/unpin, inline-view, vervangen, verwijderen) → totaal 220; nieuw `e2e/templates.spec.ts` (3 tests: document-upload + badge/filter/preview, sjabloon-upload + variabelen-hint, pin bovenaan) → 63 e2e.
+- Versie 1.10.7; README/HISTORIE/PLAN bijgewerkt.
 
 ### 1.10.6 - Wachtwoord-rotatie in de Toegang-module
 - **Migratie** `030_credential_rotation.sql`: `credentials` krijgt `password_changed_at` (moment van laatste wachtwoord-wijziging); bestaande rijen krijgen `created_at` als terugvalwaarde.

@@ -95,7 +95,7 @@
     <select id="planning-filter-client" style="width:auto" aria-label="Filter op klant"><option value="">Alle klanten</option></select>
     <div class="toolbar-actions">
       <button data-on="add-planning">+ Nieuw item</button>
-      <button data-on="open-planning-batch" title="Genereer automatisch een jaarpakket voor meerdere klanten">Jaarlijkse generatie</button>
+      <button data-on="open-planning-batch" title="Genereer automatisch een jaarpakket voor meerdere klanten">Jaarlijks genereren</button>
       <button data-on="export-planning" title="Exporteer planning naar CSV">Export</button>
       <button data-on="export-planning-ics" title="Exporteer planning-deadlines als agenda-bestand (.ics)">Agenda</button>
     </div>
@@ -208,9 +208,10 @@
   </div>
   <div class="templates-toolbar">
     <input id="templates-search" type="search" placeholder="Zoek sjablonen..." aria-label="Zoeken in sjablonen" style="max-width:300px">
+    <select id="templates-type-filter" aria-label="Type filter"><option value="">Alle</option><option value="template">Sjablonen</option><option value="document">Vaste documenten</option></select>
     <select id="templates-category-filter" aria-label="Categorie filter"><option value="">Alle categorieën</option></select>
     <div class="toolbar-actions">
-      <button data-on="add-template">+ Sjabloon uploaden</button>
+      <button data-on="add-template">+ Uploaden</button>
     </div>
   </div>
   <div id="templates-list" class="templates-list"></div>
@@ -219,7 +220,13 @@
 <div id="template-upload-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-upload-title">
   <div class="modal-content narrow">
     <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-upload-modal" aria-label="Sluiten">&times;</button>
-    <h2 id="template-upload-title">Sjabloon uploaden</h2>
+    <h2 id="template-upload-title">Uploaden</h2>
+    <div class="form-group"><label for="template-type">Type</label>
+      <select id="template-type">
+        <option value="template">Sjabloon (met variabelen)</option>
+        <option value="document">Vast document</option>
+      </select>
+    </div>
     <div class="form-group"><label for="template-name">Naam</label><input id="template-name" type="text" placeholder="Bijv. Concept VPB" maxlength="255"></div>
     <div class="form-group"><label for="template-category">Categorie</label>
       <select id="template-category">
@@ -230,9 +237,22 @@
       </select>
     </div>
     <div class="form-group"><label for="template-file">Bestand</label><input id="template-file" type="file" accept=".docx,.xlsx"></div>
+    <p id="template-type-hint" class="template-upload-hint"></p>
+    <p class="template-upload-hint">Bij dezelfde naam wordt het bestaande document vervangen.</p>
     <div class="actions">
       <button class="cancel" data-on="close-template-upload">Annuleren</button>
       <button data-on="save-template">Uploaden</button>
+    </div>
+  </div>
+</div>
+
+<div id="template-preview-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-preview-title">
+  <div class="modal-content template-preview-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-preview-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="template-preview-title">Document bekijken</h2>
+    <iframe id="template-preview-frame" title="Documentvoorbeeld"></iframe>
+    <div class="actions">
+      <button class="cancel" data-on="close-template-preview">Sluiten</button>
     </div>
   </div>
 </div>

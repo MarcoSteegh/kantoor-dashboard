@@ -131,6 +131,20 @@ function securityChecks(string $projectRoot, array $values): array {
             : 'niet ingesteld — alleen relevant als de app achter een reverse proxy draait',
     ];
 
+    // 10. Uploads-map (Modellenbank) niet direct bereikbaar
+    $uploadsHtaccess = (string)@file_get_contents($root . '/uploads/.htaccess');
+    $uploadsWebconfig = (string)@file_get_contents($root . '/uploads/web.config');
+    $uploadsBlocked = str_contains($uploadsHtaccess, 'Require all denied')
+        || str_contains($uploadsWebconfig, 'fileExtensions');
+    $checks[] = [
+        'name' => 'uploads/ niet direct bereikbaar',
+        'ok' => $uploadsBlocked,
+        'severity' => 'warning',
+        'detail' => $uploadsBlocked
+            ? 'geblokkeerd via .htaccess' . (str_contains($uploadsWebconfig, 'fileExtensions') ? ' en web.config' : '')
+            : 'geen blokkade gevonden in uploads/ (.htaccess met "Require all denied" of web.config)',
+    ];
+
     return $checks;
 }
 

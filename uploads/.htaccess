@@ -1,0 +1,3 @@
+# Modellenbank-uploads: blokkeer directe HTTP-toegang.
+# Bestanden worden uitsluitend geserveerd via api/templates.php (ingelogd).
+Require all denied

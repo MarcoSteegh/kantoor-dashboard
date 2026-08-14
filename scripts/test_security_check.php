@@ -138,6 +138,13 @@ $checks = securityChecks($realRoot, $goodValues);
 $proxy = checkByName($checks, 'TRUSTED_PROXY_IPS');
 check('TRUSTED_PROXY_IPS is info en ok', ($proxy['ok'] ?? null) === true && ($proxy['severity'] ?? '') === 'info');
 
+echo "== Uploads-map bescherming ==\n";
+$checks = securityChecks($realRoot, $goodValues);
+check('uploads/ geblokkeerd via .htaccess voldoet', (checkByName($checks, 'uploads/')['ok'] ?? null) === true);
+
+$checks = securityChecks($tmpBase . '/bare', $goodValues);
+check('zonder uploads-blokkade faalt', (checkByName($checks, 'uploads/')['ok'] ?? null) === false);
+
 // Opruimen
 foreach ([$bare, $protected, $webOnly, $instDir] as $dir) {
     if (is_dir($dir)) {

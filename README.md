@@ -246,12 +246,12 @@ npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
 npm test          # Vitest unit tests (193)
-npm run test:e2e  # Playwright E2E tests (60)
-php scripts/api-integration.php   # HTTP-integratietests (183 checks, echte MySQL)
+npm run test:e2e  # Playwright E2E tests (63)
+php scripts/api-integration.php   # HTTP-integratietests (220 checks, echte MySQL)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 php scripts/test_backup_status.php  # unit-test back-up-alerting
-php scripts/test_security_check.php  # unit-test hardening-checklist
+php scripts/test_security_check.php  # unit-test hardening-checklist (incl. uploads-blokkade)
 php scripts/test_credential_rotation.php  # unit-test wachtwoord-rotatie
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump

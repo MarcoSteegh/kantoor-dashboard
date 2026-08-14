@@ -13,7 +13,14 @@ use PhpOffice\PhpSpreadsheet\IOFactory as ExcelIOFactory;
 
 const UPLOAD_DIR = __DIR__ . '/../uploads/templates';
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const ALLOWED_TYPES = ['docx', 'xlsx'];
+const TEMPLATE_EXTENSIONS = ['docx', 'xlsx'];
+const DOCUMENT_EXTENSIONS = ['pdf', 'docx', 'xlsx'];
+
+const TEMPLATE_MIME_TYPES = [
+    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'pdf' => 'application/pdf',
+];
 
 function ensureUploadDir(): void {
     if (!is_dir(UPLOAD_DIR)) {
@@ -26,15 +33,26 @@ function extractTextFromDocx(string $filePath): string {
     $text = '';
     foreach ($phpWord->getSections() as $section) {
         foreach ($section->getElements() as $element) {
-            if (method_exists($element, 'getText')) {
-                $content = $element->getText();
-                if (is_string($content) && $content !== '') {
-                    $text .= $content . ' ';
-                }
-            }
+            $text .= collectElementText($element) . ' ';
         }
     }
     return $text;
+}
+
+/** Verzamelt tekst uit een element, recursief door containers (bijv. TextRun). */
+function collectElementText(object $element): string {
+    if (method_exists($element, 'getText')) {
+        $content = $element->getText();
+        if (is_string($content)) return $content;
+    }
+    if (method_exists($element, 'getElements')) {
+        $out = '';
+        foreach ($element->getElements() as $child) {
+            $out .= collectElementText($child) . ' ';
+        }
+        return $out;
+    }
+    return '';
 }
 
 function extractVariables(array $files): array {
@@ -111,14 +129,79 @@ function replaceVariablesInXlsx(string $filePath, array $vars): string {
     return $tempFile;
 }
 
+function isPdfFile(string $filePath): bool {
+    if (class_exists('finfo')) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        return str_starts_with((string)$finfo->file($filePath), 'application/pdf');
+    }
+    $head = (string)file_get_contents($filePath, false, null, 0, 5);
+    return str_starts_with($head, '%PDF-');
+}
+
+/** Veilige weergavenaam voor Content-Disposition (geen CR/LF/quotes). */
+function templateDownloadName(array $tpl): string {
+    $base = preg_replace('/[^A-Za-z0-9._-]+/', '_', $tpl['name']) ?: 'document';
+    return $base . '.' . $tpl['file_type'];
+}
+
+/**
+ * Serveer het opgeslagen bestand. $inline = true alleen toegestaan voor PDF
+ * (browser-preview). Voor inline worden X-Frame-Options en CSP versoepeld,
+ * zodat de PDF in het preview-iframe van de eigen app mag renderen.
+ */
+function serveTemplateFile(PDO $pdo, int $id, bool $inline): void {
+    $stmt = $pdo->prepare('SELECT * FROM templates WHERE id = ?');
+    $stmt->execute([$id]);
+    $tpl = $stmt->fetch();
+    if (!$tpl) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'Document niet gevonden.']);
+        exit;
+    }
+
+    $fullPath = dirname(__DIR__) . '/' . $tpl['file_path'];
+    if (!file_exists($fullPath)) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'Bestand niet gevonden op server.']);
+        exit;
+    }
+
+    if ($inline && $tpl['file_type'] !== 'pdf') {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Alleen PDF kan inline worden getoond.']);
+        exit;
+    }
+
+    $mime = TEMPLATE_MIME_TYPES[$tpl['file_type']] ?? 'application/octet-stream';
+    header('Content-Type: ' . $mime);
+    header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . templateDownloadName($tpl) . '"');
+    header('Content-Length: ' . filesize($fullPath));
+    if ($inline) {
+        header('X-Frame-Options: SAMEORIGIN');
+        header("Content-Security-Policy: frame-ancestors 'self'");
+    }
+    readfile($fullPath);
+    exit;
+}
+
 handleApiRequest(function ($method, $query, $body) {
     $user = requireAuth();
     $pdo = db();
     ensureUploadDir();
 
+    if ($method === 'GET' && isset($query['id']) && isset($query['action'])) {
+        $id = (int)$query['id'];
+        $action = $query['action'];
+        if ($action === 'view' || $action === 'download') {
+            serveTemplateFile($pdo, $id, $action === 'view');
+        }
+        return error('Ongeldige actie.');
+    }
+
     if ($method === 'GET') {
         $search = $query['search'] ?? '';
         $category = $query['category'] ?? '';
+        $type = $query['type'] ?? '';
 
         $where = [];
         $params = [];
@@ -130,10 +213,14 @@ handleApiRequest(function ($method, $query, $body) {
             $where[] = 'category = ?';
             $params[] = $category;
         }
+        if ($type !== '') {
+            $where[] = 'type = ?';
+            $params[] = $type;
+        }
 
-        $sql = 'SELECT id, name, category, file_type, variables, uploaded_by, created_at FROM templates';
+        $sql = 'SELECT id, name, category, type, file_type, variables, is_pinned, COALESCE(updated_at, created_at) AS updated_at, uploaded_by, created_at FROM templates';
         if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
-        $sql .= ' ORDER BY created_at DESC';
+        $sql .= ' ORDER BY is_pinned DESC, COALESCE(updated_at, created_at) DESC';
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -143,6 +230,7 @@ handleApiRequest(function ($method, $query, $body) {
             $row['variables'] = json_decode($row['variables'] ?? '[]', true);
             $row['id'] = (int)$row['id'];
             $row['uploaded_by'] = (int)$row['uploaded_by'];
+            $row['is_pinned'] = (bool)$row['is_pinned'];
         }
 
         $cats = $pdo->query("SELECT DISTINCT category FROM templates ORDER BY category")->fetchAll(PDO::FETCH_COLUMN);
@@ -167,16 +255,27 @@ handleApiRequest(function ($method, $query, $body) {
             return error('Bestand te groot (max 10MB).');
         }
 
+        $type = (string)($body['type'] ?? 'template');
+        if (!in_array($type, ['template', 'document'], true)) {
+            return error('Ongeldig type.');
+        }
+        $allowed = $type === 'template' ? TEMPLATE_EXTENSIONS : DOCUMENT_EXTENSIONS;
+
         $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, ALLOWED_TYPES, true)) {
-            return error('Alleen .docx en .xlsx worden ondersteund.');
+        if (!in_array($ext, $allowed, true)) {
+            return error($type === 'template'
+                ? 'Sjablonen ondersteunen alleen .docx en .xlsx.'
+                : 'Vaste documenten ondersteunen .pdf, .docx en .xlsx.');
+        }
+        if ($ext === 'pdf' && !isPdfFile($file['tmp_name'])) {
+            return error('Bestand is geen geldige PDF.');
         }
 
         $name = trim($body['name'] ?? '');
         $category = trim($body['category'] ?? 'overig');
         if ($name === '') $name = pathinfo($file['name'], PATHINFO_FILENAME);
 
-        $vars = extractVariables($_FILES);
+        $vars = $type === 'template' ? extractVariables($_FILES) : [];
         $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $name) . '_' . time() . '.' . $ext;
         $destPath = UPLOAD_DIR . '/' . $safeName;
 
@@ -184,43 +283,60 @@ handleApiRequest(function ($method, $query, $body) {
             return error('Kon bestand niet opslaan.');
         }
 
-        $stmt = $pdo->prepare('INSERT INTO templates (name, category, file_path, file_type, variables, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)');
-        $stmt->execute([$name, $category, 'uploads/templates/' . $safeName, $ext, json_encode($vars), $user['id']]);
+        // Vervangen: bij dezelfde naam het bestaande item overschrijven
+        // (audit-log + bijwerkdatum, oud bestand wordt opgeruimd).
+        $existingStmt = $pdo->prepare('SELECT id, file_path FROM templates WHERE name = ?');
+        $existingStmt->execute([$name]);
+        $existing = $existingStmt->fetch();
 
-        logAudit($pdo, 'template_upload', 'templates', (int)$pdo->lastInsertId(), json_encode(['name' => $name]), (int)$user['id']);
+        $replaced = false;
+        if ($existing) {
+            $oldPath = dirname(__DIR__) . '/' . $existing['file_path'];
+            if (file_exists($oldPath)) unlink($oldPath);
+
+            $stmt = $pdo->prepare('UPDATE templates SET category = ?, file_path = ?, file_type = ?, type = ?, variables = ?, updated_at = NOW() WHERE id = ?');
+            $stmt->execute([$category, 'uploads/templates/' . $safeName, $ext, $type, json_encode($vars), $existing['id']]);
+
+            $id = (int)$existing['id'];
+            $replaced = true;
+            logAudit($pdo, 'template_replace', 'templates', $id, json_encode(['name' => $name, 'type' => $type]), (int)$user['id']);
+        } else {
+            $stmt = $pdo->prepare('INSERT INTO templates (name, category, type, file_path, file_type, variables, uploaded_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())');
+            $stmt->execute([$name, $category, $type, 'uploads/templates/' . $safeName, $ext, json_encode($vars), $user['id']]);
+
+            $id = (int)$pdo->lastInsertId();
+            logAudit($pdo, 'template_upload', 'templates', $id, json_encode(['name' => $name, 'type' => $type]), (int)$user['id']);
+        }
 
         return ok([
-            'id' => (int)$pdo->lastInsertId(),
+            'id' => $id,
             'name' => $name,
             'category' => $category,
             'file_type' => $ext,
+            'type' => $type,
             'variables' => $vars,
+            'replaced' => $replaced,
         ]);
     }
 
     if ($method === 'POST' && isset($body['action']) && $body['action'] === 'download') {
         $templateId = (int)($body['template_id'] ?? 0);
         if (!$templateId) return error('Geen sjabloon geselecteerd.');
+        serveTemplateFile($pdo, $templateId, false);
+    }
 
-        $stmt = $pdo->prepare('SELECT * FROM templates WHERE id = ?');
-        $stmt->execute([$templateId]);
-        $tpl = $stmt->fetch();
-        if (!$tpl) return error('Sjabloon niet gevonden.');
+    if ($method === 'POST' && isset($body['action']) && $body['action'] === 'pin') {
+        $id = (int)($body['template_id'] ?? 0);
+        $pinned = !empty($body['pinned']);
+        if (!$id) return error('Geen ID opgegeven.');
 
-        $fullPath = dirname(__DIR__) . '/' . $tpl['file_path'];
-        if (!file_exists($fullPath)) return error('Bestand niet gevonden op server.');
+        $stmt = $pdo->prepare('UPDATE templates SET is_pinned = ? WHERE id = ?');
+        $stmt->execute([$pinned ? 1 : 0, $id]);
+        if ($stmt->rowCount() === 0) return error('Document niet gevonden.');
 
-        $mimeTypes = [
-            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ];
-        $mime = $mimeTypes[$tpl['file_type']] ?? 'application/octet-stream';
+        logAudit($pdo, $pinned ? 'template_pin' : 'template_unpin', 'templates', $id, '', (int)$user['id']);
 
-        header('Content-Type: ' . $mime);
-        header('Content-Disposition: attachment; filename="' . basename($tpl['file_path']) . '"');
-        header('Content-Length: ' . filesize($fullPath));
-        readfile($fullPath);
-        exit;
+        return ok(['id' => $id, 'is_pinned' => $pinned]);
     }
 
     if ($method === 'DELETE') {

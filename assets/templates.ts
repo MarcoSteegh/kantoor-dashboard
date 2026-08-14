@@ -1,13 +1,17 @@
 import { API_BASE } from './config.ts';
 import { showModal, hideModal } from './modal.ts';
 import { showNotice } from './render.ts';
+import { escapeText, formatDateNL } from './utils.ts';
 
 interface Template {
   id: number;
   name: string;
   category: string;
+  type: 'template' | 'document';
   file_type: string;
   variables: string[];
+  is_pinned: boolean;
+  updated_at: string | null;
   uploaded_by: number;
   created_at: string;
 }
@@ -22,13 +26,29 @@ const CATEGORY_LABELS: Record<string, string> = {
   overig: 'Overig',
 };
 
+const TYPE_LABELS: Record<string, string> = {
+  template: 'Sjabloon',
+  document: 'Vast document',
+};
+
+function templateIcon(t: Template): string {
+  if (t.type === 'document') return '📄';
+  return t.file_type === 'docx' ? '📝' : '📊';
+}
+
+function typeLabel(t: Template): string {
+  return TYPE_LABELS[t.type] || 'Sjabloon';
+}
+
 export async function loadTemplates(): Promise<void> {
   const search = (document.getElementById('templates-search') as HTMLInputElement)?.value || '';
   const category = (document.getElementById('templates-category-filter') as HTMLSelectElement)?.value || '';
+  const type = (document.getElementById('templates-type-filter') as HTMLSelectElement)?.value || '';
 
   const params = new URLSearchParams();
   if (search) params.set('search', search);
   if (category) params.set('category', category);
+  if (type) params.set('type', type);
 
   try {
     const res = await fetch(`${API_BASE}/api/templates.php?${params}`, {
@@ -65,8 +85,14 @@ function renderTemplatesList(): void {
   if (!container) return;
 
   if (templates.length === 0) {
+    const typeFilter = (document.getElementById('templates-type-filter') as HTMLSelectElement)?.value || '';
+    const emptyMsg = typeFilter === 'document'
+      ? 'Geen vaste documenten gevonden.'
+      : typeFilter === 'template'
+        ? 'Geen sjablonen gevonden.'
+        : 'Geen sjablonen of documenten gevonden.';
     container.innerHTML = `<div class="empty-state" style="padding:var(--space-xl);text-align:center;color:var(--muted)">
-      <p>Geen sjablonen gevonden.</p>
+      <p>${emptyMsg}</p>
       <p style="font-size:var(--font-sm)">Klik op "+ Sjabloon uploaden" om toe te voegen.</p>
     </div>`;
     return;
@@ -74,22 +100,31 @@ function renderTemplatesList(): void {
 
   let html = '<div class="templates-grid">';
   for (const t of templates) {
-    const icon = t.file_type === 'docx' ? '📝' : '📊';
+    const icon = templateIcon(t);
     const catLabel = CATEGORY_LABELS[t.category] || t.category;
-    const vars = t.variables.length > 0
+    const vars = t.type === 'template' && t.variables.length > 0
       ? `<div class="template-vars">${t.variables.length} variabel(en) gedetecteerd</div>`
       : '';
+    const updated = t.updated_at ? formatDateNL(t.updated_at.split(' ')[0]) : '';
+    const updatedText = updated !== '' ? ` · bijgewerkt ${updated}` : '';
+    const pinBtn = `<button class="template-pin${t.is_pinned ? ' active' : ''}" data-on="toggle-template-pin" data-id="${t.id}" data-pinned="${t.is_pinned ? '1' : '0'}" title="${t.is_pinned ? 'Niet meer als belangrijk markeren' : 'Als belangrijk markeren'}">📌</button>`;
+    const typeBadge = `<span class="template-type-badge ${t.type}">${typeLabel(t)}</span>`;
+    const previewBtn = t.file_type === 'pdf'
+      ? `<button class="btn-sm" data-on="preview-template" data-id="${t.id}">Bekijken</button>`
+      : '';
 
-    html += `<div class="template-card">
+    html += `<div class="template-card${t.is_pinned ? ' pinned' : ''}">
       <div class="template-card-header">
         <span class="template-icon">${icon}</span>
         <div class="template-info">
-          <strong>${escapeHTML(t.name)}</strong>
-          <span class="template-meta">${catLabel} · ${t.file_type.toUpperCase()}</span>
+          <strong>${escapeText(t.name)}</strong>
+          <span class="template-meta">${typeBadge} ${catLabel} · ${t.file_type.toUpperCase()}${updatedText}</span>
         </div>
+        ${pinBtn}
       </div>
       ${vars}
       <div class="template-card-actions">
+        ${previewBtn}
         <button class="btn-sm" data-on="download-template" data-id="${t.id}">Downloaden</button>
         <button class="btn-sm" data-on="delete-template" data-id="${t.id}">Verwijderen</button>
       </div>
@@ -99,21 +134,38 @@ function renderTemplatesList(): void {
   container.innerHTML = html;
 }
 
+export function updateUploadTypeHint(): void {
+  const typeEl = document.getElementById('template-type') as HTMLSelectElement;
+  const fileEl = document.getElementById('template-file') as HTMLInputElement;
+  const hintEl = document.getElementById('template-type-hint');
+  if (!typeEl) return;
+  const isDocument = typeEl.value === 'document';
+  if (fileEl) fileEl.accept = isDocument ? '.pdf,.docx,.xlsx' : '.docx,.xlsx';
+  if (hintEl) {
+    hintEl.textContent = isDocument
+      ? 'Vast document (bijv. personeelshandboek of dossierindeling): geen variabelen, bedoeld om te raadplegen. Toegestaan: .pdf, .docx, .xlsx.'
+      : 'Sjabloon met variabelen {naam}: variabelen worden gedetecteerd om later in te vullen. Toegestaan: .docx, .xlsx.';
+  }
+}
+
 export function openUploadModal(): void {
   const nameEl = document.getElementById('template-name') as HTMLInputElement;
   const fileEl = document.getElementById('template-file') as HTMLInputElement;
   const catEl = document.getElementById('template-category') as HTMLSelectElement;
+  const typeEl = document.getElementById('template-type') as HTMLSelectElement;
 
   if (nameEl) nameEl.value = '';
   if (fileEl) fileEl.value = '';
   if (catEl) catEl.value = 'overig';
+  if (typeEl) typeEl.value = 'template';
+  updateUploadTypeHint();
 
   if (fileEl) {
     fileEl.onchange = () => {
       const file = fileEl.files?.[0];
       if (!file) return;
       if (!nameEl?.value) {
-        nameEl.value = file.name.replace(/\.(docx|xlsx)$/, '');
+        nameEl.value = file.name.replace(/\.(docx|xlsx|pdf)$/, '');
       }
     };
   }
@@ -124,10 +176,12 @@ export function openUploadModal(): void {
 export async function saveTemplate(): Promise<void> {
   const nameEl = document.getElementById('template-name') as HTMLInputElement;
   const catEl = document.getElementById('template-category') as HTMLSelectElement;
+  const typeEl = document.getElementById('template-type') as HTMLSelectElement;
   const fileEl = document.getElementById('template-file') as HTMLInputElement;
 
   const name = nameEl?.value.trim() || '';
   const category = catEl?.value || 'overig';
+  const type = (typeEl?.value === 'document' ? 'document' : 'template') as 'template' | 'document';
   const file = fileEl?.files?.[0];
 
   if (!name) { showNotice('Vul een naam in.', 'error'); return; }
@@ -136,6 +190,7 @@ export async function saveTemplate(): Promise<void> {
   const formData = new FormData();
   formData.append('name', name);
   formData.append('category', category);
+  formData.append('type', type);
   formData.append('template_file', file);
 
   try {
@@ -146,7 +201,9 @@ export async function saveTemplate(): Promise<void> {
     const json = await res.json();
     if (json.ok) {
       hideModal('template-upload-modal');
-      showNotice('Sjabloon geüpload.', 'success');
+      showNotice(json.data?.replaced
+        ? 'Document vervangen.'
+        : (type === 'document' ? 'Document geüpload.' : 'Sjabloon geüpload.'), 'success');
       await loadTemplates();
     } else {
       showNotice(json.error || 'Fout bij uploaden.', 'error');
@@ -154,6 +211,18 @@ export async function saveTemplate(): Promise<void> {
   } catch {
     showNotice('Fout bij uploaden.', 'error');
   }
+}
+
+export function previewTemplate(templateId: number): void {
+  const tpl = templates.find(t => t.id === templateId);
+  if (!tpl) return;
+
+  const titleEl = document.getElementById('template-preview-title');
+  if (titleEl) titleEl.textContent = escapeText(tpl.name);
+  const frame = document.getElementById('template-preview-frame') as HTMLIFrameElement | null;
+  if (frame) frame.src = `${API_BASE}/api/templates.php?id=${tpl.id}&action=view`;
+
+  showModal('template-preview-modal');
 }
 
 export async function downloadTemplate(templateId: number): Promise<void> {
@@ -198,6 +267,28 @@ export async function downloadTemplate(templateId: number): Promise<void> {
   }
 }
 
+export async function toggleTemplatePin(id: number, pinned: boolean): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE}/api/templates.php`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({ action: 'pin', template_id: id, pinned }),
+    });
+    const json = await res.json();
+    if (json.ok) {
+      showNotice(pinned ? 'Als belangrijk gemarkeerd.' : 'Belangrijk-markering verwijderd.', 'success');
+      await loadTemplates();
+    } else {
+      showNotice(json.error || 'Fout bij bijwerken.', 'error');
+    }
+  } catch {
+    showNotice('Fout bij bijwerken.', 'error');
+  }
+}
+
 export async function deleteTemplate(id: number): Promise<void> {
   const tpl = templates.find(t => t.id === id);
   if (!tpl) return;
@@ -210,7 +301,7 @@ export async function deleteTemplate(id: number): Promise<void> {
     });
     const json = await res.json();
     if (json.ok) {
-      showNotice('Sjabloon verwijderd.', 'success');
+      showNotice('Document verwijderd.', 'success');
       await loadTemplates();
     } else {
       showNotice(json.error || 'Fout bij verwijderen.', 'error');
@@ -218,10 +309,6 @@ export async function deleteTemplate(id: number): Promise<void> {
   } catch {
     showNotice('Fout bij verwijderen.', 'error');
   }
-}
-
-function escapeHTML(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 export function initTemplates(): void {
