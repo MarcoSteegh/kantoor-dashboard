@@ -62,6 +62,16 @@ interface HealthAlert {
   detail: string;
 }
 
+interface HealthNotify {
+  webhook: boolean;
+  email: boolean;
+  email_to: string;
+  notify_recovery: boolean;
+  last_notify_at: string | null;
+  last_change_at: string | null;
+  active: number;
+}
+
 interface BackupRestoreStatus {
   ran: boolean;
   ok: boolean | null;
@@ -103,6 +113,7 @@ interface HealthData {
   requests: RequestSummary;
   backup: BackupStatus;
   alerts: HealthAlert[];
+  notify: HealthNotify;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -220,6 +231,20 @@ async function setErrorResolved(id: number, action: 'resolve' | 'reopen'): Promi
   }
 }
 
+async function sendTestAlert(btn: HTMLButtonElement): Promise<void> {
+  btn.disabled = true;
+  try {
+    const res = await apiRequest<{ channels: Record<string, boolean> }>('POST', `${API_BASE}/api/health-alert-test.php`);
+    if (!res.data) throw new Error('Geen antwoord');
+    showNotice('Testmelding verstuurd via: ' + Object.keys(res.data.channels).join(', '), 'success');
+    await loadHealth();
+  } catch (e: unknown) {
+    showNotice('Testmelding mislukt: ' + (e instanceof Error ? e.message : String(e)), 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function attachErrorHandlers(): void {
   const container = byId<HTMLDivElement>('health-content');
   if (!container) return;
@@ -228,12 +253,18 @@ function attachErrorHandlers(): void {
   if (container.dataset.errorBound === undefined) {
     container.dataset.errorBound = '1';
     container.addEventListener('click', (ev) => {
-      const btn = (ev.target as HTMLElement).closest('[data-error-action]') as HTMLElement | null;
-      if (!btn) return;
-      const id = Number(btn.dataset.id || 0);
-      const action = btn.dataset.errorAction as 'resolve' | 'reopen' | undefined;
+      const target = ev.target as HTMLElement;
+      const btn = target.closest('[data-alert-test]') as HTMLElement | null;
+      if (btn) {
+        void sendTestAlert(btn as HTMLButtonElement);
+        return;
+      }
+      const rowBtn = target.closest('[data-error-action]') as HTMLElement | null;
+      if (!rowBtn) return;
+      const id = Number(rowBtn.dataset.id || 0);
+      const action = rowBtn.dataset.errorAction as 'resolve' | 'reopen' | undefined;
       if (!id || !action) return;
-      (btn as HTMLButtonElement).disabled = true;
+      (rowBtn as HTMLButtonElement).disabled = true;
       void setErrorResolved(id, action);
     });
   }
@@ -280,6 +311,20 @@ function renderHealth(h: HealthData): void {
   const backupFailed = b.last_failed
     ? `<span style="color:var(--error)">${escapeText(formatDateTimeNL(b.last_failed_at))}</span>`
     : 'geen';
+
+  const n: HealthNotify = h.notify ?? {
+    webhook: false, email: false, email_to: '', notify_recovery: true,
+    last_notify_at: null, last_change_at: null, active: 0,
+  };
+  const channels = [];
+  if (n.webhook) channels.push('Webhook');
+  if (n.email) channels.push('E-mail (' + escapeText(n.email_to) + ')');
+  const channelsText = channels.length
+    ? channels.join(' · ')
+    : '<span style="color:var(--error)">geen kanaal geconfigureerd</span>';
+  const lastNotify = n.last_notify_at
+    ? escapeText(formatDateTimeNL(n.last_notify_at))
+    : 'nog nooit';
 
   container.innerHTML = `
     ${renderAlerts(h.alerts ?? [])}
@@ -341,6 +386,17 @@ function renderHealth(h: HealthData): void {
           <dt>Restore-test</dt><dd>${restoreBadge(b.restore)}<br><span style="color:var(--muted)">${restoreDetail(b.restore)}</span></dd>
         </dl>
       </div>
+      <div class="dash-card">
+        <h3>Meldingen</h3>
+        <dl class="health-kv">
+          <dt>Kanalen</dt><dd>${channelsText}</dd>
+          <dt>Herstel-meldingen</dt><dd>${n.notify_recovery ? 'aan' : 'uit'}</dd>
+          <dt>Actieve alerts</dt><dd>${n.active}</dd>
+          <dt>Laatst gemeld</dt><dd>${lastNotify}</dd>
+        </dl>
+        <p style="margin:8px 0;color:var(--muted);font-size:var(--font-sm)">Geplande controle in Taakplanner: <code>php api/alert-cron.php</code> (elke 10 min). Meldingen gaan alleen bij statusverandering.</p>
+        <button type="button" class="btn-sm" data-alert-test>Testmelding sturen</button>
+      </div>
     </div>
     ${pendingWarn}
     <div class="health-section-title">
@@ -364,12 +420,16 @@ function renderHealth(h: HealthData): void {
 export async function loadHealth(): Promise<void> {
   const container = byId<HTMLDivElement>('health-content');
   if (!container) return;
+  // Behoud de scrollpositie: het herladen vervangt de hele inhoud, anders
+  // springt de modal na elke mutatie (bv. "Markeer opgelost") naar boven.
+  const scrollTop = container.scrollTop;
   container.innerHTML = '<p>Laden...</p>';
   try {
     const res = await fetch(`${API_BASE}/api/health.php`);
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Ophalen mislukt');
     renderHealth(data.data as HealthData);
+    container.scrollTop = scrollTop;
   } catch (e: unknown) {
     container.innerHTML = '<p>Fout bij laden: ' + escapeText(e instanceof Error ? e.message : String(e)) + '</p>';
   }

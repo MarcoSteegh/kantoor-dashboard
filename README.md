@@ -22,6 +22,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline)
 - **Hardening-checklist** — `scripts/security-check.php`: CLI-controle op PHP ≥ 8.2, `APP_DEBUG`, `CREDENTIALS_KEY`, `install.php`, `.env/.bak/.sql/.log`-bescherming, back-upmap buiten webroot en cookie-flags; exit-code 0/1 voor de pipeline
 - **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker, request-timing (totaal/per-endpoint); drempel-alerting toont waarschuwingen/kritieke meldingen bovenaan (trage response-tijden, veel fouten, openstaande migraties, `APP_DEBUG`, DB/CREDENTIALS_KEY-problemen, geen HTTPS, onvertrouwde reverse proxy); fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
+- **Push-alerting** — geplande controle (`php api/alert-cron.php`, elke 10 min in de Taakplanner) stuurt bij statusverandering (nieuw of hersteld) een melding via webhook (`ALERT_WEBHOOK_URL`, bv. Teams/Slack/Discord/ntfy) en/of e-mail (`ALERT_EMAIL_TO`); herstelmeldingen via `ALERT_NOTIFY_RECOVERY`; alleen echte veranderingen worden gemeld (state in tabel `alert_state`, migratie 032). De Meldingen-kaart in het Status-scherm toont de configuratie en heeft een "Testmelding sturen"-knop (`api/health-alert-test.php`)
 
 > Backups worden buiten de webroot opgeslagen om directe HTTP-toegang te voorkomen.
 
@@ -245,15 +246,16 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (359)
+npm test          # Vitest unit tests (397)
 npm run test:coverage  # Vitest + dekking (drempel 75% per metric)
 npm run test:e2e  # Playwright E2E tests (63)
-php scripts/api-integration.php   # HTTP-integratietests (220 checks, echte MySQL)
+php scripts/api-integration.php   # HTTP-integratietests (228 checks, echte MySQL)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 php scripts/test_backup_status.php  # unit-test back-up-alerting
 php scripts/test_security_check.php  # unit-test hardening-checklist (incl. uploads-blokkade)
 php scripts/test_credential_rotation.php  # unit-test wachtwoord-rotatie
+php scripts/test_alert_notify.php  # unit-test push-alerting (statusdiff, webhook, e-mail)
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump
 php scripts/migrate.php --dry-run  # migratiestatus checken / migraties draaien

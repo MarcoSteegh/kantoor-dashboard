@@ -52,6 +52,11 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/logout.php` | Uitloggen + sessie vernietigen |
 | `api/me.php` | Sessieherstel (wie ben ik?) |
 | `api/health.php` | Statusoverzicht (alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies |
+| `api/health-collect.php` | Verzamelt de health-data (gedeeld door `api/health.php` en `api/alert-cron.php`, zodat CLI en web hetzelfde zien) |
+| `api/health-alerts.php` | Drempel-alerting op de health-data (trage responses, veel fouten, omgeving, back-ups) |
+| `api/alert-notify.php` | Push-alerting: statusdiff, berichtopbouw, webhook/e-mail versturen, configuratiestatus |
+| `api/alert-cron.php` | CLI: geplande alert-controle (in te plannen via Task Scheduler); meldt alleen statusveranderingen via `alert_state` |
+| `api/health-alert-test.php` | Testmelding via de geconfigureerde kanalen (POST, alleen beheerder) |
 | `api/users.php` | CRUD gebruikers (alleen beheerder) |
 | `api/tasks.php` | CRUD dossiers met paginering (max 500) |
 | `api/clients.php` | CRUD klanten met contactpersonen (KVK-validatie, uniek klantnummer) |
@@ -177,13 +182,13 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 183 Vitest tests (app, rendering, api, auth, planning, selects, users-admin, audit, confirm, ics)
-- 163 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts)
+- 397 Vitest tests (26 bestanden)
+- 228 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts)
 - 59 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export)
 - TypeScript strict mode — 0 fouten
 
 ### Monitoring & Deploy
-- Status-scherm (`api/health.php` + Status-knop in de header, alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies, request-timing + drempel-alerting (`api/health-alerts.php`)
+- Status-scherm (`api/health.php` + Status-knop in de header, alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies, request-timing + drempel-alerting (`api/health-alerts.php`); push-alerting via `api/alert-cron.php` (webhook + e-mail, alleen statusveranderingen)
 - Foutenlogboek `app_log` (migratie 024): `logAppError()` op centrale API-catches en alle endpoint-foutpaden, met fallback naar `error_log`
 - CLI-migratierunner `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes
 - Deploy-pipeline template `.github/workflows/deploy.yml`: build → tarball (incl. vendor, excl. `.env`) → SSH → `migrate.php --backup`
@@ -195,9 +200,18 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.9 — Augustus 2026
+1.11.0 — Augustus 2026
 
 ## Eerdere fases
+
+### 1.11.0 - Push-alerting (webhook + e-mail)
+- **Push-alerting** vervangt het pull-only karakter van het Status-scherm: een geplande controle (`php api/alert-cron.php`, in te plannen via Windows Task Scheduler, elke 10 min) verzamelt exact dezelfde health-data als het Status-scherm en stuurt bij statusverandering (nieuw of hersteld) een melding via webhook (`ALERT_WEBHOOK_URL`, bv. Teams/Slack/Discord/ntfy) en/of e-mail (`ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM`, herstelmeldingen via `ALERT_NOTIFY_RECOVERY`).
+- **Antispam** via nieuwe tabel `alert_state` (migratie 032): per alertcode wordt actief/hersteld en de laatste melding bijgehouden, zodat alleen echte overgangen worden gemeld; herstelde codes worden gedeactiveerd en `last_change_at` blijft behouden bij een onveranderde alert. Bij een niet-bereikbare database stuurt de controle direct een kritieke melding (herhaalt zich tot de DB weer werkt).
+- **Status-scherm**: nieuwe "Meldingen"-kaart toont kanalen, herstel-meldingen aan/uit, actieve alerts en de laatste melding, met een "Testmelding sturen"-knop (`api/health-alert-test.php`, alleen beheerder, via `logAudit` gelogd).
+- **Refactor**: `api/health-collect.php` extraheert de health-datacollectie uit `api/health.php`; CLI-context zet de request-velden (https/loopback/proxy) neutraal zodat geplande runs geen onechte alerts geven.
+- **Tests**: nieuw `scripts/test_alert_notify.php` (24 checks: statusdiff nieuw/hersteld/ongewijzigd, onderwerp/body, webhook-payload, e-mail-maskering, mislukte webhook), toegevoegd aan de CI php-job; `scripts/api-integration.php` +8 asserts (notify-contract + alert-test-endpoint: 401/403/net melding zonder kanalen) → 228 checks; `tests/health.test.ts` 18 → 22 (Meldingen-kaart, geen kanaal, testknop success/fout).
+- `.env.example`/README uitgebreid met de alert-variabelen en de Taakplanner-instructie.
+- Versie 1.11.0; README/HISTORIE/PLAN bijgewerkt.
 
 ### 1.10.9 - Unit-testdekkingsdrempel
 - **Frontend-unit-testdekkingsdrempel 75%** in `vitest.config.js` (stmts/branch/funcs/lines) + `npm run test:coverage`-script; CI-stap in `.github/workflows/test.yml` laat de pipeline falen zodra een metric onder 75% zakt.

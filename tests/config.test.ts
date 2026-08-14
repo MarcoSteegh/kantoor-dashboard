@@ -15,7 +15,7 @@ describe('config.ts configReady', () => {
     stubFetch({
       ok: true,
       data: {
-        version: '1.10.9',
+        version: '1.11.0',
         statuses: ['Nieuw', 'Actief'],
         priorities: ['Laag', 'Normaal', 'Hoog'],
         dossierTypes: ['Advies', 'Jaarrekening'],
@@ -30,7 +30,7 @@ describe('config.ts configReady', () => {
     const cfg = await import('../assets/config.ts');
     await cfg.configReady;
 
-    expect(cfg.APP_VERSION).toBe('1.10.9');
+    expect(cfg.APP_VERSION).toBe('1.11.0');
     expect(cfg.STATUSES).toEqual(['Nieuw', 'Actief']);
     expect(cfg.PRIORITIES).toEqual(['Laag', 'Normaal', 'Hoog']);
     expect(cfg.dossierTypes).toEqual(['Advies', 'Jaarrekening']);

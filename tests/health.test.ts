@@ -35,7 +35,7 @@ function setupDOM() {
 
 function healthData(overrides: Record<string, unknown> = {}) {
   return {
-    version: '1.10.9',
+    version: '1.11.0',
     php_version: '8.2.12',
     debug: false,
     https: true,
@@ -83,6 +83,15 @@ function healthData(overrides: Record<string, unknown> = {}) {
       restore: { ran: true, ok: true, last_run: '2026-08-10 06:00:00', detail: null },
     },
     alerts: [],
+    notify: {
+      webhook: false,
+      email: false,
+      email_to: '',
+      notify_recovery: true,
+      last_notify_at: null,
+      last_change_at: null,
+      active: 0,
+    },
     ...overrides,
   };
 }
@@ -126,6 +135,56 @@ describe('loadHealth', () => {
     expect(html).toContain('Systeem');
     expect(html).toContain('Gebruik (7d)');
     expect(html).toContain('Back-ups');
+    expect(html).toContain('Meldingen');
+  });
+
+  it('toont de meldingen-kaart met kanalen en laatste melding', async () => {
+    mockFetchOk(healthData({
+      notify: {
+        webhook: true,
+        email: true,
+        email_to: 'j.****@voorbeeld.nl',
+        notify_recovery: false,
+        last_notify_at: '2026-08-14 09:00:00',
+        last_change_at: '2026-08-14 08:00:00',
+        active: 2,
+      },
+    }));
+    await loadHealth();
+    const html = (document.getElementById('health-content') as HTMLElement).innerHTML;
+    expect(html).toContain('Webhook · E-mail (j.****@voorbeeld.nl)');
+    expect(html).toContain('Herstel-meldingen</dt><dd>uit');
+    expect(html).toContain('Actieve alerts</dt><dd>2');
+    expect(html).toContain('alert-cron.php');
+    expect(html).toContain('data-alert-test');
+  });
+
+  it('toont "geen kanaal geconfigureerd" zonder kanalen', async () => {
+    mockFetchOk(healthData());
+    await loadHealth();
+    expect((document.getElementById('health-content') as HTMLElement).textContent).toContain('geen kanaal geconfigureerd');
+  });
+
+  it('stuurt een testmelding via de knop', async () => {
+    mockApiRequest.mockResolvedValue({ ok: true, data: { channels: { webhook: true } } });
+    mockFetchOk(healthData({ notify: { webhook: true, email: false, email_to: '', notify_recovery: true, last_notify_at: null, last_change_at: null, active: 0 } }));
+    await loadHealth();
+    const btn = document.querySelector('[data-alert-test]') as HTMLButtonElement;
+    btn.click();
+    await vi.waitFor(() => expect(mockApiRequest).toHaveBeenCalledWith(
+      'POST',
+      '/kantoor-dashboard/api/health-alert-test.php',
+    ));
+    expect((document.getElementById('toast-container') as HTMLElement).textContent).toContain('Testmelding verstuurd');
+  });
+
+  it('toont foutmelding als de testmelding faalt', async () => {
+    mockApiRequest.mockRejectedValue(new Error('HTTP 400'));
+    mockFetchOk(healthData());
+    await loadHealth();
+    const btn = document.querySelector('[data-alert-test]') as HTMLButtonElement;
+    btn.click();
+    await vi.waitFor(() => expect((document.getElementById('toast-container') as HTMLElement).textContent).toContain('Testmelding mislukt'));
   });
 
   it('toont "Geen waarschuwingen." zonder alerts', async () => {
@@ -279,6 +338,15 @@ describe('error-rijen en filter', () => {
     const btn = document.querySelector('[data-error-action="resolve"]') as HTMLButtonElement;
     btn.click();
     await vi.waitFor(() => expect((document.getElementById('toast-container') as HTMLElement).textContent).toContain('Fout bij bijwerken'));
+  });
+
+  it('behoudt de scrollpositie na het herladen (bijv. na "Markeer opgelost")', async () => {
+    mockFetchOk(healthData({ errors: { last_24h: 1, last_7d: 1, recent } }));
+    await loadHealth();
+    const container = document.getElementById('health-content') as HTMLElement;
+    container.scrollTop = 250;
+    await loadHealth();
+    expect(container.scrollTop).toBe(250);
   });
 });
 

@@ -25,7 +25,7 @@ import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteT
 import { exportPlanning, exportPlanningICS, exportClients } from './export.ts';
 import { checkDeadlines } from './notifications.ts';
 import { saveTabFilters, applyTabFilters } from './tab-filters.ts';
-import { parseHash, buildHash, isValidMode } from './routing.ts';
+import { parseHash, buildHash, isValidMode, shouldApplyHash } from './routing.ts';
 import { resetSSE, stopSSE } from './sse.ts';
 import { trackUsage } from './usage.ts';
 
@@ -315,7 +315,7 @@ setOnLogin(async () => {
     restoreFromHash();
     window.addEventListener('hashchange', () => {
       const { mode, tab } = parseHash(location.hash);
-      if (!isValidMode(mode)) return;
+      if (!shouldApplyHash(mode, tab, store.currentMode, store.currentViewId)) return;
       switchMode(mode);
       if (tab && tab !== 'planning-year') {
         const el = document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`);

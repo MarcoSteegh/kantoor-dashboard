@@ -717,6 +717,20 @@ function runTests(string $baseUrl): int {
     $t->ok('health proxy_headers is bool', is_bool($r['json']['data']['proxy_headers'] ?? null));
     $t->ok('health proxy_trusted is bool', is_bool($r['json']['data']['proxy_trusted'] ?? null));
     $t->ok('health geen https_disabled-alert op loopback-CI', !in_array('https_disabled', array_column($r['json']['data']['alerts'] ?? [], 'code'), true));
+    $t->ok('health notify is array', is_array($r['json']['data']['notify'] ?? null));
+    $t->ok('health notify.webhook is bool', is_bool($r['json']['data']['notify']['webhook'] ?? null));
+    $t->ok('health notify.email is bool', is_bool($r['json']['data']['notify']['email'] ?? null));
+    $t->ok('health notify.notify_recovery is bool', is_bool($r['json']['data']['notify']['notify_recovery'] ?? null));
+
+    // ---------- Alert-testmelding ----------
+    $t->section('Alert-testmelding');
+    $r = $anon->request('POST', '/api/health-alert-test.php');
+    $t->status($r, 'alert-test anon -> 401', 401);
+    $r = $healthWorker->request('POST', '/api/health-alert-test.php');
+    $t->status($r, 'alert-test als medewerker -> 403', 403);
+    $r = $admin->request('POST', '/api/health-alert-test.php');
+    $t->ok('alert-test zonder kanalen -> nette fout', ($r['json']['ok'] ?? null) === false);
+    $t->ok('alert-test noemt configuratie', str_contains((string)($r['json']['error'] ?? ''), 'ALERT_WEBHOOK_URL'));
 
     // ---------- Usage metrics ----------
     $t->section('Usage metrics');
