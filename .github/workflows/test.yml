@@ -88,6 +88,13 @@ jobs:
           php-version: 8.2
           extensions: pdo_mysql, curl, mbstring, openssl
 
+      - uses: actions/cache@v4
+        with:
+          path: vendor
+          key: phpstan-${{ hashFiles('composer.json') }}
+      - run: composer install --no-interaction --no-progress
+      - run: composer audit --no-interaction
+
       - name: Bootstrap test database
         env:
           DB_HOST: 127.0.0.1
