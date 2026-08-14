@@ -425,6 +425,12 @@
     <h3 id="similar-clients-title">Mogelijk dubbele klant</h3>
     <p id="similar-clients-text"></p>
     <div id="similar-clients-list"></div>
+    <div class="form-group" style="margin-top:var(--space-md)">
+      <label style="display:flex;gap:var(--space-sm);align-items:center;font-weight:normal;cursor:pointer">
+        <input type="checkbox" id="similar-always-allow">
+        Voortaan altijd toevoegen zonder te vragen
+      </label>
+    </div>
     <div class="actions">
       <button class="cancel" data-on="similar-clients-cancel">Annuleren</button>
       <button data-on="similar-clients-force">Toch opslaan</button>
@@ -473,7 +479,7 @@
     <input type="hidden" id="planning-modal-id">
     <div class="form-group"><label for="planning-client">Klant</label><select id="planning-client"></select></div>
     <div class="form-group"><label for="planning-type">Type</label><select id="planning-type"></select></div>
-    <div class="form-group"><label for="planning-year">Jaar</label><select id="planning-year"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option></select></div>
+    <div class="form-group"><label for="planning-year">Jaar</label><select id="planning-year"></select></div>
     <div class="form-group"><label for="planning-deadline">Deadline</label><input id="planning-deadline" type="date" required></div>
     <div class="form-group"><label for="planning-user">Medewerker</label><select id="planning-user"></select></div>
     <div class="form-group"><label for="planning-status">Status</label><select id="planning-status"></select></div>

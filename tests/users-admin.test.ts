@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const modalMocks = vi.hoisted(() => ({
   closeUsersModal: vi.fn(),
+  clearModalGuard: vi.fn(),
 }));
 
 const confirmMocks = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ vi.mock('../assets/config.ts', () => ({
 
 vi.mock('../assets/modal.ts', () => ({
   closeUsersModal: modalMocks.closeUsersModal,
+  clearModalGuard: modalMocks.clearModalGuard,
 }));
 
 vi.mock('../assets/confirm.ts', () => ({

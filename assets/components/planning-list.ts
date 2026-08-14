@@ -164,7 +164,7 @@ export class KcPlanningList extends LitElement {
         `)}
         ${hasMore ? html`<div style="text-align:center;padding:16px;color:var(--muted)">
           ${items.length - this._visibleCount} van ${items.length} items — scroll naar beneden voor meer
-        </div>` : ''}
+        </div>` : html`<div class="p-list-total">${items.length} ${items.length === 1 ? 'item' : 'items'}</div>`}
       `;
     } catch (e) {
       console.error('[KcPlanningList] Render fout:', e);

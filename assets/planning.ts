@@ -8,7 +8,7 @@ import './components/client-detail.ts';
 import './components/planning-list.ts';
 import './components/planning-year-grid.ts';
 import './components/planning-overview.ts';
-import { showModal, hideModal } from './modal.ts';
+import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { askConfirm, resolveConfirm } from './confirm.ts';
 import { showNotice, apiCall } from './render.ts';
 import { required, maxLength, email, dateFormat, validate } from './validate.ts';
@@ -303,6 +303,27 @@ function showSimilarClientsWarning(similar: Array<{ id: number; name: string; si
     });
 }
 
+const SIMILAR_ALLOW_KEY = 'similar-clients-always-allow';
+
+function getSimilarAllowList(): string[] {
+    try {
+        const raw = localStorage.getItem(SIMILAR_ALLOW_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.map(n => String(n).toLowerCase()) : [];
+    } catch {
+        return [];
+    }
+}
+
+function addSimilarAllowName(name: string): void {
+    const list = getSimilarAllowList();
+    const lower = name.toLowerCase();
+    if (!list.includes(lower)) {
+        list.push(lower);
+        localStorage.setItem(SIMILAR_ALLOW_KEY, JSON.stringify(list));
+    }
+}
+
 export function resolveSimilar(value: boolean): void {
     hideModal('similar-clients-modal');
     if (store.pendingSimilarResolve) store.pendingSimilarResolve(value);
@@ -339,15 +360,21 @@ async function saveClient() {
             if (contactName) {
                 body.contacts = [{ name: contactName, email: contactEmail, phone: contactPhone, role: contactRole }];
             }
-            const result = await apiRequest<{ similar_clients?: Array<{ id: number; name: string; similarity: number }> }>('POST', `${API_BASE}/api/clients.php`, body);
-            if (result.ok && result.data?.similar_clients?.length) {
+            const alwaysAllow = getSimilarAllowList().includes(name.toLowerCase());
+            const result = await apiRequest<{ similar_clients?: Array<{ id: number; name: string; similarity: number }> }>(
+                'POST', `${API_BASE}/api/clients.php`, alwaysAllow ? { ...body, force: true } : body
+            );
+            if (result.ok && !alwaysAllow && result.data?.similar_clients?.length) {
                 const confirmed = await showSimilarClientsWarning(result.data.similar_clients, name);
                 if (!confirmed) return;
+                const alwaysEl = byId<HTMLInputElement>('similar-always-allow');
+                if (alwaysEl?.checked) addSimilarAllowName(name);
                 body.force = true;
                 await apiRequest('POST', `${API_BASE}/api/clients.php`, body);
             }
         }
         await refreshPlanning();
+        clearModalGuard('client-modal');
         hideModal('client-modal');
     }, 'opslaan klant', 'Klant opgeslagen.');
 }
@@ -456,6 +483,7 @@ async function savePlanningItem() {
             const pid = Number(byId<HTMLSelectElement>('planning-client')?.value);
             if (pid) viewClient(pid, true);
         }
+        clearModalGuard('planning-modal');
         hideModal('planning-modal');
     }, 'opslaan', 'Planningitem opgeslagen.');
 }
@@ -671,9 +699,9 @@ export async function savePlanningBatch() {
 
 export function initPlanning() {
     const currentYear = new Date().getFullYear();
-    (['planning-year-select', 'planning-year-year', 'planning-year-ovw'] as const).forEach(id => {
+    (['planning-year-select', 'planning-year-year', 'planning-year-ovw', 'planning-year'] as const).forEach(id => {
         const sel = byId<HTMLSelectElement>(id);
-        if (sel && sel.options.length <= 1) {
+        if (sel && !sel.dataset.filled) {
             sel.innerHTML = '';
             for (let y = currentYear - 1; y <= currentYear + 3; y++) {
                 const opt = document.createElement('option');
@@ -682,7 +710,11 @@ export function initPlanning() {
                 if (y === currentYear) opt.selected = true;
                 sel.appendChild(opt);
             }
+            sel.dataset.filled = '1';
         }
+    });
+    (['planning-year-select', 'planning-year-year', 'planning-year-ovw'] as const).forEach(id => {
+        const sel = byId<HTMLSelectElement>(id);
         if (sel) {
             sel.addEventListener('change', () => {
                 store.planningYear = Number(sel.value);

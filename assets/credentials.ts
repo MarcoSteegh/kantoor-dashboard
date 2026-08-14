@@ -2,7 +2,7 @@ import { API_BASE } from './config.ts';
 import { store, Credential } from './store.ts';
 import { escapeText } from './utils.ts';
 import { apiRequest } from './api.ts';
-import { showModal, hideModal } from './modal.ts';
+import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { showNotice } from './render.ts';
 import { renderRotationBadge, renderRotationSummary } from './credential-rotation.ts';
 
@@ -218,6 +218,7 @@ export async function saveCredential(): Promise<void> {
       const result = await apiRequest('PUT', `${API_BASE}/api/credentials.php?id=${id}`, body);
       if (result.ok) {
         showNotice('Inlog bijgewerkt.', 'success');
+        clearModalGuard('credential-modal');
         hideModal('credential-modal');
         await loadCredentials();
       } else {
@@ -227,6 +228,7 @@ export async function saveCredential(): Promise<void> {
       const result = await apiRequest('POST', `${API_BASE}/api/credentials.php`, body);
       if (result.ok) {
         showNotice('Inlog aangemaakt.', 'success');
+        clearModalGuard('credential-modal');
         hideModal('credential-modal');
         await loadCredentials();
       } else {
@@ -427,6 +429,7 @@ export async function importSelectedEntries(): Promise<void> {
     showNotice(`${imported} inloggegevens geïmporteerd.`, 'success');
   }
 
+  clearModalGuard('import-modal');
   hideModal('import-modal');
   await loadCredentials();
 }

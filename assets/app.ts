@@ -4,10 +4,10 @@ import type { RawTask } from './store.ts';
 import { escapeText } from './utils.ts';
 import { hydrateTask } from './hydrate.ts';
 import { fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, rebuildReassignSelect } from './selects.ts';
-import { hideModal, showModal, closeModal, closeUsersModal, closeAboutModal, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, trapFocus } from './modal.ts';
+import { hideModal, showModal, closeModal, closeUsersModal, closeAboutModal, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, trapFocus, isModalDirty, clearModalGuard } from './modal.ts';
 import { closeAuditModal, openAuditModal, clearAuditLog, loadAudit } from './audit.ts';
 import { showHealthButton, openHealthModal, closeHealthModal, loadHealth } from './health.ts';
-import { resolveConfirm } from './confirm.ts';
+import { resolveConfirm, askConfirm } from './confirm.ts';
 import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from './users-admin.ts';
 import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
 import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid, resolveSimilar } from './planning.ts';
@@ -24,6 +24,8 @@ import { initMappenstructuur, handleFolderPick, handleFolderGenerate, handleFold
 import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, loadTemplates, previewTemplate, toggleTemplatePin, updateUploadTypeHint } from './templates.ts';
 import { exportPlanning, exportPlanningICS, exportClients } from './export.ts';
 import { checkDeadlines } from './notifications.ts';
+import { saveTabFilters, applyTabFilters } from './tab-filters.ts';
+import { parseHash, buildHash, isValidMode } from './routing.ts';
 import { resetSSE, stopSSE } from './sse.ts';
 import { trackUsage } from './usage.ts';
 
@@ -66,7 +68,8 @@ export function refreshViews(): void {
   }
 }
 
-// Centrale afhandeling: elke modal op dezelfde manier sluiten (×-knop, Escape, klik buiten de modal)
+// Centrale afhandeling: elke modal op dezelfde manier sluiten (×-knop, Escape, klik buiten de modal).
+// Form-modals met onopgeslagen wijzigingen vragen eerst om bevestiging.
 function closeModalById(modalId: string): void {
   const closeMap: Record<string, () => void> = {
     'task-modal': closeModal,
@@ -87,7 +90,18 @@ function closeModalById(modalId: string): void {
     'template-upload-modal': () => hideModal('template-upload-modal'),
     'template-preview-modal': () => hideModal('template-preview-modal'),
   };
-  closeMap[modalId]?.();
+  const close = closeMap[modalId];
+  if (!close) return;
+  if (isModalDirty(modalId)) {
+    void askConfirm('Er zijn niet-opgeslagen wijzigingen. Toch sluiten?', { title: 'Niet opgeslagen wijzigingen', okText: 'Toch sluiten' }).then(ok => {
+      if (ok) {
+        clearModalGuard(modalId);
+        close();
+      }
+    });
+    return;
+  }
+  close();
 }
 
 // Wanneer switchMode() direct een sub-tab activeert, wordt alleen de module
@@ -100,13 +114,33 @@ function switchTab(tabName: string, el: HTMLElement | null): void {
   } else {
     trackUsage(store.currentMode, tabName);
   }
+  const prevTab = store.currentViewId;
   store.currentViewId = tabName;
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   if (el) el.classList.add('active');
   document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
   const view = document.getElementById(`view-${tabName}`);
   if (view) view.style.display = 'flex';
+  if (store.currentMode === 'dossiers' && prevTab !== tabName) {
+    saveTabFilters(prevTab);
+    applyTabFilters(tabName);
+  }
+  updateHash();
   refreshViews();
+}
+
+function updateHash(): void {
+  const h = buildHash(store.currentMode, store.currentViewId);
+  if (location.hash !== h) location.hash = h;
+}
+
+function restoreFromHash(): void {
+  const { mode, tab } = parseHash(location.hash);
+  if (isValidMode(mode)) switchMode(mode);
+  if (tab && tab !== 'planning-year') {
+    const el = document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`);
+    if (el) switchTab(tab, el);
+  }
 }
 
 function switchMode(mode: string): void {
@@ -157,19 +191,18 @@ function switchMode(mode: string): void {
     if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
     else switchTab('planning', null);
   }
+  updateHash();
 }
 
 export async function refreshAll(): Promise<void> {
   const ac = new AbortController();
   const tid = setTimeout(() => ac.abort(), 15000);
-  const results = await Promise.allSettled([
-    fetch(`${API_BASE}/api/users.php`, { signal: ac.signal }).then(r => r.json()),
-    fetch(`${API_BASE}/api/tasks.php`, { signal: ac.signal }).then(r => r.json()),
-    fetch(`${API_BASE}/api/clients.php`, { signal: ac.signal }).then(r => r.json()),
-    fetch(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`, { signal: ac.signal }).then(r => r.json())
-  ]);
-  clearTimeout(tid);
-  const [uResult, tResult, cResult, pResult] = results;
+  const usersP = fetch(`${API_BASE}/api/users.php`, { signal: ac.signal }).then(r => r.json());
+  const tasksP = fetch(`${API_BASE}/api/tasks.php`, { signal: ac.signal }).then(r => r.json());
+  const clientsP = fetch(`${API_BASE}/api/clients.php`, { signal: ac.signal }).then(r => r.json());
+  const planningP = fetch(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`, { signal: ac.signal }).then(r => r.json());
+
+  const [uResult, tResult] = await Promise.allSettled([usersP, tasksP]);
   if (uResult.status === 'fulfilled') {
     const rawUsers = (uResult.value && uResult.value.data) || [];
     store.users = rawUsers.map((u: Record<string, unknown>) => ({ id: Number(u.id), name: u.name as string } as User));
@@ -177,6 +210,11 @@ export async function refreshAll(): Promise<void> {
   }
   const rawTasks: RawTask[] = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
   store.tasks = rawTasks.map(rawTask => hydrateTask(rawTask, store.users));
+  buildPlanningTabs();
+  refreshViews();
+  document.getElementById('loading')?.classList.add('hidden');
+
+  const [cResult, pResult] = await Promise.allSettled([clientsP, planningP]);
   if (cResult.status === 'fulfilled') {
     setPlanningClients((cResult.value && cResult.value.data) || []);
   }
@@ -186,6 +224,8 @@ export async function refreshAll(): Promise<void> {
   }
   buildPlanningTabs();
   refreshViews();
+
+  clearTimeout(tid);
   if (uResult.status === 'rejected') {
     showNotice('Fout bij ophalen gebruikers: ' + ((uResult.reason as Error)?.message || String(uResult.reason)), 'error');
   }
@@ -272,6 +312,16 @@ setOnLogin(async () => {
     fillPrioritySelects();
     initPlanning();
     switchMode(store.currentMode);
+    restoreFromHash();
+    window.addEventListener('hashchange', () => {
+      const { mode, tab } = parseHash(location.hash);
+      if (!isValidMode(mode)) return;
+      switchMode(mode);
+      if (tab && tab !== 'planning-year') {
+        const el = document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`);
+        if (el) switchTab(tab, el);
+      }
+    });
 
     function debounce<T extends (...args: unknown[]) => void>(fn: T, ms: number): (...args: Parameters<T>) => void {
       let timer: ReturnType<typeof setTimeout>;
@@ -402,9 +452,27 @@ setOnLogin(async () => {
           }
           renderPlanningYearGrid(uid, uname);
         } break;
-        case 'close-task-modal': closeModal(); break;
+        case 'dashboard-tasks': {
+          switchMode('dossiers');
+          const t = document.querySelector<HTMLElement>('#tabs-dossiers .tab[data-tab="kanban"]');
+          if (t) switchTab('kanban', t);
+          break;
+        }
+        case 'dashboard-clients': {
+          switchMode('planning');
+          const t = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab="clients"]');
+          if (t) switchTab('clients', t);
+          break;
+        }
+        case 'dashboard-planning': {
+          switchMode('planning');
+          const t = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab="planning"]');
+          if (t) switchTab('planning', t);
+          break;
+        }
+        case 'close-task-modal': closeModalById('task-modal'); break;
         case 'save-task': void saveTask(); break;
-        case 'close-users-modal': closeUsersModal(); break;
+        case 'close-users-modal': closeModalById('users-modal'); break;
         case 'add-user': void addUserFromModule(); break;
         case 'edit-user': void editUserFromModule(); break;
         case 'edit-user-select': populateEditUserFields(); break;
@@ -427,7 +495,7 @@ setOnLogin(async () => {
         case 'add-client': window.openClientModal(); break;
         case 'edit-client': { const id = Number(el.dataset.id); if (id) window.openClientModal(id); } break;
         case 'view-client': { const id = Number(el.dataset.id); if (id) window.viewClient(id); } break;
-        case 'close-client-modal': hideModal('client-modal'); break;
+        case 'close-client-modal': closeModalById('client-modal'); break;
         case 'save-client': void window.saveClient(); break;
         case 'export-planning': exportPlanning(); break;
         case 'export-planning-ics': exportPlanningICS(); break;
@@ -439,7 +507,7 @@ setOnLogin(async () => {
           if (store.currentUser?.role === 'beheerder') void loadMfaSettings();
           break;
         }
-        case 'close-settings': hideModal('settings-modal'); break;
+        case 'close-settings': closeModalById('settings-modal'); break;
         case 'mfa-enable': void startMfaEnrollment(); break;
         case 'mfa-activate': void activateMfa(); break;
         case 'mfa-cancel-enroll': cancelMfaEnrollment(); break;
@@ -460,17 +528,17 @@ setOnLogin(async () => {
         } break;
         case 'edit-planning': { const id = Number(el.dataset.id); if (id) window.editPlanningItem(id); } break;
         case 'delete-planning': { const id = Number(el.dataset.id); if (id) void window.deletePlanningItem(id); } break;
-        case 'close-planning-modal': hideModal('planning-modal'); break;
+        case 'close-planning-modal': closeModalById('planning-modal'); break;
         case 'save-planning': void window.savePlanningItem(); break;
         case 'open-planning-batch': window.openPlanningBatch(); break;
         case 'save-planning-batch': void window.savePlanningBatch(); break;
-        case 'close-planning-batch': hideModal('planning-batch-modal'); break;
+        case 'close-planning-batch': closeModalById('planning-batch-modal'); break;
         case 'toggle-planning-batch-help': togglePlanningBatchHelp(); break;
-        case 'close-type-detail': hideModal('type-detail-modal'); break;
+        case 'close-type-detail': closeModalById('type-detail-modal'); break;
         case 'add-credential': void openCredentialModal(); break;
         case 'edit-credential': { const id = Number(el.dataset.id); if (id) void openCredentialModal(id); } break;
         case 'delete-credential': { const id = Number(el.dataset.id); if (id) void deleteCredential(id); } break;
-        case 'close-credential-modal': hideModal('credential-modal'); break;
+        case 'close-credential-modal': closeModalById('credential-modal'); break;
         case 'save-credential': void saveCredential(); break;
         case 'import-document': openImportModal(); break;
         case 'trigger-import-upload': document.getElementById('import-file-input')?.click(); break;
@@ -478,15 +546,15 @@ setOnLogin(async () => {
         case 'folder-pick': handleFolderPick(); break;
         case 'folder-zip': handleFolderZip(); break;
         case 'folder-generate': void handleFolderGenerate(); break;
-        case 'close-import-modal': hideModal('import-modal'); break;
+        case 'close-import-modal': closeModalById('import-modal'); break;
         case 'add-template': openUploadModal(); break;
         case 'save-template': void saveTemplate(); break;
-        case 'close-template-upload': hideModal('template-upload-modal'); break;
+        case 'close-template-upload': closeModalById('template-upload-modal'); break;
         case 'modal-close': { const id = el.dataset.modalId || ''; if (id) closeModalById(id); break; }
         case 'download-template': { const id = Number(el.dataset.id); if (id) void downloadTemplate(id); } break;
         case 'preview-template': { const id = Number(el.dataset.id); if (id) previewTemplate(id); } break;
         case 'toggle-template-pin': { const id = Number(el.dataset.id); if (id) void toggleTemplatePin(id, el.dataset.pinned !== '1'); } break;
-        case 'close-template-preview': hideModal('template-preview-modal'); break;
+        case 'close-template-preview': closeModalById('template-preview-modal'); break;
         case 'delete-template': { const id = Number(el.dataset.id); if (id) void deleteTemplate(id); } break;
       }
     });
@@ -590,3 +658,4 @@ setOnLogin(async () => {
     checkAuth();
   });
 })();
+

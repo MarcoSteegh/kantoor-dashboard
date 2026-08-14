@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { store } from '../assets/store.ts';
+import { renderDashboard } from '../assets/dashboard.ts';
+
+function isoUTC(d: Date): string {
+  return d.toISOString().split('T')[0];
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="dashboard-panel"></div>';
+  store.currentUser = { id: 1, name: 'Marco', role: 'beheerder' };
+  store.tasks = [];
+  store.planningClients = [];
+  store.planningItems = [];
+});
+
+describe('renderDashboard', () => {
+  it('toont taken vandaag met klikbare rijen', () => {
+    store.tasks = [{ id: 5, title: 'Aangifte indienen', status: 'open', deadline: isoUTC(new Date()), userId: 1, notes: '', user: 'Marco' } as any];
+    renderDashboard();
+    const html = document.getElementById('dashboard-panel')!.innerHTML;
+    expect(html).toContain('Mijn taken vandaag');
+    expect(html).toContain('Aangifte indienen');
+    expect(html).toContain('data-on="edit-task"');
+    expect(html).toContain('data-id="5"');
+  });
+
+  it('toont verlopen en komende deadlines met badges', () => {
+    const past = new Date();
+    past.setDate(past.getDate() - 3);
+    const future = new Date();
+    future.setDate(future.getDate() + 3);
+    store.tasks = [
+      { id: 1, title: 'Te laat', status: 'open', deadline: isoUTC(past), userId: 1, notes: '', user: 'Marco' } as any,
+      { id: 2, title: 'Binnenkort', status: 'bezig', deadline: isoUTC(future), userId: 1, notes: '', user: 'Marco' } as any,
+    ];
+    renderDashboard();
+    const html = document.getElementById('dashboard-panel')!.innerHTML;
+    expect(html).toContain('Verlopen deadlines');
+    expect(html).toContain('Komende deadlines');
+    expect(html).toContain('Te laat');
+    expect(html).toContain('Binnenkort');
+  });
+
+  it('toont verjaardagen deze week', () => {
+    const today = new Date();
+    const mmdd = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const birthdate = `1960-${mmdd}`;
+    store.planningClients = [{ id: 1, name: 'Janssen', type: 'person', birthdate } as any];
+    renderDashboard();
+    const html = document.getElementById('dashboard-panel')!.innerHTML;
+    expect(html).toContain('Verjaardagen deze week');
+    expect(html).toContain('🎂');
+    expect(html).toContain('Janssen');
+  });
+
+  it('toont planning-statistieken voor het huidige jaar', () => {
+    const year = new Date().getFullYear();
+    store.planningItems = [
+      { id: 1, year, status: 'open', type: 'ib', typeCode: 'IB' } as any,
+      { id: 2, year, status: 'bezig', type: 'jaarrekening', typeCode: 'JRK' } as any,
+      { id: 3, year, status: 'open', type: 'vpb', typeCode: 'VPB' } as any,
+      { id: 4, year: year - 1, status: 'open', type: 'ib', typeCode: 'IB' } as any,
+    ];
+    renderDashboard();
+    const html = document.getElementById('dashboard-panel')!.innerHTML;
+    expect(html).toContain(`Planning ${year}`);
+    expect(html).toContain('>2</span>');
+    expect(html).toContain('Totaal');
+  });
+
+  it('maakt de kaarten aanklikbaar via data-on', () => {
+    renderDashboard();
+    const html = document.getElementById('dashboard-panel')!.innerHTML;
+    expect(html.match(/data-on="dashboard-tasks"/g)?.length).toBe(3);
+    expect(html).toContain('data-on="dashboard-clients"');
+    expect(html).toContain('data-on="dashboard-planning"');
+    expect(html).toContain('dash-card-link');
+  });
+
+  it('toont empty states zonder data', () => {
+    renderDashboard();
+    const html = document.getElementById('dashboard-panel')!.innerHTML;
+    expect(html).toContain('Geen taken met deadline vandaag.');
+    expect(html).toContain('Geen verlopen deadlines.');
+    expect(html).toContain('Geen deadlines in de komende 7 dagen.');
+    expect(html).toContain('Geen verjaardagen deze week.');
+  });
+
+  it('doet niets zonder dashboard-panel', () => {
+    document.body.innerHTML = '';
+    expect(() => renderDashboard()).not.toThrow();
+  });
+});

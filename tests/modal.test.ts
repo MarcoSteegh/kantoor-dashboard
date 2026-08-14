@@ -22,6 +22,7 @@ import {
   getOpenModalId, trapFocus, showModal, hideModal, closeModal,
   openModal, editTask, saveTask, deleteTask, openUsersModal,
   closeUsersModal, openAboutModal, closeAboutModal,
+  isModalDirty, clearModalGuard,
 } from '../assets/modal.ts';
 import { populateEditUserSelect } from '../assets/users-admin.ts';
 
@@ -39,6 +40,12 @@ function setupDOM() {
       <input id="new-user-name" value="oud">
       <input id="new-user-password" value="oud-pass">
       <input id="new-user-extension" value="100">
+    </div>
+    <div id="client-modal" class="modal" style="display:none">
+      <div class="modal-content">
+        <input id="client-name" type="text" value="Bestaande BV">
+        <select id="client-legal-form"><option value="">Kies</option><option value="bv">B.V.</option></select>
+      </div>
     </div>
     <div id="about-modal" class="modal" style="display:none"><span id="about-version"></span></div>
   `;
@@ -193,5 +200,33 @@ describe('gebruikers- en over-modal', () => {
     showModal('about-modal');
     closeAboutModal();
     expect((document.getElementById('about-modal') as HTMLDivElement).style.display).toBe('none');
+  });
+});
+
+describe('modal guard (onopgeslagen wijzigingen)', () => {
+  it('detecteert wijzigingen sinds het openen', () => {
+    showModal('client-modal');
+    expect(isModalDirty('client-modal')).toBe(false);
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Andere BV';
+    expect(isModalDirty('client-modal')).toBe(true);
+  });
+
+  it('neemt de momentopname bij het openen als basis', () => {
+    (document.getElementById('client-legal-form') as HTMLSelectElement).value = 'bv';
+    showModal('client-modal');
+    (document.getElementById('client-legal-form') as HTMLSelectElement).value = '';
+    expect(isModalDirty('client-modal')).toBe(true);
+  });
+
+  it('clearModalGuard wist de wijzigingsstatus', () => {
+    showModal('client-modal');
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Andere BV';
+    clearModalGuard('client-modal');
+    expect(isModalDirty('client-modal')).toBe(false);
+  });
+
+  it('markeert modals zonder formulier nooit als dirty', () => {
+    showModal('modal-a');
+    expect(isModalDirty('modal-a')).toBe(false);
   });
 });

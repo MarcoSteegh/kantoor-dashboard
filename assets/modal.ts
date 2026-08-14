@@ -13,6 +13,47 @@ interface HTMLTaskModalElement extends HTMLElement {
 let lastFocusedEl: Element | null = null;
 let openModalId: string | null = null;
 
+// Modals met een formulier die op onopgeslagen wijzigingen worden gecontroleerd
+// bij het sluiten (Escape, ×, klik buiten de modal, Annuleren).
+const FORM_MODALS = new Set([
+  'client-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal',
+  'import-modal', 'type-detail-modal', 'settings-modal', 'template-upload-modal',
+  'template-preview-modal', 'users-modal', 'task-modal',
+]);
+
+const modalSnapshots = new Map<string, string>();
+
+function serializeModal(modalId: string): string {
+  const modal = byId<HTMLDivElement>(modalId);
+  if (!modal) return '';
+  const parts: string[] = [];
+  type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  modal.querySelectorAll('input, select, textarea').forEach(raw => {
+    const el = raw as FormField;
+    const input = raw as HTMLInputElement;
+    if (input.type === 'checkbox' || input.type === 'radio') parts.push(input.checked ? '1' : '0');
+    else if (input.type === 'file') parts.push(input.files?.length ? 'x' : '');
+    else parts.push(el.value);
+  });
+  return parts.join('\u0001');
+}
+
+// Momentopname van het formulier bij het openen; de guard vergelijkt daarna
+// de actuele waarden. Save-paden roepen clearModalGuard() aan.
+export function snapshotModal(modalId: string): void {
+  if (!FORM_MODALS.has(modalId)) return;
+  modalSnapshots.set(modalId, serializeModal(modalId));
+}
+
+export function isModalDirty(modalId: string): boolean {
+  if (!modalSnapshots.has(modalId)) return false;
+  return serializeModal(modalId) !== modalSnapshots.get(modalId);
+}
+
+export function clearModalGuard(modalId: string): void {
+  modalSnapshots.delete(modalId);
+}
+
 export function getOpenModalId(): string | null {
   return openModalId;
 }
@@ -40,6 +81,7 @@ export function showModal(modalId: string): void {
   modal.style.zIndex = String(highestZ + 1);
   const first = modal.querySelector<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
   if (first) first.focus();
+  snapshotModal(modalId);
 }
 
 export function hideModal(modalId: string): void {

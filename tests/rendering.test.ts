@@ -104,7 +104,7 @@ describe('showNotice', () => {
     showNotice('Test bericht', 'info');
     const container = document.getElementById('toast-container') as HTMLElement;
     expect(container.children.length).toBe(1);
-    expect(container.children[0].textContent).toBe('Test bericht');
+    expect(container.children[0].firstElementChild!.textContent).toBe('Test bericht');
   });
 
   it('does nothing when toast-container is missing', () => {
@@ -139,7 +139,7 @@ describe('showNotice', () => {
     showNotice('1 taak verlopen!', 'error');
     const container = document.getElementById('toast-container') as HTMLElement;
     expect(container.children.length).toBe(1);
-    expect(container.children[0].textContent).toBe('1 taak verlopen!');
+    expect(container.children[0].firstElementChild!.textContent).toBe('1 taak verlopen!');
     expect(container.children[0].classList.contains('toast-error')).toBe(true);
   });
 
@@ -148,6 +148,14 @@ describe('showNotice', () => {
     showNotice('Twee', 'error');
     const container = document.getElementById('toast-container') as HTMLElement;
     expect(container.children.length).toBe(2);
+  });
+
+  it('verwijdert een toast bij klikken op de sluitknop', () => {
+    showNotice('Weg ermee', 'info');
+    const container = document.getElementById('toast-container') as HTMLElement;
+    const closeBtn = container.querySelector('.toast-close') as HTMLButtonElement;
+    closeBtn.click();
+    expect(container.children.length).toBe(0);
   });
 });
 

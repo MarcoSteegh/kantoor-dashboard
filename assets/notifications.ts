@@ -11,44 +11,33 @@ export function checkDeadlines(): void {
   const nextWeek = new Date(today);
   nextWeek.setDate(nextWeek.getDate() + 7);
 
+  const fmt = (d: Date): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayS = fmt(today);
+  const tomorrowS = fmt(tomorrow);
+  const nextWeekS = fmt(nextWeek);
+
   const userTasks = store.tasks.filter(t =>
     t.userId === store.currentUser?.id &&
     t.status !== 'Afgerond' &&
     t.deadline
   );
 
-  const overdue = userTasks.filter(t => {
-    const d = new Date(t.deadline!);
-    return d < today;
-  });
-
-  const dueToday = userTasks.filter(t => {
-    const d = new Date(t.deadline!);
-    return d.getTime() === today.getTime();
-  });
-
-  const dueTomorrow = userTasks.filter(t => {
-    const d = new Date(t.deadline!);
-    return d.getTime() === tomorrow.getTime();
-  });
-
-  const dueThisWeek = userTasks.filter(t => {
-    const d = new Date(t.deadline!);
-    return d > tomorrow && d <= nextWeek;
-  });
+  const overdue = userTasks.filter(t => (t.deadline as string) < todayS);
+  const dueToday = userTasks.filter(t => t.deadline === todayS);
+  const dueTomorrow = userTasks.filter(t => t.deadline === tomorrowS);
+  const dueThisWeek = userTasks.filter(t =>
+    (t.deadline as string) > tomorrowS && (t.deadline as string) <= nextWeekS
+  );
 
   if (overdue.length > 0) {
-    showNotice(`${overdue.length} taak${overdue.length === 1 ? '' : 'en'} verlopen!`, 'error');
+    showNotice(`${overdue.length} ${overdue.length === 1 ? 'taak' : 'taken'} verlopen!`, 'error');
   }
-  if (dueToday.length > 0) {
-    showNotice(`${dueToday.length} taak${dueToday.length === 1 ? '' : 'en'} deadline vandaag.`, 'info');
-  }
-  if (dueTomorrow.length > 0) {
-    showNotice(`${dueTomorrow.length} taak${dueTomorrow.length === 1 ? '' : 'en'} deadline morgen.`, 'info');
-  }
-  if (dueThisWeek.length > 0 && dueThisWeek.length <= 5) {
-    const names = dueThisWeek.map(t => t.title).slice(0, 3);
-    const extra = dueThisWeek.length > 3 ? ` en ${dueThisWeek.length - 3} meer` : '';
-    showNotice(`Deze week: ${names.join(', ')}${extra}.`, 'info');
+  const quick: string[] = [];
+  if (dueToday.length > 0) quick.push(`${dueToday.length} vandaag`);
+  if (dueTomorrow.length > 0) quick.push(`${dueTomorrow.length} morgen`);
+  if (dueThisWeek.length > 0) quick.push(`${dueThisWeek.length} deze week`);
+  if (quick.length > 0) {
+    showNotice(`Deadlines: ${quick.join(', ')}.`, 'info');
   }
 }

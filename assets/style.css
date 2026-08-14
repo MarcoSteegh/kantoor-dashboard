@@ -564,7 +564,28 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   font-size: var(--font-md);
   line-height: 1.4;
   word-break: break-word;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
 }
+
+.toast:hover { box-shadow: 0 6px 16px rgba(0,0,0,0.22); }
+
+.toast span { flex: 1; }
+
+.toast-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.toast-close:hover { background: var(--muted-panel); color: var(--text); }
 
 .toast-error { border-left-color: var(--error); }
 .toast-success { border-left-color: var(--success); }
@@ -609,6 +630,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-group-header-overdue { color: var(--overdue); }
 .p-group-header-week { color: var(--warning); }
 .p-group-header-month { color: var(--accent); }
+.p-list-total { text-align: center; padding: var(--space-md); color: var(--muted); font-size: var(--font-sm); }
 
 /* Bulkgeneratie modal */
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-right: 3rem; }
@@ -793,6 +815,8 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   font-weight: 600;
 }
 .dash-card h3 .badge.overdue { background: var(--overdue); }
+.dash-card-link { cursor: pointer; transition: box-shadow 0.15s ease, transform 0.15s ease; }
+.dash-card-link:hover { box-shadow: 0 4px 14px rgba(0,0,0,0.12); transform: translateY(-1px); }
 .task-row {
   display: flex;
   align-items: center;
@@ -809,6 +833,8 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .task-row .task-status.bezig { background: var(--accent); }
 .task-row .task-title { flex: 1; }
 .task-row .task-deadline { color: var(--muted); font-size: var(--font-sm); white-space: nowrap; }
+.task-row.clickable { cursor: pointer; }
+.task-row.clickable:hover { background: var(--muted-panel); }
 .task-row .task-deadline.overdue { color: var(--overdue); font-weight: 600; }
 .empty-state { color: var(--muted); font-size: var(--font-base); padding: var(--space-md) 0; }
 .birthday-day { margin-bottom: var(--space-md); }

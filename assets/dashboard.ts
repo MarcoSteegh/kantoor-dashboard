@@ -50,7 +50,7 @@ function renderTask(t: Task, isOverdue: boolean, daysUntil?: number): string {
     else if (daysUntil === 1) deadlineText += ' (morgen)';
     else deadlineText += ` (over ${daysUntil} dagen)`;
   }
-  return `<div class="task-row">
+  return `<div class="task-row clickable" data-on="edit-task" data-id="${t.id}">
     <span class="task-status ${statusCls}"></span>
     <span class="task-title">${escapeText(t.title)}</span>
     <span class="task-deadline${deadlineCls}">${deadlineText}</span>
@@ -92,21 +92,21 @@ export function renderDashboard(): void {
   let html = `<h2 class="section-title">Dashboard</h2>
   <div class="dashboard-grid">`;
 
-  html += `<div class="dash-card">
+  html += `<div class="dash-card dash-card-link" data-on="dashboard-tasks">
     <h3>Mijn taken vandaag <span class="badge">${tasksToday.length}</span></h3>
     ${tasksToday.length === 0
       ? `<div class="empty-state">Geen taken met deadline vandaag.</div>`
       : tasksToday.map(t => renderTask(t, false)).join('')}
   </div>`;
 
-  html += `<div class="dash-card">
+  html += `<div class="dash-card dash-card-link" data-on="dashboard-tasks">
     <h3>Verlopen deadlines ${tasksOverdue.length > 0 ? `<span class="badge overdue">${tasksOverdue.length}</span>` : ''}</h3>
     ${tasksOverdue.length === 0
       ? `<div class="empty-state">Geen verlopen deadlines.</div>`
       : tasksOverdue.map(t => renderTask(t, true)).join('')}
   </div>`;
 
-  html += `<div class="dash-card">
+  html += `<div class="dash-card dash-card-link" data-on="dashboard-tasks">
     <h3>Komende deadlines (7 dagen) <span class="badge">${tasksUpcoming.length}</span></h3>
     ${tasksUpcoming.length === 0
       ? `<div class="empty-state">Geen deadlines in de komende 7 dagen.</div>`
@@ -116,7 +116,7 @@ export function renderDashboard(): void {
       }).join('')}
   </div>`;
 
-  html += `<div class="dash-card">
+  html += `<div class="dash-card dash-card-link" data-on="dashboard-clients">
     <h3>Verjaardagen deze week <span class="badge">${totalBirthdays}</span></h3>
     ${birthdayGroups.length === 0
       ? `<div class="empty-state">Geen verjaardagen deze week.</div>`
@@ -128,7 +128,7 @@ export function renderDashboard(): void {
       `).join('')}
   </div>`;
 
-  html += `<div class="dash-card">
+  html += `<div class="dash-card dash-card-link" data-on="dashboard-planning">
     <h3>Planning ${year}</h3>
     <div class="planning-stat"><span class="planning-stat-label">Open</span><span class="planning-stat-count open">${open}</span></div>
     <div class="planning-stat"><span class="planning-stat-label">Bezig</span><span class="planning-stat-count bezig">${bezig}</span></div>

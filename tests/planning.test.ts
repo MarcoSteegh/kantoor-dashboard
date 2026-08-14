@@ -84,6 +84,7 @@ function setupDOM() {
     <div id="planning-modal" class="modal" style="display:none"></div>
     <div id="similar-clients-modal" class="modal" style="display:none"></div>
     <div id="similar-clients-list"></div>
+    <input type="checkbox" id="similar-always-allow">
   `;
 }
 
@@ -279,6 +280,19 @@ describe('kc-planning-list', () => {
     expect(html.indexOf('KlantB')).toBeLessThan(html.indexOf('Later'));
     expect(html.indexOf('Later')).toBeLessThan(html.indexOf('KlantC'));
   });
+
+  it('toont een totaal-footer als alle items zichtbaar zijn', async () => {
+    store.planningItems = [
+      { id: 1, client_id: 1, user_id: 0, type: 'jaarrekening', year: 2026, deadline: '2027-03-31', status: 'open', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Open', client_name: 'KlantA' },
+      { id: 2, client_id: 2, user_id: 0, type: 'ib', year: 2026, deadline: '2027-05-01', status: 'open', notes: '', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'KlantB' },
+    ];
+    const el = document.getElementById('planning-list') as any;
+    el.userId = 0;
+    el.statusFilter = '';
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(el.textContent).toContain('2 items');
+  });
 });
 
 describe('kc-planning-overview', () => {
@@ -385,6 +399,14 @@ describe('initPlanning', () => {
     clientType.dispatchEvent(new Event('change'));
     expect(list.clientType).toBe('organization');
     expect(list.clientId).toBe(0);
+  });
+
+  it('vult ook de jaar-select van de planning-modal', () => {
+    initPlanning();
+    const modalYear = document.getElementById('planning-year') as HTMLSelectElement;
+    expect(modalYear.options.length).toBe(5);
+    expect(modalYear.options[modalYear.options.length - 1].value).toBe(String(new Date().getFullYear() + 3));
+    expect(modalYear.value).toBe(String(new Date().getFullYear()));
   });
 
   it('werkt het jaartal bij via de jaar-select', async () => {
@@ -577,6 +599,32 @@ describe('openClientModal / saveClient', () => {
     (document.getElementById('client-contact-name') as HTMLInputElement).value = 'Kees';
     await window.saveClient();
     expect(apiRequest).toHaveBeenCalledWith('PUT', '/kantoor-dashboard/api/clients.php?id=5', expect.objectContaining({ name: 'Bestaande BV' }));
+  });
+
+  it('slaat de naam op bij aangevinkt "voortaan altijd"', async () => {
+    localStorage.removeItem('similar-clients-always-allow');
+    window.openClientModal();
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Brouwer BV';
+    (document.getElementById('similar-always-allow') as HTMLInputElement).checked = true;
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { similar_clients: [{ id: 9, name: 'Brouwer BV', similarity: 0.95 }] } });
+    const promise = window.saveClient();
+    await new Promise(r => setTimeout(r, 0));
+    resolveSimilar(true);
+    await promise;
+    const allow = JSON.parse(localStorage.getItem('similar-clients-always-allow') || '[]');
+    expect(allow).toContain('brouwer bv');
+  });
+
+  it('vraagt niet opnieuw om bevestiging bij eerder goedgekeurde naam', async () => {
+    localStorage.setItem('similar-clients-always-allow', JSON.stringify(['brouwer bv']));
+    window.openClientModal();
+    (document.getElementById('client-name') as HTMLInputElement).value = 'Brouwer BV';
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, data: [] });
+    await window.saveClient();
+    const posts = (apiRequest as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c: unknown[]) => c[0] === 'POST');
+    expect(posts.length).toBe(1);
+    expect((posts[0][2] as { force?: boolean }).force).toBe(true);
+    expect((document.getElementById('similar-clients-modal') as HTMLDivElement).style.display).toBe('none');
   });
 });
 

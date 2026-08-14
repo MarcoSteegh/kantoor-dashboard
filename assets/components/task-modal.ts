@@ -6,7 +6,7 @@ import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady 
 import { askConfirm } from '../confirm.ts';
 import { validate, required, maxLength } from '../validate.ts';
 import { normalizeMeta, encodeTaskNotes, escapeText, formatDateTimeNL } from '../utils.ts';
-import { showModal } from '../modal.ts';
+import { showModal, clearModalGuard } from '../modal.ts';
 
 interface TaskComment {
   id: number;
@@ -190,6 +190,7 @@ export class KcTaskModal extends LitElement {
 
     try {
       await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`, data);
+      clearModalGuard('task-modal');
       this.close();
       const { refreshAll } = await import('../app.ts');
       void refreshAll();
@@ -206,6 +207,7 @@ export class KcTaskModal extends LitElement {
 
     try {
       await apiRequest('DELETE', `${API_BASE}/api/tasks.php?id=${id}`);
+      clearModalGuard('task-modal');
       this.close();
       const { refreshAll } = await import('../app.ts');
       void refreshAll();

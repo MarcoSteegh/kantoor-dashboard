@@ -13,12 +13,23 @@ export function showNotice(message: string, type: string = 'info'): void {
   // notificatie bij het verbinden tonen dezelfde tekst. Verwijder een
   // bestaande toast met dezelfde boodschap en toon deze opnieuw (timer reset).
   for (const existing of Array.from(container.children)) {
-    if (existing.textContent === message) existing.remove();
+    if ((existing as HTMLElement).dataset.message === message) existing.remove();
   }
   const toast = document.createElement('div');
   toast.className = 'toast' + (type === 'error' ? ' toast-error' : type === 'success' ? ' toast-success' : '');
-  toast.textContent = message;
-  toast.addEventListener('click', () => toast.remove());
+  toast.dataset.message = message;
+  toast.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = message;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'toast-close';
+  close.setAttribute('aria-label', 'Melding sluiten');
+  close.textContent = '×';
+  toast.append(text, close);
+  toast.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.toast-close')) toast.remove();
+  });
   container.appendChild(toast);
   const ms = type === 'error' ? 5000 : 3000;
   setTimeout(() => { if (toast.parentNode) toast.remove(); }, ms);

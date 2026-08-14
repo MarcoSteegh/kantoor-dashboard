@@ -1,5 +1,5 @@
 import { API_BASE } from './config.ts';
-import { showModal, hideModal } from './modal.ts';
+import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { showNotice } from './render.ts';
 import { escapeText, formatDateNL } from './utils.ts';
 
@@ -200,6 +200,7 @@ export async function saveTemplate(): Promise<void> {
     });
     const json = await res.json();
     if (json.ok) {
+      clearModalGuard('template-upload-modal');
       hideModal('template-upload-modal');
       showNotice(json.data?.replaced
         ? 'Document vervangen.'

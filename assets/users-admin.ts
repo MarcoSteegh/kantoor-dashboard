@@ -2,7 +2,7 @@ import { API_BASE } from './config.ts';
 import { apiRequest } from './api.ts';
 import { store } from './store.ts';
 import { maxLength, validate, password as validatePassword } from './validate.ts';
-import { closeUsersModal } from './modal.ts';
+import { closeUsersModal, clearModalGuard } from './modal.ts';
 import { askConfirm } from './confirm.ts';
 import { showNotice, apiCall } from './render.ts';
 import { byId } from './dom.ts';
@@ -29,6 +29,7 @@ export async function addUserFromModule(): Promise<void> {
     if (extEl) extEl.value = '';
     const { refreshAll } = await import('./app.ts');
     await refreshAll();
+    clearModalGuard('users-modal');
     closeUsersModal();
   }, 'toevoegen medewerker', 'Medewerker toegevoegd.');
 }
@@ -74,6 +75,7 @@ export async function editUserFromModule(): Promise<void> {
     await apiRequest('PUT', `${API_BASE}/api/users.php?id=${userId}`, { name: user.name, role, extension });
     const { refreshAll } = await import('./app.ts');
     await refreshAll();
+    clearModalGuard('users-modal');
     closeUsersModal();
   }, 'bijwerken medewerker', 'Medewerker bijgewerkt.');
 }
@@ -105,6 +107,7 @@ export async function removeUserFromModule(withReassign: boolean): Promise<void>
       await apiRequest('DELETE', `${API_BASE}/api/users.php?id=${removeUser.id}`);
       const { refreshAll } = await import('./app.ts');
       await refreshAll();
+      clearModalGuard('users-modal');
       closeUsersModal();
     }, 'herkoppelen', 'Medewerker verwijderd en dossiers overgedragen.');
     return;
@@ -123,6 +126,7 @@ export async function removeUserFromModule(withReassign: boolean): Promise<void>
     await apiRequest('DELETE', `${API_BASE}/api/users.php?id=${removeUser.id}`);
     const { refreshAll } = await import('./app.ts');
     await refreshAll();
+    clearModalGuard('users-modal');
     closeUsersModal();
   }, 'verwijderen medewerker', 'Medewerker verwijderd.');
 }
