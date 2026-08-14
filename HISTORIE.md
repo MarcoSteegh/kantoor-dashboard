@@ -195,9 +195,16 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.10.7 — Augustus 2026
+1.10.8 — Augustus 2026
 
 ## Eerdere fases
+
+### 1.10.8 - Dependency-veiligheid
+- **Composer-pinning** `composer.json`: wildcards vervangen door concrete ranges (`phpoffice/phpword: ^1.1`, `smalot/pdfparser: ^2.12` — waren `*`) zodat installs reproduceerbaar zijn; `license: proprietary` toegevoegd; lockfile-content-hash bijgewerkt (versies ongewijzigd). `composer audit`: geen advisories.
+- **npm-audit** `package-lock.json`: `npm audit fix` loste 4 high-severity advisories op in `undici` (transitieve dep van `jsdom`, 7.28.0 → 7.29.0); `npm audit` nu 0 kwetsbaarheden.
+- **Dependabot** nieuw `.github/dependabot.yml`: wekelijks updates voor npm, Composer en GitHub Actions (PR's met label `dependencies`).
+- **CI** `.github/workflows/test.yml`: `npm audit --audit-level=high` (frontend-job) en `composer audit` (php-job) zodat kwetsbaarheden de pipeline laten falen.
+- Versie 1.10.8; README/HISTORIE/PLAN bijgewerkt.
 
 ### 1.10.7 - Vaste documenten in de Modellenbank
 - **Migratie** `031_template_types.sql`: `templates` krijgt `type` (`template`/`document`, terugval `template`), `is_pinned` (Belangrijk) en `updated_at` (bijwerkdatum); `file_type` uitgebreid met `pdf`.
@@ -215,232 +222,29 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - **Frontend**: `assets/credential-rotation.ts` (pure helpers `renderRotationBadge`/`renderRotationSummary`/`formatAgeMonthsNL`), badge op vervallen kaarten + samenvattingsbanner bovenaan de lijst; `assets/credentials.ts` en `assets/style.css` (`.cred-rotation-badge`, `.cred-rotation-summary`, `.cred-card-rotation`).
 - **Tests**: `scripts/test_credential_rotation.php` (18 checks), `tests/credential-rotation.test.ts` (10 Vitest-tests), `scripts/api-integration.php` +5 rotatie-asserts (totaal 183).
 
-### 0.9 — JSON-architectuur (initieel)
-Oorspronkelijk gebouwd met JSON-bestanden als opslag (`data/tasks.json`, `data/users.json`), file-locking via `flock()`, geen authenticatie, `.htaccess`-beveiliging.  
-Volledig herschreven in commit `cdeeff0` naar PHP/MySQL.
+### 1.10.5 - Productieserver-harden
+- **Transportbeveiliging** `api/health-alerts.php`: nieuwe waarschuwing `https_disabled` — verkeer over onversleuteld HTTP (buiten loopback) wordt gemeld, zodat TLS-gebrek zichtbaar is in het Status-scherm; `proxy_untrusted` meldt forwarded-headers (X-Forwarded-For/X-Real-IP) waarvan het bron-IP niet in `TRUSTED_PROXY_IPS` staat.
+- **Omgevingsdetectie** `api/health.php`: nieuwe velden `https` (via `isSecureRequest()`, incl. `X-Forwarded-Proto` achter reverse proxy), `loopback`, `proxy_headers` en `proxy_trusted` — de input voor bovenstaande alerts.
+- **Secure-cookie + HSTS achter reverse proxy** `api/auth.php` + `api/config.php` + `api/apiRequest.php`: nieuwe helper `isSecureRequest()`; de session-cookie wordt nu ook `secure` als een reverse proxy TLS termineert (voorheen alleen bij `$_SERVER['HTTPS']`) en ook de HSTS-header wordt dan verzonden.
+- **CLI-hardening-checklist** nieuw `scripts/security-check.php`: controleert PHP ≥ 8.2, `APP_DEBUG` uit, geldige `CREDENTIALS_KEY` (64 hex), `DB_PASS`, `install.php` geblokkeerd/hernieuwd, bescherming van `.env/.bak/.sql/.log` (`.htaccess` en/of `web.config`), back-upmap buiten de webroot, session-cookie-flags en toont `TRUSTED_PROXY_IPS`; exit-code 0 = alles ok, 1 = minimaal één controle gefaald.
+- **Tests**:
+  - `scripts/test_health_alerts.php` uitgebreid met de 2 transport-alerts (21 → 27 checks)
+  - Nieuw `scripts/test_security_check.php`: unit-tests voor de checklist (17 checks, incl. negatieve gevallen via temp-mappen)
+  - `scripts/api-integration.php` uitgebreid met 5 health-asserts (transportvelden + geen `https_disabled`-alert op loopback-CI) → totaal 172 checks
+  - `assets/health.ts`: `HealthData`-interface uitgebreid met de transportvelden (de alerts zelf renderen al generiek)
 
-### 1.0 — PHP/MySQL + Auth
-Complete rewrite met database, sessie-auth, CSRF, installatie via webformulier, migratiesysteem, API-wrapper, smoke tests.
-
-### 1.1 — Planningmodule
-Planninglijst, jaaroverzicht per medewerker, klantbeheer met contactpersonen.
-
-### 1.2 — Config-consolidatie
-Dubbele config verwijderd: frontend haalt validatieregels op via API.  
-UI-splitsing: Dossiers/Planning modi met eigen tab-sets.
-
-### 1.3 — Vite + ESM
-Vite als dev-server en build tool.  
-Alle frontend JS omgezet naar ES modules (`export`/`import`):
-- Gedeelde state in `store.js`, API-laag in `api.js`, entry point in `main.js`
-- Circulaire dependencies opgelost (auth gebruikt callback, planning gebruikt store)
-- `npm run dev` (Vite dev server op poort 5173, proxy naar `/api`)
-- `npm run build` (Vite build naar `dist/`, geschikt voor deploy)
-- Tests aangepast op ESM-structuur (alle 31 passen)
-
-### 1.4 — PHP opschonen + Lit componenten
-- Response helpers (`ok()`/`error()`/`paginated()`) in `apiRequest.php`
-- Centrale validatie uitgebreid: `validateEmail()`, `validatePassword()`, `validateExists()`
-- Alle 10 endpoint-files gerefactored naar helpers
-- Audit logging toegevoegd aan `planning.php`
-- PHPStan level 2 → level 5
-- Lit component-model (12 componenten)
-- Test count: 31 → 108 tests
-
-### 1.5 — Planning Lit migratie + CSS spacing
-- Planning Lit componenten: `kc-planning-list`, `kc-planning-year-grid`, `kc-planning-overview`, `kc-audit-log`, `kc-select-options`
-- TypeScript opschoning: `@ts-nocheck` verwijderd, JSDoc types toegevoegd
-- API-contract validatie: `scripts/validate_api_contract.py`
-- CSS: `.view` kreeg `gap`, `.planning-toolbar` spacing
-- Test count: 93 → 108 tests
-
-### 1.6 — Volledige TS-migratie + Security hardening + UI/UX
-- **TypeScript migratie**: Alle 15+ bestanden gemigreerd naar `.ts` (strict mode, 0 fouten)
-- **Legacy .js verwijderd**: Geen JavaScript bestanden meer in de frontend
-- **Security P0-P3**: install.php hernoemd, update.php CSRF, account lockout, API rate limiting, .htaccess bescherming, trusted proxies, backup veiligheid
-- **UI/UX**: Focus-visible, touch fallback, loading-state, collapsibele filter bar, dark mode kleuren, scroll-indicator, login polish
-
-### 1.7 — 3CX Telefonie & API stabiliteit
-- **3CX integratie**: `ThreeCX.php` klasse (makeCall, hangUp, getActiveCalls), `call.php` endpoint, bel-icoon in klantdetails + klantenlijst, `call_log` tabel
-- **Gebruikersbeheer uitgebreid**: bewerken (naam, rol, 3CX-extensie), `PUT` endpoint in `users.php`
-- **Klant contactpersonen**: telefoonveld, `mailto:` e-mail links, verticale weergave met iconen (✉/☎), contactvelden vooringevuld bij bewerken
-- **API stabiliteit**: `apiRequest()` refactored — `text()` i.p.v. `json()`, `!res.ok` check, `noRetry` vlag; geen retry bij API-fouten, foutmelding 1× i.p.v. 3×
-- **Bugfixes**: `currentUser()` → `requireAuth()` in call.php, deadline hint aangepast (dd-mm-jjj), dubbele type-label verwijderd
-- **Test count**: 108 → 142 tests
-
-### 1.8 — Dashboard, Toegang & Mappenstructuur
-- **Dashboard homepage**: standaard startview met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
-- **Toegang tab**: beheer van inloggegevens met AES-256-GCM versleuteling; categorieën (Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig); gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
-- **Mappenstructuur tab**: directe mapaanmaak via File System Access API (Chrome/Edge); Zakelijk/Particulier templates; live preview met boomweergave; klantnummer-check op bestaande klanten
-- **Document import**: PDF/Word parsing met Smalot PdfParser en PhpOffice PhpWord (verborgen knop, code behouden)
-- **Bugfixes**: vendor-pad correctie, multipart/form-data handling in `handleApiRequest`, `catch (\Throwable)` i.p.v. `catch (\Exception)`, TextRun tekst-extractie, `VALID_CATEGORIES` aangevuld
-
-### 1.9 — Performance, Modellenbank & E2E tests
-- **Performance**: lazy loading voor clients-list en planning-list (50 items, load-more bij scroll); debounce 200ms op alle zoekvelden
-- **Modellenbank tab**: sjablonen beheren (upload, genereren met variabele substitutie, verwijderen); categorieën; backend API `api/templates.php`; `templates` tabel
-- **Composer**: `smalot/pdfparser`, `phpoffice/phpword`, `phpoffice/phpspreadsheet`, `jszip`
-- **E2E tests**: 50 Playwright tests (CRUD flows, edge cases, netwerkfouten, langzame connectie)
-- **Error boundaries**: globale `window.onerror`/`unhandledrejection` + try/catch in alle Lit component render()
-- **Deadline-notificaties**: automatische meldingen bij inloggen
-- **CSV-export**: planning en klantenlijst
-- **Accessibility**: 38 labels met `for` attributes, keyboard-navigatie
-- **UI**: tab volgorde aangepast, h2 uitlijning, filter bar verborgen in templates-modus, IB-dossier uitsluiten checkbox
-- **Bugfixes**: klantnummer label, website URL `https://` prepend
-
-### 1.9.1 — E2E stabiliteit, sessies en localhost hardening
-- **SSE sessie-lock fix**: `api/sse.php` geeft na authenticatie direct `session_write_close()` vrij, zodat open SSE-streams andere API-calls niet blokkeren.
-- **Local test stabiliteit**: loopback-verkeer (`127.0.0.1` / `::1`) slaat login/API/IP/upload rate-limits over om lokale E2E-runs niet kunstmatig te blokkeren.
-- **Parallel login gedrag**: op loopback wordt `removeAllUserSessions()` bij login niet afgedwongen, zodat parallel Playwright workers elkaar niet uitloggen.
-- **E2E robuustheid**:
-	- `e2e/fixtures.ts`: login helper met retry + expliciete foutmelding.
-	- `e2e/crud-credentials.spec.ts`: unieke testdata voor credential-create scenario.
-	- `e2e/crud-tasks.spec.ts`: betere selector-scope en skip wanneer klantselectie leeg is.
-- **Resultaat**: E2E-suite gestabiliseerd (49 passed, 1 skipped, 0 failed in laatste run).
-
-### 1.9.2 — Data-integriteit, beveiliging en Modellenbank
-- **E2E test dataverlies opgelost**: oorzaak was `cards.first()` in CRUD tests die echte data verwijderde. Nu alle tests eigen `E2E-` prefixede data aanmaken + `afterEach` cleanup via API.
-- **Binary logging aangezet**: MySQL `log-bin=mysql-bin`, `binlog_format=ROW`, `expire_logs_days=30` in `C:\xampp\mysql\bin\my.ini`.
-- **#3 User ID in audit_log**: migratie 017, `logAudit()` met optionele `userId` parameter, 27 call sites in 13 bestanden bijgewerkt, audit endpoint JOIN met users tabel, frontend "Gebruiker" kolom.
-- **#2 Taakopmerkingen**: migratie 018 (`task_comments` tabel), `api/task-comments.php` (GET/POST/DELETE), opmerkingen-thread in taak modal, eigen opmerkingen verwijderen + admin alles.
-- **#1 Terugkerende taken**: migratie 019 (`task_templates` tabel), `api/task-templates.php` (CRUD + `clone_year`), "Sjabloon" knop in taak modal, jaarklonering.
-- **#8 Deadline-notificaties**: SSE `notifications` event, badge op `#user-dropdown-trigger`, toast bij verlopen/vandaag deadlines.
-- **Modellenbank vereenvoudigd**: "Genereren" met variabele substitutie vervangen door directe "Downloaden". Variabelen-badges en generate-modal verwijderd. Upload-flow gesimplificeerd.
-- **Bugfix SSE**: `getLastModifier()` referenceerde niet-bestaande `updated_by` kolom → nu correct `user_id`.
-- **Templates tabel aangemaakt**: migratie 015 was nooit uitgevoerd, `db_version` bijgewerkt met versies 14-19.
-
-### 1.9.3 — Scroll-fix Klanten- en Planning-tab
-- **Oorzaak**: `switchTab()` en `switchMode()` zetten `style.display='block'`, wat de CSS `.view{display:flex}` overschreef. Zonder flex-column kreeg `.view-scroll` (flex:1) geen begrensde hoogte en groeide mee met de inhoud → geen scroll.
-- **Fix**: alle views tonen nu als `display:flex` (6 locaties in `assets/app.ts`).
-- **Ondersteuning**: `kc-clients-list` en `kc-planning-list` staan nu expliciet op `display:block` (custom elements zijn standaard inline); `.view-scroll > *` ook. `flex-basis:0%` + `min-height:0` geeft een definite hoogte.
-- **Structuur**: toolbar, birthday-banner en "Recent bekeken" blijven vast; alleen de kaarten scrollen via `.view-scroll` (overflow-y:auto).
-- **customElements guards**: alle 13 Lit components registreren zich alleen als de naam nog niet bestaat (beschermt tegen HMR/dubbele registratie).
-
-### 1.9.4 — Nieuwe planningstatus Concept
-- **Nieuwe status**: `concept` toegevoegd tussen `bezig` en `gereed` (op verzoek testers). Volgorde: Open → Bezig → Concept → Gereed.
-- **Backend**: `VALID_PLANNING_STATUSES` + `PLANNING_STATUS_LABELS` in `api/validate.php`; status-selects (modal + filter) vullen automatisch via app-config.
-- **CSS**: nieuwe `--concept` kleur (paars) in licht/donker thema; `.p-status-concept`, `.p-cell-concept`, `.p-tag-concept`, `.planning-stat-count.concept`.
-- **Overzichten**: dashboard + dashboard-panel tonen Concept-teller; jaaroverzicht worst-status chain + "Per medewerker" tabel (type-detail modal) hebben Concept-kolom.
-- **Tests**: mock config in `tests/planning.test.ts` uitgebreid.
-
-### 1.9.5 — Concept-status: ENUM-migratie fix
-- **Bug**: de `status` kolom van `planning_items` was nog `ENUM('open','bezig','gereed')`. Bij het opslaan van "Concept" valideerde de PHP het wél (validate.php was al uitgebreid), maar MySQL truncate de ongeldige ENUM-waarde naar `''` (lege string) → de kaart toonde "· Paul" zonder status.
-- **Fix**: migratie `020_planning_status_concept.sql` breidt de ENUM uit naar `('open','bezig','concept','gereed')` en herstelt getrunceerde waarden naar `'open'`. `schema.sql` bijgewerkt voor nieuwe installaties.
-- **Data-herstel**: het getroffen item (id 23) is teruggezet naar `concept`.
-
-### 1.9.6 — CI-fixes: phpstan + contract validator
-- **phpstan-bug `api/task-templates.php`**: `array_key_exists($body, $f)` stond omgedraaid (moest `array_key_exists($f, $body)` zijn) — geïntroduceerd in 1.9.2. De PUT-update van taaksjablonen zou op runtime een TypeError geven; CI faalde.
-- **`scripts/validate_api_contract.py`**: leest bestanden nu expliciet als UTF-8, zodat de contract-validatie ook op Windows (cp1252) lokaal draait. Geen CI-impact (Ubuntu default was al UTF-8), maar lokale `npm run validate:api` werkt nu.
-
-### 1.9.7 - Planningstatus "Wacht op klant"
-- **Nieuwe status**: `wacht` toegevoegd na `concept` (op verzoek testers). Volgorde: Open -> Bezig -> Concept -> Wacht op klant -> Gereed.
-- **Backend**: `VALID_PLANNING_STATUSES` + `PLANNING_STATUS_LABELS` (label "Wacht op klant", class `p-status-wacht`) in `api/validate.php`.
-- **ENUM-migratie**: `api/migrations/021_planning_status_wacht.sql` breidt de ENUM uit naar `('open','bezig','concept','wacht','gereed')`; `schema.sql` bijgewerkt voor nieuwe installaties.
-- **CSS**: nieuwe `--wacht` kleur (licht `#319795`, donker `#4fd1c5`); `.p-status-wacht`, `.p-cell-wacht`, `.p-tag-wacht`, `.planning-stat-count.wacht`.
-- **Overzichten**: dashboard + dashboard-panel tonen Wacht-teller; planningoverzicht per type/status en jaaroverzicht worst-status chain + type-detail modal hebben Wacht-kolom.
-- **Tests**: mock config in `tests/planning.test.ts` uitgebreid.
-
-### 1.9.8 - Timeline-groepering in planninglijst
-- **Oorzaak**: de lijstview toonde alle planningitems chronologisch door elkaar zonder onderscheid tussen verlopen, komende weken en later.
-- **Groepering**: `kc-planning-list` groepeert nu op tijdlijn: Verlopen, Deze week, Deze maand, Later. Grenzen relatief aan vandaag (week = +7 dagen, maand = einde kalendermaand).
-- **Weergave**: groepsheader met titel + aantal items (`.p-group-header`, `.p-group-count`) en kleuraccenten per groep; `renderCard` per item binnen de groep; infinite scroll behouden.
-- **Tests**: test met relatieve datums toegevoegd aan `tests/planning.test.ts`.
-
-### 1.9.9 - Bulkgeneratie jaarpakket
-- **Knop "Jaarlijkse generatie"** in de planning-toolbar opent een modal om in een keer het jaarplanningpakket voor alle klanten aan te maken.
-- **Modal**: jaar, klantsoort (person/organization), medewerker (optioneel), per type aan/uit + deadline per type (standaard ingevuld). Wisselen van klantsoort herberekent de standaardset (person: IB + BTW; organization: alle 8 types).
-- **Backend**: `api/planning.php` POST `action=batch_create` -> `batchCreatePlanning()`: valideert jaar/klantsoort/types/deadlines, skipt bestaande items (client_id + type + jaar), draait in een transactie, logt via `logAudit()`. `planningDefaultDeadline()` centraal voor de standaard-deadlines (jaarrekening 31-05, deponering 31-12, ib 01-05, vpb 01-06, btw-kwartalen 30-04/31-07/31-10/31-01).
-- **E2E**: nieuw `e2e/planning-batch.spec.ts` (alleen type 'ib' voor klantsoort person, jaar 2029, eigen cleanup via `page.evaluate` + me.php CSRF-token, skip als er geen klanten zijn).
-- **Test count**: 154 -> 156 Vitest tests.
-
-### 1.9.10 - Bulkgeneratie: toewijzing per klant, voorvertoning en help
-- **Toewijzing per klant**: nieuw `assign`-veld op `batch_create` (`client` / `none` / `all`). Standaard (`client`) krijgt elk item de medewerker van zijn klant via `clients.relation_manager` (voornaam-match op `users.name`, met woordgrens). "Niet toegewezen" (`none`) en "alles aan &eacute;&eacute;n medewerker" (`all` + `user_id`) blijven mogelijk. Zo wordt een jaarpakket van honderden items automatisch verdeeld over de accountmanagers i.p.v. aan &eacute;&eacute;n persoon toegewezen.
-- **Voorvertoning**: nieuw `batch_preview`-actie in `api/planning.php` (zelfde logica, geen schrijfactie). De modal toont live (debounce 250 ms, bij openen en bij elke wijziging) het aantal items, per type en de toewijzing per medewerker - inclusief het aantal reeds bestaande (over te slaan) items.
-- **Help-functie**: "?"-knop naast de modaltitel opent/sluit een uitlegpaneel over toewijzing, standaard-deadlines als "uiterste datum" en het veilig herhaald draaien van de generatie. Nieuw `data-on="toggle-planning-batch-help"` in `app.ts`.
-- **Frontend**: `planning.ts` - `batchAssignFromSelect()`, `refreshBatchPreview()`, `scheduleBatchPreview()`, `renderBatchPreview()`; jaarwijziging herberekent nu ook de standaard-deadlines. CSS: `.modal-head`, `.batch-help-toggle`, `.batch-help`, `.batch-preview`.
-- **E2E**: cleanup in `e2e/planning-batch.spec.ts` hercheckt nu per id (max 3 passes) zodat een sporadisch falende DELETE geen testdata achterlaat.
-
-### 1.9.11 - Rechtsvorm per klant: types in bulkgeneratie kloppend
-- **Probleem**: de bulkgeneratie maakte alle aangevinkte types voor élke klant in de groep aan (bijv. aangifte VPB + deponering ook voor niet-BV's). De voorvertoning toonde daardoor onrealistische aantallen.
-- **Rechtsvorm-veld**: nieuwe kolom `clients.legal_form` (migratie `022_client_legal_form.sql`). Automatisch gevuld op basis van de klantnaam (B.V., N.V., V.O.F., C.V., Maatschap/Mts., Stichting, Vereniging, Coöperatie/U.A.); onherkenbare organisaties blijven leeg en worden handmatig ingesteld via "Bewerken" bij de klant.
-- **Type-regels per rechtsvorm** (`api/legal-form.php`): B.V./N.V. → jaarrekening + deponering + VPB + BTW; eenmanszaak/V.O.F./C.V./maatschap → IB + BTW; stichting/vereniging → alleen jaarrekening; coöperatie → jaarrekening + VPB + BTW. Personen krijgen de aangevinkte types (standaard alleen IB).
-- **Generatie & preview**: organisaties zonder bekende rechtsvorm worden overgeslagen, met een duidelijke teller in preview en resultaat ("N organisaties zonder rechtsvorm overgeslagen"). VPB/deponering ontstaan nu alleen bij BV/NV; IB bij VOF/maatschap/CV.
-- **Sync**: bij Simplicate-import wordt de rechtsvorm meegenomen (bij bestaande klanten alleen als deze nog leeg is, zodat handmatige keuzes niet overschreven worden).
-- **UI**: rechtsvorm-select in de klantmodal (bewerken), badge in de klantenlijst ("rechtsvorm onbekend" als waarschuwing), weergave in klantdetails, en help-tekst van de bulkgeneratie uitgebreid.
-- **OpenAPI**: `legal_form` toegevoegd aan Client-schema en create/update.
-- **Verificatie**: live preview jaar 2028 → 1588 items voor 237 organisaties (182 zonder rechtsvorm overgeslagen); VPB 204 (= 203 B.V. + 1 coöperatie), deponering 203 (alleen B.V.), IB 32 (V.O.F./maatschap/C.V.).
-
-### 1.9.12 - Beheerdersrol blijft behouden bij gebruikers-import
-- `api/import.php` bewaarde bij een herimport de rollen niet: gebruikers werden getruncted en opnieuw ingevoegd met standaardrol 'medewerker', waardoor een handmatig ingestelde beheerder zijn rechten verloor.
-- Nu worden bestaande rollen vóór de TRUNCATE opgeslagen en bij het herimporteren hersteld. Handmatige rolkeuzes (beheerder) overleven dus elke sync; de JSON-rol geldt alleen voor gebruikers die nog niet in de database staan.
-
-### 1.9.13 - Rechtsvorm voor organisaties ingevuld + betere herkenning
-- **Bulk-update** (migratie `023_fill_legal_form_eenmanszaak.sql`): de 182 organisaties zonder rechtsvorm bleken vrijwel allemaal eenmanszaken (handelsnamen zoals "Beautysalon Krissy", "Stucadoorsbedrijf D. Joosten"). Ze zijn nu op `eenmanszaak` gezet (IB + BTW bij bulkgeneratie); `Stg. Santa Fe Events` is gecorrigeerd naar `stichting`.
-- **Resultaat**: 419 organisaties verdeeld als bv 203, eenmanszaak 169, vof 23, maatschap 8, stichting 2, cv 1, cooperatie 1; resterend 12 zonder naam (nog leeg, geen klantnaam in Simplicate).
-- **Herkenning uitgebreid** (`api/legal-form.php`): ook `Stg.` → stichting en `Vng.` → vereniging herkend bij nieuwe/gesynchroniseerde klanten.
-- **Live preview jaar 2028**: 2434 items voor 407 organisaties (12 naamloze overgeslagen) — IB 201, BTW 405, Jaarrekening 206, Deponering 203 (alleen B.V.), VPB 204.
-
-### 1.9.14 - Versie centraal in plaats van hardcoded
-- **Enige bron van waarheid**: nieuwe `api/version.php` definieert `APP_VERSION` (1.9.14).
-- **API**: `api/app-config.php` serveert `version` aan de frontend.
-- **Frontend**: `assets/config.ts` leest `version` en exporteert `APP_VERSION`; de Over-dialog in `index.html` toont de versie dynamisch (was hardcoded "1.9.5" en liep al vanaf 1.9.6 achter).
-- **Geen hardcoded versie meer** in de HTML — bij een release alleen `APP_VERSION` in `api/version.php` verhogen.
-
-### 1.9.15 - UX: ×-sluitknop in modals + toolbar-actieknoppen gegroepeerd
-- **×-knop rechtsboven in elke modal** (behalve login): absolute `.modal-close` in `.modal-content` (CSS) met `data-on="modal-close"` + `data-modal-id`. Centrale afhandeling in `app.ts` via `closeModalById()` — één map voor ×-knop, Escape en klik buiten de modal. Escape sluit nu ook het sjabloon-uploadvenster (was vergeten in de Escape-map).
-- **Toolbar overvol**: actieknoppen (Nieuw item / Jaarlijkse generatie / Export, etc.) zitten nu in een eigen `.toolbar-actions`-groep rechts (margin-left:auto) i.p.v. door elkaar tussen zoekveld en filters — toegepast op Planning, Klanten, Toegang en Modellenbank toolbars.
-
-### 1.9.16 - Healthcheck + foutenlogboek
-- **Status-scherm**: nieuwe `api/health.php` (alleen beheerder) geeft een statusoverzicht — DB bereikbaarheid + versie, migratiestatus (schema vs. beschikbare migraties), `CREDENTIALS_KEY` geldig, `APP_DEBUG`-status, fouten 24u/7d + 10 recente uit `app_log`, actieve sessies, laatste audit-activiteit.
-- **Foutenlogboek**: migratie `024_app_log.sql` voegt `app_log` toe; `api/log.php` krijgt `logAppError()` (INSERT met fallback, daarna altijd `error_log`). Alle API-endpoint-catches en de centrale handlers in `api/apiRequest.php` (JSON/Throwable) loggen nu naar `app_log`.
-- **Frontend**: Status-knop in de header (alleen zichtbaar voor beheerders), Status-modal met statuskaarten, migratiewaarschuwing en recente-fouten-tabel (`assets/health.ts`, `index.html`, `app.ts`, `auth.ts`).
-- **Tests**: `scripts/api-integration.php` uitgebreid met health-sectie (401 anon, 403 medewerker, 200 admin + datashape) → totaal 104 checks.
-
-### 1.9.17 - CLI-migratierunner + deploy-pipeline template
-- **CLI-migratierunner** `scripts/migrate.php`: idempotent, werkt zonder webserver. Opties `--dry-run` (alleen tonen), `--backup` (mysqldump buiten webroot via temp `.cnf`), `--env=<pad>` en `--backup-dir`. Exit-code 0 = niets pending / alles gelukt, 1 = fout. Duidelijke melding bij ontbrekende `db_version` (eerst install.php/schema.sql).
-- **Deploy-pipeline template** `.github/workflows/deploy.yml`: bouwt de frontend, installeert Composer-runtime-deps en maakt een tarball (incl. `vendor/`, exclusief `.env`/tests). Via SSH worden de bestanden geplaatst en draait daarna automatisch `php scripts/migrate.php --backup` op de server. Gekoppeld aan `workflow_dispatch`; secrets `DEPLOY_HOST`/`DEPLOY_USER`/`DEPLOY_PORT`/`DEPLOY_PATH`/`DEPLOY_SSH_KEY` bepalen het target (nog niet geconfigureerd).
-- **Lokaal getest**: v23 → v24 met back-up (exit 0), opnieuw draaien → "up-to-date", lege DB → foutmelding + exit 1.
-- **Documentatie**: README en PLAN aangevuld met deploy-richtlijnen en de keuze SSH-route vs. kantoor-LAN.
-
-### 1.9.18 - Gebruiksstatistieken (usage metrics)
-- **Tracking**: migratie `025_usage_log.sql` voegt `usage_log` toe; `assets/usage.ts` logt elke module- en tabwisseling fire-and-forget naar `POST /api/usage.php` (met 5s-dedupe voor de initiële switchMode→switchTab-cascade en zonder de per-gebruiker rate limit te verbruiken).
-- **API**: `api/usage.php` (POST loggen voor elke ingelogde gebruiker, GET-overzicht alleen beheerders) + gedeelde aggregatie `api/usage-summary.php`; `api/health.php` geeft `usage` (7d) mee.
-- **Status-scherm**: nieuwe kaart "Gebruik" — modulebezoeken, per module en per medewerker.
-- **Opschoning**: `usage_log` opgenomen in `cleanupOldRecords()` (steekproefsgewijs aangeroepen vanuit de POST).
-- **Tests**: unit-test `tests/usage.test.ts` + integratiesectie "Usage metrics" (anon → 403 CSRF, 200 medewerker, 403 medewerker-overzicht, 200 beheerder + datashape).
-- **Bugfix back-ups**: `mysqldump`-back-ups faalden op Windows/MariaDB met "unknown variable 'defaults-extra-file=…'". Nieuwe gedeelde helper `api/mysqldump.php` gebruikt `--defaults-file` als allereerste optie via `proc_open` (geen cmd.exe-quoting) en controleert de exit-code vóór het migreren. `scripts/migrate.php --backup`, `update.php` en `api/backup.php` gebruiken nu alle drie de helper; een mislukte back-up stopt voortaan de migratie (exit 1).
-
-### 1.9.19 - Fouten als opgelost markeren
-- **Probleem**: verholpen fouten bleven tot de opschoning zichtbaar in "Recente fouten" onder Status; er was geen onderscheid tussen openstaande en opgeloste fouten.
-- **Migratie** `026_app_log_resolved.sql`: `app_log` krijgt `resolved_at` + `resolved_by` en een index op `resolved_at`.
-- **API**: nieuw `api/errors.php` (alleen beheerders) — POST `action=resolve|reopen` markeert een foutmelding als opgelost/heropend en legt een audit-entry vast (`error_resolve`/`error_reopen`).
-- **Healthcheck**: `api/health.php` levert `resolved_at`/`resolved_by` mee; de tellers Fouten (24u/7d) tellen alleen nog openstaande fouten.
-- **Status-scherm**: "Recente fouten" toont per regel een Status-badge (Open/Opgelost) en actieknoppen "Markeer opgelost"/"Heropen" voor beheerders; opgeloste regels worden uitgegrijsd en er is een filter (Alle/Openstaand/Opgelost).
-- **Opschoning**: `app_log` opgenomen in `cleanupOldRecords()` (90 dagen bewaartermijn, zoals de rest van het logboek).
-- **Actieve sessies kloppend**: de teller "Actieve sessies" groeide op localhost oneindig — elke inlogbeurt voegde een `active_sessions`-rij toe en de opruimstap werd voor localhost overgeslagen (1279 rijen, waarvan 1278 verlopen). Migratie `027_active_sessions_last_activity.sql` voegt `last_activity` toe; `getSessionUser()` registreert nu per request een hartslag, verlopen sessies (> 8 uur) worden bij inloggen opgeruimd (`pruneStaleUserSessions()`), en de Status-teller telt alleen sessies die binnen 8 uur zijn gezien.
-- **Tests**: integratiesectie "Fouten markeren" — maakt via een ongeldige-JSON-request een `app_log`-regel aan, markeert als opgelost (200 admin, status-badge zichtbaar), heropent, en controleert 403/401 voor niet-beheerders.
-
-### 1.9.20 - Dubbele deadline-melding + E2E voor Status
-- **Probleem**: "1 taak verlopen!" verscheen twee keer bij inloggen. `checkDeadlines()` toont de melding bij login én de SSE-verbinding stuurt direct daarna dezelfde notificatie (de server deed de eerste deadline-check op `$lastDeadlineCheck = 0` direct bij verbinden).
-- **Oplossing**: `showNotice()` de-dupliceert identieke toasts — een bestaande toast met dezelfde boodschap wordt vervangen (en de timer gereset) i.p.v. er een tweede naast te zetten. Dit dekt ook andere broncombinaties af.
-- **504 in F12**: dev-only artefact van de Vite-proxy ("Outdated Request" tijdens dependency-optimalisatie); treedt niet op in productie (dist).
-- **Tests**: nieuwe E2E-suite `e2e/status.spec.ts` (4 tests) — Status-modal-inhoud, actieve-sessies-teller ≥ 1 na login, modulebezoeken stijgen na tab-wissel, en fouten opgelost-markeren/filteren/heropenen via de UI (seed via ongeldige JSON, id via health-API opgezocht). Aangevuld met unit-tests voor de toast-de-duplicatie.
-
-### 1.9.21 - Request-logging met timing in de healthcheck
-- **Migratie** `028_request_log.sql` voegt `request_log` toe: elke API-request wordt vastgelegd met `user_id`, `method`, `endpoint`, HTTP-status en duur.
-- **Logging**: `api/apiRequest.php` registreert een shutdown-handler (`logRequestTiming()`) die direct na `require` start — zo worden ook vroegtijdige exits (rate limit, CSRF, ongeldige JSON) vastgelegd; een ontbrekende tabel breekt de response niet. `request_log` is opgenomen in `cleanupOldRecords()` (90 dagen).
-- **Healthcheck**: gedeelde aggregatie `api/request-summary.php`; `api/health.php` levert `requests` mee — totaal 24u, gemiddelde/max duur, per-endpoint (count/gem/max) en de 5 traagste verzoeken.
-- **Status-scherm**: nieuwe metriek "API-verzoeken (24u)" en de kaart "Verzoeken (1d)" met response-tijden per endpoint en de traagste verzoeken.
-- **Tests**: integratiesectie uitgebreid met request-shape-checks; E2E-status-spec controleert de nieuwe metriek én de kaart op data.
-
-### 1.10.0 - MFA (2FA/TOTP) voor beheerdersaccounts
-- **Migratie** `029_mfa.sql`: `users` krijgt `totp_secret` + `totp_enabled`.
-- **TOTP-engine** `api/totp.php`: `totpGenerateSecret()`, `totpCurrentCode()`, `totpVerify()` (SHA1, 6 cijfers, 30s-venster met ±1 tolerantie), `totpUri()` (issuer "Fisc-Account").
-- **Login-flow** `api/login.php`: beheerders met 2FA aan krijgen `mfaRequired` + `mfaToken`; stap 2 valideert de code en start pas daarna de sessie. Nieuwe beheerders zonder 2FA kunnen eenmalig enrol (stap 1 → secret, stap 2 → activeren) tijdens het eerste inloggen.
-- **Self-service** `api/mfa.php` (alleen beheerder): GET status, POST `generate`/`enable`/`disable` — altijd met geldige TOTP-code voor mutaties, audit-logging via `logAudit()`.
-- **Frontend**: `assets/mfa.ts` — instellingen-modal met status, QR-code (qrcode), handmatige sleutel, in-/uitschakelen; `assets/auth.ts` — MFA-stap in het loginmodal.
-- **E2E**: `e2e/totp.ts` (TOTP-generator voor tests), `e2e/login.spec.ts` uitgebreid met MFA-login en enroll-flow (unieke testbeheerders + cleanup).
-- **Bugs opgelost in deze fase**: CSP blokkeerde de inline `onsubmit="return false"` (index.html) — form-submit wordt nu via `e.preventDefault()` in de click-delegatie van `assets/app.ts` onderschept; de frontend las `data.enabled` i.p.v. de geneste `data`-wrapper van `ok()` → de instellingen-modal toonde "niet ingeschakeld" ondanks `totp_enabled=1`.
-- **Tests**: 169 Vitest-tests + 57 Playwright-e2e-tests groen.
+### 1.10.4 - Back-up-alerting + periodieke restore-test
+- **Nieuw** `api/backup-status.php`: leest alleen het bestandssysteem (geen DB) en rapporteert `exists`/`latest`/`latest_age_hours`/`size` van het nieuwste `kantoor_dashboard_*`-bestand plus het resultaat van de laatste restore-test (`restore-test.json`). Back-upmap configureerbaar via `BACKUP_DIR`, standaard buiten de webroot (`dirname(__DIR__, 3)/backups`, zelfde locatie als `backup.ps1`/`migrate.php`).
+- **API** `api/health.php`: nieuw `backup`-object met ook `last_failed`/`last_failed_at` (laatste mislukte poging uit `app_log`, context `backup`).
+- **Alerting** `api/health-alerts.php`: nieuwe drempels — kritiek `no_backup` (geen bestand aanwezig); waarschuwing `stale_backup` (≥ 48 uur oud), `backup_failed` (laatste poging mislukt), `restore_test_failed` / `restore_test_stale` / `restore_test_missing` (periodieke herstelcontrole).
+- **Consistentie** `api/backup.php`: gebruikt nu `backupDir()` (back-ups buiten de webroot) i.p.v. een map in de projectroot.
+- **Restore-test** `scripts/test_restore.ps1`: `-Schedule` registreert een wekelijkse Task Scheduler-taak (zondag 06:00, `KantoorDashboard_RestoreTest`), `-BackupDir` overschrijft de map, en de uitkomst wordt als `restore-test.json` in de back-upmap vastgelegd (zichtbaar in het Status-scherm). Falen → exit 1.
+- **Frontend** `assets/health.ts`: nieuwe "Back-ups"-kaart in het Status-scherm (status, laatste back-up + leeftijd + grootte, laatste mislukte poging, restore-test met badge).
+- **Tests**:
+  - Nieuw `scripts/test_backup_status.php`: unit-tests voor mapscanning, nieuwste-bestand-selectie, leeftijd/grootte en `restore-test.json`-parsing (16 checks)
+  - `scripts/test_health_alerts.php` uitgebreid met de 7 back-upalerts (14 → 21 checks)
+  - `scripts/api-integration.php` + `api-integration-setup.php`: CI legt een dummy-back-up aan (temp-map via `BACKUP_DIR`) en controleert het `backup`-object en het uitblijven van `no_backup`
+  - `e2e/status.spec.ts`: nieuwe test voor de Back-ups-kaart (5 → 6 tests)
 
 ### 1.10.3 - Agenda-export (.ics) van planning-deadlines
 - **Nieuw** `assets/ics.ts`: pure RFC 5545-bouwer zonder imports — `buildIcs()` (all-day events via `DTSTART;VALUE=DATE`, stabiele UID `planning-{id}@fisc-account.nl`, CRLF-regels, UTF-8), `escapeIcsText()` (backslash/`;`/`, `/newlines) en `icsStatusFor()` (open/bezig → CONFIRMED, concept/wacht → TENTATIVE, gereed → CANCELLED).
@@ -470,26 +274,231 @@ Alle frontend JS omgezet naar ES modules (`export`/`import`):
   - Taakopmerkingen (`assets/components/task-modal.ts`): datum+tijd nu dd-mm-jjjj uu:mm
 - **Tests**: unit-tests voor `formatDateTimeNL()` toegevoegd (172 Vitest-tests totaal).
 
-### 1.10.5 - Productieserver-harden
-- **Transportbeveiliging** `api/health-alerts.php`: nieuwe waarschuwing `https_disabled` — verkeer over onversleuteld HTTP (buiten loopback) wordt gemeld, zodat TLS-gebrek zichtbaar is in het Status-scherm; `proxy_untrusted` meldt forwarded-headers (X-Forwarded-For/X-Real-IP) waarvan het bron-IP niet in `TRUSTED_PROXY_IPS` staat.
-- **Omgevingsdetectie** `api/health.php`: nieuwe velden `https` (via `isSecureRequest()`, incl. `X-Forwarded-Proto` achter reverse proxy), `loopback`, `proxy_headers` en `proxy_trusted` — de input voor bovenstaande alerts.
-- **Secure-cookie + HSTS achter reverse proxy** `api/auth.php` + `api/config.php` + `api/apiRequest.php`: nieuwe helper `isSecureRequest()`; de session-cookie wordt nu ook `secure` als een reverse proxy TLS termineert (voorheen alleen bij `$_SERVER['HTTPS']`) en ook de HSTS-header wordt dan verzonden.
-- **CLI-hardening-checklist** nieuw `scripts/security-check.php`: controleert PHP ≥ 8.2, `APP_DEBUG` uit, geldige `CREDENTIALS_KEY` (64 hex), `DB_PASS`, `install.php` geblokkeerd/hernieuwd, bescherming van `.env/.bak/.sql/.log` (`.htaccess` en/of `web.config`), back-upmap buiten de webroot, session-cookie-flags en toont `TRUSTED_PROXY_IPS`; exit-code 0 = alles ok, 1 = minimaal één controle gefaald.
-- **Tests**:
-  - `scripts/test_health_alerts.php` uitgebreid met de 2 transport-alerts (21 → 27 checks)
-  - Nieuw `scripts/test_security_check.php`: unit-tests voor de checklist (17 checks, incl. negatieve gevallen via temp-mappen)
-  - `scripts/api-integration.php` uitgebreid met 5 health-asserts (transportvelden + geen `https_disabled`-alert op loopback-CI) → totaal 172 checks
-  - `assets/health.ts`: `HealthData`-interface uitgebreid met de transportvelden (de alerts zelf renderen al generiek)
+### 1.10.0 - MFA (2FA/TOTP) voor beheerdersaccounts
+- **Migratie** `029_mfa.sql`: `users` krijgt `totp_secret` + `totp_enabled`.
+- **TOTP-engine** `api/totp.php`: `totpGenerateSecret()`, `totpCurrentCode()`, `totpVerify()` (SHA1, 6 cijfers, 30s-venster met ±1 tolerantie), `totpUri()` (issuer "Fisc-Account").
+- **Login-flow** `api/login.php`: beheerders met 2FA aan krijgen `mfaRequired` + `mfaToken`; stap 2 valideert de code en start pas daarna de sessie. Nieuwe beheerders zonder 2FA kunnen eenmalig enrol (stap 1 → secret, stap 2 → activeren) tijdens het eerste inloggen.
+- **Self-service** `api/mfa.php` (alleen beheerder): GET status, POST `generate`/`enable`/`disable` — altijd met geldige TOTP-code voor mutaties, audit-logging via `logAudit()`.
+- **Frontend**: `assets/mfa.ts` — instellingen-modal met status, QR-code (qrcode), handmatige sleutel, in-/uitschakelen; `assets/auth.ts` — MFA-stap in het loginmodal.
+- **E2E**: `e2e/totp.ts` (TOTP-generator voor tests), `e2e/login.spec.ts` uitgebreid met MFA-login en enroll-flow (unieke testbeheerders + cleanup).
+- **Bugs opgelost in deze fase**: CSP blokkeerde de inline `onsubmit="return false"` (index.html) — form-submit wordt nu via `e.preventDefault()` in de click-delegatie van `assets/app.ts` onderschept; de frontend las `data.enabled` i.p.v. de geneste `data`-wrapper van `ok()` → de instellingen-modal toonde "niet ingeschakeld" ondanks `totp_enabled=1`.
+- **Tests**: 169 Vitest-tests + 57 Playwright-e2e-tests groen.
 
-### 1.10.4 - Back-up-alerting + periodieke restore-test
-- **Nieuw** `api/backup-status.php`: leest alleen het bestandssysteem (geen DB) en rapporteert `exists`/`latest`/`latest_age_hours`/`size` van het nieuwste `kantoor_dashboard_*`-bestand plus het resultaat van de laatste restore-test (`restore-test.json`). Back-upmap configureerbaar via `BACKUP_DIR`, standaard buiten de webroot (`dirname(__DIR__, 3)/backups`, zelfde locatie als `backup.ps1`/`migrate.php`).
-- **API** `api/health.php`: nieuw `backup`-object met ook `last_failed`/`last_failed_at` (laatste mislukte poging uit `app_log`, context `backup`).
-- **Alerting** `api/health-alerts.php`: nieuwe drempels — kritiek `no_backup` (geen bestand aanwezig); waarschuwing `stale_backup` (≥ 48 uur oud), `backup_failed` (laatste poging mislukt), `restore_test_failed` / `restore_test_stale` / `restore_test_missing` (periodieke herstelcontrole).
-- **Consistentie** `api/backup.php`: gebruikt nu `backupDir()` (back-ups buiten de webroot) i.p.v. een map in de projectroot.
-- **Restore-test** `scripts/test_restore.ps1`: `-Schedule` registreert een wekelijkse Task Scheduler-taak (zondag 06:00, `KantoorDashboard_RestoreTest`), `-BackupDir` overschrijft de map, en de uitkomst wordt als `restore-test.json` in de back-upmap vastgelegd (zichtbaar in het Status-scherm). Falen → exit 1.
-- **Frontend** `assets/health.ts`: nieuwe "Back-ups"-kaart in het Status-scherm (status, laatste back-up + leeftijd + grootte, laatste mislukte poging, restore-test met badge).
-- **Tests**:
-  - Nieuw `scripts/test_backup_status.php`: unit-tests voor mapscanning, nieuwste-bestand-selectie, leeftijd/grootte en `restore-test.json`-parsing (16 checks)
-  - `scripts/test_health_alerts.php` uitgebreid met de 7 back-upalerts (14 → 21 checks)
-  - `scripts/api-integration.php` + `api-integration-setup.php`: CI legt een dummy-back-up aan (temp-map via `BACKUP_DIR`) en controleert het `backup`-object en het uitblijven van `no_backup`
-  - `e2e/status.spec.ts`: nieuwe test voor de Back-ups-kaart (5 → 6 tests)
+### 1.9.21 - Request-logging met timing in de healthcheck
+- **Migratie** `028_request_log.sql` voegt `request_log` toe: elke API-request wordt vastgelegd met `user_id`, `method`, `endpoint`, HTTP-status en duur.
+- **Logging**: `api/apiRequest.php` registreert een shutdown-handler (`logRequestTiming()`) die direct na `require` start — zo worden ook vroegtijdige exits (rate limit, CSRF, ongeldige JSON) vastgelegd; een ontbrekende tabel breekt de response niet. `request_log` is opgenomen in `cleanupOldRecords()` (90 dagen).
+- **Healthcheck**: gedeelde aggregatie `api/request-summary.php`; `api/health.php` levert `requests` mee — totaal 24u, gemiddelde/max duur, per-endpoint (count/gem/max) en de 5 traagste verzoeken.
+- **Status-scherm**: nieuwe metriek "API-verzoeken (24u)" en de kaart "Verzoeken (1d)" met response-tijden per endpoint en de traagste verzoeken.
+- **Tests**: integratiesectie uitgebreid met request-shape-checks; E2E-status-spec controleert de nieuwe metriek én de kaart op data.
+
+### 1.9.20 - Dubbele deadline-melding + E2E voor Status
+- **Probleem**: "1 taak verlopen!" verscheen twee keer bij inloggen. `checkDeadlines()` toont de melding bij login én de SSE-verbinding stuurt direct daarna dezelfde notificatie (de server deed de eerste deadline-check op `$lastDeadlineCheck = 0` direct bij verbinden).
+- **Oplossing**: `showNotice()` de-dupliceert identieke toasts — een bestaande toast met dezelfde boodschap wordt vervangen (en de timer gereset) i.p.v. er een tweede naast te zetten. Dit dekt ook andere broncombinaties af.
+- **504 in F12**: dev-only artefact van de Vite-proxy ("Outdated Request" tijdens dependency-optimalisatie); treedt niet op in productie (dist).
+- **Tests**: nieuwe E2E-suite `e2e/status.spec.ts` (4 tests) — Status-modal-inhoud, actieve-sessies-teller ≥ 1 na login, modulebezoeken stijgen na tab-wissel, en fouten opgelost-markeren/filteren/heropenen via de UI (seed via ongeldige JSON, id via health-API opgezocht). Aangevuld met unit-tests voor de toast-de-duplicatie.
+
+### 1.9.19 - Fouten als opgelost markeren
+- **Probleem**: verholpen fouten bleven tot de opschoning zichtbaar in "Recente fouten" onder Status; er was geen onderscheid tussen openstaande en opgeloste fouten.
+- **Migratie** `026_app_log_resolved.sql`: `app_log` krijgt `resolved_at` + `resolved_by` en een index op `resolved_at`.
+- **API**: nieuw `api/errors.php` (alleen beheerders) — POST `action=resolve|reopen` markeert een foutmelding als opgelost/heropend en legt een audit-entry vast (`error_resolve`/`error_reopen`).
+- **Healthcheck**: `api/health.php` levert `resolved_at`/`resolved_by` mee; de tellers Fouten (24u/7d) tellen alleen nog openstaande fouten.
+- **Status-scherm**: "Recente fouten" toont per regel een Status-badge (Open/Opgelost) en actieknoppen "Markeer opgelost"/"Heropen" voor beheerders; opgeloste regels worden uitgegrijsd en er is een filter (Alle/Openstaand/Opgelost).
+- **Opschoning**: `app_log` opgenomen in `cleanupOldRecords()` (90 dagen bewaartermijn, zoals de rest van het logboek).
+- **Actieve sessies kloppend**: de teller "Actieve sessies" groeide op localhost oneindig — elke inlogbeurt voegde een `active_sessions`-rij toe en de opruimstap werd voor localhost overgeslagen (1279 rijen, waarvan 1278 verlopen). Migratie `027_active_sessions_last_activity.sql` voegt `last_activity` toe; `getSessionUser()` registreert nu per request een hartslag, verlopen sessies (> 8 uur) worden bij inloggen opgeruimd (`pruneStaleUserSessions()`), en de Status-teller telt alleen sessies die binnen 8 uur zijn gezien.
+- **Tests**: integratiesectie "Fouten markeren" — maakt via een ongeldige-JSON-request een `app_log`-regel aan, markeert als opgelost (200 admin, status-badge zichtbaar), heropent, en controleert 403/401 voor niet-beheerders.
+
+### 1.9.18 - Gebruiksstatistieken (usage metrics)
+- **Tracking**: migratie `025_usage_log.sql` voegt `usage_log` toe; `assets/usage.ts` logt elke module- en tabwisseling fire-and-forget naar `POST /api/usage.php` (met 5s-dedupe voor de initiële switchMode→switchTab-cascade en zonder de per-gebruiker rate limit te verbruiken).
+- **API**: `api/usage.php` (POST loggen voor elke ingelogde gebruiker, GET-overzicht alleen beheerders) + gedeelde aggregatie `api/usage-summary.php`; `api/health.php` geeft `usage` (7d) mee.
+- **Status-scherm**: nieuwe kaart "Gebruik" — modulebezoeken, per module en per medewerker.
+- **Opschoning**: `usage_log` opgenomen in `cleanupOldRecords()` (steekproefsgewijs aangeroepen vanuit de POST).
+- **Tests**: unit-test `tests/usage.test.ts` + integratiesectie "Usage metrics" (anon → 403 CSRF, 200 medewerker, 403 medewerker-overzicht, 200 beheerder + datashape).
+- **Bugfix back-ups**: `mysqldump`-back-ups faalden op Windows/MariaDB met "unknown variable 'defaults-extra-file=…'". Nieuwe gedeelde helper `api/mysqldump.php` gebruikt `--defaults-file` als allereerste optie via `proc_open` (geen cmd.exe-quoting) en controleert de exit-code vóór het migreren. `scripts/migrate.php --backup`, `update.php` en `api/backup.php` gebruiken nu alle drie de helper; een mislukte back-up stopt voortaan de migratie (exit 1).
+
+### 1.9.17 - CLI-migratierunner + deploy-pipeline template
+- **CLI-migratierunner** `scripts/migrate.php`: idempotent, werkt zonder webserver. Opties `--dry-run` (alleen tonen), `--backup` (mysqldump buiten webroot via temp `.cnf`), `--env=<pad>` en `--backup-dir`. Exit-code 0 = niets pending / alles gelukt, 1 = fout. Duidelijke melding bij ontbrekende `db_version` (eerst install.php/schema.sql).
+- **Deploy-pipeline template** `.github/workflows/deploy.yml`: bouwt de frontend, installeert Composer-runtime-deps en maakt een tarball (incl. `vendor/`, exclusief `.env`/tests). Via SSH worden de bestanden geplaatst en draait daarna automatisch `php scripts/migrate.php --backup` op de server. Gekoppeld aan `workflow_dispatch`; secrets `DEPLOY_HOST`/`DEPLOY_USER`/`DEPLOY_PORT`/`DEPLOY_PATH`/`DEPLOY_SSH_KEY` bepalen het target (nog niet geconfigureerd).
+- **Lokaal getest**: v23 → v24 met back-up (exit 0), opnieuw draaien → "up-to-date", lege DB → foutmelding + exit 1.
+- **Documentatie**: README en PLAN aangevuld met deploy-richtlijnen en de keuze SSH-route vs. kantoor-LAN.
+
+### 1.9.16 - Healthcheck + foutenlogboek
+- **Status-scherm**: nieuwe `api/health.php` (alleen beheerder) geeft een statusoverzicht — DB bereikbaarheid + versie, migratiestatus (schema vs. beschikbare migraties), `CREDENTIALS_KEY` geldig, `APP_DEBUG`-status, fouten 24u/7d + 10 recente uit `app_log`, actieve sessies, laatste audit-activiteit.
+- **Foutenlogboek**: migratie `024_app_log.sql` voegt `app_log` toe; `api/log.php` krijgt `logAppError()` (INSERT met fallback, daarna altijd `error_log`). Alle API-endpoint-catches en de centrale handlers in `api/apiRequest.php` (JSON/Throwable) loggen nu naar `app_log`.
+- **Frontend**: Status-knop in de header (alleen zichtbaar voor beheerders), Status-modal met statuskaarten, migratiewaarschuwing en recente-fouten-tabel (`assets/health.ts`, `index.html`, `app.ts`, `auth.ts`).
+- **Tests**: `scripts/api-integration.php` uitgebreid met health-sectie (401 anon, 403 medewerker, 200 admin + datashape) → totaal 104 checks.
+
+### 1.9.15 - UX: ×-sluitknop in modals + toolbar-actieknoppen gegroepeerd
+- **×-knop rechtsboven in elke modal** (behalve login): absolute `.modal-close` in `.modal-content` (CSS) met `data-on="modal-close"` + `data-modal-id`. Centrale afhandeling in `app.ts` via `closeModalById()` — één map voor ×-knop, Escape en klik buiten de modal. Escape sluit nu ook het sjabloon-uploadvenster (was vergeten in de Escape-map).
+- **Toolbar overvol**: actieknoppen (Nieuw item / Jaarlijkse generatie / Export, etc.) zitten nu in een eigen `.toolbar-actions`-groep rechts (margin-left:auto) i.p.v. door elkaar tussen zoekveld en filters — toegepast op Planning, Klanten, Toegang en Modellenbank toolbars.
+
+### 1.9.14 - Versie centraal in plaats van hardcoded
+- **Enige bron van waarheid**: nieuwe `api/version.php` definieert `APP_VERSION` (1.9.14).
+- **API**: `api/app-config.php` serveert `version` aan de frontend.
+- **Frontend**: `assets/config.ts` leest `version` en exporteert `APP_VERSION`; de Over-dialog in `index.html` toont de versie dynamisch (was hardcoded "1.9.5" en liep al vanaf 1.9.6 achter).
+- **Geen hardcoded versie meer** in de HTML — bij een release alleen `APP_VERSION` in `api/version.php` verhogen.
+
+### 1.9.13 - Rechtsvorm voor organisaties ingevuld + betere herkenning
+- **Bulk-update** (migratie `023_fill_legal_form_eenmanszaak.sql`): de 182 organisaties zonder rechtsvorm bleken vrijwel allemaal eenmanszaken (handelsnamen zoals "Beautysalon Krissy", "Stucadoorsbedrijf D. Joosten"). Ze zijn nu op `eenmanszaak` gezet (IB + BTW bij bulkgeneratie); `Stg. Santa Fe Events` is gecorrigeerd naar `stichting`.
+- **Resultaat**: 419 organisaties verdeeld als bv 203, eenmanszaak 169, vof 23, maatschap 8, stichting 2, cv 1, cooperatie 1; resterend 12 zonder naam (nog leeg, geen klantnaam in Simplicate).
+- **Herkenning uitgebreid** (`api/legal-form.php`): ook `Stg.` → stichting en `Vng.` → vereniging herkend bij nieuwe/gesynchroniseerde klanten.
+- **Live preview jaar 2028**: 2434 items voor 407 organisaties (12 naamloze overgeslagen) — IB 201, BTW 405, Jaarrekening 206, Deponering 203 (alleen B.V.), VPB 204.
+
+### 1.9.12 - Beheerdersrol blijft behouden bij gebruikers-import
+- `api/import.php` bewaarde bij een herimport de rollen niet: gebruikers werden getruncted en opnieuw ingevoegd met standaardrol 'medewerker', waardoor een handmatig ingestelde beheerder zijn rechten verloor.
+- Nu worden bestaande rollen vóór de TRUNCATE opgeslagen en bij het herimporteren hersteld. Handmatige rolkeuzes (beheerder) overleven dus elke sync; de JSON-rol geldt alleen voor gebruikers die nog niet in de database staan.
+
+### 1.9.11 - Rechtsvorm per klant: types in bulkgeneratie kloppend
+- **Probleem**: de bulkgeneratie maakte alle aangevinkte types voor élke klant in de groep aan (bijv. aangifte VPB + deponering ook voor niet-BV's). De voorvertoning toonde daardoor onrealistische aantallen.
+- **Rechtsvorm-veld**: nieuwe kolom `clients.legal_form` (migratie `022_client_legal_form.sql`). Automatisch gevuld op basis van de klantnaam (B.V., N.V., V.O.F., C.V., Maatschap/Mts., Stichting, Vereniging, Coöperatie/U.A.); onherkenbare organisaties blijven leeg en worden handmatig ingesteld via "Bewerken" bij de klant.
+- **Type-regels per rechtsvorm** (`api/legal-form.php`): B.V./N.V. → jaarrekening + deponering + VPB + BTW; eenmanszaak/V.O.F./C.V./maatschap → IB + BTW; stichting/vereniging → alleen jaarrekening; coöperatie → jaarrekening + VPB + BTW. Personen krijgen de aangevinkte types (standaard alleen IB).
+- **Generatie & preview**: organisaties zonder bekende rechtsvorm worden overgeslagen, met een duidelijke teller in preview en resultaat ("N organisaties zonder rechtsvorm overgeslagen"). VPB/deponering ontstaan nu alleen bij BV/NV; IB bij VOF/maatschap/CV.
+- **Sync**: bij Simplicate-import wordt de rechtsvorm meegenomen (bij bestaande klanten alleen als deze nog leeg is, zodat handmatige keuzes niet overschreven worden).
+- **UI**: rechtsvorm-select in de klantmodal (bewerken), badge in de klantenlijst ("rechtsvorm onbekend" als waarschuwing), weergave in klantdetails, en help-tekst van de bulkgeneratie uitgebreid.
+- **OpenAPI**: `legal_form` toegevoegd aan Client-schema en create/update.
+- **Verificatie**: live preview jaar 2028 → 1588 items voor 237 organisaties (182 zonder rechtsvorm overgeslagen); VPB 204 (= 203 B.V. + 1 coöperatie), deponering 203 (alleen B.V.), IB 32 (V.O.F./maatschap/C.V.).
+
+### 1.9.10 - Bulkgeneratie: toewijzing per klant, voorvertoning en help
+- **Toewijzing per klant**: nieuw `assign`-veld op `batch_create` (`client` / `none` / `all`). Standaard (`client`) krijgt elk item de medewerker van zijn klant via `clients.relation_manager` (voornaam-match op `users.name`, met woordgrens). "Niet toegewezen" (`none`) en "alles aan &eacute;&eacute;n medewerker" (`all` + `user_id`) blijven mogelijk. Zo wordt een jaarpakket van honderden items automatisch verdeeld over de accountmanagers i.p.v. aan &eacute;&eacute;n persoon toegewezen.
+- **Voorvertoning**: nieuw `batch_preview`-actie in `api/planning.php` (zelfde logica, geen schrijfactie). De modal toont live (debounce 250 ms, bij openen en bij elke wijziging) het aantal items, per type en de toewijzing per medewerker - inclusief het aantal reeds bestaande (over te slaan) items.
+- **Help-functie**: "?"-knop naast de modaltitel opent/sluit een uitlegpaneel over toewijzing, standaard-deadlines als "uiterste datum" en het veilig herhaald draaien van de generatie. Nieuw `data-on="toggle-planning-batch-help"` in `app.ts`.
+- **Frontend**: `planning.ts` - `batchAssignFromSelect()`, `refreshBatchPreview()`, `scheduleBatchPreview()`, `renderBatchPreview()`; jaarwijziging herberekent nu ook de standaard-deadlines. CSS: `.modal-head`, `.batch-help-toggle`, `.batch-help`, `.batch-preview`.
+- **E2E**: cleanup in `e2e/planning-batch.spec.ts` hercheckt nu per id (max 3 passes) zodat een sporadisch falende DELETE geen testdata achterlaat.
+
+### 1.9.9 - Bulkgeneratie jaarpakket
+- **Knop "Jaarlijkse generatie"** in de planning-toolbar opent een modal om in een keer het jaarplanningpakket voor alle klanten aan te maken.
+- **Modal**: jaar, klantsoort (person/organization), medewerker (optioneel), per type aan/uit + deadline per type (standaard ingevuld). Wisselen van klantsoort herberekent de standaardset (person: IB + BTW; organization: alle 8 types).
+- **Backend**: `api/planning.php` POST `action=batch_create` -> `batchCreatePlanning()`: valideert jaar/klantsoort/types/deadlines, skipt bestaande items (client_id + type + jaar), draait in een transactie, logt via `logAudit()`. `planningDefaultDeadline()` centraal voor de standaard-deadlines (jaarrekening 31-05, deponering 31-12, ib 01-05, vpb 01-06, btw-kwartalen 30-04/31-07/31-10/31-01).
+- **E2E**: nieuw `e2e/planning-batch.spec.ts` (alleen type 'ib' voor klantsoort person, jaar 2029, eigen cleanup via `page.evaluate` + me.php CSRF-token, skip als er geen klanten zijn).
+- **Test count**: 154 -> 156 Vitest tests.
+
+### 1.9.8 - Timeline-groepering in planninglijst
+- **Oorzaak**: de lijstview toonde alle planningitems chronologisch door elkaar zonder onderscheid tussen verlopen, komende weken en later.
+- **Groepering**: `kc-planning-list` groepeert nu op tijdlijn: Verlopen, Deze week, Deze maand, Later. Grenzen relatief aan vandaag (week = +7 dagen, maand = einde kalendermaand).
+- **Weergave**: groepsheader met titel + aantal items (`.p-group-header`, `.p-group-count`) en kleuraccenten per groep; `renderCard` per item binnen de groep; infinite scroll behouden.
+- **Tests**: test met relatieve datums toegevoegd aan `tests/planning.test.ts`.
+
+### 1.9.7 - Planningstatus "Wacht op klant"
+- **Nieuwe status**: `wacht` toegevoegd na `concept` (op verzoek testers). Volgorde: Open -> Bezig -> Concept -> Wacht op klant -> Gereed.
+- **Backend**: `VALID_PLANNING_STATUSES` + `PLANNING_STATUS_LABELS` (label "Wacht op klant", class `p-status-wacht`) in `api/validate.php`.
+- **ENUM-migratie**: `api/migrations/021_planning_status_wacht.sql` breidt de ENUM uit naar `('open','bezig','concept','wacht','gereed')`; `schema.sql` bijgewerkt voor nieuwe installaties.
+- **CSS**: nieuwe `--wacht` kleur (licht `#319795`, donker `#4fd1c5`); `.p-status-wacht`, `.p-cell-wacht`, `.p-tag-wacht`, `.planning-stat-count.wacht`.
+- **Overzichten**: dashboard + dashboard-panel tonen Wacht-teller; planningoverzicht per type/status en jaaroverzicht worst-status chain + type-detail modal hebben Wacht-kolom.
+- **Tests**: mock config in `tests/planning.test.ts` uitgebreid.
+
+### 1.9.6 — CI-fixes: phpstan + contract validator
+- **phpstan-bug `api/task-templates.php`**: `array_key_exists($body, $f)` stond omgedraaid (moest `array_key_exists($f, $body)` zijn) — geïntroduceerd in 1.9.2. De PUT-update van taaksjablonen zou op runtime een TypeError geven; CI faalde.
+- **`scripts/validate_api_contract.py`**: leest bestanden nu expliciet als UTF-8, zodat de contract-validatie ook op Windows (cp1252) lokaal draait. Geen CI-impact (Ubuntu default was al UTF-8), maar lokale `npm run validate:api` werkt nu.
+
+### 1.9.5 — Concept-status: ENUM-migratie fix
+- **Bug**: de `status` kolom van `planning_items` was nog `ENUM('open','bezig','gereed')`. Bij het opslaan van "Concept" valideerde de PHP het wél (validate.php was al uitgebreid), maar MySQL truncate de ongeldige ENUM-waarde naar `''` (lege string) → de kaart toonde "· Paul" zonder status.
+- **Fix**: migratie `020_planning_status_concept.sql` breidt de ENUM uit naar `('open','bezig','concept','gereed')` en herstelt getrunceerde waarden naar `'open'`. `schema.sql` bijgewerkt voor nieuwe installaties.
+- **Data-herstel**: het getroffen item (id 23) is teruggezet naar `concept`.
+
+### 1.9.4 — Nieuwe planningstatus Concept
+- **Nieuwe status**: `concept` toegevoegd tussen `bezig` en `gereed` (op verzoek testers). Volgorde: Open → Bezig → Concept → Gereed.
+- **Backend**: `VALID_PLANNING_STATUSES` + `PLANNING_STATUS_LABELS` in `api/validate.php`; status-selects (modal + filter) vullen automatisch via app-config.
+- **CSS**: nieuwe `--concept` kleur (paars) in licht/donker thema; `.p-status-concept`, `.p-cell-concept`, `.p-tag-concept`, `.planning-stat-count.concept`.
+- **Overzichten**: dashboard + dashboard-panel tonen Concept-teller; jaaroverzicht worst-status chain + "Per medewerker" tabel (type-detail modal) hebben Concept-kolom.
+- **Tests**: mock config in `tests/planning.test.ts` uitgebreid.
+
+### 1.9.3 — Scroll-fix Klanten- en Planning-tab
+- **Oorzaak**: `switchTab()` en `switchMode()` zetten `style.display='block'`, wat de CSS `.view{display:flex}` overschreef. Zonder flex-column kreeg `.view-scroll` (flex:1) geen begrensde hoogte en groeide mee met de inhoud → geen scroll.
+- **Fix**: alle views tonen nu als `display:flex` (6 locaties in `assets/app.ts`).
+- **Ondersteuning**: `kc-clients-list` en `kc-planning-list` staan nu expliciet op `display:block` (custom elements zijn standaard inline); `.view-scroll > *` ook. `flex-basis:0%` + `min-height:0` geeft een definite hoogte.
+- **Structuur**: toolbar, birthday-banner en "Recent bekeken" blijven vast; alleen de kaarten scrollen via `.view-scroll` (overflow-y:auto).
+- **customElements guards**: alle 13 Lit components registreren zich alleen als de naam nog niet bestaat (beschermt tegen HMR/dubbele registratie).
+
+### 1.9.2 — Data-integriteit, beveiliging en Modellenbank
+- **E2E test dataverlies opgelost**: oorzaak was `cards.first()` in CRUD tests die echte data verwijderde. Nu alle tests eigen `E2E-` prefixede data aanmaken + `afterEach` cleanup via API.
+- **Binary logging aangezet**: MySQL `log-bin=mysql-bin`, `binlog_format=ROW`, `expire_logs_days=30` in `C:\xampp\mysql\bin\my.ini`.
+- **#3 User ID in audit_log**: migratie 017, `logAudit()` met optionele `userId` parameter, 27 call sites in 13 bestanden bijgewerkt, audit endpoint JOIN met users tabel, frontend "Gebruiker" kolom.
+- **#2 Taakopmerkingen**: migratie 018 (`task_comments` tabel), `api/task-comments.php` (GET/POST/DELETE), opmerkingen-thread in taak modal, eigen opmerkingen verwijderen + admin alles.
+- **#1 Terugkerende taken**: migratie 019 (`task_templates` tabel), `api/task-templates.php` (CRUD + `clone_year`), "Sjabloon" knop in taak modal, jaarklonering.
+- **#8 Deadline-notificaties**: SSE `notifications` event, badge op `#user-dropdown-trigger`, toast bij verlopen/vandaag deadlines.
+- **Modellenbank vereenvoudigd**: "Genereren" met variabele substitutie vervangen door directe "Downloaden". Variabelen-badges en generate-modal verwijderd. Upload-flow gesimplificeerd.
+- **Bugfix SSE**: `getLastModifier()` referenceerde niet-bestaande `updated_by` kolom → nu correct `user_id`.
+- **Templates tabel aangemaakt**: migratie 015 was nooit uitgevoerd, `db_version` bijgewerkt met versies 14-19.
+
+### 1.9.1 — E2E stabiliteit, sessies en localhost hardening
+- **SSE sessie-lock fix**: `api/sse.php` geeft na authenticatie direct `session_write_close()` vrij, zodat open SSE-streams andere API-calls niet blokkeren.
+- **Local test stabiliteit**: loopback-verkeer (`127.0.0.1` / `::1`) slaat login/API/IP/upload rate-limits over om lokale E2E-runs niet kunstmatig te blokkeren.
+- **Parallel login gedrag**: op loopback wordt `removeAllUserSessions()` bij login niet afgedwongen, zodat parallel Playwright workers elkaar niet uitloggen.
+- **E2E robuustheid**:
+	- `e2e/fixtures.ts`: login helper met retry + expliciete foutmelding.
+	- `e2e/crud-credentials.spec.ts`: unieke testdata voor credential-create scenario.
+	- `e2e/crud-tasks.spec.ts`: betere selector-scope en skip wanneer klantselectie leeg is.
+- **Resultaat**: E2E-suite gestabiliseerd (49 passed, 1 skipped, 0 failed in laatste run).
+
+### 1.9 — Performance, Modellenbank & E2E tests
+- **Performance**: lazy loading voor clients-list en planning-list (50 items, load-more bij scroll); debounce 200ms op alle zoekvelden
+- **Modellenbank tab**: sjablonen beheren (upload, genereren met variabele substitutie, verwijderen); categorieën; backend API `api/templates.php`; `templates` tabel
+- **Composer**: `smalot/pdfparser`, `phpoffice/phpword`, `phpoffice/phpspreadsheet`, `jszip`
+- **E2E tests**: 50 Playwright tests (CRUD flows, edge cases, netwerkfouten, langzame connectie)
+- **Error boundaries**: globale `window.onerror`/`unhandledrejection` + try/catch in alle Lit component render()
+- **Deadline-notificaties**: automatische meldingen bij inloggen
+- **CSV-export**: planning en klantenlijst
+- **Accessibility**: 38 labels met `for` attributes, keyboard-navigatie
+- **UI**: tab volgorde aangepast, h2 uitlijning, filter bar verborgen in templates-modus, IB-dossier uitsluiten checkbox
+- **Bugfixes**: klantnummer label, website URL `https://` prepend
+
+### 1.8 — Dashboard, Toegang & Mappenstructuur
+- **Dashboard homepage**: standaard startview met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
+- **Toegang tab**: beheer van inloggegevens met AES-256-GCM versleuteling; categorieën (Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig); gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren
+- **Mappenstructuur tab**: directe mapaanmaak via File System Access API (Chrome/Edge); Zakelijk/Particulier templates; live preview met boomweergave; klantnummer-check op bestaande klanten
+- **Document import**: PDF/Word parsing met Smalot PdfParser en PhpOffice PhpWord (verborgen knop, code behouden)
+- **Bugfixes**: vendor-pad correctie, multipart/form-data handling in `handleApiRequest`, `catch (\Throwable)` i.p.v. `catch (\Exception)`, TextRun tekst-extractie, `VALID_CATEGORIES` aangevuld
+
+### 1.7 — 3CX Telefonie & API stabiliteit
+- **3CX integratie**: `ThreeCX.php` klasse (makeCall, hangUp, getActiveCalls), `call.php` endpoint, bel-icoon in klantdetails + klantenlijst, `call_log` tabel
+- **Gebruikersbeheer uitgebreid**: bewerken (naam, rol, 3CX-extensie), `PUT` endpoint in `users.php`
+- **Klant contactpersonen**: telefoonveld, `mailto:` e-mail links, verticale weergave met iconen (✉/☎), contactvelden vooringevuld bij bewerken
+- **API stabiliteit**: `apiRequest()` refactored — `text()` i.p.v. `json()`, `!res.ok` check, `noRetry` vlag; geen retry bij API-fouten, foutmelding 1× i.p.v. 3×
+- **Bugfixes**: `currentUser()` → `requireAuth()` in call.php, deadline hint aangepast (dd-mm-jjj), dubbele type-label verwijderd
+- **Test count**: 108 → 142 tests
+
+### 1.6 — Volledige TS-migratie + Security hardening + UI/UX
+- **TypeScript migratie**: Alle 15+ bestanden gemigreerd naar `.ts` (strict mode, 0 fouten)
+- **Legacy .js verwijderd**: Geen JavaScript bestanden meer in de frontend
+- **Security P0-P3**: install.php hernoemd, update.php CSRF, account lockout, API rate limiting, .htaccess bescherming, trusted proxies, backup veiligheid
+- **UI/UX**: Focus-visible, touch fallback, loading-state, collapsibele filter bar, dark mode kleuren, scroll-indicator, login polish
+
+### 1.5 — Planning Lit migratie + CSS spacing
+- Planning Lit componenten: `kc-planning-list`, `kc-planning-year-grid`, `kc-planning-overview`, `kc-audit-log`, `kc-select-options`
+- TypeScript opschoning: `@ts-nocheck` verwijderd, JSDoc types toegevoegd
+- API-contract validatie: `scripts/validate_api_contract.py`
+- CSS: `.view` kreeg `gap`, `.planning-toolbar` spacing
+- Test count: 93 → 108 tests
+
+### 1.4 — PHP opschonen + Lit componenten
+- Response helpers (`ok()`/`error()`/`paginated()`) in `apiRequest.php`
+- Centrale validatie uitgebreid: `validateEmail()`, `validatePassword()`, `validateExists()`
+- Alle 10 endpoint-files gerefactored naar helpers
+- Audit logging toegevoegd aan `planning.php`
+- PHPStan level 2 → level 5
+- Lit component-model (12 componenten)
+- Test count: 31 → 108 tests
+
+### 1.3 — Vite + ESM
+Vite als dev-server en build tool.  
+Alle frontend JS omgezet naar ES modules (`export`/`import`):
+- Gedeelde state in `store.js`, API-laag in `api.js`, entry point in `main.js`
+- Circulaire dependencies opgelost (auth gebruikt callback, planning gebruikt store)
+- `npm run dev` (Vite dev server op poort 5173, proxy naar `/api`)
+- `npm run build` (Vite build naar `dist/`, geschikt voor deploy)
+- Tests aangepast op ESM-structuur (alle 31 passen)
+
+### 1.2 — Config-consolidatie
+Dubbele config verwijderd: frontend haalt validatieregels op via API.  
+UI-splitsing: Dossiers/Planning modi met eigen tab-sets.
+
+### 1.1 — Planningmodule
+Planninglijst, jaaroverzicht per medewerker, klantbeheer met contactpersonen.
+
+### 1.0 — PHP/MySQL + Auth
+Complete rewrite met database, sessie-auth, CSRF, installatie via webformulier, migratiesysteem, API-wrapper, smoke tests.
+
+### 0.9 — JSON-architectuur (initieel)
+Oorspronkelijk gebouwd met JSON-bestanden als opslag (`data/tasks.json`, `data/users.json`), file-locking via `flock()`, geen authenticatie, `.htaccess`-beveiliging.  
+Volledig herschreven in commit `cdeeff0` naar PHP/MySQL.
+
+

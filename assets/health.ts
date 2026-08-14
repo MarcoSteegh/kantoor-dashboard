@@ -316,7 +316,7 @@ function renderHealth(h: HealthData): void {
           </table>
         </div>
       </div>
-      <div class="dash-card">
+      <div class="dash-card health-requests-card">
         <h3>Verzoeken (${h.requests.days}d)</h3>
         <dl class="health-kv">
           <dt>Gemiddeld</dt><dd>${formatDuration(h.requests.avg_duration_ms)}</dd>

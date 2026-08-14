@@ -1,10 +1,11 @@
 {
     "name": "kantoor/dashboard",
     "description": "Intern Dashboard Fisc-Account",
+    "license": "proprietary",
     "require": {
         "php": ">=8.0",
-        "smalot/pdfparser": "*",
-        "phpoffice/phpword": "*",
+        "smalot/pdfparser": "^2.12",
+        "phpoffice/phpword": "^1.1",
         "phpoffice/phpspreadsheet": "^5.9"
     },
     "require-dev": {

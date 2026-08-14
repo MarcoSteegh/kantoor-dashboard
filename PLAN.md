@@ -106,6 +106,10 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Deploy-target (kantoor-LAN)**: `scripts/deploy-lan.ps1` — build → tarball (zelfde uitsluitingen als de pipeline) → scp → SSH → `php scripts/migrate.php --backup`; config via `deploy-lan.config.json` (niet in git), voorbeeld in `deploy-lan.config.example.json`; draait met `npm run deploy:lan`
 - ✅ **MFA (2FA/TOTP)** voor beheerdersaccounts (1.10.0): `totp_secret`/`totp_enabled` (migratie 029), `api/totp.php` (SHA1/6 cijfers/30s ±1), MFA-stap in login + eenmalige enroll bij nieuwe beheerders, self-service in/uitschakelen via `api/mfa.php`, QR-code + handmatige sleutel in de instellingen-modal
 
+### Fase 10 — Dependency-veiligheid
+- ✅ **Composer-pinning** (1.10.8): wildcards vervangen door concrete ranges (`phpword ^1.1`, `pdfparser ^2.12`), `license: proprietary`, lockfile-content-hash bijgewerkt
+- ✅ **Kwetsbaarheidsmonitoring** (1.10.8): Dependabot (wekelijks: npm, Composer, GitHub Actions) + `npm audit --audit-level=high` en `composer audit` in CI; `npm audit fix` bracht `undici` 7.28.0 → 7.29.0 (4 high-advisories weg); beide audits nu schoon
+
 ---
 
 ## 🟡 Toekomstige verbeteringen

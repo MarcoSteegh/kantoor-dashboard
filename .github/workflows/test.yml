@@ -18,6 +18,7 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run validate:api
@@ -39,6 +40,7 @@ jobs:
           key: phpstan-${{ hashFiles('composer.json') }}
 
       - run: composer install --no-interaction --no-progress
+      - run: composer audit --no-interaction
       - name: PHP unit tests
         run: |
           php scripts/test_totp.php

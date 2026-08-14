@@ -256,7 +256,11 @@ php scripts/test_credential_rotation.php  # unit-test wachtwoord-rotatie
 .\test.ps1        # smoke tests API (14 tests)
 .\backup.ps1      # database backup via mysqldump
 php scripts/migrate.php --dry-run  # migratiestatus checken / migraties draaien
+npm audit           # controleer npm-afhankelijkheden op kwetsbaarheden (drempel high)
+composer audit      # idem voor PHP-afhankelijkheden
 ```
+
+Dependency-updates lopen via **Dependabot** (wekelijks, npm + Composer + GitHub Actions) en beide audits draaien ook in CI, zodat een kwetsbaarheid de pipeline laat falen.
 
 ### Lokale E2E-stabiliteit (localhost)
 

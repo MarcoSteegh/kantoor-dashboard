@@ -364,7 +364,10 @@ kc-clients-list, kc-planning-list { display: block; }
   grid-template-columns: 1fr 1fr;
   gap: var(--space-lg);
 }
-/* De "Verzoeken"-kaart (laatste) krijgt de volle breedte voor de tabellen. */
+/* De "Verzoeken"-kaart krijgt de volle breedte voor de tabellen
+   (eigen class i.p.v. :last-child — die slaat sinds de Back-ups-kaart
+   (1.10.4) op de verkeerde kaart). De Back-ups-kaart blijft full-width. */
+.health-grid .dash-card.health-requests-card { grid-column: 1 / -1; }
 .health-grid .dash-card:last-child { grid-column: 1 / -1; }
 .health-grid .dash-card { padding: var(--space-lg); min-width: 0; }
 .health-kv {
@@ -1051,6 +1054,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 }
 .field-hint.success { color: var(--success, #388e3c); }
 .field-hint.warning { color: var(--warning, #aa7814); }
+#folder-klantnummer-hint:empty { display: none; }
 
 /* ==================== Modellenbank ==================== */
 .templates-toolbar {
