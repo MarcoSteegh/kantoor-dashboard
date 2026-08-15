@@ -325,31 +325,53 @@ migraties daarna handmatig op de server), `-RemoteShell bash` (indien de
 OpenSSH-server bash i.p.v. cmd als standaardshell gebruikt), `-DryRun`
 (alleen tonen welke commando's draaien).
 
-### Geautomatiseerde deploy (GitHub Actions)
+### Automatische deploy via self-hosted runner (kantoor-LAN, aanbevolen)
 
-`.github/workflows/deploy.yml` is een kant-en-klare template die de frontend bouwt,
-een productie-archief maakt (incl. `vendor/`, exclusief `.env`/testbestanden) en via
-SSH op de server plaatst. Daarna draait hij automatisch de database-migraties met
-back-up: `php scripts/migrate.php --backup`.
+`.github/workflows/deploy.yml` deployt **automatisch bij elke merge naar `main`**
+(en handmatig via **Actions → Deploy → Run workflow**). Een GitHub-hosted runner
+kan een server op het kantoor-LAN niet bereiken, daarom draait een
+**self-hosted runner op de productieserver zelf**: die downloadt het door de
+pipeline gebouwde productie-archief en schrijft rechtstreeks naar de webroot.
 
-De template is bedoeld voor een **vanuit GitHub bereikbare server** (publiek IP of
-VPN-poort-forward). Configureren:
+De workflow doet: **gate** (wacht op de CI-workflow op dezelfde commit en eist
+groen) → **build** (frontend via Vite gebouwd en in de root gebundeld, `vendor/`
+meegenomen, `.env`/`uploads`/`backups`/deploy-config uitgesloten) →
+**deploy** (archief in de webroot leggen + `php scripts/migrate.php --backup`).
+
+Eenmalig configureren:
+
+1. **Runner installeren op de productieserver**: GitHub → **Settings → Actions →
+   Runners → New self-hosted runner** → volg de Windows-stappen. Registreer met
+   label `kantoor-lan` (repo-scoped). Installeer de runner bij voorkeur als
+   **Windows-service** onder een dedicated laag-rechtig account met schrijfrechten
+   op alleen de webroot.
+2. **Variabelen instellen**: GitHub → **Settings → Variables**:
+   - `DEPLOY_PATH` — het webroot, bijv. `C:\xampp\htdocs\kantoor-dashboard`
+   - `PHP_BIN` *(optioneel)* — het php-binaire, bijv. `C:\xampp\php\php.exe`;
+     standaard wordt `php` gebruikt.
+3. De server moet PHP 8.2+ met `pdo_mysql` en een `.env` in de webroot hebben
+   (eerste keer via `install.php`). `deploy-lan.ps1` blijft bruikbaar als
+   handmatige fallback vanaf een werkstation.
+
+> **Veiligheid**: de deploy-job schrijft rechtstreeks naar productie. Bescherm
+> `main` met branch protection (alleen merges via PR met goedgekeurde CI), en
+> beperk de runner-rechten tot het webroot. Concurrente deploys zijn uitgesloten
+> via een `concurrency`-groep.
+
+### Alternatief: deploy via SSH vanaf GitHub (publiek bereikbare server)
+
+Heeft de server wel een publiek IP of VPN-poort-forward, dan kan ook de
+oorspronkelijke SSH-route worden gebruikt (build → tarball → scp → SSH →
+`php scripts/migrate.php --backup`). Configureren:
 
 1. GitHub → **Settings → Secrets and variables → Actions** → voeg toe:
-   - `DEPLOY_HOST` — bijv. `192.168.x.x`
+   - `DEPLOY_HOST` — bijv. `192.168.x.x` of een domeinnaam
    - `DEPLOY_USER` — SSH-gebruiker van een deploy-account
    - `DEPLOY_PORT` — SSH-poort (default `22`)
    - `DEPLOY_PATH` — webroot, bijv. `/var/www/kantoor-dashboard`
    - `DEPLOY_SSH_KEY` — private SSH-sleutel van dat account
-2. Open **Actions → Deploy → Run workflow**.
-
-Op de server moet PHP 8.2+ met `pdo_mysql` en een `.env` aanwezig zijn (via
-`install.php` bij de eerste keer). De workflow is optioneel automatisch te koppelen
-aan merges naar `main` (zie de commentaar in `deploy.yml`).
-
-> **Kantoor-LAN zonder publieke SSH-toegang**: gebruik dan de geautomatiseerde
-> LAN-route hierboven (`scripts/deploy-lan.ps1`), die dezelfde stappen uitvoert
-> vanaf een werkstation op het LAN.
+2. Open **Actions → Deploy → Run workflow** (of pas de `runs-on` in de
+   `deploy`-job aan naar `ubuntu-latest` en zet de SSH-stappen terug).
 
 ### CLI-migraties in elke omgeving
 

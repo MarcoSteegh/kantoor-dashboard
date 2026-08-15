@@ -1,27 +1,42 @@
 name: Deploy
 
-# Automatische deploy naar de (toekomstige) productieserver.
+# Automatische deploy naar de productieserver op het kantoor-LAN via een
+# SELF-HOSTED GitHub Actions runner die op die server draait. GitHub-hosted
+# runners kunnen een niet-publiek bereikbare LAN-server niet bereiken; de
+# self-hosted runner staat lokaal op de server en kan dus rechtstreeks naar
+# de webroot schrijven.
 #
-# LET OP: dit is een template die nog aan het deploy-target gekoppeld moet worden.
-# Zodra de productieserver bekend is:
-#   1. Zet in GitHub → Settings → Secrets and variables → Actions deze secrets:
-#        DEPLOY_HOST     (bijv. server.kantoor.nl of 192.168.x.x)
-#        DEPLOY_USER     (bijv. deploy)
-#        DEPLOY_PORT     (bijv. 22)
-#        DEPLOY_PATH     (webroot, bijv. /var/www/kantoor-dashboard)
-#        DEPLOY_SSH_KEY  (private SSH-sleutel van een deploy-account)
-#   2. Draai de workflow handmatig via Actions → Deploy → Run workflow.
+# Werking:
+#   1. push naar main (of handmatig via workflow_dispatch) start deze workflow.
+#   2. De 'gate'-job wacht op de CI-workflow (test.yml) op dezelfde commit en
+#      eist een groen resultaat voordat er gedeployed wordt.
+#   3. De 'build'-job maakt op een hosted runner het productie-archief
+#      (frontend gebouwd via Vite en in de root gebundeld, vendor/ meegenomen,
+#      .env/uploads/backups/deploy-config uitgesloten).
+#   4. De 'deploy'-job draait op de self-hosted runner, downloadt het archief,
+#      legt het in de webroot en draait de migraties met back-up.
 #
-# Gaat de server via een reverse proxy/VPN en is hij NIET publiek bereikbaar,
-# dan kan GitHub Actions hier niet rechtstreeks bij komen. Kies dan voor de
-# lokale route: scripts/migrate.php + een synchronisatie vanaf een werkstation
-# op het kantoor-LAN (zie README → Deploy).
+# Configuratie (eenmalig, zie README → Deploy):
+#   - Installeer de runner op de productieserver (Settings → Actions → Runners)
+#     met label 'kantoor-lan', bij voorkeur als Windows-service onder een
+#     dedicated laag-rechtig account met schrijfrechten op alleen de webroot.
+#   - Zet in GitHub → Settings → Variables: DEPLOY_PATH (webroot, bijv.
+#     C:\xampp\htdocs\kantoor-dashboard). Optioneel: PHP_BIN (bijv.
+#     C:\xampp\php\php.exe); standaard wordt 'php' gebruikt.
 #
-# Zodra de secrets bestaan kan je desgewenst ook automatisch deployen bij een
-# merge naar main: haal dan de commentaar bij 'push' onderaan weg.
+# Veiligheid:
+#   - De deploy-job schrijft rechtstreeks naar de productieserver. Bescherm
+#     main met branch protection (alleen merges via PR met goedgekeurde CI).
+#   - Geen concurrente deploys: 'concurrency'-groep per ref.
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   gate:
@@ -31,29 +46,37 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: Controleer CI-status op deze commit
+      - name: Wacht op en controleer CI-status op deze commit
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=${SHA}&event=push&per_page=1" --jq '.workflow_runs[0] // empty')
-          if [ -z "$RUN" ]; then
-            echo "::error::Geen CI-run gevonden voor commit ${SHA}. Maak eerst een push zodat CI draait, en probeer daarna opnieuw."
-            exit 1
-          fi
-          STATUS=$(jq -r '.status' <<< "$RUN")
-          CONCLUSION=$(jq -r '.conclusion' <<< "$RUN")
-          RUN_NUMBER=$(jq -r '.run_number' <<< "$RUN")
-          if [ "$STATUS" != "completed" ]; then
-            echo "::error::CI-run #${RUN_NUMBER} op ${SHA} is nog bezig (${STATUS}). Wacht tot CI groen is en probeer opnieuw."
-            exit 1
-          fi
-          if [ "$CONCLUSION" != "success" ]; then
-            echo "::error::CI-run #${RUN_NUMBER} op ${SHA} is niet groen (conclusion=${CONCLUSION}). Deploy geweigerd."
-            exit 1
-          fi
-          echo "CI groen (run #${RUN_NUMBER}) op ${SHA} - deploy toegestaan."
+          # Max 60 x 45s = 45 min wachten op de CI-run van deze commit.
+          # workflow_id=test.yml voorkomt dat de deploy-run zichzelf matcht.
+          RUN=""
+          for i in $(seq 1 60); do
+            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=${SHA}&event=push&workflow_id=test.yml&per_page=1" --jq '.workflow_runs[0] // empty' || true)
+            if [ -n "$RUN" ]; then
+              STATUS=$(jq -r '.status' <<< "$RUN")
+              CONCLUSION=$(jq -r '.conclusion' <<< "$RUN")
+              RUN_NUMBER=$(jq -r '.run_number' <<< "$RUN")
+              if [ "$STATUS" = "completed" ]; then
+                if [ "$CONCLUSION" = "success" ]; then
+                  echo "CI groen (run #${RUN_NUMBER}) op ${SHA} - deploy toegestaan."
+                  exit 0
+                fi
+                echo "::error::CI-run #${RUN_NUMBER} op ${SHA} is niet groen (conclusion=${CONCLUSION}). Deploy geweigerd."
+                exit 1
+              fi
+              echo "[$i/60] CI-run #${RUN_NUMBER} loopt nog (${STATUS}), wachten..."
+            else
+              echo "[$i/60] Nog geen CI-run gevonden voor ${SHA}, wachten..."
+            fi
+            sleep 45
+          done
+          echo "::error::Tijd verstreken: CI-run voor ${SHA} werd niet binnen 45 minuten groen."
+          exit 1
 
   build:
     needs: gate
@@ -78,19 +101,28 @@ jobs:
       - name: Composer-dependencies (runtime)
         run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
 
+      - name: Bundel gebouwde frontend in de root van de deploy-set
+        run: |
+          rm -rf assets
+          cp -r dist/* .
+
       - name: Maak deploy-tarball
         run: |
           tar -czf deploy.tar.gz \
             --exclude='.git' \
             --exclude='.github' \
             --exclude='.env' \
+            --exclude='.env.*' \
             --exclude='node_modules' \
+            --exclude='dist' \
             --exclude='tests' \
             --exclude='e2e' \
             --exclude='test-results' \
             --exclude='backups' \
             --exclude='uploads' \
             --exclude='cookies.txt' \
+            --exclude='deploy-lan.config.json' \
+            --exclude='*.log' \
             -C . .
 
       - uses: actions/upload-artifact@v4
@@ -100,42 +132,55 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy + migraties
+    name: Deploy + migraties (self-hosted)
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, kantoor-lan]
+    env:
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      PHP_BIN: ${{ vars.PHP_BIN }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: deploy
 
-      - name: Deployen via SSH (bestanden + migraties met back-up)
-        env:
-          HOST: ${{ secrets.DEPLOY_HOST }}
-          USER: ${{ secrets.DEPLOY_USER }}
-          PORT: ${{ secrets.DEPLOY_PORT }}
-          PATH: ${{ secrets.DEPLOY_PATH }}
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      - name: Controleer deploy-configuratie
+        shell: pwsh
         run: |
-          set -euo pipefail
-          if [ -z "${HOST:-}" ] || [ -z "${USER:-}" ] || [ -z "${PATH:-}" ] || [ -z "${SSH_KEY:-}" ]; then
-            echo "::error::Deploy-secrets (DEPLOY_HOST/DEPLOY_USER/DEPLOY_PATH/DEPLOY_SSH_KEY) zijn niet geconfigureerd in repository secrets."
-            exit 1
-          fi
-          PORT="${PORT:-22}"
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:DEPLOY_PATH)) {
+            Write-Error "DEPLOY_PATH is niet ingesteld. Zet de repository-variabele DEPLOY_PATH (Settings → Variables) op het webroot, bijv. C:\xampp\htdocs\kantoor-dashboard."
+          }
+          if (-not (Test-Path -LiteralPath $env:DEPLOY_PATH)) {
+            Write-Error "DEPLOY_PATH '$($env:DEPLOY_PATH)' bestaat niet op deze runner."
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:DEPLOY_PATH 'api'))) {
+            Write-Error "DEPLOY_PATH '$($env:DEPLOY_PATH)' is niet het webroot van de app (geen api/-map). Deploy gestopt."
+          }
+          Write-Host "Deploy-doel: $($env:DEPLOY_PATH)"
 
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$PORT" "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+      - name: Archief in de webroot leggen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $PWD 'deploy.tar.gz'
+          if (-not (Test-Path -LiteralPath $archive)) { Write-Error 'deploy.tar.gz ontbreekt.' }
+          Push-Location $env:DEPLOY_PATH
+          try {
+            tar -xzf $archive
+            if (-not (Test-Path -LiteralPath (Join-Path $env:DEPLOY_PATH 'index.html'))) {
+              Write-Error 'index.html ontbreekt na het uitpakken - deploy mislukt.'
+            }
+            Write-Host 'Archief uitgepakt in de webroot.'
+          } finally { Pop-Location }
 
-          scp -i ~/.ssh/deploy_key -P "$PORT" deploy.tar.gz "${USER}@${HOST}:/tmp/kantoor-deploy.tar.gz"
-
-          ssh -i ~/.ssh/deploy_key -p "$PORT" "${USER}@${HOST}" "
-            set -e
-            mkdir -p '${PATH}'
-            cd '${PATH}'
-            tar -xzf /tmp/kantoor-deploy.tar.gz
-            rm -f /tmp/kantoor-deploy.tar.gz
-            echo '---- Migraties (met back-up) ----'
-            php scripts/migrate.php --backup
-          "
+      - name: Migraties draaien (met back-up)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $php = if ([string]::IsNullOrWhiteSpace($env:PHP_BIN)) { 'php' } else { $env:PHP_BIN }
+          Push-Location $env:DEPLOY_PATH
+          try {
+            & $php scripts\migrate.php --backup
+            if ($LASTEXITCODE -ne 0) { Write-Error "Migraties mislukt (exit $LASTEXITCODE)." }
+            Write-Host 'Migraties gereed (met back-up).'
+          } finally { Pop-Location }

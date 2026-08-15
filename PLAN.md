@@ -104,6 +104,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Request-logging met timing** (1.9.21): `request_log` (migratie 028) legt elke API-request met duur vast; Status-scherm toont per-endpoint response-tijden + traagste verzoeken
 - ✅ **Backup-fix Windows/MariaDB**: gedeelde `api/mysqldump.php` (`--defaults-file` als eerste optie + `proc_open`); mislukte back-up stopt de migratie
 - ✅ **Deploy-target (kantoor-LAN)**: `scripts/deploy-lan.ps1` — build → tarball (zelfde uitsluitingen als de pipeline) → scp → SSH → `php scripts/migrate.php --backup`; config via `deploy-lan.config.json` (niet in git), voorbeeld in `deploy-lan.config.example.json`; draait met `npm run deploy:lan`
+- ✅ **Automatische deploy via self-hosted runner**: `deploy.yml` deployt nu automatisch bij merges naar `main` (én handmatig via `workflow_dispatch`). Omdat GitHub-hosted runners de LAN-server niet bereiken, draait de deploy-job op een **self-hosted runner met label `kantoor-lan` op de productieserver**: gate (pollt de CI-workflow `test.yml` op dezelfde commit en eist groen) → build (Vite-frontend gebundeld in de root, `vendor/` meegenomen, `.env`/`uploads`/`backups`/`deploy-lan.config.json`/`*.log` uitgesloten; fix: `dist/` wordt nu in de root geplaatst i.p.v. meegeleverd) → deploy (archief in `DEPLOY_PATH` leggen + `php scripts/migrate.php --backup`). Configuratie via repository-variabelen `DEPLOY_PATH` (verplicht) en `PHP_BIN` (optioneel); `concurrency`-groep voorkomt overlappende deploys; de SSH-route voor een publiek bereikbare server blijft als alternatief gedocumenteerd in README.
 - ✅ **MFA (2FA/TOTP)** voor beheerdersaccounts (1.10.0): `totp_secret`/`totp_enabled` (migratie 029), `api/totp.php` (SHA1/6 cijfers/30s ±1), MFA-stap in login + eenmalige enroll bij nieuwe beheerders, self-service in/uitschakelen via `api/mfa.php`, QR-code + handmatige sleutel in de instellingen-modal
 
 ### Fase 10 — Dependency-veiligheid
@@ -115,7 +116,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 ## 🟡 Toekomstige verbeteringen
 
 ### Deploy & infrastructuur
-- 🟡 **Automatisch deployen bij merges naar `main`** (optioneel, via `workflow_dispatch` → `push` in `deploy.yml`) en/of SSH-route voor een publiek bereikbare server
+- ✅ **Automatisch deployen bij merges naar `main`** gerealiseerd via een self-hosted runner (zie Fase 9); SSH-route voor een publiek bereikbare server blijft als alternatief gedocumenteerd in README.
 
 ### Beveiliging (CTO-review Q3 2026)
 - ✅ **Alerting op falende back-ups + periodieke restore-test** (1.10.4): nieuw `api/backup-status.php` (back-upmap via `BACKUP_DIR`, standaard buiten de webroot) + `backup`-object in `api/health.php`; het Status-scherm alert op `no_backup` (kritiek), `stale_backup` (≥ 48u), `backup_failed` (laatste poging uit `app_log`) en de wekelijks te plannen restore-test (`restore_test_failed`/`restore_test_stale`/`restore_test_missing`); `scripts/test_restore.ps1` kreeg `-Schedule` (Task Scheduler, zondag 06:00) en legt de uitkomst vast in `restore-test.json`; `api/backup.php` schrijft nu óók buiten de webroot. Tests: 16 unit-checks `test_backup_status.php`, 21 checks `test_health_alerts.php`, integratie-asserts incl. CI-dummy-back-up, e2e back-upkaart.
