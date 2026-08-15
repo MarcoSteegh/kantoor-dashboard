@@ -2,6 +2,7 @@ import { API_BASE } from './config.ts';
 import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { showNotice } from './render.ts';
 import { escapeText, formatDateNL } from './utils.ts';
+import { askConfirm } from './confirm.ts';
 
 interface Template {
   id: number;
@@ -18,6 +19,7 @@ interface Template {
 
 let templates: Template[] = [];
 let categories: string[] = [];
+let editingTemplateId: number | null = null;
 
 const CATEGORY_LABELS: Record<string, string> = {
   accountancy: 'Accountancy',
@@ -126,7 +128,8 @@ function renderTemplatesList(): void {
       <div class="template-card-actions">
         ${previewBtn}
         <button class="btn-sm" data-on="download-template" data-id="${t.id}">Downloaden</button>
-        <button class="btn-sm" data-on="delete-template" data-id="${t.id}">Verwijderen</button>
+        <button class="btn-sm" data-on="edit-template" data-id="${t.id}">Bewerken</button>
+        <button class="btn-sm danger" data-on="delete-template" data-id="${t.id}">Verwijderen</button>
       </div>
     </div>`;
   }
@@ -290,11 +293,68 @@ export async function toggleTemplatePin(id: number, pinned: boolean): Promise<vo
   }
 }
 
+export function openEditModal(templateId: number): void {
+  const tpl = templates.find(t => t.id === templateId);
+  if (!tpl) return;
+
+  editingTemplateId = tpl.id;
+
+  const nameEl = document.getElementById('template-edit-name') as HTMLInputElement | null;
+  const catEl = document.getElementById('template-edit-category') as HTMLSelectElement | null;
+  if (nameEl) nameEl.value = tpl.name;
+
+  if (catEl) {
+    const known = Object.keys(CATEGORY_LABELS);
+    const options = [...new Set([...known, ...categories, tpl.category])];
+    catEl.innerHTML = options.map(cat =>
+      `<option value="${escapeText(cat)}"${cat === tpl.category ? ' selected' : ''}>${escapeText(CATEGORY_LABELS[cat] || cat)}</option>`
+    ).join('');
+  }
+
+  showModal('template-edit-modal');
+}
+
+export async function saveTemplateEdit(): Promise<void> {
+  if (editingTemplateId === null) return;
+
+  const nameEl = document.getElementById('template-edit-name') as HTMLInputElement | null;
+  const catEl = document.getElementById('template-edit-category') as HTMLSelectElement | null;
+  const name = nameEl?.value.trim() || '';
+  const category = catEl?.value || '';
+
+  if (!name) { showNotice('Vul een naam in.', 'error'); return; }
+  if (!category) { showNotice('Kies een categorie.', 'error'); return; }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/templates.php?id=${editingTemplateId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({ name, category }),
+    });
+    const json = await res.json();
+    if (json.ok) {
+      clearModalGuard('template-edit-modal');
+      hideModal('template-edit-modal');
+      editingTemplateId = null;
+      showNotice('Document bijgewerkt.', 'success');
+      await loadTemplates();
+    } else {
+      showNotice(json.error || 'Fout bij bijwerken.', 'error');
+    }
+  } catch {
+    showNotice('Fout bij bijwerken.', 'error');
+  }
+}
+
 export async function deleteTemplate(id: number): Promise<void> {
   const tpl = templates.find(t => t.id === id);
   if (!tpl) return;
 
-  if (!confirm(`Weet je zeker dat je "${tpl.name}" wilt verwijderen?`)) return;
+  const ok = await askConfirm(`Weet je zeker dat je "${tpl.name}" wilt verwijderen?`, { okText: 'Verwijderen' });
+  if (!ok) return;
 
   try {
     const res = await fetch(`${API_BASE}/api/templates.php?id=${id}`, {

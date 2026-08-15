@@ -247,6 +247,21 @@
   </div>
 </div>
 
+<div id="template-edit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-edit-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-edit-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="template-edit-title">Document bewerken</h2>
+    <div class="form-group"><label for="template-edit-name">Naam</label><input id="template-edit-name" type="text" placeholder="Omschrijving" maxlength="200"></div>
+    <div class="form-group"><label for="template-edit-category">Categorie</label>
+      <select id="template-edit-category"></select>
+    </div>
+    <div class="actions">
+      <button class="cancel" data-on="close-template-edit">Annuleren</button>
+      <button data-on="save-template-edit">Opslaan</button>
+    </div>
+  </div>
+</div>
+
 <div id="template-preview-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-preview-title">
   <div class="modal-content template-preview-content">
     <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-preview-modal" aria-label="Sluiten">&times;</button>

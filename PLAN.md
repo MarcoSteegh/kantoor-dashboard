@@ -6,11 +6,11 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 470 Vitest-unit-tests + 228 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 507 Vitest-unit-tests + 236 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 470 Vitest + 63 Playwright E2E + 228 API-integratietests; **frontend-dekkingsdrempel 75% per metric** (92.9/77.9/94.4/95.6) geforceerd in CI |
+| Testdekking | 🟢 9/10 | 507 Vitest + 63 Playwright E2E + 236 API-integratietests; **frontend-dekkingsdrempel 75% per metric** (93.2/77.9/94.7/95.9) geforceerd in CI |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -135,7 +135,8 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 ### Kwaliteit & testdekking
 - ✅ Frontend-unit-testdekkingsdrempel (1.10.9): `vitest.config.js` dwingt ≥75% stmts/branch/funcs/lines af (`npm run test:coverage`), CI-stap laat de pipeline falen onder de drempel; dekking All files 54.8/40.5/55.6/57.5 → 93.04/78.46/93.27/95.66. Nieuwe/uitgebreide tests: config (5), auth (15), audit (11), planning (60).
-- ✅ **API-contractvalidatie + event-delegation-refactor** (1.13.0): `scripts/validate_api_contract.py` controleert nu bidirectioneel (elk PHP-endpoint ↔ openapi.yaml) met methode-detectie via `$method`-guards + GET-fallthrough; `openapi.yaml` dekt alle 26 endpoints/35 schemas (voorheen 8/15). Refactor van het app.ts-switch-blok naar `assets/delegator.ts` (registry + init), `assets/navigation.ts` (tabs/hash/refreshViews) en `assets/actions.ts` (50+ handlers, `data-action` + window-bridge); `refreshViews`/`refreshAll` blijven bestaan. Nieuwe tests: delegator (12), actions (17, incl. data-on-contract + smoke-test), navigation (11) → **470 Vitest-tests/31 bestanden**, dekking 92.92/77.89/94.42/95.64.
+- ✅ **API-contractvalidatie + event-delegation-refactor** (1.13.0): `scripts/validate_api_contract.py` controleert nu bidirectioneel (elk PHP-endpoint ↔ openapi.yaml) met methode-detectie via `$method`-guards + GET-fallthrough; `openapi.yaml` dekt alle 26 endpoints/35 schemas (voorheen 8/15). Refactor van het app.ts-switch-blok naar `assets/delegator.ts` (registry + init), `assets/navigation.ts` (tabs/hash/refreshViews) en `assets/actions.ts` (50+ handlers, `data-action` + window-bridge); `refreshViews`/`refreshAll` blijven bestaan. Nieuwe tests: delegator (12), actions (20, incl. data-on-contract + smoke-test), navigation (11) → **507 Vitest-tests/32 bestanden**, dekking 93.22/77.92/94.65/95.89.
+- ✅ **Documenten bewerken + confirm-consistentie** (1.13.0): `api/templates.php` kent nu een PUT-methode (naam ≤200, categorie ≤50, geen duplicaatnaam, audit `template_update`) en de frontend biedt via een edit-knop + bewerkmodal `openEditModal`/`saveTemplateEdit` (geen herupload nodig); nieuwe tests `tests/templates.test.ts` (34: laden/filter/empty-states, edit-modal, PUT incl. foutpaden, upload, preview, download, pin, delete, netwerkfouten) + 8 PUT-integratie-asserts (236 totaal); native `confirm()` vervangen door `askConfirm()` in templates en credentials.
 - ✅ PHP-unit-tests in versiebeheer + CI: `scripts/test_*.php` (TOTP 18, drempel-alerting 27, back-up-status 16, security-check 18, wachtwoord-rotatie 18 — totaal 97 checks) zijn getracked en draaien in de `php`-GitHub-Actions-job vóór PHPStan; root-diagnosescripts (`test_parse.php`, `test_crypto.php`) blijven buiten git.
 - ✅ E2E-suite uitgebreid voor recente flows: `e2e/status.spec.ts` (5 tests) dekt gebruiksstatistieken (modulebezoeken stijgen na tab-wissel), fouten-opgelost-markeren (markeren/filteren/heropenen), de actieve-sessies-teller én de drempel-alerting-sectie
 - ✅ Status-scherm verder uitgebouwd met drempel-alerting (1.10.2): `api/health-alerts.php` berekent alerts op response-tijden (avg ≥ 1000 ms, max ≥ 5000 ms, per-endpoint avg ≥ 1000 ms), foutentelling (≥ 5 in 24u), omgevings- en kritieke zaken (DB down, `CREDENTIALS_KEY` ontbreekt, `APP_DEBUG`, openstaande migraties); `api/health.php` levert `alerts` mee, het Status-scherm toont ze bovenaan in de modal

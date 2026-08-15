@@ -5,6 +5,7 @@ require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/log.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/validate.php';
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -337,6 +338,36 @@ handleApiRequest(function ($method, $query, $body) {
         logAudit($pdo, $pinned ? 'template_pin' : 'template_unpin', 'templates', $id, '', (int)$user['id']);
 
         return ok(['id' => $id, 'is_pinned' => $pinned]);
+    }
+
+    // PUT — naam/categorie bijwerken zonder het bestand opnieuw te uploaden
+    if ($method === 'PUT') {
+        $id = (int)($query['id'] ?? 0);
+        if ($id <= 0) return error('Ongeldig ID.');
+
+        $name = trim($body['name'] ?? '');
+        $category = trim($body['category'] ?? '');
+
+        $errors = collectErrors([
+            validateString($name, 'Naam', 200),
+            validateString($category, 'Categorie', 50),
+        ]);
+        if ($errors) return error($errors);
+
+        $stmt = $pdo->prepare('SELECT id FROM templates WHERE id = ?');
+        $stmt->execute([$id]);
+        if (!$stmt->fetch()) return error('Sjabloon niet gevonden.');
+
+        $dupStmt = $pdo->prepare('SELECT id FROM templates WHERE name = ? AND id != ?');
+        $dupStmt->execute([$name, $id]);
+        if ($dupStmt->fetch()) return error('Er bestaat al een document met deze naam.');
+
+        $updateStmt = $pdo->prepare('UPDATE templates SET name = ?, category = ?, updated_at = NOW() WHERE id = ?');
+        $updateStmt->execute([$name, $category, $id]);
+
+        logAudit($pdo, 'template_update', 'templates', $id, json_encode(['name' => $name, 'category' => $category]), (int)$user['id']);
+
+        return ok(['id' => $id, 'name' => $name, 'category' => $category]);
     }
 
     if ($method === 'DELETE') {

@@ -93,6 +93,8 @@ const tplMocks = vi.hoisted(() => ({
   deleteTemplate: vi.fn(),
   previewTemplate: vi.fn(),
   toggleTemplatePin: vi.fn(),
+  openEditModal: vi.fn(),
+  saveTemplateEdit: vi.fn(),
 }));
 
 const exportMocks = vi.hoisted(() => ({
@@ -195,6 +197,8 @@ vi.mock('../assets/templates.ts', () => ({
   deleteTemplate: tplMocks.deleteTemplate,
   previewTemplate: tplMocks.previewTemplate,
   toggleTemplatePin: tplMocks.toggleTemplatePin,
+  openEditModal: tplMocks.openEditModal,
+  saveTemplateEdit: tplMocks.saveTemplateEdit,
 }));
 vi.mock('../assets/export.ts', () => ({
   exportPlanning: exportMocks.exportPlanning,
@@ -323,6 +327,24 @@ describe('actions: handlers', () => {
     ACTIONS['refresh-health'](ctx(document.createElement('button')));
     expect(healthMocks.loadHealth).toHaveBeenCalled();
   });
+
+  it('edit-template opent de bewerkmodal met het document-id', () => {
+    const btn = document.createElement('button');
+    btn.dataset.id = '3';
+    ACTIONS['edit-template'](ctx(btn));
+    expect(tplMocks.openEditModal).toHaveBeenCalledWith(3);
+  });
+
+  it('close-template-edit sluit de bewerkmodal', () => {
+    document.body.innerHTML = '<div id="template-edit-modal"></div>';
+    ACTIONS['close-template-edit'](ctx(document.createElement('button')));
+    expect(modalMocks.hideModal).toHaveBeenCalledWith('template-edit-modal');
+  });
+
+  it('save-template-edit bewaart de wijzigingen', () => {
+    ACTIONS['save-template-edit'](ctx(document.createElement('button')));
+    expect(tplMocks.saveTemplateEdit).toHaveBeenCalled();
+  });
 });
 
 describe('actions: alle handlers draaien foutloos', () => {
@@ -382,6 +404,7 @@ describe('actions: alle handlers draaien foutloos', () => {
     ACTIONS['preview-template'](ctx(bare));
     ACTIONS['toggle-template-pin'](ctx(bare));
     ACTIONS['delete-template'](ctx(bare));
+    ACTIONS['edit-template'](ctx(bare));
 
     expect(modalMocks.editTask).not.toHaveBeenCalled();
     expect(modalMocks.deleteTask).not.toHaveBeenCalled();
@@ -395,6 +418,7 @@ describe('actions: alle handlers draaien foutloos', () => {
     expect(tplMocks.previewTemplate).not.toHaveBeenCalled();
     expect(tplMocks.toggleTemplatePin).not.toHaveBeenCalled();
     expect(tplMocks.deleteTemplate).not.toHaveBeenCalled();
+    expect(tplMocks.openEditModal).not.toHaveBeenCalled();
   });
 });
 

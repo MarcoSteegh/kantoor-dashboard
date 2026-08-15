@@ -932,6 +932,26 @@ function runTests(string $baseUrl): int {
     $t->eq('vervangen geeft zelfde id', $r['json']['data']['id'] ?? null, $docId);
     $t->eq('vervangen replaced=true', $r['json']['data']['replaced'] ?? null, true);
 
+    // Bewerken via PUT: naam + categorie wijzigen zonder opnieuw te uploaden.
+    $newDocName = $docName . ' Gewijzigd ' . $stamp;
+    $r = $admin->request('PUT', '/api/templates.php?id=' . $docId, ['name' => $newDocName, 'category' => 'accountancy']);
+    $t->ok('bewerken naam/categorie', ($r['json']['ok'] ?? null) === true);
+    $t->eq('bewerken id', $r['json']['data']['id'] ?? null, $docId);
+    $t->eq('bewerken naam', $r['json']['data']['name'] ?? null, $newDocName);
+    $t->eq('bewerken categorie', $r['json']['data']['category'] ?? null, 'accountancy');
+
+    $r = $admin->request('GET', '/api/templates.php?search=' . urlencode($newDocName));
+    $t->ok('zoeken op nieuwe naam vindt document', ($r['json']['data']['templates'][0]['id'] ?? null) === $docId);
+
+    $r = $admin->request('PUT', '/api/templates.php?id=' . $tplId, ['name' => $newDocName, 'category' => 'fiscaal']);
+    $t->ok('bewerken met bestaande naam afgewezen', ($r['json']['ok'] ?? null) === false);
+
+    $r = $admin->request('PUT', '/api/templates.php?id=' . $tplId, ['name' => '', 'category' => 'fiscaal']);
+    $t->ok('bewerken zonder naam afgewezen', ($r['json']['ok'] ?? null) === false);
+
+    $r = $admin->request('PUT', '/api/templates.php?id=999999999', ['name' => 'Onbekend', 'category' => 'overig']);
+    $t->ok('bewerken onbekend id afgewezen', ($r['json']['ok'] ?? null) === false);
+
     $r = $admin->request('DELETE', '/api/templates.php?id=' . $tplId);
     $t->ok('sjabloon verwijderen', ($r['json']['ok'] ?? null) === true);
     $r = $admin->request('DELETE', '/api/templates.php?id=' . $docId);

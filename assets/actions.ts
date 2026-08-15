@@ -15,7 +15,7 @@ import { stopSSE } from './sse.ts';
 import { addUserFromModule, removeUserFromModule, populateEditUserFields, editUserFromModule } from './users-admin.ts';
 import { openCredentialModal, deleteCredential, saveCredential, openImportModal, importSelectedEntries } from './credentials.ts';
 import { handleFolderPick, handleFolderZip, handleFolderGenerate } from './mappenstructuur.ts';
-import { openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, previewTemplate, toggleTemplatePin } from './templates.ts';
+import { openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, previewTemplate, toggleTemplatePin, openEditModal, saveTemplateEdit } from './templates.ts';
 import { exportPlanning, exportPlanningICS, exportClients } from './export.ts';
 import { resolveSimilar, openPlanningBatch, savePlanningBatch, renderPlanningYearGrid } from './planning.ts';
 import { openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
@@ -46,6 +46,7 @@ export function closeModalById(modalId: string): void {
     'type-detail-modal': () => hideModal('type-detail-modal'),
     'settings-modal': () => hideModal('settings-modal'),
     'template-upload-modal': () => hideModal('template-upload-modal'),
+    'template-edit-modal': () => hideModal('template-edit-modal'),
     'template-preview-modal': () => hideModal('template-preview-modal'),
     'help-modal': closeKeyboardHelp,
   };
@@ -282,6 +283,9 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'close-template-upload': () => closeModalById('template-upload-modal'),
   'modal-close': ({ el }) => { const id = el.dataset.modalId || ''; if (id) closeModalById(id); },
   'download-template': ({ el }) => { const id = idOf(el); if (id) void downloadTemplate(id); },
+  'edit-template': ({ el }) => { const id = idOf(el); if (id) openEditModal(id); },
+  'close-template-edit': () => closeModalById('template-edit-modal'),
+  'save-template-edit': () => void saveTemplateEdit(),
   'preview-template': ({ el }) => { const id = idOf(el); if (id) previewTemplate(id); },
   'toggle-template-pin': ({ el }) => { const id = idOf(el); if (id) void toggleTemplatePin(id, el.dataset.pinned !== '1'); },
   'close-template-preview': () => closeModalById('template-preview-modal'),

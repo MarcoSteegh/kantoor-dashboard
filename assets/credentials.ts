@@ -5,6 +5,7 @@ import { apiRequest } from './api.ts';
 import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { showNotice } from './render.ts';
 import { renderRotationBadge, renderRotationSummary } from './credential-rotation.ts';
+import { askConfirm } from './confirm.ts';
 
 const CATEGORY_LABELS: Record<string, string> = {
   overheid: 'Overheid',
@@ -243,7 +244,8 @@ export async function saveCredential(): Promise<void> {
 export async function deleteCredential(id: number): Promise<void> {
   const cred = store.credentials.find(c => c.id === id);
   if (!cred) return;
-  if (!confirm(`Weet je zeker dat je "${cred.site_name}" wilt verwijderen?`)) return;
+  const ok = await askConfirm(`Weet je zeker dat je "${cred.site_name}" wilt verwijderen?`, { okText: 'Verwijderen' });
+  if (!ok) return;
 
   try {
     const result = await apiRequest('DELETE', `${API_BASE}/api/credentials.php?id=${id}`);

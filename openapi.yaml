@@ -1380,6 +1380,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+    put:
+      tags: [Modellenbank]
+      summary: Document bewerken (naam/categorie) zonder opnieuw te uploaden
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, category]
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                category:
+                  type: string
+                  maxLength: 50
+      responses:
+        "200":
+          description: Bijgewerkt
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      id: { type: integer }
+                      name: { type: string }
+                      category: { type: string }
     delete:
       tags: [Modellenbank]
       summary: Document verwijderen
