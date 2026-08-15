@@ -6,11 +6,11 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 430 Vitest-unit-tests + 228 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 470 Vitest-unit-tests + 228 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 430 Vitest + 63 Playwright E2E + 228 API-integratietests; **frontend-dekkingsdrempel 75% per metric** (93.4/78.8/94.1/96.1) geforceerd in CI |
+| Testdekking | 🟢 9/10 | 470 Vitest + 63 Playwright E2E + 228 API-integratietests; **frontend-dekkingsdrempel 75% per metric** (92.9/77.9/94.4/95.6) geforceerd in CI |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -20,7 +20,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 ### Fase 1 — Basis
 - ✅ CI/CD: GitHub Actions (`npm test`, `npm run build`, PHPStan)
 - ✅ API-integratietests: 30+ tests, edge cases, auth, validatie
-- ✅ OpenAPI spec: 19 endpoints, 15 schemas (`openapi.yaml`)
+- ✅ OpenAPI spec: 26 endpoints, 35 schemas (`openapi.yaml`, bidirectionele PHP-contractcheck)
 - ✅ Centrale frontend validatie: `validate.ts`
 - ✅ KVK-nummer verwijderd, geboortedatum toegevoegd
 - ✅ UI polish: dark toggle, loading spinner, modal fade-in
@@ -125,6 +125,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 ### UX & toegankelijkheid
 - ✅ **Toetsenbordnavigatie** (1.12.0): `?`-snelkoppelingshulp (of Shift+/; `?`-knop in de header) via `assets/shortcuts.ts` + help-modal; het takenbord is volledig toetsenbord-bedienbaar (`assets/kb-nav.ts`): Tab/pijlen bewegen binnen en tussen kolommen (buren-geclamped, lege kolommen overgeslagen), Home/End naar eerste/laatste kaart, Enter bewerkt, Delete verwijdert (met bevestiging), Ctrl+Alt+←/→ verplaatst de kaart naar de vorige/volgende status; focus blijft behouden bij re-render. Tests: `tests/kb-nav.test.ts` (11), `tests/shortcuts.test.ts` (9), `tests/kanban-board.test.ts` +9 → **430 Vitest-tests/28 bestanden**.
+- ✅ **Mobiele leesweergave Planning** (1.13.0): jaar-overzicht-grid toont op smalle schermen (`@media max-width: 640px`) een leesbare kaartweergave met maandlabels (`data-month` op de jaar-grid-cellen) en full-width klantcel — geen horizontaal scrollen meer op telefoon.
 
 ### Efficiëntie & rapportage
 - ✅ **Agenda-export (.ics) van planning-deadlines per medewerker** (1.10.3): knop "Agenda" in de Planning-toolbar naast "Export"; `assets/ics.ts` (pure RFC 5545-bouwer: all-day events, stabiele UID `planning-{id}@fisc-account.nl`, CRLF/UTF-8, escaping, STATUS-mapping van planningstatus) + `exportPlanningICS()` bouwt uit de huidige (gefilterde) weergave — medewerker-filter maakt het per medewerker. Tests: 11 unit-tests + e2e-downloadcheck. Later, apart punt: webcal-tokenfeed (per medewerker geheime URL) zodra de server publiek bereikbaar is.
@@ -134,6 +135,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 ### Kwaliteit & testdekking
 - ✅ Frontend-unit-testdekkingsdrempel (1.10.9): `vitest.config.js` dwingt ≥75% stmts/branch/funcs/lines af (`npm run test:coverage`), CI-stap laat de pipeline falen onder de drempel; dekking All files 54.8/40.5/55.6/57.5 → 93.04/78.46/93.27/95.66. Nieuwe/uitgebreide tests: config (5), auth (15), audit (11), planning (60).
+- ✅ **API-contractvalidatie + event-delegation-refactor** (1.13.0): `scripts/validate_api_contract.py` controleert nu bidirectioneel (elk PHP-endpoint ↔ openapi.yaml) met methode-detectie via `$method`-guards + GET-fallthrough; `openapi.yaml` dekt alle 26 endpoints/35 schemas (voorheen 8/15). Refactor van het app.ts-switch-blok naar `assets/delegator.ts` (registry + init), `assets/navigation.ts` (tabs/hash/refreshViews) en `assets/actions.ts` (50+ handlers, `data-action` + window-bridge); `refreshViews`/`refreshAll` blijven bestaan. Nieuwe tests: delegator (12), actions (17, incl. data-on-contract + smoke-test), navigation (11) → **470 Vitest-tests/31 bestanden**, dekking 92.92/77.89/94.42/95.64.
 - ✅ PHP-unit-tests in versiebeheer + CI: `scripts/test_*.php` (TOTP 18, drempel-alerting 27, back-up-status 16, security-check 18, wachtwoord-rotatie 18 — totaal 97 checks) zijn getracked en draaien in de `php`-GitHub-Actions-job vóór PHPStan; root-diagnosescripts (`test_parse.php`, `test_crypto.php`) blijven buiten git.
 - ✅ E2E-suite uitgebreid voor recente flows: `e2e/status.spec.ts` (5 tests) dekt gebruiksstatistieken (modulebezoeken stijgen na tab-wissel), fouten-opgelost-markeren (markeren/filteren/heropenen), de actieve-sessies-teller én de drempel-alerting-sectie
 - ✅ Status-scherm verder uitgebouwd met drempel-alerting (1.10.2): `api/health-alerts.php` berekent alerts op response-tijden (avg ≥ 1000 ms, max ≥ 5000 ms, per-endpoint avg ≥ 1000 ms), foutentelling (≥ 5 in 24u), omgevings- en kritieke zaken (DB down, `CREDENTIALS_KEY` ontbreekt, `APP_DEBUG`, openstaande migraties); `api/health.php` levert `alerts` mee, het Status-scherm toont ze bovenaan in de modal

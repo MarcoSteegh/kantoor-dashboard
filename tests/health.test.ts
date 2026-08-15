@@ -35,7 +35,7 @@ function setupDOM() {
 
 function healthData(overrides: Record<string, unknown> = {}) {
   return {
-    version: '1.12.0',
+    version: '1.13.0',
     php_version: '8.2.12',
     debug: false,
     https: true,

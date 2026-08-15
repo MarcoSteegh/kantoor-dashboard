@@ -737,6 +737,18 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-tag-wacht { background: color-mix(in srgb, var(--wacht) 20%, transparent); color: var(--wacht); }
 .p-tag-gereed { background: color-mix(in srgb, var(--success) 20%, transparent); color: var(--success); }
 
+.p-grid-tag { display: inline-block; padding: 0.1rem 0.3rem; margin: 0.05rem 0.1rem; border-radius: var(--radius-sm); font-size: var(--font-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+
+/* Maandlabel boven de cellen in het jaaroverzicht: alleen zichtbaar in de mobiele leesweergave */
+.p-grid-cell[data-month]::before {
+  content: attr(data-month);
+  display: none;
+  font-size: var(--font-xs);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 /* Client cards (clients tab) */
 .p-client-card { background: var(--panel); padding: var(--space-lg); margin-bottom: var(--space-md); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
 .p-client-card-header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); flex-wrap: wrap; }
@@ -789,6 +801,42 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   .columns { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
   .planning-toolbar { flex-direction: column; align-items: stretch; }
   .p-grid td { min-width: 40px; }
+}
+
+/* Mobiele leesweergave planning */
+@media (max-width: 640px) {
+  /* Jaaroverzicht: tabel → leesbare kaarten (klantnaam + maanden met label in raster) */
+  .p-grid-wrap { overflow-x: visible; }
+  .p-grid-wrap::after { display: none; }
+  .p-grid thead { display: none; }
+  .p-grid tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem;
+    margin-bottom: var(--space-md);
+    padding: var(--space-sm);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--panel);
+  }
+  .p-grid td { min-width: 0; border: none; padding: 0.2rem; }
+  .p-grid .p-grid-client {
+    grid-column: 1 / -1;
+    position: static;
+    white-space: normal;
+    min-width: 0;
+    font-weight: 700;
+    padding-bottom: 0.35rem !important;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 0.2rem;
+  }
+  .p-grid-cell { min-height: 0; }
+  .p-grid-cell.p-cell-empty { display: none; }
+  .p-grid-cell[data-month]::before { display: block; margin-bottom: 0.15rem; }
+
+  /* Lijstweergave: kaartkop en acties niet laten overstromen */
+  .p-card-header { flex-direction: column; align-items: flex-start; gap: 0.3rem; }
+  .p-card-actions { flex-wrap: wrap; }
 }
 
 #loading {

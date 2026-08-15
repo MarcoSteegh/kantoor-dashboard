@@ -68,12 +68,12 @@ export class KcPlanningYearGrid extends LitElement {
                     ${MONTHS_NL.map((_, m) => {
                       const cellItems = userItems.filter(pi => pi.month === m);
                       if (!cellItems.length) {
-                        return html`<td class="p-grid-cell p-cell-empty"></td>`;
+                        return html`<td class="p-grid-cell p-cell-empty" data-month="${MONTHS_NL[m]}"></td>`;
                       }
                       const statuses = cellItems.map(pi => pi.status);
                       const worst = statuses.includes('open') ? 'open' : statuses.includes('bezig') ? 'bezig' : statuses.includes('concept') ? 'concept' : statuses.includes('wacht') ? 'wacht' : 'gereed';
                       return html`
-                        <td class="p-grid-cell p-cell-${worst}">
+                        <td class="p-grid-cell p-cell-${worst}" data-month="${MONTHS_NL[m]}">
                           ${cellItems.map(pi => html`
                             <span class="p-grid-tag p-tag-${pi.status}" title="${pi.typeLabel}" data-on="edit-planning" data-id="${pi.id}">${pi.typeCode}</span>
                           `)}

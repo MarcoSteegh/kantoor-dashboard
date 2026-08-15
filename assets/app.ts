@@ -1,34 +1,33 @@
-import { API_BASE, PLANNING_STATUS_CFG, configReady } from './config.ts';
+import { configReady, API_BASE, PLANNING_STATUS_CFG } from './config.ts';
 import { store, setPlanningClients, User } from './store.ts';
 import type { RawTask } from './store.ts';
 import { escapeText } from './utils.ts';
 import { hydrateTask } from './hydrate.ts';
 import { fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, rebuildReassignSelect } from './selects.ts';
-import { hideModal, showModal, closeModal, closeUsersModal, closeAboutModal, openModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, openAboutModal, trapFocus, isModalDirty, clearModalGuard } from './modal.ts';
-import { closeAuditModal, openAuditModal, clearAuditLog, loadAudit } from './audit.ts';
+import { showModal, openModal, closeModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, closeUsersModal, openAboutModal, closeAboutModal, trapFocus } from './modal.ts';
+import { openAuditModal, closeAuditModal, clearAuditLog } from './audit.ts';
 import { showHealthButton, openHealthModal, closeHealthModal, loadHealth } from './health.ts';
-import { resolveConfirm, askConfirm } from './confirm.ts';
-import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from './users-admin.ts';
-import { showNotice, renderKanban, renderCalendar, renderSummary } from './render.ts';
-import { buildPlanningTabs, refreshPlanningViews, planningCard, initPlanning, renderPlanningYearGrid, resolveSimilar } from './planning.ts';
-import { login, logout, checkAuth, setOnLogin, submitMfa, cancelMfa, isMfaStepVisible } from './auth.ts';
-import { loadMfaSettings, startMfaEnrollment, activateMfa, cancelMfaEnrollment, showMfaDisableForm, confirmMfaDisable } from './mfa.ts';
-import { callCustomer, apiRequest } from './api.ts';
+import { resolveConfirm } from './confirm.ts';
+import { addUserFromModule, removeUserFromModule, populateEditUserFields } from './users-admin.ts';
+import { showNotice } from './render.ts';
+import { buildPlanningTabs, planningCard, initPlanning } from './planning.ts';
+import { login, checkAuth, setOnLogin, submitMfa, isMfaStepVisible } from './auth.ts';
+import { resetSSE } from './sse.ts';
+import { checkDeadlines } from './notifications.ts';
+import { parseHash, shouldApplyHash } from './routing.ts';
+import { trackUsage } from './usage.ts';
+import { initKeyboardHelp } from './shortcuts.ts';
+import { loadCredentials, handleDocumentUpload, copyToClipboard, togglePassword } from './credentials.ts';
+import { loadTemplates, updateUploadTypeHint } from './templates.ts';
+import { switchMode, switchTab, restoreFromHash, refreshViews } from './navigation.ts';
+import { closeModalById, registerDashboardActions } from './actions.ts';
+import { initDelegator } from './delegator.ts';
 import './components/task-modal.ts';
 import './components/kanban-board.ts';
 import './components/calendar-list.ts';
 import './components/summary-panel.ts';
-import { renderDashboard } from './dashboard.ts';
-import { loadCredentials, renderCredentialsList, openCredentialModal, saveCredential, deleteCredential, togglePassword, copyToClipboard, openImportModal, handleDocumentUpload, importSelectedEntries } from './credentials.ts';
-import { initMappenstructuur, handleFolderPick, handleFolderGenerate, handleFolderZip } from './mappenstructuur.ts';
-import { initTemplates, openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, loadTemplates, previewTemplate, toggleTemplatePin, updateUploadTypeHint } from './templates.ts';
-import { exportPlanning, exportPlanningICS, exportClients } from './export.ts';
-import { checkDeadlines } from './notifications.ts';
-import { saveTabFilters, applyTabFilters } from './tab-filters.ts';
-import { parseHash, buildHash, isValidMode, shouldApplyHash } from './routing.ts';
-import { resetSSE, stopSSE } from './sse.ts';
-import { trackUsage } from './usage.ts';
-import { initKeyboardHelp, openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
+
+export { refreshViews };
 
 declare global {
   interface Window {
@@ -53,147 +52,6 @@ declare global {
     showNotice: typeof showNotice;
     resolveConfirm: typeof resolveConfirm;
   }
-}
-
-export function refreshViews(): void {
-  if (store.currentMode === 'dashboard') {
-    renderDashboard();
-  } else if (store.currentMode === 'credentials') {
-    renderCredentialsList();
-  } else if (store.currentMode === 'dossiers') {
-    renderKanban();
-    renderCalendar();
-    renderSummary();
-  } else {
-    refreshPlanningViews();
-  }
-}
-
-// Centrale afhandeling: elke modal op dezelfde manier sluiten (×-knop, Escape, klik buiten de modal).
-// Form-modals met onopgeslagen wijzigingen vragen eerst om bevestiging.
-function closeModalById(modalId: string): void {
-  const closeMap: Record<string, () => void> = {
-    'task-modal': closeModal,
-    'users-modal': closeUsersModal,
-    'about-modal': closeAboutModal,
-    'audit-modal': closeAuditModal,
-    'health-modal': closeHealthModal,
-    'confirm-modal': () => resolveConfirm(false),
-    'similar-clients-modal': () => resolveSimilar(false),
-    'client-modal': () => hideModal('client-modal'),
-    'client-detail-modal': () => hideModal('client-detail-modal'),
-    'planning-modal': () => hideModal('planning-modal'),
-    'planning-batch-modal': () => hideModal('planning-batch-modal'),
-    'credential-modal': () => hideModal('credential-modal'),
-    'import-modal': () => hideModal('import-modal'),
-    'type-detail-modal': () => hideModal('type-detail-modal'),
-    'settings-modal': () => hideModal('settings-modal'),
-    'template-upload-modal': () => hideModal('template-upload-modal'),
-    'template-preview-modal': () => hideModal('template-preview-modal'),
-    'help-modal': closeKeyboardHelp,
-  };
-  const close = closeMap[modalId];
-  if (!close) return;
-  if (isModalDirty(modalId)) {
-    void askConfirm('Er zijn niet-opgeslagen wijzigingen. Toch sluiten?', { title: 'Niet opgeslagen wijzigingen', okText: 'Toch sluiten' }).then(ok => {
-      if (ok) {
-        clearModalGuard(modalId);
-        close();
-      }
-    });
-    return;
-  }
-  close();
-}
-
-// Wanneer switchMode() direct een sub-tab activeert, wordt alleen de module
-// gelogd (niet ook de automatisch geopende eerste sub-tab).
-let suppressNextTab = false;
-
-function switchTab(tabName: string, el: HTMLElement | null): void {
-  if (suppressNextTab) {
-    suppressNextTab = false;
-  } else {
-    trackUsage(store.currentMode, tabName);
-  }
-  const prevTab = store.currentViewId;
-  store.currentViewId = tabName;
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  if (el) el.classList.add('active');
-  document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
-  const view = document.getElementById(`view-${tabName}`);
-  if (view) view.style.display = 'flex';
-  if (store.currentMode === 'dossiers' && prevTab !== tabName) {
-    saveTabFilters(prevTab);
-    applyTabFilters(tabName);
-  }
-  updateHash();
-  refreshViews();
-}
-
-function updateHash(): void {
-  const h = buildHash(store.currentMode, store.currentViewId);
-  if (location.hash !== h) location.hash = h;
-}
-
-function restoreFromHash(): void {
-  const { mode, tab } = parseHash(location.hash);
-  if (isValidMode(mode)) switchMode(mode);
-  if (tab && tab !== 'planning-year') {
-    const el = document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`);
-    if (el) switchTab(tab, el);
-  }
-}
-
-function switchMode(mode: string): void {
-  store.currentMode = mode;
-  trackUsage(mode);
-  document.body.classList.toggle('mode-planning', mode === 'planning');
-  document.body.classList.toggle('mode-dashboard', mode === 'dashboard');
-  document.body.classList.toggle('mode-credentials', mode === 'credentials');
-  document.body.classList.toggle('mode-mappenstructuur', mode === 'mappenstructuur');
-  document.body.classList.toggle('mode-templates', mode === 'templates');
-  document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
-  const mainTab = document.querySelector(`.main-tab[data-mode="${mode}"]`);
-  if (mainTab) mainTab.classList.add('active');
-
-  // Hide all views first
-  document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
-  const tabs = document.getElementById('tabs-dossiers');
-  const planningTabs = document.getElementById('tabs-planning');
-  if (tabs) tabs.style.display = 'none';
-  if (planningTabs) planningTabs.style.display = 'none';
-
-  if (mode === 'dashboard') {
-    const dashboardView = document.getElementById('view-dashboard');
-    if (dashboardView) dashboardView.style.display = 'flex';
-    renderDashboard();
-  } else if (mode === 'credentials') {
-    const credView = document.getElementById('view-credentials');
-    if (credView) credView.style.display = 'flex';
-    void loadCredentials();
-  } else if (mode === 'mappenstructuur') {
-    const folderView = document.getElementById('view-mappenstructuur');
-    if (folderView) folderView.style.display = 'flex';
-    initMappenstructuur();
-  } else if (mode === 'templates') {
-    const tplView = document.getElementById('view-templates');
-    if (tplView) tplView.style.display = 'flex';
-    initTemplates();
-  } else if (mode === 'dossiers') {
-    if (tabs) tabs.style.display = '';
-    const firstTab = document.querySelector<HTMLElement>('#tabs-dossiers .tab');
-    suppressNextTab = true;
-    if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
-    else switchTab('kanban', null);
-  } else {
-    if (planningTabs) planningTabs.style.display = '';
-    const firstTab = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab]');
-    suppressNextTab = true;
-    if (firstTab && firstTab.dataset.tab) switchTab(firstTab.dataset.tab, firstTab);
-    else switchTab('planning', null);
-  }
-  updateHash();
 }
 
 export async function refreshAll(): Promise<void> {
@@ -290,15 +148,6 @@ window.resolveConfirm = resolveConfirm;
   }
 })();
 
-function togglePlanningBatchHelp(): void {
-  const panel = document.getElementById('planning-batch-help');
-  const btn = document.querySelector<HTMLButtonElement>('.batch-help-toggle[data-on="toggle-planning-batch-help"]');
-  if (!panel) return;
-  const open = panel.style.display !== 'block';
-  panel.style.display = open ? 'block' : 'none';
-  if (btn) btn.setAttribute('aria-expanded', String(open));
-}
-
 setOnLogin(async () => {
   await refreshAll();
   checkDeadlines();
@@ -314,6 +163,8 @@ setOnLogin(async () => {
     fillPrioritySelects();
     initPlanning();
     initKeyboardHelp();
+    initDelegator();
+    registerDashboardActions();
     switchMode(store.currentMode);
     restoreFromHash();
     window.addEventListener('hashchange', () => {
@@ -392,177 +243,6 @@ setOnLogin(async () => {
       });
     }
 
-    document.body.addEventListener('click', (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const el = target.closest('[data-on]') as HTMLElement | null;
-      if (!el) return;
-      const action = el.dataset.on;
-      if (!action) return;
-      switch (action) {
-        case 'about': openAboutModal(); break;
-        case 'audit': openAuditModal(); break;
-        case 'open-health': openHealthModal(); break;
-        case 'open-help': openKeyboardHelp(); break;
-        case 'refresh-health': void loadHealth(); break;
-        case 'close-health-modal': closeHealthModal(); break;
-        case 'logout': stopSSE(); logout(); break;
-        case 'new-dossier': openModal(); break;
-        case 'users': openUsersModal(); break;
-        case 'toggle-filters': {
-          const fields = document.querySelector('.filter-bar-fields');
-          if (fields) fields.classList.toggle('open');
-          break;
-        }
-        case 'clear-filters': {
-          const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
-          if (searchInput) searchInput.value = '';
-          document.querySelectorAll('.filter-bar select').forEach(sel => {
-            (sel as HTMLSelectElement).value = '';
-          });
-          refreshViews();
-          break;
-        }
-        case 'call-customer': {
-          e.preventDefault();
-          const phone = el.dataset.phone || '';
-          const clientId = el.dataset.client ? Number(el.dataset.client) : undefined;
-          if (phone) {
-            callCustomer(phone, clientId).then(result => {
-              if (result.status) showNotice('Gestart: ' + phone, 'success');
-            }).catch(err => showNotice('Fout: ' + (err.message || 'Kon niet bellen'), 'error'));
-          }
-          break;
-        }
-        case 'main-tab': switchMode(el.dataset.mode || ''); break;
-        case 'tab': switchTab(el.dataset.tab || '', el); break;
-        case 'planning-user-tab': {
-          store.currentMode = 'planning';
-          trackUsage('planning', 'planning-year');
-          document.body.classList.add('mode-planning');
-          document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
-          const mt = document.querySelector('.main-tab[data-mode="planning"]');
-          if (mt) mt.classList.add('active');
-          store.currentViewId = 'planning-year';
-          const uid = Number(el.dataset.userId);
-          const uname = el.dataset.userName || '';
-          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-          el.classList.add('active');
-          document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
-          const v = document.getElementById('view-planning-year');
-          if (v) {
-            v.style.display = 'flex';
-            v.dataset.userId = String(uid);
-            v.dataset.userName = uname;
-          }
-          renderPlanningYearGrid(uid, uname);
-        } break;
-        case 'dashboard-tasks': {
-          switchMode('dossiers');
-          const t = document.querySelector<HTMLElement>('#tabs-dossiers .tab[data-tab="kanban"]');
-          if (t) switchTab('kanban', t);
-          break;
-        }
-        case 'dashboard-clients': {
-          switchMode('planning');
-          const t = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab="clients"]');
-          if (t) switchTab('clients', t);
-          break;
-        }
-        case 'dashboard-planning': {
-          switchMode('planning');
-          const t = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab="planning"]');
-          if (t) switchTab('planning', t);
-          break;
-        }
-        case 'close-task-modal': closeModalById('task-modal'); break;
-        case 'save-task': void saveTask(); break;
-        case 'close-users-modal': closeModalById('users-modal'); break;
-        case 'add-user': void addUserFromModule(); break;
-        case 'edit-user': void editUserFromModule(); break;
-        case 'edit-user-select': populateEditUserFields(); break;
-        case 'remove-user': void removeUserFromModule(false); break;
-        case 'reassign-user': void removeUserFromModule(true); break;
-        case 'close-about-modal': closeAboutModal(); break;
-        case 'login': e.preventDefault(); void login(); break;
-        case 'login-mfa': e.preventDefault(); void submitMfa(); break;
-        case 'login-mfa-cancel': e.preventDefault(); cancelMfa(); break;
-        case 'edit-task': { const id = Number(el.dataset.id); if (id) editTask(id); } break;
-        case 'delete-task': { const id = Number(el.dataset.id); if (id) void deleteTaskFunc(id); } break;
-        case 'audit-prev': void loadAudit(store.currentAuditPage - 1); break;
-        case 'audit-next': void loadAudit(store.currentAuditPage + 1); break;
-        case 'clear-audit': void clearAuditLog(); break;
-        case 'close-audit-modal': closeAuditModal(); break;
-        case 'confirm-false': resolveConfirm(false); break;
-        case 'confirm-true': resolveConfirm(true); break;
-        case 'similar-clients-cancel': resolveSimilar(false); break;
-        case 'similar-clients-force': resolveSimilar(true); break;
-        case 'add-client': window.openClientModal(); break;
-        case 'edit-client': { const id = Number(el.dataset.id); if (id) window.openClientModal(id); } break;
-        case 'view-client': { const id = Number(el.dataset.id); if (id) window.viewClient(id); } break;
-        case 'close-client-modal': closeModalById('client-modal'); break;
-        case 'save-client': void window.saveClient(); break;
-        case 'export-planning': exportPlanning(); break;
-        case 'export-planning-ics': exportPlanningICS(); break;
-        case 'export-clients': exportClients(); break;
-        case 'sync-simplicate': void syncSimplicate(); break;
-        case 'close-client-detail': hideModal('client-detail-modal'); break;
-        case 'open-settings': {
-          showModal('settings-modal');
-          if (store.currentUser?.role === 'beheerder') void loadMfaSettings();
-          break;
-        }
-        case 'close-settings': closeModalById('settings-modal'); break;
-        case 'mfa-enable': void startMfaEnrollment(); break;
-        case 'mfa-activate': void activateMfa(); break;
-        case 'mfa-cancel-enroll': cancelMfaEnrollment(); break;
-        case 'mfa-disable': showMfaDisableForm(); break;
-        case 'mfa-confirm-disable': void confirmMfaDisable(); break;
-        case 'mfa-cancel-disable': {
-          const form = document.getElementById('mfa-disable-form') as HTMLElement | null;
-          if (form) form.style.display = 'none';
-          break;
-        }
-        case 'add-planning': {
-          const clientId = Number(el.dataset.client) || 0;
-          window.openPlanningModal();
-          if (clientId) {
-            const pc = document.getElementById('planning-client') as HTMLSelectElement | null;
-            if (pc) pc.value = String(clientId);
-          }
-        } break;
-        case 'edit-planning': { const id = Number(el.dataset.id); if (id) window.editPlanningItem(id); } break;
-        case 'delete-planning': { const id = Number(el.dataset.id); if (id) void window.deletePlanningItem(id); } break;
-        case 'close-planning-modal': closeModalById('planning-modal'); break;
-        case 'save-planning': void window.savePlanningItem(); break;
-        case 'open-planning-batch': window.openPlanningBatch(); break;
-        case 'save-planning-batch': void window.savePlanningBatch(); break;
-        case 'close-planning-batch': closeModalById('planning-batch-modal'); break;
-        case 'toggle-planning-batch-help': togglePlanningBatchHelp(); break;
-        case 'close-type-detail': closeModalById('type-detail-modal'); break;
-        case 'add-credential': void openCredentialModal(); break;
-        case 'edit-credential': { const id = Number(el.dataset.id); if (id) void openCredentialModal(id); } break;
-        case 'delete-credential': { const id = Number(el.dataset.id); if (id) void deleteCredential(id); } break;
-        case 'close-credential-modal': closeModalById('credential-modal'); break;
-        case 'save-credential': void saveCredential(); break;
-        case 'import-document': openImportModal(); break;
-        case 'trigger-import-upload': document.getElementById('import-file-input')?.click(); break;
-        case 'import-selected': void importSelectedEntries(); break;
-        case 'folder-pick': handleFolderPick(); break;
-        case 'folder-zip': handleFolderZip(); break;
-        case 'folder-generate': void handleFolderGenerate(); break;
-        case 'close-import-modal': closeModalById('import-modal'); break;
-        case 'add-template': openUploadModal(); break;
-        case 'save-template': void saveTemplate(); break;
-        case 'close-template-upload': closeModalById('template-upload-modal'); break;
-        case 'modal-close': { const id = el.dataset.modalId || ''; if (id) closeModalById(id); break; }
-        case 'download-template': { const id = Number(el.dataset.id); if (id) void downloadTemplate(id); } break;
-        case 'preview-template': { const id = Number(el.dataset.id); if (id) previewTemplate(id); } break;
-        case 'toggle-template-pin': { const id = Number(el.dataset.id); if (id) void toggleTemplatePin(id, el.dataset.pinned !== '1'); } break;
-        case 'close-template-preview': closeModalById('template-preview-modal'); break;
-        case 'delete-template': { const id = Number(el.dataset.id); if (id) void deleteTemplate(id); } break;
-      }
-    });
-
     document.getElementById('credentials-list')?.addEventListener('click', (e: Event) => {
       const target = e.target as HTMLElement;
       const copyBtn = target.closest('.cred-copy-btn') as HTMLElement | null;
@@ -622,44 +302,6 @@ setOnLogin(async () => {
       showModal('type-detail-modal');
     }) as EventListener);
 
-    async function syncSimplicate(): Promise<void> {
-      const btn = document.getElementById('settings-sync-btn') as HTMLButtonElement | null;
-      const statusEl = document.getElementById('settings-sync-status');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Bezig met synchroniseren...';
-      }
-      if (statusEl) {
-        statusEl.style.display = 'block';
-        statusEl.textContent = 'Synchronisatie gestart...';
-      }
-
-      try {
-        const result = await apiRequest<{ sync_log_id?: number; records_fetched?: number; records_created?: number; records_updated?: number; records_deactivated?: number }>('POST', `${API_BASE}/api/sync.php`, null, 0, 300_000);
-        if (result.ok && result.data) {
-          const d = result.data;
-          const msg = `Sync voltooid: ${d.records_fetched || 0} opgehaald, ${d.records_created || 0} aangemaakt, ${d.records_updated || 0} bijgewerkt, ${d.records_deactivated || 0} gedeactiveerd.`;
-          if (statusEl) statusEl.textContent = msg;
-          showNotice(msg, 'success');
-          await refreshAll();
-        } else {
-          const errorMsg = result.error || 'Onbekende fout';
-          if (statusEl) statusEl.textContent = 'Fout: ' + errorMsg;
-          showNotice('Synchronisatie mislukt: ' + errorMsg, 'error');
-        }
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : 'Onbekende fout';
-        if (statusEl) statusEl.textContent = 'Fout: ' + errorMsg;
-        showNotice('Synchronisatie mislukt: ' + errorMsg, 'error');
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'Sync Simplicate';
-        }
-      }
-    }
-
     checkAuth();
   });
 })();
-

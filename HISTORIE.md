@@ -16,7 +16,10 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `assets/api.ts` | API-laag met centrale fetch-wrapper |
 | `assets/validate.ts` | Frontend validatie (haalt regels op via API) |
 | `assets/auth.ts` | Login/logout/sessieherstel, button disable tijdens authenticatie |
-| `assets/app.ts` | State management, tab/mode switching, event delegation, keyboard shortcuts |
+| `assets/app.ts` | Bootstrapping, init van delegator + acties, refreshAll |
+| `assets/delegator.ts` | Gecentraliseerde event-delegatie (registry + click-handler voor `data-on`/`data-action`/modals) |
+| `assets/navigation.ts` | Tab/mode switching, hash-routing, refreshViews |
+| `assets/actions.ts` | ACTIONS-registry (50+ handlers) gekoppeld via `data-action`, window-bridge |
 | `assets/kb-nav.ts` | Toetsenbordnavigatie-logica (puur): `moveKbFocus` gridbeweging, `isEditableTarget`-guard |
 | `assets/shortcuts.ts` | Snelkoppelingshulp: snelkoppelingenlijst, help-modal open/sluiten, `?`-toets |
 | `assets/dom.ts` | DOM-helpers: modal, confirm, audit, selects |
@@ -99,7 +102,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 | `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 156 Vitest unit tests + 50 Playwright E2E tests |
+| `tests/` | 470 Vitest unit tests + 63 Playwright E2E tests |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
 
@@ -202,9 +205,15 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.12.0 — Augustus 2026
+1.13.0 — Augustus 2026
 
 ## Eerdere fases
+
+### 1.13.0 - API-contractvalidatie, event-delegation-refactor en mobiele planning
+- **API-contract volledig afgedwongen** (`scripts/validate_api_contract.py`, via `npm run validate:api` + CI): `openapi.yaml` is uitgebreid van 8 naar **26 endpoints / 35 schemas** — alle PHP-endpoints (25 bestanden met `handleApiRequest` + `api/sse.php`) worden bidirectioneel gecontroleerd: elk geïmplementeerd pad+methode moet gedocumenteerd zijn én elk gedocumenteerd pad+methode moet daadwerkelijk bestaan (methode-detectie via `$method ===/!==`-guards met GET-fallthrough). Nieuwe schemas o.a. AppConfig, AuditEntry, BackupResult, CallLogEntry, Credential, HealthReport, ParseDocumentResult, SyncResult, TaskComment, TaskTemplate, DocumentTemplate, UsageReport.
+- **Event-delegation-refactor**: het gigantische `assets/app.ts`-switch-blok is vervangen door een gecentraliseerde delegator (`assets/delegator.ts` met registry + `initDelegator()`), een aparte navigatiemodule (`assets/navigation.ts` voor tabs/hash/refreshViews) en een actie-registry (`assets/actions.ts` met 50+ handlers via `data-action` + window-bridge). Geen import-cycles; `refreshViews`/`refreshAll` blijven bestaan (mocks en dynamische imports in kanban/task-modal/sse/users-admin blijven werken). Nieuwe tests: `tests/delegator.test.ts` (12), `tests/actions.test.ts` (17, incl. data-on-contract met `login-form`-whitelist en smoke-test over alle handlers), `tests/navigation.test.ts` (11) → **470 Vitest-tests / 31 bestanden**; dekking 92.92/77.89/94.42/95.64 (≥75%).
+- **Mobiele leesweergave Planning**: jaar-overzicht-grid heeft op smalle schermen (`max-width: 640px`) een leesbare kaartweergave met maandlabels (via `data-month` op de jaar-grid-cellen) en full-width klantcel, zodat de planning op telefoon bruikbaar is zonder horizontaal scrollen.
+- Versie 1.13.0; README/HISTORIE/PLAN bijgewerkt.
 
 ### 1.12.0 - Toetsenbordnavigatie
 - **Snelkoppelingshulp** (`?` of Shift+/, plus een `?`-knop in de header): nieuw `assets/shortcuts.ts` met `KEYBOARD_SHORTCUTS` (enkele bron), een help-modal (`#help-modal`, rijen dynamisch gevuld) en `initKeyboardHelp()` die de toets luisterend afhandelt — niet vanuit invoervelden/contenteditable. De modal gebruikt het bestaande modal-systeem (focus-trap, Escape, ×, klik-buiten) en is aan `closeModalById` gekoppeld.
