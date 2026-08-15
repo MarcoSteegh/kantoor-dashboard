@@ -510,6 +510,9 @@ kc-clients-list, kc-planning-list { display: block; }
 .modal-content.narrow { max-width: 440px; }
 .modal-content.wide { max-width: 1100px; }
 
+/* Snelkoppelingshulp: iets breder zodat de omschrijving op één regel past. */
+#help-modal .modal-content { width: min(640px, 96vw); }
+
 /* Status-modal: extra breed zodat de kaarten en tabellen ademruimte hebben. */
 #health-modal .modal-content { width: min(1200px, 96vw); }
 
