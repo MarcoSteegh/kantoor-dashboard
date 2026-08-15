@@ -28,6 +28,7 @@ import { saveTabFilters, applyTabFilters } from './tab-filters.ts';
 import { parseHash, buildHash, isValidMode, shouldApplyHash } from './routing.ts';
 import { resetSSE, stopSSE } from './sse.ts';
 import { trackUsage } from './usage.ts';
+import { initKeyboardHelp, openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
 
 declare global {
   interface Window {
@@ -89,6 +90,7 @@ function closeModalById(modalId: string): void {
     'settings-modal': () => hideModal('settings-modal'),
     'template-upload-modal': () => hideModal('template-upload-modal'),
     'template-preview-modal': () => hideModal('template-preview-modal'),
+    'help-modal': closeKeyboardHelp,
   };
   const close = closeMap[modalId];
   if (!close) return;
@@ -311,6 +313,7 @@ setOnLogin(async () => {
     fillStatusSelects();
     fillPrioritySelects();
     initPlanning();
+    initKeyboardHelp();
     switchMode(store.currentMode);
     restoreFromHash();
     window.addEventListener('hashchange', () => {
@@ -341,7 +344,7 @@ setOnLogin(async () => {
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-preview-modal'];
+        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-preview-modal', 'help-modal'];
         for (const id of modalsToClose) {
           const m = document.getElementById(id);
           if (m && m.style.display === 'flex') { closeModalById(id); break; }
@@ -399,6 +402,7 @@ setOnLogin(async () => {
         case 'about': openAboutModal(); break;
         case 'audit': openAuditModal(); break;
         case 'open-health': openHealthModal(); break;
+        case 'open-help': openKeyboardHelp(); break;
         case 'refresh-health': void loadHealth(); break;
         case 'close-health-modal': closeHealthModal(); break;
         case 'logout': stopSSE(); logout(); break;

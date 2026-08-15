@@ -22,6 +22,7 @@
     <button class="dark-toggle" data-on="about">Over</button>
     <button class="dark-toggle" data-on="audit">Logboek</button>
     <button id="health-toggle" class="dark-toggle" data-on="open-health" style="display:none" aria-label="Status">Status</button>
+    <button class="dark-toggle" data-on="open-help" aria-label="Snelkoppelingen (?)">?</button>
     <button class="dark-toggle" data-on="open-settings" aria-label="Instellingen">⚙️</button>
     <span class="header-divider"></span>
     <div class="user-dropdown" id="user-dropdown" style="display:none">
@@ -584,6 +585,17 @@
   </div>
 </div>
 
+
+<div id="help-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="help-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="help-modal-title">Snelkoppelingen</h2>
+    <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 12px">Bedien het dashboard volledig vanaf het toetsenbord. Druk op <kbd>?</kbd> om dit venster te sluiten.</p>
+    <table class="audit-table kb-shortcuts">
+      <tbody id="help-shortcut-rows"></tbody>
+    </table>
+  </div>
+</div>
 
 </body>
 </html>

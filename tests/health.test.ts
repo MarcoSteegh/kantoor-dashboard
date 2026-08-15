@@ -35,7 +35,7 @@ function setupDOM() {
 
 function healthData(overrides: Record<string, unknown> = {}) {
   return {
-    version: '1.11.0',
+    version: '1.12.0',
     php_version: '8.2.12',
     debug: false,
     https: true,
@@ -363,3 +363,4 @@ describe('modal openen/sluiten', () => {
     expect((document.getElementById('health-modal') as HTMLDivElement).style.display).toBe('none');
   });
 });
+

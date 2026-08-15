@@ -6,6 +6,7 @@ import { apiRequest } from '../api.ts';
 import { API_BASE } from '../config.ts';
 import { getDueMeta, normalizeMeta, parseDateOnly } from '../utils.ts';
 import { showNotice } from '../render.ts';
+import { isKbMoveKey, moveKbFocus } from '../kb-nav.ts';
 
 export class KcKanbanBoard extends LitElement {
   static properties = {
@@ -15,6 +16,11 @@ export class KcKanbanBoard extends LitElement {
   declare tasks: Task[];
   _now: Date;
   _tick!: ReturnType<typeof setInterval>;
+
+  // Toetsenbordnavigatie: welke kaart had focus en bevindt de focus zich in het bord?
+  _kbFocusTaskId: number | null = null;
+  _kbFocusWithin = false;
+  _kbExpectFocus = false;
 
   createRenderRoot() { return this; }
 
@@ -27,12 +33,96 @@ export class KcKanbanBoard extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._tick = setInterval(() => { this._now = new Date(); this.requestUpdate(); }, 60000);
+    this.addEventListener('keydown', this._onKbKeydown);
+    this.addEventListener('focusin', this._onKbFocusin);
+    this.addEventListener('focusout', this._onKbFocusout);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     clearInterval(this._tick);
+    this.removeEventListener('keydown', this._onKbKeydown);
+    this.removeEventListener('focusin', this._onKbFocusin);
+    this.removeEventListener('focusout', this._onKbFocusout);
   }
+
+  updated() {
+    if (this._kbFocusTaskId === null) return;
+    if (!this._kbFocusWithin && !this._kbExpectFocus) return;
+    const card = this.querySelector<HTMLElement>(`.card[data-task-id="${this._kbFocusTaskId}"]`);
+    if (card && document.activeElement !== card) {
+      card.focus();
+      this._kbExpectFocus = false;
+    }
+  }
+
+  _onKbFocusin = (e: FocusEvent) => {
+    const card = (e.target as HTMLElement).closest?.('.card') as HTMLElement | null;
+    if (!card) return;
+    this._kbFocusWithin = true;
+    const id = Number(card.dataset.taskId);
+    if (Number.isFinite(id)) this._kbFocusTaskId = id;
+  };
+
+  _onKbFocusout = (e: FocusEvent) => {
+    const next = e.relatedTarget as Node | null;
+    this._kbFocusWithin = !!next && this.contains(next);
+  };
+
+  _kbFocusCard(card: HTMLElement): void {
+    this._kbFocusWithin = true;
+    const id = Number(card.dataset.taskId);
+    if (Number.isFinite(id)) this._kbFocusTaskId = id;
+    card.focus();
+  }
+
+  _kbMoveStatus(card: HTMLElement, dir: number): void {
+    const id = Number(card.dataset.taskId);
+    if (!Number.isFinite(id)) return;
+    const status = card.closest('.column')?.getAttribute('data-status') ?? '';
+    const idx = STATUSES.indexOf(status);
+    const nextStatus = STATUSES[idx + dir];
+    if (!nextStatus || nextStatus === status) return;
+    this._kbExpectFocus = true;
+    void this._changeStatus(id, nextStatus);
+  }
+
+  _onKbKeydown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    const card = target?.closest?.('.card') as HTMLElement | null;
+    if (!card || !this.contains(card)) return;
+
+    if ((e.ctrlKey || e.metaKey) && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      this._kbMoveStatus(card, e.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const id = Number(card.dataset.taskId);
+      if (Number.isFinite(id)) void import('../modal.ts').then(m => m.editTask(id));
+      return;
+    }
+
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      card.querySelector<HTMLElement>('[data-on="delete-task"]')?.click();
+      return;
+    }
+
+    if (!isKbMoveKey(e.key)) return;
+    e.preventDefault();
+    const cols = Array.from(this.querySelectorAll('.column'));
+    const colIdx = cols.indexOf(card.closest('.column') as HTMLElement);
+    if (colIdx === -1) return;
+    const siblings = Array.from(card.parentElement?.querySelectorAll('.card') ?? []);
+    const row = siblings.indexOf(card);
+    const rows = cols.map(c => c.querySelectorAll('.card').length);
+    const next = moveKbFocus(colIdx, row, cols.length, rows, e.key);
+    const nextCard = cols[next.col]?.querySelectorAll('.card')[next.row] as HTMLElement | undefined;
+    if (nextCard) this._kbFocusCard(nextCard);
+  };
 
   _onDragStart(e: DragEvent, taskId: number) {
     (e.dataTransfer as DataTransfer).setData('text/plain', String(taskId));
@@ -83,6 +173,9 @@ export class KcKanbanBoard extends LitElement {
     const meta = normalizeMeta(t.meta);
     return html`
       <div class="card ${due.stateClass || ''} priority-${meta.priority}" draggable="true"
+        tabindex="0"
+        data-task-id="${t.id}"
+        aria-label="Taak ${t.id}: ${meta.client || t.title}, ${t.status}, deadline ${due.formattedDeadline || 'geen datum'}"
         @dragstart=${(e: DragEvent) => this._onDragStart(e, t.id)}
         @dragend=${this._onDragEnd}>
         <div class="card-header">

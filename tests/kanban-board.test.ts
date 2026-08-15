@@ -16,6 +16,10 @@ vi.mock('../assets/api.ts', () => ({
   apiRequest: vi.fn(),
 }));
 
+vi.mock('../assets/modal.ts', () => ({
+  editTask: vi.fn(),
+}));
+
 vi.mock('../assets/app.ts', () => ({
   refreshViews: vi.fn(),
   refreshAll: vi.fn(),
@@ -25,10 +29,12 @@ import { KcKanbanBoard } from '../assets/components/kanban-board.ts';
 import { store } from '../assets/store.ts';
 import { apiRequest } from '../assets/api.ts';
 import { showNotice } from '../assets/render.ts';
+import { editTask } from '../assets/modal.ts';
 import { refreshViews } from '../assets/app.ts';
 
 const mockApi = vi.mocked(apiRequest);
 const mockNotice = vi.mocked(showNotice);
+const mockEditTask = vi.mocked(editTask);
 
 function task(overrides: any = {}) {
   return {
@@ -158,6 +164,119 @@ describe('statuswijziging', () => {
     select.value = 'Uitvoeren';
     await el._onStatusChange({ currentTarget: select } as unknown as Event, store.tasks[0]);
     expect(mockApi).not.toHaveBeenCalled();
+  });
+});
+
+describe('toetsenbordnavigatie', () => {
+  function boardWithTasks() {
+    const el = makeBoard();
+    store.tasks = [
+      task({ id: 1, status: 'In voorbereiding' }),
+      task({ id: 2, status: 'In voorbereiding' }),
+      task({ id: 3, status: 'Uitvoeren' }),
+    ];
+    el.tasks = store.tasks;
+    return el;
+  }
+
+  function colCards(el: HTMLElement, idx: number): HTMLElement[] {
+    return Array.from(el.querySelectorAll('.column')[idx].querySelectorAll('.card')) as HTMLElement[];
+  }
+
+  function key(el: HTMLElement, keyName: string, extra: KeyboardEventInit = {}) {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, ...extra }));
+  }
+
+  it('maakt kaarten focusbaar via Tab (tabindex)', async () => {
+    const el = boardWithTasks();
+    await el.updateComplete;
+    const card = el.querySelector('.card') as HTMLElement;
+    expect(card.tabIndex).toBe(0);
+    expect(card.dataset.taskId).toBe('1');
+    expect(card.getAttribute('aria-label')).toContain('Taak 1');
+  });
+
+  it('pijltjestoetsen verplaatsen de focus binnen en tussen kolommen', async () => {
+    const el = boardWithTasks();
+    await el.updateComplete;
+    const col0 = colCards(el, 0);
+    col0[0].focus();
+    expect(document.activeElement).toBe(col0[0]);
+
+    key(col0[0], 'ArrowDown');
+    expect(document.activeElement).toBe(col0[1]);
+
+    key(col0[1], 'ArrowRight');
+    expect(document.activeElement).toBe(colCards(el, 1)[0]);
+
+    key(colCards(el, 1)[0], 'ArrowLeft');
+    expect(document.activeElement).toBe(col0[0]);
+  });
+
+  it('Home en End gaan naar eerste/laatste kaart van de kolom', async () => {
+    const el = boardWithTasks();
+    await el.updateComplete;
+    const col0 = colCards(el, 0);
+    col0[0].focus();
+    key(col0[0], 'End');
+    expect(document.activeElement).toBe(col0[1]);
+    key(col0[1], 'Home');
+    expect(document.activeElement).toBe(col0[0]);
+  });
+
+  it('Enter opent de bewerkmodal van de geselecteerde kaart', async () => {
+    const el = boardWithTasks();
+    await el.updateComplete;
+    const card = el.querySelector('.card') as HTMLElement;
+    key(card, 'Enter');
+    await new Promise(r => setTimeout(r, 0));
+    expect(mockEditTask).toHaveBeenCalledWith(1);
+  });
+
+  it('Delete activeert de verwijderknop van de kaart', async () => {
+    const el = boardWithTasks();
+    await el.updateComplete;
+    const deleteBtn = el.querySelector('.card [data-on="delete-task"]') as HTMLElement;
+    const spy = vi.spyOn(deleteBtn, 'click');
+    key(el.querySelector('.card') as HTMLElement, 'Delete');
+    expect(spy).toHaveBeenCalled();
+  });
+
+  it('Ctrl+Alt+→ verplaatst de kaart naar de volgende status', async () => {
+    mockApi.mockResolvedValue({ ok: true });
+    const el = boardWithTasks();
+    await el.updateComplete;
+    key(el.querySelector('.card') as HTMLElement, 'ArrowRight', { ctrlKey: true, altKey: true });
+    await new Promise(r => setTimeout(r, 0));
+    expect(mockApi).toHaveBeenCalledWith('PUT', '/kantoor-dashboard/api/tasks.php?id=1', expect.objectContaining({ status: 'Uitvoeren' }));
+    expect(store.tasks[0].status).toBe('Uitvoeren');
+  });
+
+  it('Ctrl+Alt+← doet niets voor de eerste kolom', async () => {
+    const el = boardWithTasks();
+    await el.updateComplete;
+    key(el.querySelector('.card') as HTMLElement, 'ArrowLeft', { ctrlKey: true, altKey: true });
+    await new Promise(r => setTimeout(r, 0));
+    expect(mockApi).not.toHaveBeenCalled();
+    expect(store.tasks[0].status).toBe('In voorbereiding');
+  });
+
+  it('behoudt de focus op dezelfde kaart na een statuswijziging via het toetsenbord', async () => {
+    mockApi.mockResolvedValue({ ok: true });
+    const el = boardWithTasks();
+    await el.updateComplete;
+    const card = el.querySelector('.card[data-task-id="1"]') as HTMLElement;
+    card.focus();
+    key(card, 'ArrowRight', { ctrlKey: true, altKey: true });
+    await new Promise(r => setTimeout(r, 0));
+
+    el.tasks = [task({ id: 1, status: 'Uitvoeren' })];
+    await el.updateComplete;
+    await new Promise(r => setTimeout(r, 0));
+
+    const relocated = el.querySelector('.card[data-task-id="1"]') as HTMLElement;
+    expect(relocated).toBeTruthy();
+    expect(document.activeElement).toBe(relocated);
   });
 });
 

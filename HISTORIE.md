@@ -17,10 +17,12 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `assets/validate.ts` | Frontend validatie (haalt regels op via API) |
 | `assets/auth.ts` | Login/logout/sessieherstel, button disable tijdens authenticatie |
 | `assets/app.ts` | State management, tab/mode switching, event delegation, keyboard shortcuts |
+| `assets/kb-nav.ts` | Toetsenbordnavigatie-logica (puur): `moveKbFocus` gridbeweging, `isEditableTarget`-guard |
+| `assets/shortcuts.ts` | Snelkoppelingshulp: snelkoppelingenlijst, help-modal open/sluiten, `?`-toets |
 | `assets/dom.ts` | DOM-helpers: modal, confirm, audit, selects |
 | `assets/style.css` | Volledige styling met CSS custom properties (light/dark mode) |
 | `assets/components/task-modal.ts` | Lit component — taak-modal CRUD met loading-state |
-| `assets/components/kanban-board.ts` | Lit component — kanban columns + drag-and-drop + touch fallback |
+| `assets/components/kanban-board.ts` | Lit component — kanban columns + drag-and-drop + touch fallback + toetsenbordnavigatie (pijlen/Home/End/Enter/Delete, Ctrl+Alt+pijlen voor status) |
 | `assets/components/calendar-list.ts` | Lit component — kalenderlijst |
 | `assets/components/summary-panel.ts` | Lit component — managementoverzicht |
 | `assets/components/clients-list.ts` | Lit component — klantenlijst met zoeken |
@@ -200,9 +202,16 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.11.0 — Augustus 2026
+1.12.0 — Augustus 2026
 
 ## Eerdere fases
+
+### 1.12.0 - Toetsenbordnavigatie
+- **Snelkoppelingshulp** (`?` of Shift+/, plus een `?`-knop in de header): nieuw `assets/shortcuts.ts` met `KEYBOARD_SHORTCUTS` (enkele bron), een help-modal (`#help-modal`, rijen dynamisch gevuld) en `initKeyboardHelp()` die de toets luisterend afhandelt — niet vanuit invoervelden/contenteditable. De modal gebruikt het bestaande modal-systeem (focus-trap, Escape, ×, klik-buiten) en is aan `closeModalById` gekoppeld.
+- **Tab-door-bord** (`assets/components/kanban-board.ts`): kaarten zijn focusbaar (`tabindex=0`, `data-task-id`, aria-label). Pijltoetsen navigeren binnen/between kolommen (buren-geclamped, lege kolommen worden overgeslagen), Home/End naar eerste/laatste kaart, Enter opent de bewerkmodal, Delete activeert verwijderen (met bevestiging), Ctrl+Alt+←/→ verplaatst de kaart naar vorige/volgende status. Bij re-render (bijv. na statuswijziging) blijft de focus op dezelfde kaart staan.
+- **Puur testbare logica** in `assets/kb-nav.ts`: `moveKbFocus` (gridbeweging met clamping), `isKbMoveKey`, `isEditableTarget`.
+- **Tests**: nieuw `tests/kb-nav.test.ts` (11), `tests/shortcuts.test.ts` (9), `tests/kanban-board.test.ts` +9 toetsenbordnavigatie (totaal 21) → **430 Vitest-tests / 28 bestanden**; dekking 93.35/78.81/94.13/96.12 (≥75%).
+- Versie 1.12.0; README/HISTORIE/PLAN bijgewerkt.
 
 ### 1.11.0 - Push-alerting (webhook + e-mail)
 - **Push-alerting** vervangt het pull-only karakter van het Status-scherm: een geplande controle (`php api/alert-cron.php`, in te plannen via Windows Task Scheduler, elke 10 min) verzamelt exact dezelfde health-data als het Status-scherm en stuurt bij statusverandering (nieuw of hersteld) een melding via webhook (`ALERT_WEBHOOK_URL`, bv. Teams/Slack/Discord/ntfy) en/of e-mail (`ALERT_EMAIL_TO`, `ALERT_EMAIL_FROM`, herstelmeldingen via `ALERT_NOTIFY_RECOVERY`).
