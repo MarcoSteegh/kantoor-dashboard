@@ -1132,70 +1132,6 @@ paths:
                   - $ref: "#/components/schemas/SyncResult"
 
   # ─── Dossiers ──────────────────────────────────
-  /api/task-comments.php:
-    get:
-      tags: [Dossiers]
-      summary: Opmerkingen bij een dossier ophalen
-      parameters:
-        - name: task_id
-          in: query
-          required: true
-          schema: { type: integer }
-      responses:
-        "200":
-          description: Lijst van opmerkingen
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/ApiResponse"
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/TaskComment"
-    post:
-      tags: [Dossiers]
-      summary: Opmerking toevoegen
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [task_id, text]
-              properties:
-                task_id: { type: integer }
-                text: { type: string, maxLength: 2000 }
-      responses:
-        "201":
-          description: Toegevoegd
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/ApiResponse"
-                  - type: object
-                    properties:
-                      id: { type: integer }
-                      task_id: { type: integer }
-                      user_id: { type: integer }
-                      user_name: { type: string }
-                      text: { type: string }
-                      created_at: { type: string, format: date-time }
-    delete:
-      tags: [Dossiers]
-      summary: Opmerking verwijderen (eigen opmerking of beheerder)
-      parameters:
-        - name: id
-          in: query
-          required: true
-          schema: { type: integer }
-      responses:
-        "200":
-          $ref: "#/components/responses/ApiOk"
-
   # ─── Modellenbank ──────────────────────────────
   /api/task-templates.php:
     get:
@@ -1830,17 +1766,6 @@ components:
         records_deactivated: { type: integer }
         details: { type: object, description: Gedetailleerde telling per type (personen/organisaties) }
       required: [sync_log_id]
-
-    TaskComment:
-      type: object
-      properties:
-        id: { type: integer }
-        task_id: { type: integer }
-        user_id: { type: integer }
-        user_name: { type: string }
-        text: { type: string }
-        created_at: { type: string, format: date-time }
-      required: [id, task_id, user_id, text, created_at]
 
     TaskTemplate:
       type: object

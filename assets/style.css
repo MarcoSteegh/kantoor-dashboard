@@ -1168,7 +1168,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .templates-toolbar select { width: auto; }
 .templates-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, 300px);
   gap: var(--space-md);
   padding: 0 var(--space-2xl);
 }

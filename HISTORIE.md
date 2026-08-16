@@ -87,7 +87,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/templates.php` | CRUD sjablonen: upload, lijst, download (direct), bewerken (PUT), verwijderen |
 
 ### Database (MySQL/MariaDB)
-18 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_comments`, `task_templates`, `app_log`, `usage_log`, `request_log`  
+17 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_templates`, `app_log`, `usage_log`, `request_log`  
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`
 
 ### Overige
@@ -102,7 +102,7 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 | `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 507 Vitest unit tests + 63 Playwright E2E tests |
+| `tests/` | 514 Vitest unit tests + 63 Playwright E2E tests |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
 
@@ -210,12 +210,15 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 ## Eerdere fases
 
 ### 1.13.0 - API-contractvalidatie, event-delegation-refactor en mobiele planning
-- **API-contract volledig afgedwongen** (`scripts/validate_api_contract.py`, via `npm run validate:api` + CI): `openapi.yaml` is uitgebreid van 8 naar **26 endpoints / 35 schemas** — alle PHP-endpoints (25 bestanden met `handleApiRequest` + `api/sse.php`) worden bidirectioneel gecontroleerd: elk geïmplementeerd pad+methode moet gedocumenteerd zijn én elk gedocumenteerd pad+methode moet daadwerkelijk bestaan (methode-detectie via `$method ===/!==`-guards met GET-fallthrough). Nieuwe schemas o.a. AppConfig, AuditEntry, BackupResult, CallLogEntry, Credential, HealthReport, ParseDocumentResult, SyncResult, TaskComment, TaskTemplate, DocumentTemplate, UsageReport.
+- **API-contract volledig afgedwongen** (`scripts/validate_api_contract.py`, via `npm run validate:api` + CI): `openapi.yaml` is uitgebreid van 8 naar **25 endpoints / 34 schemas** — alle PHP-endpoints (24 bestanden met `handleApiRequest` + `api/sse.php`) worden bidirectioneel gecontroleerd: elk geïmplementeerd pad+methode moet gedocumenteerd zijn én elk gedocumenteerd pad+methode moet daadwerkelijk bestaan (methode-detectie via `$method ===/!==`-guards met GET-fallthrough). Nieuwe schemas o.a. AppConfig, AuditEntry, BackupResult, CallLogEntry, Credential, HealthReport, ParseDocumentResult, SyncResult, TaskTemplate, DocumentTemplate, UsageReport.
 - **Event-delegation-refactor**: het gigantische `assets/app.ts`-switch-blok is vervangen door een gecentraliseerde delegator (`assets/delegator.ts` met registry + `initDelegator()`), een aparte navigatiemodule (`assets/navigation.ts` voor tabs/hash/refreshViews) en een actie-registry (`assets/actions.ts` met 50+ handlers via `data-action` + window-bridge). Geen import-cycles; `refreshViews`/`refreshAll` blijven bestaan (mocks en dynamische imports in kanban/task-modal/sse/users-admin blijven werken). Nieuwe tests: `tests/delegator.test.ts` (12), `tests/actions.test.ts` (20, incl. data-on-contract met `login-form`-whitelist en smoke-test over alle handlers), `tests/navigation.test.ts` (11).
 - **Mobiele leesweergave Planning**: jaar-overzicht-grid heeft op smalle schermen (`max-width: 640px`) een leesbare kaartweergave met maandlabels (via `data-month` op de jaar-grid-cellen) en full-width klantcel, zodat de planning op telefoon bruikbaar is zonder horizontaal scrollen.
 - **Document bewerken zonder herupload** (`api/templates.php` PUT): naam en/of categorie wijzigen via een bewerkmodal (edit-knop op elke kaart, `assets/templates.ts` `openEditModal`/`saveTemplateEdit`), met dezelfde validatie als upload (naam ≤200, categorie ≤50, geen duplicaatnaam) en audit-regel `template_update`; gedocumenteerd in `openapi.yaml` en met integratietests (hernoemen, zoeken op nieuwe naam, duplicaat geweigerd, lege naam geweigerd, onbekend id geweigerd).
 - **Confirm-consistentie**: native `confirm()` vervangen door de eigen `askConfirm()` uit `assets/confirm.ts` in zowel `templates.ts` (verwijderen) als `credentials.ts` (verwijderen).
-- **Tests**: nieuw `tests/templates.test.ts` (34 tests: laden/filter/empty-states, edit-modal, PUT-flow incl. foutpaden, upload, preview, download, pin, delete, netwerkfouten) → **507 Vitest-tests / 32 bestanden**; dekking 93.22/77.92/94.65/95.89 (≥75%).
+- **Klant-gecentreerd overzicht**: het klantdetail (`KcClientDetail`) toont naast de planningitems ook de taken (dossiers) van die klant — koppeling op klantnaam via `normalizeClientName` (hoofdletters/tekens ongevoelig), gesorteerd op deadline (zonder datum laatst), met teller en lege-melding; de knop "Naar Taken" sluit de modal, schakelt naar de Taken-module en vult de zoekbalk met de klantnaam (`actions.ts` `open-client-tasks`).
+- **Automatische deploy via self-hosted runner**: `deploy.yml` deployt automatisch bij merges naar `main` (én handmatig); de deploy-job draait op een self-hosted runner met label `kantoor-lan` op de productieserver (gate wacht op groene CI → build → archief in `DEPLOY_PATH` + `migrate.php --backup`). Fix: `dist/` wordt nu in de webroot-root gebundeld i.p.v. los meegeleverd.
+- **Taakopmerkingen verwijderd**: de Opmerkingen-thread in de taakmodal, `api/task-comments.php`, het `TaskComment`-schema en de `task_comments`-tabel zijn verwijderd (tabel wordt op bestaande installaties via migratie 033 opgeruimd; de verborgen "Sjabloon"-knop en `_saveAsTemplate` zijn eveneens uit de taakmodal gehaald).
+- **Tests**: nieuw `tests/templates.test.ts` (34 tests: laden/filter/empty-states, edit-modal, PUT-flow incl. foutpaden, upload, preview, download, pin, delete, netwerkfouten) → **514 Vitest-tests / 32 bestanden**; dekking 93.22/77.99/94.71/95.92 (≥75%).
 - Versie 1.13.0; README/HISTORIE/PLAN bijgewerkt.
 
 ### 1.12.0 - Toetsenbordnavigatie

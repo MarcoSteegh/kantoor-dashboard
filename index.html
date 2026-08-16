@@ -98,10 +98,9 @@
       <button data-on="add-planning">+ Nieuw item</button>
       <button data-on="open-planning-batch" title="Genereer automatisch een jaarpakket voor meerdere klanten">Jaarlijks genereren</button>
       <button data-on="export-planning" title="Exporteer planning naar CSV">Export</button>
-      <button data-on="export-planning-ics" title="Exporteer de planning-deadlines van de huidige weergave als agenda-bestand (.ics). Zet eerst het medewerker-filter en importeer daarna het bestand in Outlook of Google Agenda.">Agenda</button>
+      <button data-on="export-planning-ics" title="Exporteer de planning als agenda-bestand (.ics)">Agenda</button>
     </div>
   </div>
-  <div class="field-hint" style="margin-top:4px">Agenda per medewerker: kies eerst het medewerker-filter, klik op Agenda en importeer het .ics-bestand in Outlook of Google Agenda.</div>
   <div class="view-scroll" id="view-planning-scroll">
     <kc-planning-list id="planning-list"></kc-planning-list>
   </div>
@@ -209,7 +208,7 @@
     <h2>Modellenbank</h2>
   </div>
   <div class="templates-toolbar">
-    <input id="templates-search" type="search" placeholder="Zoek sjablonen..." aria-label="Zoeken in sjablonen" style="max-width:300px">
+    <input id="templates-search" type="search" placeholder="Zoek sjablonen..." aria-label="Zoeken in sjablonen" style="width:300px;max-width:300px;flex:0 0 auto">
     <select id="templates-type-filter" aria-label="Type filter"><option value="">Alle</option><option value="template">Sjablonen</option><option value="document">Vaste documenten</option></select>
     <select id="templates-category-filter" aria-label="Categorie filter"><option value="">Alle categorieën</option></select>
     <div class="toolbar-actions">

@@ -345,6 +345,25 @@ describe('actions: handlers', () => {
     ACTIONS['save-template-edit'](ctx(document.createElement('button')));
     expect(tplMocks.saveTemplateEdit).toHaveBeenCalled();
   });
+
+  it('open-client-tasks sluit de modal, schakelt naar Taken en vult de zoekbalk', () => {
+    document.body.innerHTML = '<input id="search-input">';
+    const el = document.createElement('button');
+    el.dataset.clientName = 'Voorbeeld BV';
+    ACTIONS['open-client-tasks'](ctx(el));
+    expect(modalMocks.hideModal).toHaveBeenCalledWith('client-detail-modal');
+    expect(navMocks.switchMode).toHaveBeenCalledWith('dossiers');
+    const search = document.getElementById('search-input') as HTMLInputElement;
+    expect(search.value).toBe('Voorbeeld BV');
+  });
+
+  it('open-client-tasks herlaadt de views zonder zoeknaam', () => {
+    document.body.innerHTML = '<input id="search-input">';
+    ACTIONS['open-client-tasks'](ctx(document.createElement('button')));
+    expect(modalMocks.hideModal).toHaveBeenCalledWith('client-detail-modal');
+    expect(navMocks.switchMode).toHaveBeenCalledWith('dossiers');
+    expect(navMocks.refreshViews).toHaveBeenCalled();
+  });
 });
 
 describe('actions: alle handlers draaien foutloos', () => {

@@ -53,7 +53,7 @@ export function closeModalById(modalId: string): void {
   const close = closeMap[modalId];
   if (!close) return;
   if (isModalDirty(modalId)) {
-    void askConfirm('Er zijn niet-opgeslagen wijzigingen. Toch sluiten?', { title: 'Niet opgeslagen wijzigingen', okText: 'Toch sluiten' }).then(ok => {
+    void askConfirm('Er zijn niet opgeslagen wijzigingen. Toch sluiten?', { title: 'Niet opgeslagen wijzigingen', okText: 'Toch sluiten' }).then(ok => {
       if (ok) {
         clearModalGuard(modalId);
         close();
@@ -222,6 +222,18 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'view-client': ({ el }) => { const id = idOf(el); if (id) window.viewClient(id); },
   'close-client-modal': () => closeModalById('client-modal'),
   'save-client': () => void window.saveClient(),
+  'open-client-tasks': ({ el }) => {
+    const name = el.dataset.clientName || '';
+    hideModal('client-detail-modal');
+    switchMode('dossiers');
+    const search = document.getElementById('search-input') as HTMLInputElement | null;
+    if (search && name) {
+      search.value = name;
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    } else {
+      refreshViews();
+    }
+  },
 
   'export-planning': () => exportPlanning(),
   'export-planning-ics': () => exportPlanningICS(),

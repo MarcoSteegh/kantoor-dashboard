@@ -5,36 +5,21 @@ import { apiRequest } from '../api.ts';
 import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.ts';
 import { askConfirm } from '../confirm.ts';
 import { validate, required, maxLength } from '../validate.ts';
-import { normalizeMeta, encodeTaskNotes, escapeText, formatDateTimeNL } from '../utils.ts';
+import { normalizeMeta, encodeTaskNotes } from '../utils.ts';
 import { showModal, clearModalGuard } from '../modal.ts';
-
-interface TaskComment {
-  id: number;
-  task_id: number;
-  user_id: number;
-  user_name: string;
-  text: string;
-  created_at: string;
-}
 
 export class KcTaskModal extends LitElement {
   static properties = {
     open: { type: Boolean, reflect: true },
-    _comments: { type: Array },
-    _commentsLoading: { type: Boolean },
   };
 
   declare open: boolean;
-  declare _comments: TaskComment[];
-  declare _commentsLoading: boolean;
 
   createRenderRoot() { return this; }
 
   constructor() {
     super();
     this.open = false;
-    this._comments = [];
-    this._commentsLoading = false;
   }
 
   connectedCallback() {
@@ -65,10 +50,6 @@ export class KcTaskModal extends LitElement {
 
   show(task: Task | null = null) {
     this._populateForm(task);
-    this._comments = [];
-    if (task) {
-      this._loadComments(task.id);
-    }
     this.open = true;
   }
 
@@ -216,87 +197,6 @@ export class KcTaskModal extends LitElement {
     }
   }
 
-  async _loadComments(taskId: number) {
-    this._commentsLoading = true;
-    try {
-      const res = await apiRequest<{ data: TaskComment[] }>('GET', `${API_BASE}/api/task-comments.php?task_id=${taskId}`);
-      this._comments = res.data?.data || [];
-    } catch {
-      this._comments = [];
-    } finally {
-      this._commentsLoading = false;
-    }
-  }
-
-  async _saveAsTemplate() {
-    const title = this._val('task-title').trim();
-    if (!title) return;
-
-    const name = prompt('Naam voor het sjabloon:', title);
-    if (!name) return;
-
-    try {
-      await apiRequest('POST', `${API_BASE}/api/task-templates.php`, {
-        name,
-        title,
-        status: this._val('task-status'),
-        dossier_type: this._val('dossier-type') || null,
-        priority: this._val('task-priority') || null,
-        user_id: Number(this._val('task-user')) || null,
-        notes: this._val('task-notes') || null,
-        deadline_month: null,
-        deadline_day: null,
-      });
-      window.showNotice('Sjabloon opgeslagen.', 'success');
-    } catch (e) {
-      window.showNotice(`Fout bij opslaan sjabloon: ${(e as Error).message}`, 'error');
-    }
-  }
-
-  async _addComment() {
-    const input = this.querySelector('#comment-input') as HTMLTextAreaElement | null;
-    if (!input) return;
-    const text = input.value.trim();
-    if (!text || !store.editingId) return;
-
-    const btn = this.querySelector('#comment-add-btn') as HTMLButtonElement | null;
-    if (btn) { btn.disabled = true; }
-
-    try {
-      const result = await apiRequest<{ id: number; user_name: string; created_at: string }>('POST', `${API_BASE}/api/task-comments.php`, {
-        task_id: store.editingId,
-        text,
-      });
-      if (result.ok && result.data) {
-        this._comments = [...this._comments, {
-          id: result.data.id,
-          task_id: store.editingId!,
-          user_id: store.currentUser!.id,
-          user_name: result.data.user_name || store.currentUser!.name,
-          text,
-          created_at: result.data.created_at,
-        }];
-        input.value = '';
-      }
-    } catch (e) {
-      window.showNotice(`Fout bij opslaan opmerking: ${(e as Error).message}`, 'error');
-    } finally {
-      if (btn) { btn.disabled = false; }
-    }
-  }
-
-  async _deleteComment(commentId: number) {
-    const ok = await askConfirm('Weet je zeker dat je deze opmerking wilt verwijderen?', { okText: 'Verwijderen' });
-    if (!ok) return;
-
-    try {
-      await apiRequest('DELETE', `${API_BASE}/api/task-comments.php?id=${commentId}`);
-      this._comments = this._comments.filter(c => c.id !== commentId);
-    } catch (e) {
-      window.showNotice(`Fout bij verwijderen: ${(e as Error).message}`, 'error');
-    }
-  }
-
   _val(id: string, value?: string): string {
     const el = this.querySelector(`#${id}`) as HTMLInputElement | HTMLSelectElement | null;
     if (!el) return value ?? '';
@@ -351,33 +251,9 @@ export class KcTaskModal extends LitElement {
           </div>
           <div class="actions">
             <button type="button" class="cancel" data-on="close-task-modal">Annuleren</button>
-            ${isEdit ? html`<button type="button" class="btn-sm" style="margin-right:auto" @click=${() => this._saveAsTemplate()}>Sjabloon</button>` : ''}
             <button type="button" data-on="save-task">Opslaan</button>
           </div>
         </form>
-        ${isEdit ? html`
-          <div class="comments-section" style="margin-top:var(--space-lg);border-top:1px solid var(--border);padding-top:var(--space-md)">
-            <h3 style="font-size:0.95rem;margin-bottom:var(--space-sm)">Opmerkingen</h3>
-            ${this._commentsLoading ? html`<p style="color:var(--text-muted)">Laden...</p>` : ''}
-            ${!this._commentsLoading && this._comments.length === 0 ? html`<p style="color:var(--text-muted);font-size:0.85rem">Geen opmerkingen.</p>` : ''}
-            ${this._comments.map(c => html`
-              <div class="comment-item" style="display:flex;justify-content:space-between;align-items:flex-start;padding:var(--space-xs) 0;border-bottom:1px solid var(--border-light)">
-                <div style="flex:1">
-                  <strong style="font-size:0.85rem">${escapeText(c.user_name)}</strong>
-                  <span style="font-size:0.75rem;color:var(--text-muted);margin-left:var(--space-xs)">${formatDateTimeNL(c.created_at)}</span>
-                  <p style="margin:2px 0 0;font-size:0.85rem;white-space:pre-wrap">${escapeText(c.text)}</p>
-                </div>
-                ${(c.user_id === store.currentUser?.id || store.currentUser?.role === 'beheerder') ? html`
-                  <button type="button" class="btn-sm danger-button" style="margin-left:var(--space-xs);padding:2px 6px;font-size:0.75rem" @click=${() => this._deleteComment(c.id)}>Verwijder</button>
-                ` : ''}
-              </div>
-            `).join('')}
-            <div style="display:flex;gap:var(--space-xs);margin-top:var(--space-sm)">
-              <textarea id="comment-input" rows="2" placeholder="Opmerking toevoegen..." style="flex:1;font-size:0.85rem;resize:vertical" maxlength="2000"></textarea>
-              <button type="button" id="comment-add-btn" class="btn-sm" style="align-self:flex-end" @click=${() => this._addComment()}>Voeg toe</button>
-            </div>
-          </div>
-        ` : ''}
       </div>
     `;
   }

@@ -380,18 +380,6 @@ function runTests(string $baseUrl): int {
     $t->ok('ongeldige status -> error', ($r['json']['ok'] ?? null) === false);
     $t->matches('status-validatie', (string)($r['json']['error'] ?? ''), '/Status moet een van/');
 
-    $r = $admin->request('POST', '/api/task-comments.php', ['task_id' => $taskId, 'text' => 'Integratieopmerking']);
-    $t->ok('opmerking toevoegen', ($r['json']['ok'] ?? null) === true);
-    $commentId = (int)($r['json']['data']['id'] ?? 0);
-    $t->ok('opmerking id > 0', $commentId > 0);
-
-    $r = $admin->request('GET', '/api/task-comments.php?task_id=' . $taskId);
-    $t->ok('opmerkingen ophalen', ($r['json']['ok'] ?? null) === true);
-    $t->ok('opmerking in lijst', in_array($commentId, array_column($r['json']['data']['data'] ?? [], 'id'), true));
-
-    $r = $admin->request('DELETE', '/api/task-comments.php?id=' . $commentId);
-    $t->ok('opmerking verwijderen', ($r['json']['ok'] ?? null) === true);
-
     $r = $admin->request('GET', '/api/tasks.php?page=1&limit=5');
     $t->ok('taken-lijst ok', ($r['json']['ok'] ?? null) === true);
     $t->ok('taken total >= 1', ($r['json']['total'] ?? 0) >= 1);

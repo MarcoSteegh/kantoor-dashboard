@@ -1,8 +1,8 @@
 import { LitElement, html, TemplateResult } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { formatDateNL } from '../utils.ts';
+import { formatDateNL, escapeText } from '../utils.ts';
 import { store } from '../store.ts';
-import type { Client, PlanningItem } from '../store.ts';
+import type { Client, PlanningItem, Task } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
 import { callCustomer } from '../api.ts';
 
@@ -20,6 +20,19 @@ const LEGAL_FORM_LABELS: Record<string, string> = {
 
 function legalFormLabel(form: string): string {
     return LEGAL_FORM_LABELS[form] || form;
+}
+
+/** Naam normaliseren voor taken↔klant-matching (hoofdletters/tekens negeren). */
+export function normalizeClientName(name: string): string {
+    return name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function tasksForClient(clientName: string): Task[] {
+    const norm = normalizeClientName(clientName);
+    if (!norm) return [];
+    return store.tasks
+        .filter(t => normalizeClientName(t.meta.client) === norm)
+        .sort((a, b) => (a.deadline || '9999-99-99').localeCompare(b.deadline || '9999-99-99'));
 }
 
 export class KcClientDetail extends LitElement {
@@ -50,6 +63,7 @@ export class KcClientDetail extends LitElement {
 
       const client = this.client;
     const items = this.planningItems;
+    const clientTasks = tasksForClient(client.name);
     const contacts = (client.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
       let lines = `<strong>${ct.name}</strong>`;
       if (ct.email) lines += '<br><a href="mailto:' + ct.email + '" style="color:var(--accent);text-decoration:none">&#9993; ' + ct.email + '</a>';
@@ -104,6 +118,24 @@ export class KcClientDetail extends LitElement {
               `;
             })}
             ${!items.length ? html`<tr><td colspan="5"><p class="empty-state">Geen planningitems voor dit jaar.</p></td></tr>` : ''}
+          </tbody>
+        </table>
+        <h3 style="margin:var(--space-lg) 0 8px">Taken (${clientTasks.length})
+          <button class="btn-sm" data-on="open-client-tasks" data-client-name="${client.name}">Naar Taken</button>
+        </h3>
+        <table class="audit-table" id="client-tasks-table">
+          <thead><tr><th>Taak</th><th>Dossiernummer</th><th>Status</th><th>Deadline</th><th>Medewerker</th></tr></thead>
+          <tbody>
+            ${clientTasks.map(t => html`
+              <tr>
+                <td>${escapeText(t.title)}</td>
+                <td>${t.meta.dossierNumber || '-'}</td>
+                <td>${t.status}</td>
+                <td>${t.deadline ? formatDateNL(t.deadline) : '-'}</td>
+                <td>${t.user || '-'}</td>
+              </tr>
+            `)}
+            ${!clientTasks.length ? html`<tr><td colspan="5"><p class="empty-state">Geen taken voor deze klant.</p></td></tr>` : ''}
           </tbody>
         </table>
       </div>

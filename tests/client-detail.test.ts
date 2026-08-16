@@ -14,6 +14,7 @@ vi.mock('../assets/config.ts', () => ({
 
 import { KcClientDetail } from '../assets/components/client-detail.ts';
 import { store } from '../assets/store.ts';
+import type { Task } from '../assets/store.ts';
 
 function makeElement(client: any, planningItems: any[] = []) {
   document.body.innerHTML = '';
@@ -22,6 +23,20 @@ function makeElement(client: any, planningItems: any[] = []) {
   el.client = client;
   el.planningItems = planningItems;
   return el;
+}
+
+function task(over: Partial<Task> = {}): Task {
+  return {
+    id: 1,
+    title: 'Jaarrekening 2026',
+    status: 'Actief',
+    deadline: '2026-12-31',
+    userId: 1,
+    notes: '',
+    meta: { client: 'Voorbeeld BV', dossierNumber: 'D-2026-001', dossierType: 'Jaarrekening', priority: 'Normaal', progress: 0, note: '' },
+    user: 'Anna',
+    ...over,
+  };
 }
 
 const fullClient = {
@@ -149,5 +164,65 @@ describe('KcClientDetail', () => {
     await el.updateComplete;
     expect(el.textContent).toContain('Fout bij laden klantgegevens.');
     spy.mockRestore();
+  });
+
+  it('toont taken van de klant in de Taken-sectie', async () => {
+    store.tasks = [
+      task({ id: 1, title: 'Jaarrekening 2026', deadline: '2026-12-31', meta: { client: 'Voorbeeld BV', dossierNumber: 'D-2026-001', dossierType: 'Jaarrekening', priority: 'Normaal', progress: 0, note: '' } }),
+      task({ id: 2, title: 'BTW-aangifte', deadline: '2026-10-01', user: 'Bram' }),
+    ];
+    const el = makeElement(fullClient);
+    await el.updateComplete;
+    const text = el.textContent || '';
+    expect(text).toContain('Taken (2)');
+    expect(text).toContain('Jaarrekening 2026');
+    expect(text).toContain('D-2026-001');
+    expect(text).toContain('BTW-aangifte');
+    expect(text).toContain('31-12-2026');
+    expect(text).toContain('Bram');
+    store.tasks = [];
+  });
+
+  it('matcht taken op klantnaam ongeacht hoofdletters en tekens', async () => {
+    store.tasks = [
+      task({ id: 1, title: 'IB-aangifte', meta: { client: 'vÖörbeeld bv', dossierNumber: '', dossierType: 'IB', priority: 'Normaal', progress: 0, note: '' } }),
+      task({ id: 2, title: 'VPB-aangifte', meta: { client: 'Andere BV', dossierNumber: '', dossierType: 'VPB', priority: 'Normaal', progress: 0, note: '' } }),
+    ];
+    const el = makeElement(fullClient);
+    await el.updateComplete;
+    const text = el.textContent || '';
+    expect(text).toContain('IB-aangifte');
+    expect(text).not.toContain('VPB-aangifte');
+    store.tasks = [];
+  });
+
+  it('sorteert taken op deadline, taken zonder datum laatst', async () => {
+    store.tasks = [
+      task({ id: 1, title: 'Geen datum', deadline: null }),
+      task({ id: 2, title: 'Later', deadline: '2026-09-01' }),
+      task({ id: 3, title: 'Eerder', deadline: '2026-03-01' }),
+    ];
+    const el = makeElement(fullClient);
+    await el.updateComplete;
+    const tds = Array.from(el.querySelectorAll<HTMLTableCellElement>('#client-tasks-table tbody tr td:first-child')).map(td => td.textContent);
+    expect(tds).toEqual(['Eerder', 'Later', 'Geen datum']);
+    store.tasks = [];
+  });
+
+  it('toont lege-melding in de Taken-sectie zonder taken', async () => {
+    store.tasks = [];
+    const el = makeElement(fullClient);
+    await el.updateComplete;
+    expect(el.textContent).toContain('Taken (0)');
+    expect(el.textContent).toContain('Geen taken voor deze klant.');
+  });
+
+  it('biedt een "Naar Taken"-knop met de klantnaam', async () => {
+    store.tasks = [];
+    const el = makeElement(fullClient);
+    await el.updateComplete;
+    const btn = el.querySelector('[data-on="open-client-tasks"]');
+    expect(btn).toBeTruthy();
+    expect(btn?.getAttribute('data-client-name')).toBe('Voorbeeld BV');
   });
 });
