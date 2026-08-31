@@ -26,6 +26,7 @@ export function escapeIcsText(value: string): string {
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
     .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
     .replace(/\n/g, '\\n');
 }
 
@@ -36,6 +37,38 @@ function toIcsDate(date: string): string {
 /** DTSTAMP: UTC in YYYYMMDDTHHMMSSZ. */
 function toIcsStamp(now: Date): string {
   return now.toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z';
+}
+
+/** Aantal octets (UTF-8) van een teken. */
+function countOctets(ch: string): number {
+  const c = ch.codePointAt(0) ?? 0;
+  if (c < 0x80) return 1;
+  if (c < 0x800) return 2;
+  if (c < 0x10000) return 3;
+  return 4;
+}
+
+/** Vouwt een content-line die langer is dan 75 octets (RFC 5545 §3.1): CRLF + spatie aan het eind, vervolg op de volgende regel. */
+function foldLine(line: string): string {
+  let total = 0;
+  for (const ch of line) total += countOctets(ch);
+  if (total <= 75) return line;
+  const chunks: string[] = [];
+  let current = '';
+  let octets = 0;
+  for (const ch of line) {
+    const n = countOctets(ch);
+    if (octets + n > 74) {
+      chunks.push(current);
+      current = ch;
+      octets = n;
+    } else {
+      current += ch;
+      octets += n;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.join('\r\n ');
 }
 
 /** Bouwt een complete .ics-bundel (RFC 5545, CRLF-regels) voor de gegeven events. */
@@ -61,5 +94,5 @@ export function buildIcs(events: IcsEvent[], calendarName: string, now: Date): s
     );
   }
   lines.push('END:VCALENDAR');
-  return lines.join('\r\n') + '\r\n';
+  return lines.map(foldLine).join('\r\n') + '\r\n';
 }

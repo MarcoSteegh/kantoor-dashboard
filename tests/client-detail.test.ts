@@ -90,8 +90,7 @@ describe('KcClientDetail', () => {
   it('toont call-customer links voor contacten', async () => {
     const el = makeElement(fullClient);
     await el.updateComplete;
-    const html = el.innerHTML;
-    expect(html).toContain('<strong>Jan</strong>');
+    expect(el.querySelector('.p-client-contacts strong')?.textContent).toBe('Jan');
     const calls = el.querySelectorAll('[data-on="call-customer"]');
     expect(calls.length).toBe(2);
     expect(calls[0].getAttribute('data-phone')).toBe('030-1234567');
@@ -103,6 +102,51 @@ describe('KcClientDetail', () => {
     const el = makeElement({ id: 1, name: 'Zonder Tel', contacts: [] });
     await el.updateComplete;
     expect(el.textContent).toContain('—');
+  });
+
+  it('ontsnapt HTML in de contactnaam (geen XSS)', async () => {
+    const payload = '<img src=x onerror="window.__xss=1">alert(1)';
+    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: payload, email: '', phone: '' }] });
+    await el.updateComplete;
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('[onerror]')).toBeNull();
+    expect(el.querySelector('script')).toBeNull();
+    expect((window as { __xss?: number }).__xss).toBeUndefined();
+    expect(el.textContent).toContain(payload);
+  });
+
+  it('behandelt een vijandig telefoonnummer als attribuutwaarde, niet als HTML', async () => {
+    const phone = '" autofocus onfocus="alert(1)';
+    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: 'Mallory', email: '', phone }] });
+    await el.updateComplete;
+    const call = el.querySelector('[data-on="call-customer"]');
+    expect(call).toBeTruthy();
+    expect(call?.getAttribute('data-phone')).toBe(phone);
+    expect(el.querySelector('[autofocus]')).toBeNull();
+    expect(el.querySelector('[onfocus]')).toBeNull();
+  });
+
+  it('levert contact-e-mail onschadelijk op als mailto-href', async () => {
+    const email = 'x@y.nl"onclick="alert(1)';
+    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: 'E', email, phone: '' }] });
+    await el.updateComplete;
+    const link = el.querySelector('a[href^="mailto:"]');
+    expect(link).toBeTruthy();
+    expect(link?.getAttribute('href')).toBe(`mailto:${email}`);
+    expect(link?.hasAttribute('onclick')).toBe(false);
+  });
+
+  it('scheidt meerdere contacten met <br>', async () => {
+    const el = makeElement({ id: 1, name: 'X', contacts: [
+      { name: 'Jan', email: '', phone: '' },
+      { name: 'Piet', email: '', phone: '' },
+    ] });
+    await el.updateComplete;
+    expect(el.textContent).toContain('Jan');
+    expect(el.textContent).toContain('Piet');
+    const p = el.querySelector('.p-client-contacts');
+    expect(p?.querySelectorAll('br').length).toBe(1);
+    expect(p?.querySelectorAll('strong').length).toBe(2);
   });
 
   it('verbergt lege adres- en contactblokken', async () => {
@@ -135,6 +179,27 @@ describe('KcClientDetail', () => {
   it('toont geen verjaardagsblok ver voor de datum', async () => {
     vi.setSystemTime(new Date('2026-08-14'));
     const el = makeElement({ id: 1, name: 'X', birthdate: '1990-09-01' });
+    await el.updateComplete;
+    expect(el.querySelector('.p-birthday')).toBeNull();
+  });
+
+  it('viert 29 februari op 28 februari in een schrikkel-vrij jaar', async () => {
+    vi.setSystemTime(new Date('2026-02-28'));
+    const el = makeElement({ id: 1, name: 'X', birthdate: '1990-02-29' });
+    await el.updateComplete;
+    expect(el.textContent).toContain('Vandaag jarig! (wordt 36 jaar)');
+  });
+
+  it('viert 29 februari op 29 februari in een schrikkeljaar', async () => {
+    vi.setSystemTime(new Date('2028-02-29'));
+    const el = makeElement({ id: 1, name: 'X', birthdate: '1990-02-29' });
+    await el.updateComplete;
+    expect(el.textContent).toContain('Vandaag jarig! (wordt 38 jaar)');
+  });
+
+  it('toont pas later de volgende 28-februari-verjaardag ná het schrikkeljaar', async () => {
+    vi.setSystemTime(new Date('2028-03-01'));
+    const el = makeElement({ id: 1, name: 'X', birthdate: '1990-02-29' });
     await el.updateComplete;
     expect(el.querySelector('.p-birthday')).toBeNull();
   });

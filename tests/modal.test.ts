@@ -40,6 +40,7 @@ function setupDOM() {
       <input id="new-user-name" value="oud">
       <input id="new-user-password" value="oud-pass">
       <input id="new-user-extension" value="100">
+      <input id="new-user-email" value="oud@mail.nl">
     </div>
     <div id="client-modal" class="modal" style="display:none">
       <div class="modal-content">
@@ -180,6 +181,7 @@ describe('gebruikers- en over-modal', () => {
     expect((document.getElementById('new-user-name') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('new-user-password') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('new-user-extension') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('new-user-email') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('users-modal') as HTMLDivElement).style.display).toBe('flex');
     await vi.waitFor(() => expect(populateEditUserSelect).toHaveBeenCalled());
   });

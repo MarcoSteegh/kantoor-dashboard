@@ -11,13 +11,18 @@ declare(strict_types=1);
  * veranderingen worden gemeld en er geen spam per run ontstaat.
  *
  * Gebruik:
- *   php api/alert-cron.php           —normale controle
- *   php api/alert-cron.php --force   —stuur de huidige toestand als melding
+ *   php api/alert-cron.php            —normale controle
+ *   php api/alert-cron.php --force    —stuur de huidige toestand als melding
+ *   php api/alert-cron.php --dry-run  —deadline-mails alleen berekenen (niets versturen)
  *
  * Plan in via Windows Task Scheduler:
  *   Programma: C:\xampp\php\php.exe
  *   Argument:  C:\xampp\htdocs\kantoor-dashboard\api\alert-cron.php
  *   Trigger:   Elke 10 minuten
+ *
+ * Naast de alert-meldingen stuurt de run ook de dagelijkse deadline-overzichten
+ * per medewerker (api/deadline-mail.php) — maximaal 1 e-mail per gebruiker per
+ * dag. Aan/uit via DEADLINE_EMAIL_ENABLED in .env.
  *
  * Exit-code 0 = verwerking gelukt (alerts mogen bestaan), 1 = fout.
  */
@@ -33,12 +38,14 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/health-collect.php';
 require_once __DIR__ . '/health-alerts.php';
 require_once __DIR__ . '/alert-notify.php';
+require_once __DIR__ . '/deadline-mail.php';
 require_once __DIR__ . '/log.php';
 
 echo "=== Kantoor-Dashboard alert-controle ===\n";
 echo "Tijd: " . date('Y-m-d H:i:s') . "\n\n";
 
 $force = in_array('--force', $argv ?? []);
+$dryRun = in_array('--dry-run', $argv ?? []);
 $host = gethostname();
 $now = date('Y-m-d H:i:s');
 
@@ -63,6 +70,11 @@ try {
     logAppError('Alert-controle: DB niet bereikbaar: ' . $e->getMessage(), 'alert');
     exit(1);
 }
+
+// Dagelijkse deadline-overzichten per medewerker (maximaal 1x per dag; --force
+// negeert de daglimiet, --dry-run stuurt niets).
+$deadlineResult = runDeadlineMail($pdo, $force, $dryRun);
+echo "\n" . describeDeadlineMailResult($deadlineResult) . "\n\n";
 
 $health = collectHealthData($pdo, false);
 $alerts = healthAlerts($health);

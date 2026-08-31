@@ -484,6 +484,34 @@ describe('renderBirthdayBanner', () => {
     expect(banner.style.display).toBe('none');
     expect(banner.innerHTML).toBe('');
   });
+
+  it('toont een 29-februari-klant op 28 februari in een schrikkel-vrij jaar', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 1, 28));
+    store.currentViewId = 'clients';
+    store.planningClients = [{ id: 1, name: 'Sprong BV', birthdate: '1990-02-29', contacts: [] }] as any;
+    refreshPlanningViews();
+    const banner = document.getElementById('birthday-banner') as HTMLDivElement;
+    expect(banner.style.display).toBe('');
+    expect(banner.className).toContain('today');
+    expect(banner.textContent).toContain('Sprong BV');
+    expect(banner.textContent).toContain('36 jaar');
+    vi.useRealTimers();
+  });
+
+  it('toont een 29-februari-klant op 29 februari in een schrikkeljaar', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2028, 1, 29));
+    store.currentViewId = 'clients';
+    store.planningClients = [{ id: 1, name: 'Sprong BV', birthdate: '1990-02-29', contacts: [] }] as any;
+    refreshPlanningViews();
+    const banner = document.getElementById('birthday-banner') as HTMLDivElement;
+    expect(banner.style.display).toBe('');
+    expect(banner.className).toContain('today');
+    expect(banner.textContent).toContain('Sprong BV');
+    expect(banner.textContent).toContain('38 jaar');
+    vi.useRealTimers();
+  });
 });
 
 describe('viewClient / recente klanten', () => {
@@ -760,6 +788,41 @@ describe('planning batch preview paden', () => {
     await new Promise(r => setTimeout(r, 300));
     expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/planning.php', expect.objectContaining({ assign: 'all', user_id: 2 }));
   });
+
+  it('negeert een verouderde preview-response die ná de nieuwste binnenkomt', async () => {
+    setupBatchDOM();
+    let resolve1!: (v: unknown) => void;
+    let resolve2!: (v: unknown) => void;
+    const def1 = new Promise<unknown>(res => { resolve1 = res; });
+    const def2 = new Promise<unknown>(res => { resolve2 = res; });
+    // Refresh #1 (originele deadline) versus refresh #2 (aangepaste deadline).
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockImplementation((_method: string, _url: string, body: { deadlines?: Record<string, string> }) => {
+      if (body?.deadlines?.ib === '2030-01-01') return def2;
+      return def1;
+    });
+
+    openPlanningBatch();
+    await new Promise(r => setTimeout(r, 300)); // refresh #1 in flight
+
+    // Formulier wijzigen -> debounce -> refresh #2.
+    const ibDeadline = document.querySelector<HTMLInputElement>('#planning-batch-types input[data-type-deadline="ib"]');
+    ibDeadline!.value = '2030-01-01';
+    ibDeadline!.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 300)); // refresh #2 in flight
+
+    // Nieuwste response eerst, de verouderde landt daarna alsnog.
+    resolve2({ ok: true, data: { clients: 5, plannedClients: 5, created: 9, skipped: 0, skippedNoForm: 0, byType: { ib: 9 }, byUser: { Anna: 9 } } });
+    await new Promise(r => setTimeout(r, 50));
+    resolve1({ ok: true, data: { clients: 5, plannedClients: 5, created: 7, skipped: 0, skippedNoForm: 0, byType: { ib: 7 }, byUser: { Marco: 7 } } });
+    await new Promise(r => setTimeout(r, 50));
+
+    const preview = document.getElementById('planning-batch-preview') as HTMLDivElement;
+    expect(preview.style.display).toBe('block');
+    expect(preview.textContent).toContain('9 items');
+    expect(preview.textContent).toContain('Anna');
+    expect(preview.textContent).not.toContain('7 items');
+    expect(preview.textContent).not.toContain('Marco');
+  });
 });
 
 describe('kc-planning-list filters', () => {
@@ -959,5 +1022,89 @@ describe('kc-planning-year-grid statussen', () => {
     expect(html).toContain('#CLI-001 Brouwer BV');
     expect(html).toContain('Dijkstra &amp; Zn');
     expect(html).not.toContain('#Dijkstra');
+  });
+});
+
+describe('refreshPlanningData (race bij jaarwisseling)', () => {
+  function deferred() {
+    let resolve!: (v: unknown) => void;
+    const promise = new Promise<unknown>(res => { resolve = res; });
+    return { promise, resolve };
+  }
+
+  it('negeert een verouderde jaarrespons die ná de nieuwere binnenkomt', async () => {
+    initPlanning();
+    const yearSel = document.getElementById('planning-year-year') as HTMLSelectElement;
+
+    const def2025 = deferred();
+    const def2026 = deferred();
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockImplementation((_method: string, url: string) => {
+      if (url.includes('year=2025')) return def2025.promise;
+      if (url.includes('year=2026')) return def2026.promise;
+      return Promise.resolve({ ok: true, data: [] }); // clients.php
+    });
+
+    // Twee overlappende refreshes: eerst 2025, meteen daarna 2026.
+    yearSel.value = '2025';
+    yearSel.dispatchEvent(new Event('change'));
+    yearSel.value = '2026';
+    yearSel.dispatchEvent(new Event('change'));
+
+    // De nieuwste (2026) komt als eerste terug.
+    def2026.resolve({
+      ok: true,
+      data: [{ id: 201, type: 'ib', status: 'open', deadline: '2026-05-01', client_id: 2, year: 2026, notes: '', client_name: 'Dijkstra & Zn' }],
+    });
+    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setTimeout(r, 0));
+
+    // De verouderde (2025) response landt daarna alsnog.
+    def2025.resolve({
+      ok: true,
+      data: [{ id: 101, type: 'jaarrekening', status: 'open', deadline: '2026-12-31', client_id: 1, year: 2025, notes: '', client_name: 'Brouwer BV' }],
+    });
+    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setTimeout(r, 0));
+
+    const ids = store.planningItems.map(pi => pi.id);
+    expect(ids).toContain(201);
+    expect(ids).not.toContain(101);
+  });
+
+  it('past een latere jaarwisseling gewoon toe als die eerder binnenkomt', async () => {
+    initPlanning();
+    const yearSel = document.getElementById('planning-year-year') as HTMLSelectElement;
+
+    const def2025 = deferred();
+    const def2026 = deferred();
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockImplementation((_method: string, url: string) => {
+      if (url.includes('year=2025')) return def2025.promise;
+      if (url.includes('year=2026')) return def2026.promise;
+      return Promise.resolve({ ok: true, data: [] }); // clients.php
+    });
+
+    yearSel.value = '2025';
+    yearSel.dispatchEvent(new Event('change'));
+    yearSel.value = '2026';
+    yearSel.dispatchEvent(new Event('change'));
+
+    // 2025 landt als eerste (natuurlijke volgorde)...
+    def2025.resolve({
+      ok: true,
+      data: [{ id: 101, type: 'jaarrekening', status: 'open', deadline: '2026-12-31', client_id: 1, year: 2025, notes: '', client_name: 'Brouwer BV' }],
+    });
+    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setTimeout(r, 0));
+
+    // ...gevolgd door de nieuwste 2026.
+    def2026.resolve({
+      ok: true,
+      data: [{ id: 201, type: 'ib', status: 'open', deadline: '2026-05-01', client_id: 2, year: 2026, notes: '', client_name: 'Dijkstra & Zn' }],
+    });
+    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setTimeout(r, 0));
+
+    const ids = store.planningItems.map(pi => pi.id);
+    expect(ids).toEqual([201]);
   });
 });

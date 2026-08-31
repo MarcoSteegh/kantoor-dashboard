@@ -159,10 +159,27 @@ describe('loadHealth', () => {
     expect(html).toContain('data-alert-test');
   });
 
-  it('toont "geen kanaal geconfigureerd" zonder kanalen', async () => {
+it('toont "geen kanaal geconfigureerd" zonder kanalen', async () => {
     mockFetchOk(healthData());
     await loadHealth();
     expect((document.getElementById('health-content') as HTMLElement).textContent).toContain('geen kanaal geconfigureerd');
+  });
+
+  it('toont de deadline-mail status in de meldingen-kaart', async () => {
+    mockFetchOk(healthData({
+      deadline_mail: { enabled: true, users_with_email: 3, sent_today: 2, last_sent: '2026-08-14' },
+    }));
+    await loadHealth();
+    const html = (document.getElementById('health-content') as HTMLElement).innerHTML;
+    expect(html).toContain('Deadline-mail</dt><dd>aan (3 medewerker(s) met e-mail; vandaag 2 verstuurd)');
+    expect(html).toContain('DEADLINE_EMAIL_ENABLED');
+  });
+
+  it('toont deadline-mail als uit wanneer de feature niet aan staat', async () => {
+    mockFetchOk(healthData());
+    await loadHealth();
+    const html = (document.getElementById('health-content') as HTMLElement).innerHTML;
+    expect(html).toContain('Deadline-mail</dt><dd>uit');
   });
 
   it('stuurt een testmelding via de knop', async () => {

@@ -22,9 +22,9 @@ export async function apiRequest<T = unknown>(
   retries = 2,
   timeoutMs = 15_000
 ): Promise<ApiResponse<T>> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const opts: RequestInit & { headers: Record<string, string> } = {
         method,
@@ -39,7 +39,6 @@ export async function apiRequest<T = unknown>(
         opts.body = JSON.stringify(body);
       }
       const res = await fetch(url, opts);
-      clearTimeout(timeout);
       const text = await res.text();
       let data: ApiResponse<T>;
       try { data = JSON.parse(text); } catch { data = { ok: false, error: 'Ongeldig antwoord van server' }; }
@@ -50,7 +49,6 @@ export async function apiRequest<T = unknown>(
       }
       return data;
     } catch (e) {
-      clearTimeout(timeout);
       if ((e as Error).name === 'AbortError') {
         throw new Error('Verzoek duurde te lang (timeout)', { cause: e });
       }
@@ -65,6 +63,8 @@ export async function apiRequest<T = unknown>(
         continue;
       }
       throw e;
+    } finally {
+      clearTimeout(timeout);
     }
   }
   throw new Error('Verzoek mislukt (onbereikbaar)');

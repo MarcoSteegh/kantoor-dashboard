@@ -1,46 +1,33 @@
-import { LitElement, html } from 'lit';
-import { unsafeHTML } from 'lit/directives/unsafe-html.js';
+import { LitElement, html, type TemplateResult } from 'lit';
 import type { Client } from '../store.ts';
 
 const RECENT_KEY = 'recentClientIds';
 const RECENT_MAX = 5;
 const PAGE_SIZE = 50;
 
-const LEGAL_FORM_LABELS: Record<string, string> = {
-    bv: 'B.V.',
-    nv: 'N.V.',
-    vof: 'V.O.F.',
-    cv: 'C.V.',
-    maatschap: 'Maatschap',
-    eenmanszaak: 'Eenmanszaak',
-    stichting: 'Stichting',
-    vereniging: 'Vereniging',
-    cooperatie: 'Coöperatie',
-};
-
-function legalFormLabel(form: string): string {
-    return LEGAL_FORM_LABELS[form] || form;
-}
-
 export function getRecentIds(): number[] {
   return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
 }
 
 export function renderClientCard(c: Client) {
-  const contacts = (c.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
-    let lines = `<span style="font-weight:500">${ct.name}</span>`;
-    if (ct.email) lines += '<br><a href="mailto:' + ct.email + '" style="color:var(--accent);text-decoration:none;font-size:var(--font-sm)">&#9993; ' + ct.email + '</a>';
-    if (ct.phone) lines += '<br><a href="#" data-on="call-customer" data-phone="' + ct.phone + '" data-client="' + c.id + '" style="color:var(--success);text-decoration:none;font-size:var(--font-sm);cursor:pointer" title="Bellen via 3CX">&#9742; ' + ct.phone + '</a>';
-    return lines;
-  }).join('<br>');
+  const rows: TemplateResult[] = [];
+  (c.contacts || []).forEach((ct) => {
+    if (rows.length) rows.push(html`<br>`);
+    rows.push(html`<span style="font-weight:500">${ct.name}</span>`);
+    if (ct.email) {
+      rows.push(html`<br><a href="mailto:${ct.email}" style="color:var(--accent);text-decoration:none;font-size:var(--font-sm)">✉ ${ct.email}</a>`);
+    }
+    if (ct.phone) {
+      rows.push(html`<br><a href="#" data-on="call-customer" data-phone="${ct.phone}" data-client="${c.id}" style="color:var(--success);text-decoration:none;font-size:var(--font-sm);cursor:pointer" title="Bellen via 3CX">☎ ${ct.phone}</a>`);
+    }
+  });
   return html`
     <div class="p-client-card">
       <div class="p-client-card-header">
         <strong>${c.name}</strong>
-        ${c.legal_form ? html`<span class="p-client-kvk">${legalFormLabel(c.legal_form)}</span>` : c.type === 'organization' ? html`<span class="p-client-kvk" style="color:var(--warning)">rechtsvorm onbekend</span>` : ''}
         ${c.client_number ? html`<span class="p-client-kvk">#${c.client_number}</span>` : ''}
       </div>
-      ${contacts ? html`<div class="p-client-contacts">${unsafeHTML(contacts)}</div>` : ''}
+      ${rows.length ? html`<div class="p-client-contacts">${rows}</div>` : ''}
       <div class="p-card-actions">
         <button class="btn-sm" data-on="view-client" data-id="${c.id}">Bekijken</button>
         <button class="btn-sm" data-on="edit-client" data-id="${c.id}">Bewerken</button>

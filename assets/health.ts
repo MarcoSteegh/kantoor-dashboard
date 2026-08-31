@@ -72,6 +72,13 @@ interface HealthNotify {
   active: number;
 }
 
+interface HealthDeadlineMail {
+  enabled: boolean;
+  users_with_email: number;
+  sent_today: number;
+  last_sent: string | null;
+}
+
 interface BackupRestoreStatus {
   ran: boolean;
   ok: boolean | null;
@@ -114,6 +121,7 @@ interface HealthData {
   backup: BackupStatus;
   alerts: HealthAlert[];
   notify: HealthNotify;
+  deadline_mail?: HealthDeadlineMail;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -325,6 +333,10 @@ function renderHealth(h: HealthData): void {
   const lastNotify = n.last_notify_at
     ? escapeText(formatDateTimeNL(n.last_notify_at))
     : 'nog nooit';
+  const dm = h.deadline_mail ?? { enabled: false, users_with_email: 0, sent_today: 0, last_sent: null };
+  const deadlineMailText = dm.enabled
+    ? 'aan (' + dm.users_with_email + ' medewerker(s) met e-mail; vandaag ' + dm.sent_today + ' verstuurd)'
+    : 'uit';
 
   container.innerHTML = `
     ${renderAlerts(h.alerts ?? [])}
@@ -392,9 +404,10 @@ function renderHealth(h: HealthData): void {
           <dt>Kanalen</dt><dd>${channelsText}</dd>
           <dt>Herstel-meldingen</dt><dd>${n.notify_recovery ? 'aan' : 'uit'}</dd>
           <dt>Actieve alerts</dt><dd>${n.active}</dd>
+          <dt>Deadline-mail</dt><dd>${deadlineMailText}</dd>
           <dt>Laatst gemeld</dt><dd>${lastNotify}</dd>
         </dl>
-        <p style="margin:8px 0;color:var(--muted);font-size:var(--font-sm)">Geplande controle in Taakplanner: <code>php api/alert-cron.php</code> (elke 10 min). Meldingen gaan alleen bij statusverandering.</p>
+        <p style="margin:8px 0;color:var(--muted);font-size:var(--font-sm)">Geplande controle in Taakplanner: <code>php api/alert-cron.php</code> (elke 10 min). Meldingen gaan alleen bij statusverandering; deadline-mails via <code>DEADLINE_EMAIL_ENABLED</code> in .env, max 1x per dag per medewerker.</p>
         <button type="button" class="btn-sm" data-alert-test>Testmelding sturen</button>
       </div>
     </div>

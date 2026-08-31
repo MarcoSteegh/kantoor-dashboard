@@ -12,7 +12,7 @@ handleApiRequest(function($method, $query, $body) {
         $pdo = db();
 
         if ($method === 'GET') {
-            $stmt = $pdo->query('SELECT id, name, role, extension FROM users ORDER BY name');
+            $stmt = $pdo->query('SELECT id, name, role, extension, email FROM users ORDER BY name');
             return ok($stmt->fetchAll());
         }
 
@@ -20,11 +20,13 @@ handleApiRequest(function($method, $query, $body) {
             $admin = requireAdmin();
 
             $extension = trim($body['extension'] ?? '');
+            $email = trim($body['email'] ?? '');
 
             $errors = collectErrors([
                 validateString($body['name'] ?? null, 'Naam', 100),
                 validatePassword($body['password'] ?? null),
                 $extension !== '' ? validateString($extension, 'Extensie', 20) : null,
+                $email !== '' ? validateEmail($email, 'E-mail') : null,
             ]);
             if ($errors) return error($errors);
 
@@ -32,8 +34,8 @@ handleApiRequest(function($method, $query, $body) {
             $passwordHash = password_hash($body['password'], PASSWORD_DEFAULT);
             $role = in_array($body['role'] ?? '', VALID_ROLES, true) ? $body['role'] : 'medewerker';
 
-            $stmt = $pdo->prepare('INSERT INTO users (name, password_hash, role, extension) VALUES (?, ?, ?, ?)');
-            $stmt->execute([$name, $passwordHash, $role, $extension ?: null]);
+            $stmt = $pdo->prepare('INSERT INTO users (name, password_hash, role, extension, email) VALUES (?, ?, ?, ?, ?)');
+            $stmt->execute([$name, $passwordHash, $role, $extension ?: null, $email ?: null]);
             $userId = (int)$pdo->lastInsertId();
 
             logAudit($pdo, 'create', 'user', $userId, "Gebruiker '$name' ($role) toegevoegd", (int)$admin['id']);
@@ -49,15 +51,17 @@ handleApiRequest(function($method, $query, $body) {
             $name = trim($body['name'] ?? '');
             $role = in_array($body['role'] ?? '', VALID_ROLES, true) ? $body['role'] : 'medewerker';
             $extension = trim($body['extension'] ?? '');
+            $email = trim($body['email'] ?? '');
 
             $errors = collectErrors([
                 validateString($name, 'Naam', 100),
                 $extension !== '' ? validateString($extension, 'Extensie', 20) : null,
+                $email !== '' ? validateEmail($email, 'E-mail') : null,
             ]);
             if ($errors) return error($errors);
 
-            $stmt = $pdo->prepare('UPDATE users SET name = ?, role = ?, extension = ? WHERE id = ?');
-            $stmt->execute([$name, $role, $extension ?: null, $id]);
+            $stmt = $pdo->prepare('UPDATE users SET name = ?, role = ?, extension = ?, email = ? WHERE id = ?');
+            $stmt->execute([$name, $role, $extension ?: null, $email ?: null, $id]);
 
             if ($stmt->rowCount() === 0) return error('Gebruiker niet gevonden.');
 

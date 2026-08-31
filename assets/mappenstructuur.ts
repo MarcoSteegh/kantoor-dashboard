@@ -177,7 +177,8 @@ async function downloadZip(): Promise<void> {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    // Niet direct intrekken: sommige browsers breken de download dan af.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     if (statusEl) statusEl.innerHTML = `<span class="text-success">${paths.length} mappen gedownload als ZIP!</span>`;
   } catch (e) {

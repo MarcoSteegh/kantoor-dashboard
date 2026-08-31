@@ -263,7 +263,8 @@ export async function downloadTemplate(templateId: number): Promise<void> {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    // Niet direct intrekken: sommige browsers breken de download dan af.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     showNotice('Document gedownload.', 'success');
   } catch {

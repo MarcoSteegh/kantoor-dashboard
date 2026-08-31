@@ -1,6 +1,5 @@
 import { LitElement, html, TemplateResult } from 'lit';
-import { unsafeHTML } from 'lit/directives/unsafe-html.js';
-import { formatDateNL, escapeText } from '../utils.ts';
+import { formatDateNL, escapeText, nextBirthday } from '../utils.ts';
 import { store } from '../store.ts';
 import type { Client, PlanningItem, Task } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
@@ -64,20 +63,14 @@ export class KcClientDetail extends LitElement {
       const client = this.client;
     const items = this.planningItems;
     const clientTasks = tasksForClient(client.name);
-    const contacts = (client.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => {
-      let lines = `<strong>${ct.name}</strong>`;
-      if (ct.email) lines += '<br><a href="mailto:' + ct.email + '" style="color:var(--accent);text-decoration:none">&#9993; ' + ct.email + '</a>';
-      if (ct.phone) lines += '<br><a href="#" data-on="call-customer" data-phone="' + ct.phone + '" data-client="' + client.id + '" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ' + ct.phone + '</a>';
-      return lines;
-    }).join('<br>');
+    const contactBlocks = (client.contacts || []).map((ct: { name: string; email?: string; phone?: string }) => html`<strong>${ct.name}</strong>${ct.email ? html`<br><a href="mailto:${ct.email}" style="color:var(--accent);text-decoration:none">&#9993; ${ct.email}</a>` : ''}${ct.phone ? html`<br><a href="#" data-on="call-customer" data-phone="${ct.phone}" data-client="${client.id}" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ${ct.phone}</a>` : ''}`);
+    const clientContacts = contactBlocks.flatMap((block, i) => (i === 0 ? [block] : [html`<br>`, block]));
 
     let birthdayHtml: TemplateResult | string = '';
     if (client.birthdate) {
       const today = new Date();
       const bd = new Date(client.birthdate);
-      const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-      const nextBd = new Date(today.getFullYear(), bd.getMonth(), bd.getDate());
-      if (nextBd < todayMidnight) nextBd.setFullYear(nextBd.getFullYear() + 1);
+      const nextBd = nextBirthday(client.birthdate, today);
       const diffDays = Math.ceil((nextBd.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
       const age = nextBd.getFullYear() - bd.getFullYear();
       if (diffDays === 0) {
@@ -96,7 +89,7 @@ export class KcClientDetail extends LitElement {
         ${client.street || client.city ? html`<p style="color:var(--muted)">${client.street || ''}${client.house_number ? ' ' + client.house_number : ''}${client.addition ? ' ' + client.addition : ''}<br>${client.postcode || ''} ${client.city || ''}</p>` : ''}
         ${client.relation_manager ? html`<p style="color:var(--muted)">Medewerker: ${client.relation_manager}</p>` : ''}
         ${client.legal_form ? html`<p style="color:var(--muted)">Rechtsvorm: ${legalFormLabel(client.legal_form)}</p>` : ''}
-        ${contacts ? html`<p class="p-client-contacts">${unsafeHTML(contacts)}</p>` : ''}
+        ${clientContacts.length ? html`<p class="p-client-contacts">${clientContacts}</p>` : ''}
         ${birthdayHtml}
         <div style="margin:var(--space-lg) 0">
           <button class="btn-sm" data-on="add-planning" data-client="${client.id}">+ Planningitem</button>

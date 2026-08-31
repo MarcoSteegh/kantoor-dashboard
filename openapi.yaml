@@ -588,6 +588,12 @@ paths:
                   maxLength: 20
                   nullable: true
                   description: 3CX-extensie (optioneel)
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                  nullable: true
+                  description: E-mailadres (optioneel)
       responses:
         "201":
           $ref: "#/components/responses/ApiOkWithId"
@@ -619,6 +625,12 @@ paths:
                   maxLength: 20
                   nullable: true
                   description: 3CX-extensie (optioneel)
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                  nullable: true
+                  description: E-mailadres (optioneel)
       responses:
         "200":
           $ref: "#/components/responses/ApiOk"
@@ -1457,6 +1469,15 @@ components:
         role:
           type: string
           enum: [medewerker, beheerder]
+        extension:
+          type: string
+          nullable: true
+          example: "101"
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: marco@kantoor.nl
       required: [id, name, role]
 
     Task:
@@ -1646,6 +1667,14 @@ components:
         notify:
           type: object
           description: Notificatie-instellingen
+        deadline_mail:
+          type: object
+          description: Status van dagelijkse deadline-e-mails per medewerker.
+          properties:
+            enabled: { type: boolean, description: DEADLINE_EMAIL_ENABLED aan }
+            users_with_email: { type: integer, description: Aantal gebruikers met e-mailadres }
+            sent_today: { type: integer, description: Vandaag verstuurde deadline-overzichten }
+            last_sent: { type: string, format: date, nullable: true, description: Laatste datum waarop er verstuurd is }
       additionalProperties: true
 
     ErrorActionResult:

@@ -65,7 +65,7 @@ export async function refreshAll(): Promise<void> {
   const [uResult, tResult] = await Promise.allSettled([usersP, tasksP]);
   if (uResult.status === 'fulfilled') {
     const rawUsers = (uResult.value && uResult.value.data) || [];
-    store.users = rawUsers.map((u: Record<string, unknown>) => ({ id: Number(u.id), name: u.name as string } as User));
+    store.users = rawUsers.map((u: Record<string, unknown>) => ({ id: Number(u.id), name: u.name as string, role: u.role as string | undefined, extension: u.extension as string | undefined, email: u.email as string | undefined } as User));
     fillUserSelects();
   }
   const rawTasks: RawTask[] = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];

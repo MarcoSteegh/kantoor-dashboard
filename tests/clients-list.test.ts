@@ -33,23 +33,23 @@ afterEach(() => {
 });
 
 describe('renderClientCard', () => {
-  it('toont naam, rechtsvorm en klantnummer', async () => {
+  it('toont naam en klantnummer', async () => {
     const el = makeList();
     el.clients = [client({ legal_form: 'bv', client_number: 'K-9' })];
     await el.updateComplete;
     const text = el.textContent;
     expect(text).toContain('Test BV');
-    expect(text).toContain('B.V.');
+    expect(text).not.toContain('B.V.');
     expect(text).toContain('#K-9');
     expect(el.querySelector('[data-on="view-client"][data-id="1"]')).toBeTruthy();
     expect(el.querySelector('[data-on="edit-client"][data-id="1"]')).toBeTruthy();
   });
 
-  it('toont "rechtsvorm onbekend" voor organisaties zonder rechtsvorm', async () => {
+  it('toont geen rechtsvorm-markering voor organisaties zonder rechtsvorm', async () => {
     const el = makeList();
     el.clients = [client({ legal_form: undefined, type: 'organization' })];
     await el.updateComplete;
-    expect(el.textContent).toContain('rechtsvorm onbekend');
+    expect(el.textContent).not.toContain('rechtsvorm onbekend');
   });
 
   it('rendert contactgegevens met mail- en bel-links', async () => {
@@ -60,6 +60,21 @@ describe('renderClientCard', () => {
     expect(html).toContain('>Jan</span>');
     expect(html).toContain('mailto:jan@x.nl');
     expect(el.querySelector('[data-phone="06-1"]')).toBeTruthy();
+  });
+
+  it('escapt kwaadaardige contact-data (geen HTML/attribuut-injectie)', async () => {
+    const el = makeList();
+    el.clients = [client({
+      name: 'Test BV',
+      contacts: [
+        { name: '<img src=x onerror="alert(1)">', email: 'jan" onmouseover="alert(2)@x.nl', phone: '06-1', role: 'directeur' },
+      ],
+    })];
+    await el.updateComplete;
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('[onmouseover]')).toBeNull();
+    expect(el.textContent).toContain('<img src=x onerror="alert(1)">');
+    expect(el.textContent).toContain('jan" onmouseover="alert(2)@x.nl');
   });
 });
 

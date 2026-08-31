@@ -145,6 +145,21 @@ foreach ($alerts as $a) {
 check('slow_endpoint per trage endpoint', in_array('slow_endpoint', codes($alerts), true));
 check('slow_endpoint noemt de endpoint', str_contains($detail, 'GET /api/search.php'));
 
+$longJobs = $healthy;
+$longJobs['requests']['by_endpoint'] = [
+    ['endpoint' => 'POST /kantoor-dashboard/api/sync.php', 'count' => 1, 'avg_duration_ms' => 1170],
+    ['endpoint' => 'POST /kantoor-dashboard/api/backup.php', 'count' => 1, 'avg_duration_ms' => 9000],
+];
+$alerts = healthAlerts($longJobs);
+check('geen slow_endpoint voor bekende langlopende jobs (sync/backup)', !in_array('slow_endpoint', codes($alerts), true));
+
+$longJobsPlusSlow = $longJobs;
+$longJobsPlusSlow['requests']['by_endpoint'][] = ['endpoint' => 'GET /api/search.php', 'count' => 3, 'avg_duration_ms' => 1200];
+$alerts = healthAlerts($longJobsPlusSlow);
+check('langlopende jobs uitgesloten, andere trage endpoints blijven alerten',
+    !in_array('slow_endpoint', codes(healthAlerts($longJobs)), true)
+    && in_array('slow_endpoint', codes($alerts), true));
+
 echo "== Waarschuwing: foutentelling ==\n";
 $err = $healthy;
 $err['errors']['last_24h'] = 7;

@@ -31,7 +31,9 @@ function collectHealthData(PDO $pdo, bool $isWebRequest): array {
     $expected = 0;
     $pending = [];
     if ($dbOk) {
-        $expected = count(getPendingMigrations(0));
+        $allMigrations = getPendingMigrations(0);
+        $versions = array_map(static fn(array $m): int => $m['version'], $allMigrations);
+        $expected = $versions !== [] ? max($versions) : 0;
         $pending = array_map(
             static fn(array $m): array => ['version' => $m['version'], 'name' => $m['name']],
             getPendingMigrations($dbVersion)

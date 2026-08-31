@@ -9,6 +9,10 @@ const HEALTH_MAX_THRESHOLD_MS = 5000;   // traagste enkel verzoek
 const HEALTH_ERRORS_24H_THRESHOLD = 5;  // openstaande fouten in 24u
 const BACKUP_STALE_HOURS = 48;          // nieuwste back-up mag niet ouder zijn
 const RESTORE_TEST_STALE_HOURS = 192;   // restore-test mag niet ouder zijn (wekelijks gepland = 168u + marge)
+// Bewust langlopende job-endpoints (externe API-pull, DB-back-up): daar is
+// een response-tijd >1000 ms normaal. Path-suffix zodat het deploy-pad
+// (bijv. /kantoor-dashboard/) er niet toe doet.
+const HEALTH_SLOW_ENDPOINT_SKIP_PATHS = ['/api/sync.php', '/api/backup.php'];
 
 /**
  * Bepaalt alerts op basis van de verzamelde health-data.
@@ -99,6 +103,15 @@ function healthAlerts(array $h): array {
         ];
     }
     foreach ((array)($requests['by_endpoint'] ?? []) as $e) {
+        $endpoint = (string)($e['endpoint'] ?? '');
+        $isLongJob = false;
+        foreach (HEALTH_SLOW_ENDPOINT_SKIP_PATHS as $skipPath) {
+            if (str_ends_with($endpoint, $skipPath)) {
+                $isLongJob = true;
+                break;
+            }
+        }
+        if ($isLongJob) continue;
         $eAvg = (int)($e['avg_duration_ms'] ?? 0);
         if ($eAvg >= HEALTH_AVG_THRESHOLD_MS) {
             $alerts[] = [

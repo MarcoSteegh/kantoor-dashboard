@@ -1,5 +1,5 @@
 import { API_BASE, PLANNING_TYPE_CFG, PLANNING_STATUS_CFG } from './config.ts';
-import { escapeText, getSortedUsers } from './utils.ts';
+import { escapeText, getSortedUsers, nextBirthday } from './utils.ts';
 import { store, setPlanningClients, PlanningItem, Client } from './store.ts';
 import { render } from 'lit';
 import { getRecentIds, renderClientCard } from './components/clients-list.ts';
@@ -19,6 +19,7 @@ import { byId } from './dom.ts';
 const RECENT_CLIENTS_KEY = 'recentClientIds';
 const RECENT_CLIENTS_MAX = 5;
 let batchPreviewTimer: number | undefined;
+let batchPreviewSeq = 0;
 
 function trackRecentClient(clientId: number): void {
     const stored = JSON.parse(localStorage.getItem(RECENT_CLIENTS_KEY) || '[]') as number[];
@@ -56,12 +57,17 @@ export function planningCard(pi: PlanningItem) {
     return { ...pi, typeCode: typeCfg.code, typeLabel: typeCfg.label, statusLabel: statCfg.label, month };
 }
 
+let planningLoadSeq = 0;
+
 async function refreshPlanningData() {
     const year = store.planningYear;
+    const seq = ++planningLoadSeq;
     await apiCall(async () => {
         const cd = await apiRequest<Client[]>('GET', `${API_BASE}/api/clients.php`);
+        if (seq !== planningLoadSeq) return;
         setPlanningClients(cd.data || []);
         const pd = await apiRequest<PlanningItem[]>('GET', `${API_BASE}/api/planning.php?action=list&year=${year}`);
+        if (seq !== planningLoadSeq) return;
         const raw = (pd.data || []).map(planningCard);
         store.planningItems = raw.filter((item, i, arr) => arr.findIndex(x => x.id === item.id) === i);
     }, 'laden planning');
@@ -161,7 +167,6 @@ function renderBirthdayBanner() {
     const banner = byId<HTMLDivElement>('birthday-banner');
     if (!banner) return;
     const now = new Date();
-    const todayStr = String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
     const dayLabels: string[] = [];
     const dayKeys: string[] = [];
     for (let i = 0; i <= 7; i++) {
@@ -176,24 +181,24 @@ function renderBirthdayBanner() {
             dayLabels.push(dagNamen[d.getDay()] + ' ' + d.getDate() + ' ' + maandNamen[d.getMonth()]);
         }
     }
-    const upcomings = store.planningClients.filter(c => {
-        if (!c.birthdate) return false;
-        const mmdd = c.birthdate.slice(5);
-        return dayKeys.includes(mmdd);
-    });
+    const upcomings: Array<{ c: Client; nextBd: Date }> = [];
+    for (const c of store.planningClients) {
+        if (!c.birthdate) continue;
+        const nextBd = nextBirthday(c.birthdate, now);
+        const diff = new Date(nextBd.getFullYear(), nextBd.getMonth(), nextBd.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const days = Math.round(diff / (1000 * 60 * 60 * 24));
+        if (days >= 0 && days <= 7) upcomings.push({ c, nextBd });
+    }
     if (!upcomings.length) { banner.style.display = 'none'; banner.innerHTML = ''; return; }
 
     const grouped: Record<string, Array<{ id: number; name: string; age: number }>> = {};
-    for (const c of upcomings) {
-        if (!c.birthdate) continue;
-        const mmdd = c.birthdate.slice(5);
-        const bd = new Date(c.birthdate);
-        const nextBd = new Date(now.getFullYear(), bd.getMonth(), bd.getDate());
-        if (nextBd < now) nextBd.setFullYear(nextBd.getFullYear() + 1);
-        const age = nextBd.getFullYear() - bd.getFullYear();
+    for (const { c, nextBd } of upcomings) {
+        const key = String(nextBd.getMonth() + 1).padStart(2, '0') + '-' + String(nextBd.getDate()).padStart(2, '0');
+        const birthYear = new Date(c.birthdate!).getFullYear();
+        const age = nextBd.getFullYear() - birthYear;
         const contactName = c.contacts?.length ? c.contacts[0].name : c.name;
-        if (!grouped[mmdd]) grouped[mmdd] = [];
-        grouped[mmdd].push({ id: c.id, name: contactName, age });
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push({ id: c.id, name: contactName, age });
     }
     for (const key of Object.keys(grouped)) {
         grouped[key].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
@@ -606,6 +611,7 @@ function batchAssignFromSelect(): { assign: 'client' | 'none' | 'all'; userId: n
 }
 
 async function refreshBatchPreview() {
+    const seq = ++batchPreviewSeq;
     const year = Number(byId<HTMLSelectElement>('planning-batch-year')?.value) || new Date().getFullYear();
     const clientType = byId<HTMLSelectElement>('planning-batch-client-type')?.value || '';
     const { assign, userId } = batchAssignFromSelect();
@@ -627,8 +633,10 @@ async function refreshBatchPreview() {
             'POST', `${API_BASE}/api/planning.php`,
             { action: 'batch_preview', year, client_type: clientType, assign, user_id: userId, types, deadlines }
         );
+        if (seq !== batchPreviewSeq) return;
         renderBatchPreview(res.data || null);
     } catch {
+        if (seq !== batchPreviewSeq) return;
         renderBatchPreview(null);
     }
 }

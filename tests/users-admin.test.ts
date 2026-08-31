@@ -57,11 +57,13 @@ function setupDOM() {
     <input id="new-user-password" value="SterkWachtwoord1">
     <select id="new-user-role"><option value="medewerker" selected>medewerker</option></select>
     <input id="new-user-extension" value="101">
+    <input id="new-user-email" value="anna@bedrijf.nl">
     <select id="remove-user-select"><option value="1" selected>Marco</option></select>
     <select id="reassign-user-select"><option value="2" selected>Anna</option></select>
     <select id="edit-user-select"><option value="1" selected>Marco</option></select>
     <select id="edit-user-role"><option value="beheerder" selected>beheerder</option></select>
     <input id="edit-user-extension" value="">
+    <input id="edit-user-email" value="">
   `;
 }
 
@@ -69,8 +71,8 @@ describe('users-admin', () => {
   beforeEach(() => {
     setupDOM();
     store.users = [
-      { id: 1, name: 'Marco', role: 'beheerder' },
-      { id: 2, name: 'Anna', role: 'medewerker' },
+      { id: 1, name: 'Marco', role: 'beheerder', email: 'marco@kantoor.nl' },
+      { id: 2, name: 'Anna', role: 'medewerker', email: '' },
     ];
     store.tasks = [];
     modalMocks.closeUsersModal.mockClear();
@@ -91,10 +93,12 @@ describe('users-admin', () => {
       password: 'SterkWachtwoord1',
       role: 'medewerker',
       extension: '101',
+      email: 'anna@bedrijf.nl',
     });
     expect((document.getElementById('new-user-name') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('new-user-password') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('new-user-extension') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('new-user-email') as HTMLInputElement).value).toBe('');
     expect(appMocks.refreshAll).toHaveBeenCalled();
     expect(modalMocks.closeUsersModal).toHaveBeenCalled();
   });
@@ -150,6 +154,24 @@ describe('users-admin', () => {
     expect(apiMocks.apiRequest).not.toHaveBeenCalled();
   });
 
+  it('shows a validation error for an invalid e-mail', async () => {
+    (document.getElementById('new-user-email') as HTMLInputElement).value = 'geen-e-mail';
+
+    await addUserFromModule();
+
+    expect(renderMocks.showNotice).toHaveBeenCalledWith('E-mail is niet geldig.', 'error');
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('accepts an empty e-mail on add', async () => {
+    apiMocks.apiRequest.mockResolvedValue({ ok: true });
+    (document.getElementById('new-user-email') as HTMLInputElement).value = '';
+
+    await addUserFromModule();
+
+    expect(apiMocks.apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/users.php', expect.objectContaining({ email: '' }));
+  });
+
   it('rejects reassignment when no target user is chosen', async () => {
     (document.getElementById('reassign-user-select') as HTMLSelectElement).value = '';
 
@@ -193,13 +215,15 @@ describe('users-admin', () => {
     expect(() => populateEditUserSelect()).not.toThrow();
   });
 
-  it('fills role and extension for the selected user', () => {
+  it('fills role, extension and e-mail for the selected user', () => {
     (document.getElementById('edit-user-role') as HTMLSelectElement).value = '';
     (document.getElementById('edit-user-extension') as HTMLInputElement).value = '';
+    (document.getElementById('edit-user-email') as HTMLInputElement).value = '';
 
     populateEditUserFields();
 
     expect((document.getElementById('edit-user-role') as HTMLSelectElement).value).toBe('beheerder');
+    expect((document.getElementById('edit-user-email') as HTMLInputElement).value).toBe('marco@kantoor.nl');
   });
 
   it('updates a user and closes the modal', async () => {
@@ -211,9 +235,19 @@ describe('users-admin', () => {
       name: 'Marco',
       role: 'beheerder',
       extension: '',
+      email: '',
     });
     expect(appMocks.refreshAll).toHaveBeenCalled();
     expect(modalMocks.closeUsersModal).toHaveBeenCalled();
+  });
+
+  it('rejects an invalid e-mail when editing', async () => {
+    (document.getElementById('edit-user-email') as HTMLInputElement).value = 'ongeldig';
+
+    await editUserFromModule();
+
+    expect(renderMocks.showNotice).toHaveBeenCalledWith('E-mail is niet geldig.', 'error');
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
   });
 
   it('does nothing when the edit select is empty', async () => {

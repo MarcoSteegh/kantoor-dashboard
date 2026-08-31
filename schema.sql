@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NULL,
     role VARCHAR(50) NOT NULL DEFAULT 'medewerker',
     extension VARCHAR(20) NULL,
+    email VARCHAR(255) NULL,
     totp_secret VARCHAR(64) NULL,
     totp_enabled TINYINT(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -32,6 +32,23 @@ export function parseDateOnly(dateStr: string | null | undefined): Date | null {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
+/** Is 'year' een schrikkeljaar (proleptische gregoriaanse kalender)? */
+export function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/** Levert de eerstvolgende verjaardag op of na 'from' (locale middernacht),
+ *  met 29 februari → 28 februari in schrikkel-vrije jaren. */
+export function nextBirthday(birthdate: string | null | undefined, from: Date): Date {
+  const [y, m, d] = (birthdate ?? '').split('-').map(Number);
+  const fromStart = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  let next = new Date(fromStart.getFullYear(), (m ?? 1) - 1, d === 29 && m === 2 && !isLeapYear(fromStart.getFullYear()) ? 28 : (d ?? 1));
+  if (next.getTime() < fromStart.getTime()) {
+    next = new Date(fromStart.getFullYear() + 1, (m ?? 1) - 1, d === 29 && m === 2 && !isLeapYear(fromStart.getFullYear() + 1) ? 28 : (d ?? 1));
+  }
+  return next;
+}
+
 export interface TaskRef {
   deadline: string | null;
   status: string;

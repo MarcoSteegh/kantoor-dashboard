@@ -7,6 +7,7 @@ require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/health-collect.php';
 require_once __DIR__ . '/health-alerts.php';
 require_once __DIR__ . '/alert-notify.php';
+require_once __DIR__ . '/deadline-mail.php';
 
 handleApiRequest(function($method) {
     if ($method !== 'GET') return error('Methode niet toegestaan.');
@@ -15,5 +16,6 @@ handleApiRequest(function($method) {
     $health = collectHealthData(db(), true);
     $health['alerts'] = healthAlerts($health);
     $health['notify'] = alertNotifyStatus(db());
+    $health['deadline_mail'] = deadlineMailStatus(db());
     return ok($health);
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../assets/config.ts', () => ({
     API_BASE: '/kantoor-dashboard',
@@ -93,6 +93,29 @@ describe('apiRequest', () => {
         abortError.name = 'AbortError';
         globalThis.fetch = vi.fn().mockRejectedValue(abortError);
         await expect(apiRequest('GET', '/api/tasks.php')).rejects.toThrow('timeout');
+    });
+
+    it('armt per poging een verse timeout: een hangende retry wordt afgebroken', async () => {
+        vi.useFakeTimers();
+        try {
+            const abortError = new Error('The operation was aborted');
+            abortError.name = 'AbortError';
+            const fetchMock = vi.fn()
+                .mockRejectedValueOnce(new Error('Netwerkfout'))
+                .mockImplementationOnce((_url: string, opts: { signal: AbortSignal }) => new Promise((_, reject) => {
+                    opts.signal.addEventListener('abort', () => { reject(abortError); });
+                }));
+            globalThis.fetch = fetchMock;
+
+            const p = apiRequest('GET', '/api/tasks.php');
+            const assertion = expect(p).rejects.toThrow('timeout');
+            await vi.advanceTimersByTimeAsync(1000);   // backoff na de netwerkfout
+            await vi.advanceTimersByTimeAsync(15_000); // per-poging timeout op poging 2
+            await assertion;
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('sends JSON body for POST', async () => {

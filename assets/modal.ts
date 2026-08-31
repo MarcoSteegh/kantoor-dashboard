@@ -128,6 +128,8 @@ export function openUsersModal(): void {
   if (passEl) passEl.value = '';
   const extEl = byId<HTMLInputElement>('new-user-extension');
   if (extEl) extEl.value = '';
+  const emailEl = byId<HTMLInputElement>('new-user-email');
+  if (emailEl) emailEl.value = '';
   import('./users-admin.ts').then(m => m.populateEditUserSelect());
   showModal('users-modal');
 }
