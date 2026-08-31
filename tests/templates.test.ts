@@ -196,6 +196,42 @@ describe('templates.ts', () => {
     );
   });
 
+  it('applyTemplatesFilters zoekt client-side zonder nieuwe fetch', async () => {
+    fetchMock = stubFetch(() =>
+      okJson({ templates: [TPL, DOC], categories: [] }),
+    );
+    await tpl.loadTemplates();
+    const fetchCallsBefore = fetchMock.mock.calls.length;
+    expect(document.getElementById('templates-list')?.textContent).toContain(
+      'Personeelshandboek',
+    );
+
+    (
+      document.getElementById('templates-search') as HTMLInputElement
+    ).value = 'Personeel';
+    tpl.applyTemplatesFilters();
+
+    const list = document.getElementById('templates-list');
+    expect(list?.textContent).toContain('Personeelshandboek');
+    expect(list?.textContent).not.toContain('Concept VPB');
+    expect(fetchMock.mock.calls.length).toBe(fetchCallsBefore);
+  });
+
+  it('applyTemplatesFilters respecteert de type-filter client-side', async () => {
+    fetchMock = stubFetch(() =>
+      okJson({ templates: [TPL, DOC], categories: [] }),
+    );
+    await tpl.loadTemplates();
+    (
+      document.getElementById('templates-type-filter') as HTMLSelectElement
+    ).value = 'template';
+    tpl.applyTemplatesFilters();
+
+    const list = document.getElementById('templates-list');
+    expect(list?.textContent).toContain('Concept VPB');
+    expect(list?.textContent).not.toContain('Personeelshandboek');
+  });
+
   it('openEditModal vult naam en categorie en toont de modal', async () => {
     await tpl.loadTemplates();
     tpl.openEditModal(TPL.id);

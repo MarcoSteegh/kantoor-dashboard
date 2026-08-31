@@ -28,15 +28,8 @@ const CATEGORY_ICONS: Record<string, string> = {
 };
 
 export async function loadCredentials(): Promise<void> {
-  const search = (document.getElementById('credentials-search') as HTMLInputElement)?.value || '';
-  const category = (document.getElementById('credentials-category-filter') as HTMLSelectElement)?.value || '';
-
-  const params = new URLSearchParams();
-  if (search) params.set('search', search);
-  if (category) params.set('category', category);
-
   try {
-    const result = await apiRequest<{ data: Credential[]; total: number }>('GET', `${API_BASE}/api/credentials.php?${params}`);
+    const result = await apiRequest<{ data: Credential[]; total: number }>('GET', `${API_BASE}/api/credentials.php`);
     if (result.ok && result.data) {
       store.credentials = result.data.data || [];
     }
@@ -44,6 +37,31 @@ export async function loadCredentials(): Promise<void> {
     showNotice('Fout bij ophalen inloggegevens', 'error');
   }
   renderCredentialsList();
+}
+
+/** Client-side zoeken en filteren; vereist dat de volle set al geladen is. */
+export function applyCredentialsFilters(): void {
+  renderCredentialsList();
+}
+
+export function getFilteredCredentials(): Credential[] {
+  const search = (document.getElementById('credentials-search') as HTMLInputElement)?.value || '';
+  const filterCat = (document.getElementById('credentials-category-filter') as HTMLSelectElement)?.value || '';
+
+  const query = search.trim().toLowerCase();
+  return store.credentials
+    .filter((cred) => {
+      if (filterCat && cred.category !== filterCat) return false;
+      if (
+        query &&
+        !cred.site_name.toLowerCase().includes(query) &&
+        !cred.username.toLowerCase().includes(query) &&
+        !(cred.notes || '').toLowerCase().includes(query)
+      )
+        return false;
+      return true;
+    })
+    .sort((a, b) => a.site_name.localeCompare(b.site_name, 'nl'));
 }
 
 const CATEGORY_ORDER = ['accountancy', 'fiscaal', 'juridisch', 'overheid', 'software', 'hosting', 'overig'];
@@ -54,9 +72,9 @@ export function renderCredentialsList(): void {
 
   const filterCat = (document.getElementById('credentials-category-filter') as HTMLSelectElement)?.value || '';
 
-  store.credentials.sort((a, b) => a.site_name.localeCompare(b.site_name, 'nl'));
+  const list = getFilteredCredentials();
 
-  if (store.credentials.length === 0) {
+  if (list.length === 0) {
     container.innerHTML = `<div class="empty-state" style="padding:var(--space-xl);text-align:center;color:var(--muted)">
       <p>Geen inloggegevens gevonden.</p>
       <p style="font-size:var(--font-sm)">Klik op "+ Nieuwe inlog" om toe te voegen.</p>
@@ -66,18 +84,18 @@ export function renderCredentialsList(): void {
 
   let html = '';
 
-  const summary = renderRotationSummary(store.credentials);
+  const summary = renderRotationSummary(list);
   if (summary) html += summary;
 
   if (filterCat) {
     html += '<div class="cred-grid">';
-    for (const cred of store.credentials) {
+    for (const cred of list) {
       html += renderCredCard(cred);
     }
     html += '</div>';
   } else {
-    const groups: Record<string, typeof store.credentials> = {};
-    for (const cred of store.credentials) {
+    const groups: Record<string, Credential[]> = {};
+    for (const cred of list) {
       const cat = cred.category || 'overig';
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(cred);

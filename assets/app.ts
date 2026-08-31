@@ -17,8 +17,8 @@ import { checkDeadlines } from './notifications.ts';
 import { parseHash, shouldApplyHash } from './routing.ts';
 import { trackUsage } from './usage.ts';
 import { initKeyboardHelp } from './shortcuts.ts';
-import { loadCredentials, handleDocumentUpload, copyToClipboard, togglePassword } from './credentials.ts';
-import { loadTemplates, updateUploadTypeHint } from './templates.ts';
+import { loadCredentials, applyCredentialsFilters, handleDocumentUpload, copyToClipboard, togglePassword } from './credentials.ts';
+import { loadTemplates, applyTemplatesFilters, updateUploadTypeHint } from './templates.ts';
 import { switchMode, switchTab, restoreFromHash, refreshViews } from './navigation.ts';
 import { closeModalById, registerDashboardActions } from './actions.ts';
 import { initDelegator } from './delegator.ts';
@@ -266,13 +266,13 @@ setOnLogin(async () => {
       }
     });
 
-    document.getElementById('credentials-search')?.addEventListener('input', debounce(() => void loadCredentials(), 200));
-    document.getElementById('credentials-category-filter')?.addEventListener('change', () => void loadCredentials());
+    document.getElementById('credentials-search')?.addEventListener('input', debounce(() => applyCredentialsFilters(), 150));
+    document.getElementById('credentials-category-filter')?.addEventListener('change', () => applyCredentialsFilters());
     document.getElementById('import-file-input')?.addEventListener('change', () => void handleDocumentUpload());
 
-    document.getElementById('templates-search')?.addEventListener('input', debounce(() => void loadTemplates(), 200));
-    document.getElementById('templates-category-filter')?.addEventListener('change', () => void loadTemplates());
-    document.getElementById('templates-type-filter')?.addEventListener('change', () => void loadTemplates());
+    document.getElementById('templates-search')?.addEventListener('input', debounce(() => applyTemplatesFilters(), 150));
+    document.getElementById('templates-category-filter')?.addEventListener('change', () => applyTemplatesFilters());
+    document.getElementById('templates-type-filter')?.addEventListener('change', () => applyTemplatesFilters());
     document.getElementById('template-type')?.addEventListener('change', () => updateUploadTypeHint());
 
     document.getElementById('planning-overview-content')?.addEventListener('show-type-detail', ((e: CustomEvent) => {

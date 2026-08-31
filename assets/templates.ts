@@ -43,17 +43,8 @@ function typeLabel(t: Template): string {
 }
 
 export async function loadTemplates(): Promise<void> {
-  const search = (document.getElementById('templates-search') as HTMLInputElement)?.value || '';
-  const category = (document.getElementById('templates-category-filter') as HTMLSelectElement)?.value || '';
-  const type = (document.getElementById('templates-type-filter') as HTMLSelectElement)?.value || '';
-
-  const params = new URLSearchParams();
-  if (search) params.set('search', search);
-  if (category) params.set('category', category);
-  if (type) params.set('type', type);
-
   try {
-    const res = await fetch(`${API_BASE}/api/templates.php?${params}`, {
+    const res = await fetch(`${API_BASE}/api/templates.php`, {
       headers: { 'Accept': 'application/json' },
     });
     const json = await res.json();
@@ -64,6 +55,12 @@ export async function loadTemplates(): Promise<void> {
   } catch {
     showNotice('Fout bij ophalen sjablonen', 'error');
   }
+  renderTemplatesList();
+  updateCategoryFilter();
+}
+
+/** Client-side zoeken en filteren; vereist dat de volle set al geladen is. */
+export function applyTemplatesFilters(): void {
   renderTemplatesList();
   updateCategoryFilter();
 }
@@ -86,11 +83,22 @@ function renderTemplatesList(): void {
   const container = document.getElementById('templates-list');
   if (!container) return;
 
-  if (templates.length === 0) {
-    const typeFilter = (document.getElementById('templates-type-filter') as HTMLSelectElement)?.value || '';
-    const emptyMsg = typeFilter === 'document'
+  const search = (document.getElementById('templates-search') as HTMLInputElement)?.value || '';
+  const category = (document.getElementById('templates-category-filter') as HTMLSelectElement)?.value || '';
+  const type = (document.getElementById('templates-type-filter') as HTMLSelectElement)?.value || '';
+
+  const query = search.trim().toLowerCase();
+  const filtered = templates.filter((t) => {
+    if (query && !t.name.toLowerCase().includes(query)) return false;
+    if (category && t.category !== category) return false;
+    if (type && t.type !== type) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    const emptyMsg = type === 'document'
       ? 'Geen vaste documenten gevonden.'
-      : typeFilter === 'template'
+      : type === 'template'
         ? 'Geen sjablonen gevonden.'
         : 'Geen sjablonen of documenten gevonden.';
     container.innerHTML = `<div class="empty-state" style="padding:var(--space-xl);text-align:center;color:var(--muted)">
@@ -101,7 +109,7 @@ function renderTemplatesList(): void {
   }
 
   let html = '<div class="templates-grid">';
-  for (const t of templates) {
+  for (const t of filtered) {
     const icon = templateIcon(t);
     const catLabel = CATEGORY_LABELS[t.category] || t.category;
     const vars = t.type === 'template' && t.variables.length > 0
