@@ -1,6 +1,5 @@
 import { store } from './store.ts';
 import { API_BASE } from './config.ts';
-import type { Task, Client, PlanningItem, AuditEntry } from './store.ts';
 
 interface ApiResponse<T> {
   ok: boolean;
@@ -8,10 +7,17 @@ interface ApiResponse<T> {
   error?: string;
 }
 
-export async function callCustomer(phoneNumber: string, clientId?: number): Promise<{ callLogId?: number; status?: string }> {
+export async function callCustomer(
+  phoneNumber: string,
+  clientId?: number,
+): Promise<{ callLogId?: number; status?: string }> {
   const body: Record<string, unknown> = { phone_number: phoneNumber };
   if (clientId) body.client_id = clientId;
-  const result = await apiRequest<{ call_log_id?: number; status?: string }>('POST', `${API_BASE}/api/call.php`, body);
+  const result = await apiRequest<{ call_log_id?: number; status?: string }>(
+    'POST',
+    `${API_BASE}/api/call.php`,
+    body,
+  );
   return result.data || {};
 }
 
@@ -20,7 +26,7 @@ export async function apiRequest<T = unknown>(
   url: string,
   body: Record<string, unknown> | null = null,
   retries = 2,
-  timeoutMs = 15_000
+  timeoutMs = 15_000,
 ): Promise<ApiResponse<T>> {
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
@@ -28,7 +34,7 @@ export async function apiRequest<T = unknown>(
     try {
       const opts: RequestInit & { headers: Record<string, string> } = {
         method,
-        headers: { 'Accept': 'application/json' },
+        headers: { Accept: 'application/json' },
         signal: controller.signal,
       };
       if (store.csrfToken && !['GET', 'HEAD'].includes(method)) {
@@ -41,9 +47,15 @@ export async function apiRequest<T = unknown>(
       const res = await fetch(url, opts);
       const text = await res.text();
       let data: ApiResponse<T>;
-      try { data = JSON.parse(text); } catch { data = { ok: false, error: 'Ongeldig antwoord van server' }; }
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { ok: false, error: 'Ongeldig antwoord van server' };
+      }
       if (!res.ok || !data.ok) {
-        const err = new Error(data.error || 'Serverfout (HTTP ' + res.status + ')') as Error & { noRetry?: boolean };
+        const err = new Error(
+          data.error || 'Serverfout (HTTP ' + res.status + ')',
+        ) as Error & { noRetry?: boolean };
         err.noRetry = true;
         throw err;
       }
@@ -55,11 +67,15 @@ export async function apiRequest<T = unknown>(
       if ((e as Error & { noRetry?: boolean }).noRetry) {
         throw e;
       }
-      if ((e as Error & { status?: number }).status && (e as Error & { status: number }).status >= 400 && (e as Error & { status: number }).status < 500) {
+      if (
+        (e as Error & { status?: number }).status &&
+        (e as Error & { status: number }).status >= 400 &&
+        (e as Error & { status: number }).status < 500
+      ) {
         throw e;
       }
       if (attempt < retries) {
-        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
         continue;
       }
       throw e;

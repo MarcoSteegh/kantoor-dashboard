@@ -9,7 +9,6 @@ function handleError(title: string, error: unknown): void {
   if (errorCount > MAX_ERRORS) return;
 
   const msg = error instanceof Error ? error.message : String(error);
-  const detail = error instanceof Error && error.stack ? '\n' + error.stack.split('\n').slice(0, 3).join('\n') : '';
   showNotice(`${title}: ${msg}`, 'error');
   if (debugMode) console.error(`[ErrorBoundary] ${title}:`, error);
 }
@@ -20,20 +19,30 @@ export function initErrorBoundary(): void {
     handleError('Onverwachte fout', event.error);
   });
 
-  window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-    event.preventDefault();
-    handleError('Onafgehandelde belofte', event.reason);
-  });
+  window.addEventListener(
+    'unhandledrejection',
+    (event: PromiseRejectionEvent) => {
+      event.preventDefault();
+      handleError('Onafgehandelde belofte', event.reason);
+    },
+  );
 }
 
-export function wrapAsync<T>(fn: () => Promise<T>, context: string): Promise<T | null> {
-  return fn().catch(err => {
+export function wrapAsync<T>(
+  fn: () => Promise<T>,
+  context: string,
+): Promise<T | null> {
+  return fn().catch((err) => {
     handleError(`Fout bij ${context}`, err);
     return null;
   });
 }
 
-export function renderErrorFallback(container: HTMLElement, error: unknown, retry?: () => void): void {
+export function renderErrorFallback(
+  container: HTMLElement,
+  error: unknown,
+  retry?: () => void,
+): void {
   const msg = error instanceof Error ? error.message : String(error);
   container.innerHTML = `
     <div style="padding:16px;text-align:center;color:var(--error,#dc3545)">
@@ -48,5 +57,9 @@ export function renderErrorFallback(container: HTMLElement, error: unknown, retr
 }
 
 function escapeHTML(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }

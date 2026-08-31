@@ -116,11 +116,19 @@ beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
   setupDOM();
-  Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:test'), configurable: true });
-  Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
+  Object.defineProperty(URL, 'createObjectURL', {
+    value: vi.fn(() => 'blob:test'),
+    configurable: true,
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    value: vi.fn(),
+    configurable: true,
+  });
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   tpl = await import('../assets/templates.ts');
-  fetchMock = stubFetch(() => okJson({ templates: [TPL], categories: ['fiscaal', 'overig'] }));
+  fetchMock = stubFetch(() =>
+    okJson({ templates: [TPL], categories: ['fiscaal', 'overig'] }),
+  );
 });
 
 describe('templates.ts', () => {
@@ -130,16 +138,22 @@ describe('templates.ts', () => {
     const list = document.getElementById('templates-list');
     expect(list?.textContent).toContain('Concept VPB <div>');
     expect(list?.innerHTML).toContain('&lt;div&gt;');
-    expect(list?.querySelector('[data-on="edit-template"]')?.getAttribute('data-id')).toBe('7');
+    expect(
+      list?.querySelector('[data-on="edit-template"]')?.getAttribute('data-id'),
+    ).toBe('7');
     expect(list?.querySelector('[data-on="delete-template"]')).not.toBeNull();
 
-    const filter = document.getElementById('templates-category-filter') as HTMLSelectElement;
+    const filter = document.getElementById(
+      'templates-category-filter',
+    ) as HTMLSelectElement;
     expect(filter.options.length).toBe(3);
     expect(filter.options[1].textContent).toBe('Fiscaal');
   });
 
   it('loadTemplates rendert vaste documenten met preview-knop en pin-status', async () => {
-    fetchMock = stubFetch(() => okJson({ templates: [TPL, DOC], categories: [] }));
+    fetchMock = stubFetch(() =>
+      okJson({ templates: [TPL, DOC], categories: [] }),
+    );
     await tpl.loadTemplates();
 
     const list = document.getElementById('templates-list');
@@ -155,30 +169,43 @@ describe('templates.ts', () => {
     await tpl.loadTemplates();
 
     const list = document.getElementById('templates-list');
-    expect(list?.textContent).toContain('Geen sjablonen of documenten gevonden.');
+    expect(list?.textContent).toContain(
+      'Geen sjablonen of documenten gevonden.',
+    );
   });
 
   it('loadTemplates toont een type-specifieke lege-melding', async () => {
     fetchMock = stubFetch(() => okJson({ templates: [], categories: [] }));
-    (document.getElementById('templates-type-filter') as HTMLSelectElement).value = 'document';
+    (
+      document.getElementById('templates-type-filter') as HTMLSelectElement
+    ).value = 'document';
     await tpl.loadTemplates();
 
-    expect(document.getElementById('templates-list')?.textContent).toContain('Geen vaste documenten gevonden.');
+    expect(document.getElementById('templates-list')?.textContent).toContain(
+      'Geen vaste documenten gevonden.',
+    );
   });
 
   it('loadTemplates toont een foutmelding bij een netwerkfout', async () => {
     fetchMock.mockRejectedValueOnce(new Error('netwerk'));
     await tpl.loadTemplates();
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Fout bij ophalen sjablonen', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Fout bij ophalen sjablonen',
+      'error',
+    );
   });
 
   it('openEditModal vult naam en categorie en toont de modal', async () => {
     await tpl.loadTemplates();
     tpl.openEditModal(TPL.id);
 
-    expect((document.getElementById('template-edit-name') as HTMLInputElement).value).toBe('Concept VPB <div>');
-    const cat = document.getElementById('template-edit-category') as HTMLSelectElement;
+    expect(
+      (document.getElementById('template-edit-name') as HTMLInputElement).value,
+    ).toBe('Concept VPB <div>');
+    const cat = document.getElementById(
+      'template-edit-category',
+    ) as HTMLSelectElement;
     expect(cat.value).toBe('fiscaal');
     expect(modalMocks.showModal).toHaveBeenCalledWith('template-edit-modal');
   });
@@ -191,85 +218,146 @@ describe('templates.ts', () => {
   it('saveTemplateEdit verstuurt PUT, sluit en herlaadt', async () => {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === 'PUT') {
-        return { ok: true, json: async () => ({ ok: true, data: { id: TPL.id, name: 'Nieuw', category: 'accountancy' } }) };
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            data: { id: TPL.id, name: 'Nieuw', category: 'accountancy' },
+          }),
+        };
       }
-      return { ok: true, json: async () => ({ ok: true, data: { templates: [TPL], categories: [] } }) };
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          data: { templates: [TPL], categories: [] },
+        }),
+      };
     });
     await tpl.loadTemplates();
     tpl.openEditModal(TPL.id);
 
-    (document.getElementById('template-edit-name') as HTMLInputElement).value = 'Nieuw';
-    (document.getElementById('template-edit-category') as HTMLSelectElement).value = 'accountancy';
+    (document.getElementById('template-edit-name') as HTMLInputElement).value =
+      'Nieuw';
+    (
+      document.getElementById('template-edit-category') as HTMLSelectElement
+    ).value = 'accountancy';
     await tpl.saveTemplateEdit();
 
-    const putCall = fetchMock.mock.calls.find(([url, init]) => init?.method === 'PUT');
+    const putCall = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'PUT',
+    );
     expect(putCall).toBeDefined();
     expect(putCall![0]).toBe('/kantoor-dashboard/api/templates.php?id=7');
-    expect(JSON.parse((putCall![1] as RequestInit).body as string)).toEqual({ name: 'Nieuw', category: 'accountancy' });
+    expect(JSON.parse((putCall![1] as RequestInit).body as string)).toEqual({
+      name: 'Nieuw',
+      category: 'accountancy',
+    });
     expect(modalMocks.hideModal).toHaveBeenCalledWith('template-edit-modal');
-    expect(modalMocks.clearModalGuard).toHaveBeenCalledWith('template-edit-modal');
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Document bijgewerkt.', 'success');
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method !== 'PUT').length).toBeGreaterThan(0);
+    expect(modalMocks.clearModalGuard).toHaveBeenCalledWith(
+      'template-edit-modal',
+    );
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Document bijgewerkt.',
+      'success',
+    );
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method !== 'PUT').length,
+    ).toBeGreaterThan(0);
   });
 
   it('saveTemplateEdit toont foutmelding bij lege naam zonder PUT', async () => {
     await tpl.loadTemplates();
     tpl.openEditModal(TPL.id);
 
-    (document.getElementById('template-edit-name') as HTMLInputElement).value = '';
+    (document.getElementById('template-edit-name') as HTMLInputElement).value =
+      '';
     await tpl.saveTemplateEdit();
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Vul een naam in.', 'error');
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Vul een naam in.',
+      'error',
+    );
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT'),
+    ).toBe(false);
   });
 
   it('saveTemplateEdit toont foutmelding bij ontbrekende categorie zonder PUT', async () => {
     await tpl.loadTemplates();
     tpl.openEditModal(TPL.id);
 
-    (document.getElementById('template-edit-category') as HTMLSelectElement).value = '';
+    (
+      document.getElementById('template-edit-category') as HTMLSelectElement
+    ).value = '';
     await tpl.saveTemplateEdit();
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Kies een categorie.', 'error');
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Kies een categorie.',
+      'error',
+    );
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT'),
+    ).toBe(false);
   });
 
   it('saveTemplateEdit doet niets zonder actieve bewerking', async () => {
     await tpl.saveTemplateEdit();
     expect(renderMocks.showNotice).not.toHaveBeenCalled();
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT'),
+    ).toBe(false);
   });
 
   it('saveTemplateEdit toont serverfout bij niet-ok respons', async () => {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === 'PUT') {
-        return { ok: true, json: async () => ({ ok: false, error: 'Kapotte server.' }) };
+        return {
+          ok: true,
+          json: async () => ({ ok: false, error: 'Kapotte server.' }),
+        };
       }
-      return { ok: true, json: async () => ({ ok: true, data: { templates: [TPL], categories: [] } }) };
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          data: { templates: [TPL], categories: [] },
+        }),
+      };
     });
     await tpl.loadTemplates();
     tpl.openEditModal(TPL.id);
-    (document.getElementById('template-edit-name') as HTMLInputElement).value = 'Nieuw';
+    (document.getElementById('template-edit-name') as HTMLInputElement).value =
+      'Nieuw';
 
     await tpl.saveTemplateEdit();
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Kapotte server.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Kapotte server.',
+      'error',
+    );
     expect(modalMocks.hideModal).not.toHaveBeenCalled();
   });
 
   it('saveTemplateEdit toont een foutmelding bij een netwerkfout', async () => {
     await tpl.loadTemplates();
     tpl.openEditModal(TPL.id);
-    (document.getElementById('template-edit-name') as HTMLInputElement).value = 'Nieuw';
+    (document.getElementById('template-edit-name') as HTMLInputElement).value =
+      'Nieuw';
 
     fetchMock.mockRejectedValueOnce(new Error('netwerk'));
     await tpl.saveTemplateEdit();
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Fout bij bijwerken.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Fout bij bijwerken.',
+      'error',
+    );
   });
 
   it('updateUploadTypeHint past accept en hint aan bij type-wijziging', () => {
-    const typeEl = document.getElementById('template-type') as HTMLSelectElement;
+    const typeEl = document.getElementById(
+      'template-type',
+    ) as HTMLSelectElement;
     const fileEl = document.getElementById('template-file') as HTMLInputElement;
     const hintEl = document.getElementById('template-type-hint');
 
@@ -299,11 +387,18 @@ describe('templates.ts', () => {
 
     expect(nameEl.value).toBe('');
     expect(fileEl.value).toBe('');
-    expect((document.getElementById('template-category') as HTMLSelectElement).value).toBe('overig');
-    expect((document.getElementById('template-type') as HTMLSelectElement).value).toBe('template');
+    expect(
+      (document.getElementById('template-category') as HTMLSelectElement).value,
+    ).toBe('overig');
+    expect(
+      (document.getElementById('template-type') as HTMLSelectElement).value,
+    ).toBe('template');
     expect(modalMocks.showModal).toHaveBeenCalledWith('template-upload-modal');
 
-    Object.defineProperty(fileEl, 'files', { value: [new File(['x'], 'Jaarrekening 2025.docx')], configurable: true });
+    Object.defineProperty(fileEl, 'files', {
+      value: [new File(['x'], 'Jaarrekening 2025.docx')],
+      configurable: true,
+    });
     fileEl.onchange?.(new Event('change'));
     expect(nameEl.value).toBe('Jaarrekening 2025');
 
@@ -315,83 +410,148 @@ describe('templates.ts', () => {
 
   it('saveTemplate toont een foutmelding zonder naam of bestand', async () => {
     await tpl.saveTemplate();
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Vul een naam in.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Vul een naam in.',
+      'error',
+    );
 
-    (document.getElementById('template-name') as HTMLInputElement).value = 'Test';
+    (document.getElementById('template-name') as HTMLInputElement).value =
+      'Test';
     await tpl.saveTemplate();
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Selecteer een bestand.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Selecteer een bestand.',
+      'error',
+    );
   });
 
   it('saveTemplate uploadt een sjabloon via POST en herlaadt', async () => {
     const file = new File(['inhoud'], 'brief.docx');
-    (document.getElementById('template-name') as HTMLInputElement).value = 'Brief';
-    Object.defineProperty(document.getElementById('template-file'), 'files', { value: [file], configurable: true });
+    (document.getElementById('template-name') as HTMLInputElement).value =
+      'Brief';
+    Object.defineProperty(document.getElementById('template-file'), 'files', {
+      value: [file],
+      configurable: true,
+    });
 
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
-        return { ok: true, json: async () => ({ ok: true, data: { replaced: false } }) };
+        return {
+          ok: true,
+          json: async () => ({ ok: true, data: { replaced: false } }),
+        };
       }
-      return { ok: true, json: async () => ({ ok: true, data: { templates: [TPL], categories: [] } }) };
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          data: { templates: [TPL], categories: [] },
+        }),
+      };
     });
 
     await tpl.saveTemplate();
 
-    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    const postCall = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    );
     expect(postCall).toBeDefined();
     const formData = (postCall![1] as RequestInit).body as FormData;
     expect(formData.get('name')).toBe('Brief');
     expect(formData.get('category')).toBe('overig');
     expect(formData.get('type')).toBe('template');
     expect(formData.get('template_file')).toBe(file);
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Sjabloon geüpload.', 'success');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Sjabloon geüpload.',
+      'success',
+    );
     expect(modalMocks.hideModal).toHaveBeenCalledWith('template-upload-modal');
-    expect(modalMocks.clearModalGuard).toHaveBeenCalledWith('template-upload-modal');
+    expect(modalMocks.clearModalGuard).toHaveBeenCalledWith(
+      'template-upload-modal',
+    );
   });
 
   it('saveTemplate uploadt een document en meldt vervanging', async () => {
     const file = new File(['inhoud'], 'handboek.pdf');
-    (document.getElementById('template-name') as HTMLInputElement).value = 'Handboek';
-    (document.getElementById('template-type') as HTMLSelectElement).value = 'document';
-    Object.defineProperty(document.getElementById('template-file'), 'files', { value: [file], configurable: true });
+    (document.getElementById('template-name') as HTMLInputElement).value =
+      'Handboek';
+    (document.getElementById('template-type') as HTMLSelectElement).value =
+      'document';
+    Object.defineProperty(document.getElementById('template-file'), 'files', {
+      value: [file],
+      configurable: true,
+    });
 
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
-        return { ok: true, json: async () => ({ ok: true, data: { replaced: true } }) };
+        return {
+          ok: true,
+          json: async () => ({ ok: true, data: { replaced: true } }),
+        };
       }
-      return { ok: true, json: async () => ({ ok: true, data: { templates: [TPL], categories: [] } }) };
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          data: { templates: [TPL], categories: [] },
+        }),
+      };
     });
 
     await tpl.saveTemplate();
 
-    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
-    expect((postCall![1] as RequestInit).body as FormData).toBeInstanceOf(FormData);
+    const postCall = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    );
+    expect((postCall![1] as RequestInit).body as FormData).toBeInstanceOf(
+      FormData,
+    );
     expect((postCall![1] as RequestInit).body as FormData).not.toBeNull();
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Document vervangen.', 'success');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Document vervangen.',
+      'success',
+    );
   });
 
   it('saveTemplate toont een serverfout bij niet-ok respons', async () => {
     const file = new File(['inhoud'], 'brief.docx');
-    (document.getElementById('template-name') as HTMLInputElement).value = 'Brief';
-    Object.defineProperty(document.getElementById('template-file'), 'files', { value: [file], configurable: true });
+    (document.getElementById('template-name') as HTMLInputElement).value =
+      'Brief';
+    Object.defineProperty(document.getElementById('template-file'), 'files', {
+      value: [file],
+      configurable: true,
+    });
 
-    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-      return { ok: true, json: async () => ({ ok: false, error: 'Type ongeldig.' }) };
+    fetchMock.mockImplementation(async () => {
+      return {
+        ok: true,
+        json: async () => ({ ok: false, error: 'Type ongeldig.' }),
+      };
     });
 
     await tpl.saveTemplate();
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Type ongeldig.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Type ongeldig.',
+      'error',
+    );
   });
 
   it('saveTemplate toont een foutmelding bij een netwerkfout', async () => {
     const file = new File(['inhoud'], 'brief.docx');
-    (document.getElementById('template-name') as HTMLInputElement).value = 'Brief';
-    Object.defineProperty(document.getElementById('template-file'), 'files', { value: [file], configurable: true });
+    (document.getElementById('template-name') as HTMLInputElement).value =
+      'Brief';
+    Object.defineProperty(document.getElementById('template-file'), 'files', {
+      value: [file],
+      configurable: true,
+    });
 
     fetchMock.mockRejectedValueOnce(new Error('netwerk'));
     await tpl.saveTemplate();
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Fout bij uploaden.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Fout bij uploaden.',
+      'error',
+    );
   });
 
   it('previewTemplate opent de preview-modal voor een pdf-document', async () => {
@@ -400,8 +560,13 @@ describe('templates.ts', () => {
 
     tpl.previewTemplate(DOC.id);
 
-    expect(document.getElementById('template-preview-title')?.textContent).toBe('Personeelshandboek');
-    expect((document.getElementById('template-preview-frame') as HTMLIFrameElement).src).toContain('/api/templates.php?id=8&action=view');
+    expect(document.getElementById('template-preview-title')?.textContent).toBe(
+      'Personeelshandboek',
+    );
+    expect(
+      (document.getElementById('template-preview-frame') as HTMLIFrameElement)
+        .src,
+    ).toContain('/api/templates.php?id=8&action=view');
     expect(modalMocks.showModal).toHaveBeenCalledWith('template-preview-modal');
   });
 
@@ -415,24 +580,42 @@ describe('templates.ts', () => {
     fetchMock = stubFetch(() => okJson({ templates: [TPL], categories: [] }));
     await tpl.loadTemplates();
 
-    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({}), blob: async () => new Blob(['inhoud']) }));
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({}),
+      blob: async () => new Blob(['inhoud']),
+    }));
     await tpl.downloadTemplate(TPL.id);
 
-    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    const postCall = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    );
     expect(postCall).toBeDefined();
-    expect(JSON.parse((postCall![1] as RequestInit).body as string)).toEqual({ action: 'download', template_id: 7 });
+    expect(JSON.parse((postCall![1] as RequestInit).body as string)).toEqual({
+      action: 'download',
+      template_id: 7,
+    });
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Document gedownload.', 'success');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Document gedownload.',
+      'success',
+    );
   });
 
   it('downloadTemplate toont een foutmelding bij een foutrespons', async () => {
     await tpl.loadTemplates();
 
-    fetchMock.mockImplementation(async () => ({ ok: false, json: async () => ({ error: 'Bestand kwijt.' }) }));
+    fetchMock.mockImplementation(async () => ({
+      ok: false,
+      json: async () => ({ error: 'Bestand kwijt.' }),
+    }));
     await tpl.downloadTemplate(TPL.id);
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Bestand kwijt.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Bestand kwijt.',
+      'error',
+    );
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
 
@@ -442,7 +625,10 @@ describe('templates.ts', () => {
     fetchMock.mockRejectedValueOnce(new Error('netwerk'));
     await tpl.downloadTemplate(TPL.id);
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Fout bij downloaden.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Fout bij downloaden.',
+      'error',
+    );
   });
 
   it('downloadTemplate en previewTemplate doen niets bij onbekend id', async () => {
@@ -462,7 +648,10 @@ describe('templates.ts', () => {
     await tpl.deleteTemplate(TPL.id);
 
     expect(confirmMocks.askConfirm).toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledWith('/kantoor-dashboard/api/templates.php?id=7', expect.objectContaining({ method: 'DELETE' }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/kantoor-dashboard/api/templates.php?id=7',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 
   it('deleteTemplate verwijdert niet bij weigeren', async () => {
@@ -472,7 +661,9 @@ describe('templates.ts', () => {
     await tpl.deleteTemplate(TPL.id);
 
     expect(confirmMocks.askConfirm).toHaveBeenCalled();
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE'),
+    ).toBe(false);
   });
 
   it('deleteTemplate toont een serverfout bij niet-ok respons', async () => {
@@ -481,9 +672,18 @@ describe('templates.ts', () => {
 
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === 'DELETE') {
-        return { ok: true, json: async () => ({ ok: false, error: 'In gebruik.' }) };
+        return {
+          ok: true,
+          json: async () => ({ ok: false, error: 'In gebruik.' }),
+        };
       }
-      return { ok: true, json: async () => ({ ok: true, data: { templates: [TPL], categories: [] } }) };
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          data: { templates: [TPL], categories: [] },
+        }),
+      };
     });
     await tpl.deleteTemplate(TPL.id);
 
@@ -500,25 +700,44 @@ describe('templates.ts', () => {
 
     await tpl.toggleTemplatePin(TPL.id, true);
 
-    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    const postCall = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    );
     expect(postCall).toBeDefined();
-    expect(JSON.parse((postCall![1] as RequestInit).body as string)).toEqual({ action: 'pin', template_id: 7, pinned: true });
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Als belangrijk gemarkeerd.', 'success');
+    expect(JSON.parse((postCall![1] as RequestInit).body as string)).toEqual({
+      action: 'pin',
+      template_id: 7,
+      pinned: true,
+    });
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Als belangrijk gemarkeerd.',
+      'success',
+    );
   });
 
   it('toggleTemplatePin toont een foutmelding bij niet-ok respons', async () => {
     await tpl.loadTemplates();
 
-    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ ok: false, error: 'Niet gevonden.' }) }));
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ ok: false, error: 'Niet gevonden.' }),
+    }));
     await tpl.toggleTemplatePin(TPL.id, true);
 
-    expect(renderMocks.showNotice).toHaveBeenCalledWith('Niet gevonden.', 'error');
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      'Niet gevonden.',
+      'error',
+    );
   });
 
   it('initTemplates start het laden van de sjablonen', async () => {
     tpl.initTemplates();
     await vi.waitFor(() => {
-      expect(document.getElementById('templates-list')?.querySelector('[data-on="delete-template"]')).not.toBeNull();
+      expect(
+        document
+          .getElementById('templates-list')
+          ?.querySelector('[data-on="delete-template"]'),
+      ).not.toBeNull();
     });
   });
 });

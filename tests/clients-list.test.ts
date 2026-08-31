@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { KcClientsList, renderClientCard, getRecentIds } from '../assets/components/clients-list.ts';
+import {
+  KcClientsList,
+  getRecentIds,
+} from '../assets/components/clients-list.ts';
 import type { Client } from '../assets/store.ts';
 
 function client(overrides: Partial<Client> = {}): Client {
@@ -41,8 +44,12 @@ describe('renderClientCard', () => {
     expect(text).toContain('Test BV');
     expect(text).not.toContain('B.V.');
     expect(text).toContain('#K-9');
-    expect(el.querySelector('[data-on="view-client"][data-id="1"]')).toBeTruthy();
-    expect(el.querySelector('[data-on="edit-client"][data-id="1"]')).toBeTruthy();
+    expect(
+      el.querySelector('[data-on="view-client"][data-id="1"]'),
+    ).toBeTruthy();
+    expect(
+      el.querySelector('[data-on="edit-client"][data-id="1"]'),
+    ).toBeTruthy();
   });
 
   it('toont geen rechtsvorm-markering voor organisaties zonder rechtsvorm', async () => {
@@ -54,7 +61,13 @@ describe('renderClientCard', () => {
 
   it('rendert contactgegevens met mail- en bel-links', async () => {
     const el = makeList();
-    el.clients = [client({ contacts: [{ name: 'Jan', email: 'jan@x.nl', phone: '06-1', role: 'directeur' }] })];
+    el.clients = [
+      client({
+        contacts: [
+          { name: 'Jan', email: 'jan@x.nl', phone: '06-1', role: 'directeur' },
+        ],
+      }),
+    ];
     await el.updateComplete;
     const html = el.innerHTML;
     expect(html).toContain('>Jan</span>');
@@ -64,12 +77,19 @@ describe('renderClientCard', () => {
 
   it('escapt kwaadaardige contact-data (geen HTML/attribuut-injectie)', async () => {
     const el = makeList();
-    el.clients = [client({
-      name: 'Test BV',
-      contacts: [
-        { name: '<img src=x onerror="alert(1)">', email: 'jan" onmouseover="alert(2)@x.nl', phone: '06-1', role: 'directeur' },
-      ],
-    })];
+    el.clients = [
+      client({
+        name: 'Test BV',
+        contacts: [
+          {
+            name: '<img src=x onerror="alert(1)">',
+            email: 'jan" onmouseover="alert(2)@x.nl',
+            phone: '06-1',
+            role: 'directeur',
+          },
+        ],
+      }),
+    ];
     await el.updateComplete;
     expect(el.querySelector('img')).toBeNull();
     expect(el.querySelector('[onmouseover]')).toBeNull();
@@ -125,13 +145,17 @@ describe('KcClientsList', () => {
       client({ id: 2, name: 'alpha' }),
     ];
     await el.updateComplete;
-    const names = Array.from(el.querySelectorAll('.p-client-card')).map(c => (c.querySelector('strong') as HTMLElement).textContent);
+    const names = Array.from(el.querySelectorAll('.p-client-card')).map(
+      (c) => (c.querySelector('strong') as HTMLElement).textContent,
+    );
     expect(names).toEqual(['alpha', 'Beta']);
   });
 
   it('toont een laad-melding als er meer dan 50 klanten zijn', async () => {
     const el = makeList();
-    el.clients = Array.from({ length: 60 }, (_, i) => client({ id: i + 1, name: `Klant ${i}` }));
+    el.clients = Array.from({ length: 60 }, (_, i) =>
+      client({ id: i + 1, name: `Klant ${i}` }),
+    );
     await el.updateComplete;
     expect(el.querySelectorAll('.p-client-card').length).toBe(50);
     expect(el.textContent).toContain('10 van 60 klanten');
@@ -143,13 +167,24 @@ describe('KcClientsList', () => {
     document.body.appendChild(scroll);
     const el = new KcClientsList();
     scroll.appendChild(el);
-    el.clients = Array.from({ length: 60 }, (_, i) => client({ id: i + 1, name: `Klant ${i}` }));
+    el.clients = Array.from({ length: 60 }, (_, i) =>
+      client({ id: i + 1, name: `Klant ${i}` }),
+    );
     await el.updateComplete;
     expect(el.querySelectorAll('.p-client-card').length).toBe(50);
 
-    Object.defineProperty(scroll, 'scrollHeight', { value: 2000, configurable: true });
-    Object.defineProperty(scroll, 'clientHeight', { value: 500, configurable: true });
-    Object.defineProperty(scroll, 'scrollTop', { value: 1300, configurable: true });
+    Object.defineProperty(scroll, 'scrollHeight', {
+      value: 2000,
+      configurable: true,
+    });
+    Object.defineProperty(scroll, 'clientHeight', {
+      value: 500,
+      configurable: true,
+    });
+    Object.defineProperty(scroll, 'scrollTop', {
+      value: 1300,
+      configurable: true,
+    });
     scroll.dispatchEvent(new Event('scroll'));
     await el.updateComplete;
     expect(el.querySelectorAll('.p-client-card').length).toBe(60);
@@ -158,7 +193,18 @@ describe('KcClientsList', () => {
   it('toont een foutmelding bij een renderfout', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const el = makeList();
-    el.clients = [client({ contacts: [null as unknown as { name: string; email: string; phone: string; role: string }] })];
+    el.clients = [
+      client({
+        contacts: [
+          null as unknown as {
+            name: string;
+            email: string;
+            phone: string;
+            role: string;
+          },
+        ],
+      }),
+    ];
     await el.updateComplete;
     expect(el.textContent).toContain('Fout bij laden klanten.');
     spy.mockRestore();

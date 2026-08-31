@@ -216,14 +216,20 @@ vi.mock('../assets/shortcuts.ts', () => ({
   closeKeyboardHelp: shortcutsMocks.closeKeyboardHelp,
 }));
 vi.mock('../assets/render.ts', () => ({ showNotice: renderMocks.showNotice }));
-vi.mock('../assets/app.ts', () => ({ refreshAll: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../assets/app.ts', () => ({
+  refreshAll: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
   PLANNING_STATUS_CFG: {},
   configReady: Promise.resolve(),
 }));
 
-import { ACTIONS, closeModalById, registerDashboardActions } from '../assets/actions.ts';
+import {
+  ACTIONS,
+  closeModalById,
+  registerDashboardActions,
+} from '../assets/actions.ts';
 import { hasAction } from '../assets/delegator.ts';
 import { resetDelegator } from '../assets/delegator.ts';
 
@@ -234,7 +240,9 @@ function ctx(el: HTMLElement): { e: MouseEvent; el: HTMLElement } {
 describe('actions: data-on-contract met index.html', () => {
   it('elke data-on in index.html heeft een geregistreerde actie', () => {
     const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
-    const dataOnNames = Array.from(html.matchAll(/data-on="([^"]+)"/g)).map(m => m[1]);
+    const dataOnNames = Array.from(html.matchAll(/data-on="([^"]+)"/g)).map(
+      (m) => m[1],
+    );
     expect(dataOnNames.length).toBeGreaterThan(0);
 
     // 'login-form' is bewust geen actie: de submit gaat via de login-knop en
@@ -242,7 +250,9 @@ describe('actions: data-on-contract met index.html', () => {
     const knownNoOps = new Set(['login-form']);
     for (const name of dataOnNames) {
       if (knownNoOps.has(name)) continue;
-      expect(ACTIONS[name], `data-on="${name}" heeft geen actie`).toBeTypeOf('function');
+      expect(ACTIONS[name], `data-on="${name}" heeft geen actie`).toBeTypeOf(
+        'function',
+      );
     }
   });
 
@@ -298,12 +308,15 @@ describe('actions: handlers', () => {
       <input id="search-input" value="gezocht">
       <div class="filter-bar"><select><option value="">Alles</option><option value="a">A</option></select></div>
     `;
-    const select = document.querySelector<HTMLSelectElement>('.filter-bar select')!;
+    const select =
+      document.querySelector<HTMLSelectElement>('.filter-bar select')!;
     select.value = 'a';
 
     ACTIONS['clear-filters'](ctx(document.createElement('button')));
 
-    expect((document.getElementById('search-input') as HTMLInputElement).value).toBe('');
+    expect(
+      (document.getElementById('search-input') as HTMLInputElement).value,
+    ).toBe('');
     expect(select.value).toBe('');
     expect(navMocks.refreshViews).toHaveBeenCalled();
   });
@@ -369,7 +382,8 @@ describe('actions: handlers', () => {
 describe('actions: alle handlers draaien foutloos', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    document.body.innerHTML = '<div class="view" id="view-planning-year"></div>';
+    document.body.innerHTML =
+      '<div class="view" id="view-planning-year"></div>';
     apiMocks.callCustomer.mockResolvedValue({ status: 'ok' });
     window.openClientModal = vi.fn();
     window.saveClient = vi.fn().mockResolvedValue(undefined);
@@ -381,7 +395,15 @@ describe('actions: alle handlers draaien foutloos', () => {
   });
 
   it('elke geregistreerde actie accepteert een klik-context', async () => {
-    apiMocks.apiRequest.mockResolvedValue({ ok: true, data: { records_fetched: 1, records_created: 1, records_updated: 1, records_deactivated: 0 } });
+    apiMocks.apiRequest.mockResolvedValue({
+      ok: true,
+      data: {
+        records_fetched: 1,
+        records_created: 1,
+        records_updated: 1,
+        records_deactivated: 0,
+      },
+    });
     const el = document.createElement('button');
     el.dataset.id = '5';
     el.dataset.tab = 'planning';
@@ -393,7 +415,7 @@ describe('actions: alle handlers draaien foutloos', () => {
     el.dataset.pinned = '1';
     el.dataset.modalId = 'task-modal';
 
-    for (const [name, handler] of Object.entries(ACTIONS)) {
+    for (const [, handler] of Object.entries(ACTIONS)) {
       const result = handler(ctx(el));
       if (result && typeof (result as Promise<unknown>).then === 'function') {
         await result;
@@ -463,7 +485,12 @@ describe('actions: closeModalById', () => {
   it('vraagt bevestiging bij een vervuilde modal', async () => {
     let resolveAsk: (ok: boolean) => void = () => {};
     modalMocks.isModalDirty.mockReturnValue(true);
-    confirmMocks.askConfirm.mockImplementation(() => new Promise(r => { resolveAsk = r; }));
+    confirmMocks.askConfirm.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolveAsk = r;
+        }),
+    );
 
     closeModalById('planning-modal');
     expect(confirmMocks.askConfirm).toHaveBeenCalled();

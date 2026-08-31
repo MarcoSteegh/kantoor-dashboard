@@ -2,7 +2,6 @@ import { LitElement, html, type TemplateResult } from 'lit';
 import type { Client } from '../store.ts';
 
 const RECENT_KEY = 'recentClientIds';
-const RECENT_MAX = 5;
 const PAGE_SIZE = 50;
 
 export function getRecentIds(): number[] {
@@ -12,13 +11,29 @@ export function getRecentIds(): number[] {
 export function renderClientCard(c: Client) {
   const rows: TemplateResult[] = [];
   (c.contacts || []).forEach((ct) => {
-    if (rows.length) rows.push(html`<br>`);
+    if (rows.length) rows.push(html`<br />`);
     rows.push(html`<span style="font-weight:500">${ct.name}</span>`);
     if (ct.email) {
-      rows.push(html`<br><a href="mailto:${ct.email}" style="color:var(--accent);text-decoration:none;font-size:var(--font-sm)">✉ ${ct.email}</a>`);
+      rows.push(
+        html`<br /><a
+            href="mailto:${ct.email}"
+            style="color:var(--accent);text-decoration:none;font-size:var(--font-sm)"
+            >✉ ${ct.email}</a
+          >`,
+      );
     }
     if (ct.phone) {
-      rows.push(html`<br><a href="#" data-on="call-customer" data-phone="${ct.phone}" data-client="${c.id}" style="color:var(--success);text-decoration:none;font-size:var(--font-sm);cursor:pointer" title="Bellen via 3CX">☎ ${ct.phone}</a>`);
+      rows.push(
+        html`<br /><a
+            href="#"
+            data-on="call-customer"
+            data-phone="${ct.phone}"
+            data-client="${c.id}"
+            style="color:var(--success);text-decoration:none;font-size:var(--font-sm);cursor:pointer"
+            title="Bellen via 3CX"
+            >☎ ${ct.phone}</a
+          >`,
+      );
     }
   });
   return html`
@@ -29,8 +44,12 @@ export function renderClientCard(c: Client) {
       </div>
       ${rows.length ? html`<div class="p-client-contacts">${rows}</div>` : ''}
       <div class="p-card-actions">
-        <button class="btn-sm" data-on="view-client" data-id="${c.id}">Bekijken</button>
-        <button class="btn-sm" data-on="edit-client" data-id="${c.id}">Bewerken</button>
+        <button class="btn-sm" data-on="view-client" data-id="${c.id}">
+          Bekijken
+        </button>
+        <button class="btn-sm" data-on="edit-client" data-id="${c.id}">
+          Bewerken
+        </button>
       </div>
     </div>
   `;
@@ -49,7 +68,9 @@ export class KcClientsList extends LitElement {
   private _visibleCount: number;
   private _scrollHandler: (() => void) | null;
 
-  createRenderRoot() { return this; }
+  createRenderRoot() {
+    return this;
+  }
 
   constructor() {
     super();
@@ -64,7 +85,8 @@ export class KcClientsList extends LitElement {
     super.connectedCallback();
     this._scrollHandler = () => this._onScroll();
     const sc = this.closest('.view-scroll') || this.closest('.view');
-    if (sc) sc.addEventListener('scroll', this._scrollHandler, { passive: true });
+    if (sc)
+      sc.addEventListener('scroll', this._scrollHandler, { passive: true });
   }
 
   disconnectedCallback() {
@@ -77,7 +99,11 @@ export class KcClientsList extends LitElement {
   }
 
   updated(changed: Map<string, unknown>) {
-    if (changed.has('clients') || changed.has('search') || changed.has('typeFilter')) {
+    if (
+      changed.has('clients') ||
+      changed.has('search') ||
+      changed.has('typeFilter')
+    ) {
       this._visibleCount = PAGE_SIZE;
     }
   }
@@ -88,7 +114,10 @@ export class KcClientsList extends LitElement {
     if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 200) {
       const filtered = this._getFiltered();
       if (this._visibleCount < filtered.length) {
-        this._visibleCount = Math.min(this._visibleCount + PAGE_SIZE, filtered.length);
+        this._visibleCount = Math.min(
+          this._visibleCount + PAGE_SIZE,
+          filtered.length,
+        );
         this.requestUpdate();
       }
     }
@@ -96,11 +125,18 @@ export class KcClientsList extends LitElement {
 
   private _getFiltered(): Client[] {
     const search = this.search.toLowerCase().trim();
-    return this.clients.filter((c: Client) => {
-      if (search && !c.name.toLowerCase().includes(search) && !(c.client_number || '').toLowerCase().includes(search)) return false;
-      if (this.typeFilter && c.type !== this.typeFilter) return false;
-      return true;
-    }).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    return this.clients
+      .filter((c: Client) => {
+        if (
+          search &&
+          !c.name.toLowerCase().includes(search) &&
+          !(c.client_number || '').toLowerCase().includes(search)
+        )
+          return false;
+        if (this.typeFilter && c.type !== this.typeFilter) return false;
+        return true;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'nl'));
   }
 
   render() {
@@ -116,15 +152,24 @@ export class KcClientsList extends LitElement {
 
       return html`
         <div class="clients-all-grid">
-          ${visible.map(c => renderClientCard(c))}
+          ${visible.map((c) => renderClientCard(c))}
         </div>
-        ${hasMore ? html`<div class="clients-load-more" style="text-align:center;padding:16px;color:var(--muted)">
-          ${sorted.length - this._visibleCount} van ${sorted.length} klanten — scroll naar beneden voor meer
-        </div>` : ''}
+        ${
+          hasMore
+            ? html`<div
+                class="clients-load-more"
+                style="text-align:center;padding:16px;color:var(--muted)"
+              >
+                ${`${sorted.length - this._visibleCount} van ${sorted.length} klanten — scroll naar beneden voor meer`}
+              </div>`
+            : ''
+        }
       `;
     } catch (e) {
       console.error('[KcClientsList] Render fout:', e);
-      return html`<p style="color:var(--error);padding:16px">Fout bij laden klanten.</p>`;
+      return html`<p style="color:var(--error);padding:16px">
+        Fout bij laden klanten.
+      </p>`;
     }
   }
 }

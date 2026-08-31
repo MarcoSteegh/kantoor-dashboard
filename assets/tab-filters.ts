@@ -6,18 +6,19 @@ export interface TabFilters {
   search: string;
 }
 
-const FILTER_IDS = ['filter-user', 'filter-status', 'filter-type', 'filter-priority', 'search-input'] as const;
 const DOSS_TABS = new Set(['kanban', 'calendar', 'summary']);
 
 const tabFilters: Record<string, TabFilters> = {};
 
 function readValue(id: string): string {
-  const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+  const el = document.getElementById(id) as
+    HTMLInputElement | HTMLSelectElement | null;
   return el ? el.value : '';
 }
 
 function setValue(id: string, value: string): void {
-  const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+  const el = document.getElementById(id) as
+    HTMLInputElement | HTMLSelectElement | null;
   if (el) el.value = value;
 }
 

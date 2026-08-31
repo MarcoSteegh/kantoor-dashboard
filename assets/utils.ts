@@ -3,9 +3,17 @@ import { store } from './store.ts';
 import type { TaskMeta } from './store.ts';
 
 export function escapeText(s: unknown): string {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c] ?? ''));
+  return String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[c] ?? '',
+  );
 }
 
 export function formatDateNL(dateStr: string | null | undefined): string {
@@ -15,7 +23,9 @@ export function formatDateNL(dateStr: string | null | undefined): string {
   return `${day}-${month}-${year}`;
 }
 
-export function formatDateTimeNL(dateTimeStr: string | null | undefined): string {
+export function formatDateTimeNL(
+  dateTimeStr: string | null | undefined,
+): string {
   if (!dateTimeStr) return 'geen datum';
   const [datePart, timePart] = dateTimeStr.split(' ');
   if (!datePart) return 'geen datum';
@@ -39,12 +49,29 @@ export function isLeapYear(year: number): boolean {
 
 /** Levert de eerstvolgende verjaardag op of na 'from' (locale middernacht),
  *  met 29 februari → 28 februari in schrikkel-vrije jaren. */
-export function nextBirthday(birthdate: string | null | undefined, from: Date): Date {
-  const [y, m, d] = (birthdate ?? '').split('-').map(Number);
-  const fromStart = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  let next = new Date(fromStart.getFullYear(), (m ?? 1) - 1, d === 29 && m === 2 && !isLeapYear(fromStart.getFullYear()) ? 28 : (d ?? 1));
+export function nextBirthday(
+  birthdate: string | null | undefined,
+  from: Date,
+): Date {
+  const [, m, d] = (birthdate ?? '').split('-').map(Number);
+  const fromStart = new Date(
+    from.getFullYear(),
+    from.getMonth(),
+    from.getDate(),
+  );
+  let next = new Date(
+    fromStart.getFullYear(),
+    (m ?? 1) - 1,
+    d === 29 && m === 2 && !isLeapYear(fromStart.getFullYear()) ? 28 : (d ?? 1),
+  );
   if (next.getTime() < fromStart.getTime()) {
-    next = new Date(fromStart.getFullYear() + 1, (m ?? 1) - 1, d === 29 && m === 2 && !isLeapYear(fromStart.getFullYear() + 1) ? 28 : (d ?? 1));
+    next = new Date(
+      fromStart.getFullYear() + 1,
+      (m ?? 1) - 1,
+      d === 29 && m === 2 && !isLeapYear(fromStart.getFullYear() + 1)
+        ? 28
+        : (d ?? 1),
+    );
   }
   return next;
 }
@@ -55,21 +82,43 @@ export interface TaskRef {
 }
 
 export function getDueMeta(task: TaskRef, now = new Date()) {
-  if (task?.status === 'Afgerond' || task?.status === 'gereed') return { stateClass: 'done', message: '', formattedDeadline: formatDateNL(task.deadline), daysLeft: null };
+  if (task?.status === 'Afgerond' || task?.status === 'gereed')
+    return {
+      stateClass: 'done',
+      message: '',
+      formattedDeadline: formatDateNL(task.deadline),
+      daysLeft: null,
+    };
   const deadline = parseDateOnly(task?.deadline);
-  if (!deadline) return { stateClass: '', message: 'Geen deadline', formattedDeadline: '', daysLeft: null };
-  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  if (!deadline)
+    return {
+      stateClass: '',
+      message: 'Geen deadline',
+      formattedDeadline: '',
+      daysLeft: null,
+    };
+  const today = new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+  );
   const diffTime = deadline.getTime() - today.getTime();
   const daysLeft = Math.floor(diffTime / (1000 * 60 * 60 * 24));
   let stateClass = '';
   if (daysLeft < 0) stateClass = 'overdue';
   else if (daysLeft <= 3) stateClass = 'due-soon';
-  const message = daysLeft < 0
-    ? `${Math.abs(daysLeft)} dag${Math.abs(daysLeft) > 1 ? 'en' : ''} geleden`
-    : daysLeft === 0 ? 'Vandaag'
-    : daysLeft === 1 ? 'Morgen'
-    : `In ${daysLeft} dag${daysLeft > 1 ? 'en' : ''}`;
-  return { stateClass, message, formattedDeadline: formatDateNL(task.deadline), daysLeft };
+  const message =
+    daysLeft < 0
+      ? `${Math.abs(daysLeft)} dag${Math.abs(daysLeft) > 1 ? 'en' : ''} geleden`
+      : daysLeft === 0
+        ? 'Vandaag'
+        : daysLeft === 1
+          ? 'Morgen'
+          : `In ${daysLeft} dag${daysLeft > 1 ? 'en' : ''}`;
+  return {
+    stateClass,
+    message,
+    formattedDeadline: formatDateNL(task.deadline),
+    daysLeft,
+  };
 }
 
 type TaskMetaInput = Partial<TaskMeta> & { notes?: unknown };
@@ -83,7 +132,7 @@ export function normalizeMeta(rawMeta: TaskMetaInput = {}) {
     dossierType: dossierTypes.includes(dossierType) ? dossierType : 'Advies',
     priority: PRIORITIES.includes(priority) ? priority : 'Normaal',
     progress: Math.max(0, Math.min(100, Number(rawMeta.progress) || 0)),
-    note: String(rawMeta.note || rawMeta.notes || '').trim()
+    note: String(rawMeta.note || rawMeta.notes || '').trim(),
   };
 }
 
@@ -92,7 +141,10 @@ export function parseTaskMeta(notes: string | null | undefined, title = '') {
   const marker = '[[DOSSIER_META]]';
   if (notes.startsWith(marker)) {
     const newlineIndex = notes.indexOf('\n');
-    const jsonText = newlineIndex === -1 ? notes.slice(marker.length) : notes.slice(marker.length, newlineIndex);
+    const jsonText =
+      newlineIndex === -1
+        ? notes.slice(marker.length)
+        : notes.slice(marker.length, newlineIndex);
     const note = newlineIndex === -1 ? '' : notes.slice(newlineIndex + 1);
     try {
       return normalizeMeta({ ...JSON.parse(jsonText), note });
@@ -104,15 +156,20 @@ export function parseTaskMeta(notes: string | null | undefined, title = '') {
   return inferLegacyMeta(notes, title);
 }
 
-export function inferLegacyMeta(notes: string | null | undefined, title: string) {
-  const clientMatch = String(notes || title || '').match(/(?:Klant:\s*)?([A-Z][\w .&-]+(?:BV|B\.V\.|NV|N\.V\.|Holding|Stichting|Vof|VOF)?)/);
+export function inferLegacyMeta(
+  notes: string | null | undefined,
+  title: string,
+) {
+  const clientMatch = String(notes || title || '').match(
+    /(?:Klant:\s*)?([A-Z][\w .&-]+(?:BV|B\.V\.|NV|N\.V\.|Holding|Stichting|Vof|VOF)?)/,
+  );
   return normalizeMeta({
     client: clientMatch ? clientMatch[1].trim() : '',
     dossierNumber: '',
     dossierType: inferTypeFromText(`${title} ${notes}`),
     priority: 'Normaal',
     progress: 0,
-    note: notes || ''
+    note: notes || '',
   });
 }
 
@@ -130,7 +187,13 @@ export function inferTypeFromText(text: string) {
 
 export function encodeTaskNotes(meta: Record<string, unknown>) {
   const cleanMeta = normalizeMeta(meta);
-  const payload = { client: cleanMeta.client, dossierNumber: cleanMeta.dossierNumber, dossierType: cleanMeta.dossierType, priority: cleanMeta.priority, progress: cleanMeta.progress };
+  const payload = {
+    client: cleanMeta.client,
+    dossierNumber: cleanMeta.dossierNumber,
+    dossierType: cleanMeta.dossierType,
+    priority: cleanMeta.priority,
+    progress: cleanMeta.progress,
+  };
   return '[[DOSSIER_META]]' + JSON.stringify(payload) + '\n' + cleanMeta.note;
 }
 
@@ -144,5 +207,7 @@ export function normalizeSearchText(value: unknown): string {
 }
 
 export function getSortedUsers() {
-  return [...store.users].sort((a, b) => a.name.localeCompare(b.name, 'nl', { sensitivity: 'accent' }));
+  return [...store.users].sort((a, b) =>
+    a.name.localeCompare(b.name, 'nl', { sensitivity: 'accent' }),
+  );
 }

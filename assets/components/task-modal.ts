@@ -2,7 +2,14 @@ import { LitElement, html } from 'lit';
 import { store } from '../store.ts';
 import type { Task } from '../store.ts';
 import { apiRequest } from '../api.ts';
-import { API_BASE, STATUSES, PRIORITIES, dossierTypes, defaultMeta, configReady } from '../config.ts';
+import {
+  API_BASE,
+  STATUSES,
+  PRIORITIES,
+  dossierTypes,
+  defaultMeta,
+  configReady,
+} from '../config.ts';
 import { askConfirm } from '../confirm.ts';
 import { validate, required, maxLength } from '../validate.ts';
 import { normalizeMeta, encodeTaskNotes } from '../utils.ts';
@@ -15,7 +22,9 @@ export class KcTaskModal extends LitElement {
 
   declare open: boolean;
 
-  createRenderRoot() { return this; }
+  createRenderRoot() {
+    return this;
+  }
 
   constructor() {
     super();
@@ -25,12 +34,18 @@ export class KcTaskModal extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     configReady.then(() => this.requestUpdate());
-    window.addEventListener('planning-clients-updated', this._onPlanningClientsUpdated);
+    window.addEventListener(
+      'planning-clients-updated',
+      this._onPlanningClientsUpdated,
+    );
   }
 
   disconnectedCallback() {
     super.disconnectedCallback?.();
-    window.removeEventListener('planning-clients-updated', this._onPlanningClientsUpdated);
+    window.removeEventListener(
+      'planning-clients-updated',
+      this._onPlanningClientsUpdated,
+    );
   }
 
   _onPlanningClientsUpdated = () => {
@@ -54,7 +69,7 @@ export class KcTaskModal extends LitElement {
   }
 
   editTask(id: number) {
-    const task = store.tasks.find(t => t.id === id);
+    const task = store.tasks.find((t) => t.id === id);
     if (task) this.show(task);
   }
 
@@ -67,16 +82,23 @@ export class KcTaskModal extends LitElement {
     const map = (id: string, items: string[]) => {
       const sel = this.querySelector(id) as HTMLSelectElement | null;
       if (!sel || sel.options.length) return;
-      items.forEach((v: string) => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+      items.forEach((v: string) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = v;
+        sel.appendChild(o);
+      });
     };
     map('#dossier-type', dossierTypes);
     map('#task-priority', PRIORITIES);
     map('#task-status', STATUSES);
 
-    const userSel = this.querySelector('#task-user') as HTMLSelectElement | null;
+    const userSel = this.querySelector(
+      '#task-user',
+    ) as HTMLSelectElement | null;
     if (userSel && !userSel.options.length) {
       userSel.innerHTML = '<option value="">Niemand</option>';
-      store.users.forEach(u => {
+      store.users.forEach((u) => {
         const o = document.createElement('option');
         o.value = String(u.id);
         o.textContent = u.name;
@@ -88,12 +110,18 @@ export class KcTaskModal extends LitElement {
   }
 
   _populateClientSelect() {
-    const clientSel = this.querySelector('#dossier-client') as HTMLSelectElement | null;
+    const clientSel = this.querySelector(
+      '#dossier-client',
+    ) as HTMLSelectElement | null;
     if (!clientSel) return;
     const currentVal = clientSel.value;
     clientSel.innerHTML = '<option value="">Kies klant...</option>';
     for (const client of store.planningClients) {
-      if (client.relation_label && /employee|medewerker/i.test(client.relation_label)) continue;
+      if (
+        client.relation_label &&
+        /employee|medewerker/i.test(client.relation_label)
+      )
+        continue;
       const o = document.createElement('option');
       o.value = client.name;
       o.textContent = client.name;
@@ -123,7 +151,9 @@ export class KcTaskModal extends LitElement {
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
       this._val('task-deadline', tomorrow.toISOString().split('T')[0]);
-      const defaultUser = store.users.find(u => u.name === (store.currentUser?.name || '')) || store.users[0];
+      const defaultUser =
+        store.users.find((u) => u.name === (store.currentUser?.name || '')) ||
+        store.users[0];
       this._val('task-user', defaultUser ? String(defaultUser.id) : '');
     }
 
@@ -141,9 +171,12 @@ export class KcTaskModal extends LitElement {
     const status = this._val('task-status');
     const deadline = this._val('task-deadline');
     const userId = Number(this._val('task-user'));
-    const existingMeta = store.editingId != null
-      ? normalizeMeta(store.tasks.find(t => t.id === store.editingId)?.meta || {})
-      : defaultMeta;
+    const existingMeta =
+      store.editingId != null
+        ? normalizeMeta(
+            store.tasks.find((t) => t.id === store.editingId)?.meta || {},
+          )
+        : defaultMeta;
     const meta = normalizeMeta({
       client: this._val('dossier-client'),
       dossierNumber: this._val('dossier-number'),
@@ -153,24 +186,43 @@ export class KcTaskModal extends LitElement {
       note: this._val('task-notes'),
     });
 
-    if (!validate(window.showNotice,
-      () => required(meta.client, 'Klant'),
-      () => required(title, 'Taak'),
-      () => required(deadline, 'Deadline'),
-      () => maxLength(title, 200, 'Taak'),
-      () => maxLength(meta.client, 200, 'Klant'),
-      () => maxLength(meta.dossierNumber, 50, 'Dossiernummer'),
-      () => maxLength(meta.note, 2000, 'Notitie'),
-    )) return;
+    if (
+      !validate(
+        window.showNotice,
+        () => required(meta.client, 'Klant'),
+        () => required(title, 'Taak'),
+        () => required(deadline, 'Deadline'),
+        () => maxLength(title, 200, 'Taak'),
+        () => maxLength(meta.client, 200, 'Klant'),
+        () => maxLength(meta.dossierNumber, 50, 'Dossiernummer'),
+        () => maxLength(meta.note, 2000, 'Notitie'),
+      )
+    )
+      return;
 
-    const saveBtn = this.querySelector('[data-on="save-task"]') as HTMLButtonElement | null;
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Opslaan...'; }
+    const saveBtn = this.querySelector(
+      '[data-on="save-task"]',
+    ) as HTMLButtonElement | null;
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Opslaan...';
+    }
 
     const isEdit = store.editingId != null;
-    const data = { title, status, deadline, user_id: userId, notes: encodeTaskNotes(meta) };
+    const data = {
+      title,
+      status,
+      deadline,
+      user_id: userId,
+      notes: encodeTaskNotes(meta),
+    };
 
     try {
-      await apiRequest(isEdit ? 'PUT' : 'POST', `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`, data);
+      await apiRequest(
+        isEdit ? 'PUT' : 'POST',
+        `${API_BASE}/api/tasks.php${isEdit ? `?id=${store.editingId}` : ''}`,
+        data,
+      );
       clearModalGuard('task-modal');
       this.close();
       const { refreshAll } = await import('../app.ts');
@@ -178,12 +230,18 @@ export class KcTaskModal extends LitElement {
     } catch (e) {
       window.showNotice(`Fout bij opslaan: ${(e as Error).message}`, 'error');
     } finally {
-      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Opslaan'; }
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Opslaan';
+      }
     }
   }
 
   async deleteTask(id: number) {
-    const ok = await askConfirm('Weet je zeker dat je dit dossier wilt verwijderen?', { okText: 'Verwijderen' });
+    const ok = await askConfirm(
+      'Weet je zeker dat je dit dossier wilt verwijderen?',
+      { okText: 'Verwijderen' },
+    );
     if (!ok) return;
 
     try {
@@ -193,22 +251,36 @@ export class KcTaskModal extends LitElement {
       const { refreshAll } = await import('../app.ts');
       void refreshAll();
     } catch (e) {
-      window.showNotice(`Fout bij verwijderen: ${(e as Error).message}`, 'error');
+      window.showNotice(
+        `Fout bij verwijderen: ${(e as Error).message}`,
+        'error',
+      );
     }
   }
 
   _val(id: string, value?: string): string {
-    const el = this.querySelector(`#${id}`) as HTMLInputElement | HTMLSelectElement | null;
+    const el = this.querySelector(`#${id}`) as
+      HTMLInputElement | HTMLSelectElement | null;
     if (!el) return value ?? '';
-    if (value !== undefined) { el.value = value; return value; }
+    if (value !== undefined) {
+      el.value = value;
+      return value;
+    }
     return el.value;
   }
 
   render() {
-    const isEdit = store.editingId != null;
     return html`
       <div class="modal-content">
-        <button type="button" class="modal-close" data-on="modal-close" data-modal-id="task-modal" aria-label="Sluiten">&times;</button>
+        <button
+          type="button"
+          class="modal-close"
+          data-on="modal-close"
+          data-modal-id="task-modal"
+          aria-label="Sluiten"
+        >
+          &times;
+        </button>
         <h2 id="modal-title">Nieuwe taak</h2>
         <form id="task-form">
           <div class="form-grid">
@@ -218,7 +290,12 @@ export class KcTaskModal extends LitElement {
             </div>
             <div class="form-group">
               <label for="dossier-number">Dossiernummer</label>
-              <input id="dossier-number" type="text" placeholder="Bijv. VPB-2025-014" maxlength="50">
+              <input
+                id="dossier-number"
+                type="text"
+                placeholder="Bijv. VPB-2025-014"
+                maxlength="50"
+              />
             </div>
             <div class="form-group">
               <label for="dossier-type">Dossiertype</label>
@@ -230,15 +307,22 @@ export class KcTaskModal extends LitElement {
             </div>
             <div class="form-group full">
               <label for="task-title">Taak / eerstvolgende actie</label>
-              <input id="task-title" type="text" placeholder="Bijv. Concept VPB maken" maxlength="200">
+              <input
+                id="task-title"
+                type="text"
+                placeholder="Bijv. Concept VPB maken"
+                maxlength="200"
+              />
             </div>
             <div class="form-group">
               <label for="task-status">Status</label>
               <select id="task-status"></select>
             </div>
             <div class="form-group">
-              <label for="task-deadline">Deadline <span class="date-hint">(dd-mm-jjj)</span></label>
-              <input id="task-deadline" type="date">
+              <label for="task-deadline"
+                >Deadline <span class="date-hint">(dd-mm-jjj)</span></label
+              >
+              <input id="task-deadline" type="date" />
             </div>
             <div class="form-group">
               <label for="task-user">Verantwoordelijke</label>
@@ -246,11 +330,18 @@ export class KcTaskModal extends LitElement {
             </div>
             <div class="form-group full">
               <label for="task-notes">Notities</label>
-              <textarea id="task-notes" rows="3" placeholder="..." maxlength="2000"></textarea>
+              <textarea
+                id="task-notes"
+                rows="3"
+                placeholder="..."
+                maxlength="2000"
+              ></textarea>
             </div>
           </div>
           <div class="actions">
-            <button type="button" class="cancel" data-on="close-task-modal">Annuleren</button>
+            <button type="button" class="cancel" data-on="close-task-modal">
+              Annuleren
+            </button>
             <button type="button" data-on="save-task">Opslaan</button>
           </div>
         </form>
@@ -261,6 +352,6 @@ export class KcTaskModal extends LitElement {
 
 if (!customElements.get('kc-task-modal')) {
   if (!customElements.get('kc-task-modal')) {
-  customElements.define('kc-task-modal', KcTaskModal);
-}
+    customElements.define('kc-task-modal', KcTaskModal);
+  }
 }

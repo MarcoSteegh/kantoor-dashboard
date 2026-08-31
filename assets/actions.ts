@@ -1,23 +1,78 @@
-import type { ActionContext, ActionHandler } from './delegator.ts';
+import type { ActionHandler } from './delegator.ts';
 import { registerActions } from './delegator.ts';
 import { store } from './store.ts';
 import { switchMode, switchTab, refreshViews } from './navigation.ts';
 import { trackUsage } from './usage.ts';
-import { hideModal, showModal, closeModal, isModalDirty, clearModalGuard, openModal, editTask, saveTask, deleteTask, openUsersModal, closeUsersModal, openAboutModal, closeAboutModal } from './modal.ts';
+import {
+  hideModal,
+  showModal,
+  closeModal,
+  isModalDirty,
+  clearModalGuard,
+  openModal,
+  editTask,
+  saveTask,
+  deleteTask,
+  openUsersModal,
+  closeUsersModal,
+  openAboutModal,
+  closeAboutModal,
+} from './modal.ts';
 import { resolveConfirm, askConfirm } from './confirm.ts';
-import { closeAuditModal, openAuditModal, clearAuditLog, loadAudit } from './audit.ts';
+import {
+  closeAuditModal,
+  openAuditModal,
+  clearAuditLog,
+  loadAudit,
+} from './audit.ts';
 import { openHealthModal, closeHealthModal, loadHealth } from './health.ts';
 import { login, logout, submitMfa, cancelMfa } from './auth.ts';
-import { loadMfaSettings, startMfaEnrollment, activateMfa, cancelMfaEnrollment, showMfaDisableForm, confirmMfaDisable } from './mfa.ts';
+import {
+  loadMfaSettings,
+  startMfaEnrollment,
+  activateMfa,
+  cancelMfaEnrollment,
+  showMfaDisableForm,
+  confirmMfaDisable,
+} from './mfa.ts';
 import { callCustomer, apiRequest } from './api.ts';
 import { API_BASE } from './config.ts';
 import { stopSSE } from './sse.ts';
-import { addUserFromModule, removeUserFromModule, populateEditUserFields, editUserFromModule } from './users-admin.ts';
-import { openCredentialModal, deleteCredential, saveCredential, openImportModal, importSelectedEntries } from './credentials.ts';
-import { handleFolderPick, handleFolderZip, handleFolderGenerate } from './mappenstructuur.ts';
-import { openUploadModal, saveTemplate, downloadTemplate, deleteTemplate, previewTemplate, toggleTemplatePin, openEditModal, saveTemplateEdit } from './templates.ts';
+import {
+  addUserFromModule,
+  removeUserFromModule,
+  populateEditUserFields,
+  editUserFromModule,
+} from './users-admin.ts';
+import {
+  openCredentialModal,
+  deleteCredential,
+  saveCredential,
+  openImportModal,
+  importSelectedEntries,
+} from './credentials.ts';
+import {
+  handleFolderPick,
+  handleFolderZip,
+  handleFolderGenerate,
+} from './mappenstructuur.ts';
+import {
+  openUploadModal,
+  saveTemplate,
+  downloadTemplate,
+  deleteTemplate,
+  previewTemplate,
+  toggleTemplatePin,
+  openEditModal,
+  saveTemplateEdit,
+} from './templates.ts';
 import { exportPlanning, exportPlanningICS, exportClients } from './export.ts';
-import { resolveSimilar, openPlanningBatch, savePlanningBatch, renderPlanningYearGrid } from './planning.ts';
+import {
+  resolveSimilar,
+  openPlanningBatch,
+  savePlanningBatch,
+  renderPlanningYearGrid,
+} from './planning.ts';
 import { openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
 import { showNotice } from './render.ts';
 
@@ -53,7 +108,10 @@ export function closeModalById(modalId: string): void {
   const close = closeMap[modalId];
   if (!close) return;
   if (isModalDirty(modalId)) {
-    void askConfirm('Er zijn niet opgeslagen wijzigingen. Toch sluiten?', { title: 'Niet opgeslagen wijzigingen', okText: 'Toch sluiten' }).then(ok => {
+    void askConfirm('Er zijn niet opgeslagen wijzigingen. Toch sluiten?', {
+      title: 'Niet opgeslagen wijzigingen',
+      okText: 'Toch sluiten',
+    }).then((ok) => {
       if (ok) {
         clearModalGuard(modalId);
         close();
@@ -66,7 +124,9 @@ export function closeModalById(modalId: string): void {
 
 function togglePlanningBatchHelp(): void {
   const panel = document.getElementById('planning-batch-help');
-  const btn = document.querySelector<HTMLButtonElement>('.batch-help-toggle[data-on="toggle-planning-batch-help"]');
+  const btn = document.querySelector<HTMLButtonElement>(
+    '.batch-help-toggle[data-on="toggle-planning-batch-help"]',
+  );
   if (!panel) return;
   const open = panel.style.display !== 'block';
   panel.style.display = open ? 'block' : 'none';
@@ -74,7 +134,9 @@ function togglePlanningBatchHelp(): void {
 }
 
 async function syncSimplicate(): Promise<void> {
-  const btn = document.getElementById('settings-sync-btn') as HTMLButtonElement | null;
+  const btn = document.getElementById(
+    'settings-sync-btn',
+  ) as HTMLButtonElement | null;
   const statusEl = document.getElementById('settings-sync-status');
   if (btn) {
     btn.disabled = true;
@@ -86,7 +148,13 @@ async function syncSimplicate(): Promise<void> {
   }
 
   try {
-    const result = await apiRequest<{ sync_log_id?: number; records_fetched?: number; records_created?: number; records_updated?: number; records_deactivated?: number }>('POST', `${API_BASE}/api/sync.php`, null, 0, 300_000);
+    const result = await apiRequest<{
+      sync_log_id?: number;
+      records_fetched?: number;
+      records_created?: number;
+      records_updated?: number;
+      records_deactivated?: number;
+    }>('POST', `${API_BASE}/api/sync.php`, null, 0, 300_000);
     if (result.ok && result.data) {
       const d = result.data;
       const msg = `Sync voltooid: ${d.records_fetched || 0} opgehaald, ${d.records_created || 0} aangemaakt, ${d.records_updated || 0} bijgewerkt, ${d.records_deactivated || 0} gedeactiveerd.`;
@@ -112,15 +180,18 @@ async function syncSimplicate(): Promise<void> {
 }
 
 export const ACTIONS: Record<string, ActionHandler> = {
-  'about': () => openAboutModal(),
-  'audit': () => openAuditModal(),
+  about: () => openAboutModal(),
+  audit: () => openAuditModal(),
   'open-health': () => openHealthModal(),
   'open-help': () => openKeyboardHelp(),
   'refresh-health': () => void loadHealth(),
   'close-health-modal': () => closeHealthModal(),
-  'logout': () => { stopSSE(); logout(); },
+  logout: () => {
+    stopSSE();
+    logout();
+  },
   'new-dossier': () => openModal(),
-  'users': () => openUsersModal(),
+  users: () => openUsersModal(),
 
   'toggle-filters': () => {
     const fields = document.querySelector('.filter-bar-fields');
@@ -128,9 +199,11 @@ export const ACTIONS: Record<string, ActionHandler> = {
   },
 
   'clear-filters': () => {
-    const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
+    const searchInput = document.getElementById(
+      'search-input',
+    ) as HTMLInputElement | null;
     if (searchInput) searchInput.value = '';
-    document.querySelectorAll('.filter-bar select').forEach(sel => {
+    document.querySelectorAll('.filter-bar select').forEach((sel) => {
       (sel as HTMLSelectElement).value = '';
     });
     refreshViews();
@@ -141,28 +214,38 @@ export const ACTIONS: Record<string, ActionHandler> = {
     const phone = el.dataset.phone || '';
     const clientId = el.dataset.client ? Number(el.dataset.client) : undefined;
     if (phone) {
-      callCustomer(phone, clientId).then(result => {
-        if (result.status) showNotice('Gestart: ' + phone, 'success');
-      }).catch(err => showNotice('Fout: ' + (err.message || 'Kon niet bellen'), 'error'));
+      callCustomer(phone, clientId)
+        .then((result) => {
+          if (result.status) showNotice('Gestart: ' + phone, 'success');
+        })
+        .catch((err) =>
+          showNotice('Fout: ' + (err.message || 'Kon niet bellen'), 'error'),
+        );
     }
   },
 
   'main-tab': ({ el }) => switchMode(el.dataset.mode || ''),
-  'tab': ({ el }) => switchTab(el.dataset.tab || '', el),
+  tab: ({ el }) => switchTab(el.dataset.tab || '', el),
 
   'planning-user-tab': ({ el }) => {
     store.currentMode = 'planning';
     trackUsage('planning', 'planning-year');
     document.body.classList.add('mode-planning');
-    document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
+    document
+      .querySelectorAll('.main-tab')
+      .forEach((t) => t.classList.remove('active'));
     const mt = document.querySelector('.main-tab[data-mode="planning"]');
     if (mt) mt.classList.add('active');
     store.currentViewId = 'planning-year';
     const uid = Number(el.dataset.userId);
     const uname = el.dataset.userName || '';
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document
+      .querySelectorAll('.tab')
+      .forEach((t) => t.classList.remove('active'));
     el.classList.add('active');
-    document.querySelectorAll('.view').forEach(v => { (v as HTMLElement).style.display = 'none'; });
+    document.querySelectorAll('.view').forEach((v) => {
+      (v as HTMLElement).style.display = 'none';
+    });
     const v = document.getElementById('view-planning-year');
     if (v) {
       v.style.display = 'flex';
@@ -174,19 +257,25 @@ export const ACTIONS: Record<string, ActionHandler> = {
 
   'dashboard-tasks': () => {
     switchMode('dossiers');
-    const t = document.querySelector<HTMLElement>('#tabs-dossiers .tab[data-tab="kanban"]');
+    const t = document.querySelector<HTMLElement>(
+      '#tabs-dossiers .tab[data-tab="kanban"]',
+    );
     if (t) switchTab('kanban', t);
   },
 
   'dashboard-clients': () => {
     switchMode('planning');
-    const t = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab="clients"]');
+    const t = document.querySelector<HTMLElement>(
+      '#tabs-planning .tab[data-tab="clients"]',
+    );
     if (t) switchTab('clients', t);
   },
 
   'dashboard-planning': () => {
     switchMode('planning');
-    const t = document.querySelector<HTMLElement>('#tabs-planning .tab[data-tab="planning"]');
+    const t = document.querySelector<HTMLElement>(
+      '#tabs-planning .tab[data-tab="planning"]',
+    );
     if (t) switchTab('planning', t);
   },
 
@@ -200,12 +289,24 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'reassign-user': () => void removeUserFromModule(true),
   'close-about-modal': () => closeAboutModal(),
 
-  'login': ({ e }) => { e.preventDefault(); void login(); },
-  'login-mfa': ({ e }) => { e.preventDefault(); void submitMfa(); },
+  login: ({ e }) => {
+    e.preventDefault();
+    void login();
+  },
+  'login-mfa': ({ e }) => {
+    e.preventDefault();
+    void submitMfa();
+  },
   'login-mfa-cancel': () => cancelMfa(),
 
-  'edit-task': ({ el }) => { const id = idOf(el); if (id) editTask(id); },
-  'delete-task': ({ el }) => { const id = idOf(el); if (id) void deleteTask(id); },
+  'edit-task': ({ el }) => {
+    const id = idOf(el);
+    if (id) editTask(id);
+  },
+  'delete-task': ({ el }) => {
+    const id = idOf(el);
+    if (id) void deleteTask(id);
+  },
 
   'audit-prev': () => void loadAudit(store.currentAuditPage - 1),
   'audit-next': () => void loadAudit(store.currentAuditPage + 1),
@@ -218,15 +319,23 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'similar-clients-force': () => resolveSimilar(true),
 
   'add-client': () => window.openClientModal(),
-  'edit-client': ({ el }) => { const id = idOf(el); if (id) window.openClientModal(id); },
-  'view-client': ({ el }) => { const id = idOf(el); if (id) window.viewClient(id); },
+  'edit-client': ({ el }) => {
+    const id = idOf(el);
+    if (id) window.openClientModal(id);
+  },
+  'view-client': ({ el }) => {
+    const id = idOf(el);
+    if (id) window.viewClient(id);
+  },
   'close-client-modal': () => closeModalById('client-modal'),
   'save-client': () => void window.saveClient(),
   'open-client-tasks': ({ el }) => {
     const name = el.dataset.clientName || '';
     hideModal('client-detail-modal');
     switchMode('dossiers');
-    const search = document.getElementById('search-input') as HTMLInputElement | null;
+    const search = document.getElementById(
+      'search-input',
+    ) as HTMLInputElement | null;
     if (search && name) {
       search.value = name;
       search.dispatchEvent(new Event('input', { bubbles: true }));
@@ -253,7 +362,9 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'mfa-disable': () => showMfaDisableForm(),
   'mfa-confirm-disable': () => void confirmMfaDisable(),
   'mfa-cancel-disable': () => {
-    const form = document.getElementById('mfa-disable-form') as HTMLElement | null;
+    const form = document.getElementById(
+      'mfa-disable-form',
+    ) as HTMLElement | null;
     if (form) form.style.display = 'none';
   },
 
@@ -261,12 +372,20 @@ export const ACTIONS: Record<string, ActionHandler> = {
     const clientId = Number(el.dataset.client) || 0;
     window.openPlanningModal();
     if (clientId) {
-      const pc = document.getElementById('planning-client') as HTMLSelectElement | null;
+      const pc = document.getElementById(
+        'planning-client',
+      ) as HTMLSelectElement | null;
       if (pc) pc.value = String(clientId);
     }
   },
-  'edit-planning': ({ el }) => { const id = idOf(el); if (id) window.editPlanningItem(id); },
-  'delete-planning': ({ el }) => { const id = idOf(el); if (id) void window.deletePlanningItem(id); },
+  'edit-planning': ({ el }) => {
+    const id = idOf(el);
+    if (id) window.editPlanningItem(id);
+  },
+  'delete-planning': ({ el }) => {
+    const id = idOf(el);
+    if (id) void window.deletePlanningItem(id);
+  },
   'close-planning-modal': () => closeModalById('planning-modal'),
   'save-planning': () => void window.savePlanningItem(),
   'open-planning-batch': () => openPlanningBatch(),
@@ -276,13 +395,20 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'close-type-detail': () => closeModalById('type-detail-modal'),
 
   'add-credential': () => void openCredentialModal(),
-  'edit-credential': ({ el }) => { const id = idOf(el); if (id) void openCredentialModal(id); },
-  'delete-credential': ({ el }) => { const id = idOf(el); if (id) void deleteCredential(id); },
+  'edit-credential': ({ el }) => {
+    const id = idOf(el);
+    if (id) void openCredentialModal(id);
+  },
+  'delete-credential': ({ el }) => {
+    const id = idOf(el);
+    if (id) void deleteCredential(id);
+  },
   'close-credential-modal': () => closeModalById('credential-modal'),
   'save-credential': () => void saveCredential(),
 
   'import-document': () => openImportModal(),
-  'trigger-import-upload': () => document.getElementById('import-file-input')?.click(),
+  'trigger-import-upload': () =>
+    document.getElementById('import-file-input')?.click(),
   'import-selected': () => void importSelectedEntries(),
   'close-import-modal': () => closeModalById('import-modal'),
 
@@ -293,15 +419,33 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'add-template': () => openUploadModal(),
   'save-template': () => void saveTemplate(),
   'close-template-upload': () => closeModalById('template-upload-modal'),
-  'modal-close': ({ el }) => { const id = el.dataset.modalId || ''; if (id) closeModalById(id); },
-  'download-template': ({ el }) => { const id = idOf(el); if (id) void downloadTemplate(id); },
-  'edit-template': ({ el }) => { const id = idOf(el); if (id) openEditModal(id); },
+  'modal-close': ({ el }) => {
+    const id = el.dataset.modalId || '';
+    if (id) closeModalById(id);
+  },
+  'download-template': ({ el }) => {
+    const id = idOf(el);
+    if (id) void downloadTemplate(id);
+  },
+  'edit-template': ({ el }) => {
+    const id = idOf(el);
+    if (id) openEditModal(id);
+  },
   'close-template-edit': () => closeModalById('template-edit-modal'),
   'save-template-edit': () => void saveTemplateEdit(),
-  'preview-template': ({ el }) => { const id = idOf(el); if (id) previewTemplate(id); },
-  'toggle-template-pin': ({ el }) => { const id = idOf(el); if (id) void toggleTemplatePin(id, el.dataset.pinned !== '1'); },
+  'preview-template': ({ el }) => {
+    const id = idOf(el);
+    if (id) previewTemplate(id);
+  },
+  'toggle-template-pin': ({ el }) => {
+    const id = idOf(el);
+    if (id) void toggleTemplatePin(id, el.dataset.pinned !== '1');
+  },
   'close-template-preview': () => closeModalById('template-preview-modal'),
-  'delete-template': ({ el }) => { const id = idOf(el); if (id) void deleteTemplate(id); },
+  'delete-template': ({ el }) => {
+    const id = idOf(el);
+    if (id) void deleteTemplate(id);
+  },
 };
 
 export function registerDashboardActions(): void {
