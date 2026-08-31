@@ -53,10 +53,13 @@ jobs:
         run: |
           set -euo pipefail
           # Max 60 x 45s = 45 min wachten op de CI-run van deze commit.
-          # workflow_id=test.yml voorkomt dat de deploy-run zichzelf matcht.
+          # Selecteer expliciet alleen de CI-workflow-run (naam "CI", uit
+          # test.yml), want de API retourneert alle event=push-runs op dezelfde
+          # commit en de deploy-run moet zichzelf nooit kunnen matchen.
           RUN=""
           for i in $(seq 1 60); do
-            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=${SHA}&event=push&workflow_id=test.yml&per_page=1" --jq '.workflow_runs[0] // empty' || true)
+            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=${SHA}&event=push&per_page=20" \
+              --jq '[.workflow_runs[] | select(.name == "CI")][0] // empty' || true)
             if [ -n "$RUN" ]; then
               STATUS=$(jq -r '.status' <<< "$RUN")
               CONCLUSION=$(jq -r '.conclusion' <<< "$RUN")
