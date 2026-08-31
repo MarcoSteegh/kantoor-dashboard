@@ -66,6 +66,7 @@ interface HealthNotify {
   webhook: boolean;
   email: boolean;
   email_to: string;
+  mail_delivery: string;
   notify_recovery: boolean;
   last_notify_at: string | null;
   last_change_at: string | null;
@@ -321,12 +322,12 @@ function renderHealth(h: HealthData): void {
     : 'geen';
 
   const n: HealthNotify = h.notify ?? {
-    webhook: false, email: false, email_to: '', notify_recovery: true,
+    webhook: false, email: false, email_to: '', mail_delivery: 'mail', notify_recovery: true,
     last_notify_at: null, last_change_at: null, active: 0,
   };
   const channels = [];
   if (n.webhook) channels.push('Webhook');
-  if (n.email) channels.push('E-mail (' + escapeText(n.email_to) + ')');
+  if (n.email) channels.push('E-mail (' + escapeText(n.email_to) + ' · ' + escapeText(n.mail_delivery === 'smtp' ? 'SMTP' : 'mail()') + ')');
   const channelsText = channels.length
     ? channels.join(' · ')
     : '<span style="color:var(--error)">geen kanaal geconfigureerd</span>';

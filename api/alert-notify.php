@@ -6,6 +6,7 @@ declare(strict_types=1);
 // berichtlogica is puur en daarmee eenvoudig unit-testbaar.
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/mailer.php';
 
 const ALERT_WEBHOOK_TIMEOUT_S = 10;
 
@@ -124,15 +125,12 @@ function sendWebhookNotification(string $url, array $payload): bool {
     }
 }
 
-/** Stuur een e-mail via mail() (UTF-8, base64-onderwerp). */
+/**
+ * Stuur een e-mail via de geconfigureerde bezorgmethode (SMTP of mail()).
+ * UTF-8, base64-onderwerp. Delegueert naar api/mailer.php.
+ */
 function sendEmailNotification(string $to, string $from, string $subject, string $body): bool {
-    $headers = [
-        'From: ' . $from,
-        'MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8',
-        'X-Mailer: Kantoor-Dashboard',
-    ];
-    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, implode("\r\n", $headers));
+    return deliverMail($to, $from, $subject, $body);
 }
 
 /**
@@ -170,7 +168,7 @@ function maskEmail(string $email): string {
 
 /**
  * Configuratie + laatste meldingen voor de Status-schermkaart.
- * @return array{webhook:bool, email:bool, email_to:string, notify_recovery:bool, last_notify_at:?string, last_change_at:?string, active:int}
+ * @return array{webhook:bool, email:bool, email_to:string, mail_delivery:string, notify_recovery:bool, last_notify_at:?string, last_change_at:?string, active:int}
  */
 function alertNotifyStatus(PDO $pdo): array {
     $lastNotify = null;
@@ -192,6 +190,7 @@ function alertNotifyStatus(PDO $pdo): array {
         'webhook' => trim(env('ALERT_WEBHOOK_URL')) !== '',
         'email' => $emailTo !== '',
         'email_to' => $emailTo !== '' ? maskEmail($emailTo) : '',
+        'mail_delivery' => mailerSmtpConfigured() ? 'smtp' : 'mail',
         'notify_recovery' => filter_var(env('ALERT_NOTIFY_RECOVERY', 'true'), FILTER_VALIDATE_BOOLEAN),
         'last_notify_at' => $lastNotify,
         'last_change_at' => $lastChange,

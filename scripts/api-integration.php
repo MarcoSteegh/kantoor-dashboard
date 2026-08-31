@@ -709,6 +709,7 @@ function runTests(string $baseUrl): int {
     $t->ok('health notify.webhook is bool', is_bool($r['json']['data']['notify']['webhook'] ?? null));
     $t->ok('health notify.email is bool', is_bool($r['json']['data']['notify']['email'] ?? null));
     $t->ok('health notify.notify_recovery is bool', is_bool($r['json']['data']['notify']['notify_recovery'] ?? null));
+    $t->ok('health notify.mail_delivery is mail|smtp', in_array($r['json']['data']['notify']['mail_delivery'] ?? null, ['mail', 'smtp'], true));
 
     // ---------- Alert-testmelding ----------
     $t->section('Alert-testmelding');

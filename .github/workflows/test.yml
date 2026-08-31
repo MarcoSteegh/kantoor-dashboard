@@ -52,6 +52,7 @@ jobs:
           php scripts/test_credential_rotation.php
           php scripts/test_alert_notify.php
           php scripts/test_deadline_mail.php
+          php scripts/test_mailer.php
       - run: vendor/bin/phpstan analyse --no-progress
 
   backup:

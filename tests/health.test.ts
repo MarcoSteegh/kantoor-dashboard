@@ -144,6 +144,7 @@ describe('loadHealth', () => {
         webhook: true,
         email: true,
         email_to: 'j.****@voorbeeld.nl',
+        mail_delivery: 'mail',
         notify_recovery: false,
         last_notify_at: '2026-08-14 09:00:00',
         last_change_at: '2026-08-14 08:00:00',
@@ -152,12 +153,31 @@ describe('loadHealth', () => {
     }));
     await loadHealth();
     const html = (document.getElementById('health-content') as HTMLElement).innerHTML;
-    expect(html).toContain('Webhook · E-mail (j.****@voorbeeld.nl)');
+    expect(html).toContain('Webhook · E-mail (j.****@voorbeeld.nl · mail())');
     expect(html).toContain('Herstel-meldingen</dt><dd>uit');
     expect(html).toContain('Actieve alerts</dt><dd>2');
     expect(html).toContain('alert-cron.php');
     expect(html).toContain('data-alert-test');
   });
+
+  it('toont SMTP als bezorgmethode wanneer geconfigureerd', async () => {
+    mockFetchOk(healthData({
+      notify: {
+        webhook: false,
+        email: true,
+        email_to: 'j.****@voorbeeld.nl',
+        mail_delivery: 'smtp',
+        notify_recovery: true,
+        last_notify_at: null,
+        last_change_at: null,
+        active: 0,
+      },
+    }));
+    await loadHealth();
+    const html = (document.getElementById('health-content') as HTMLElement).innerHTML;
+    expect(html).toContain('E-mail (j.****@voorbeeld.nl · SMTP)');
+  });
+
 
 it('toont "geen kanaal geconfigureerd" zonder kanalen', async () => {
     mockFetchOk(healthData());
