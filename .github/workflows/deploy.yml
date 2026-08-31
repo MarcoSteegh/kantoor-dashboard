@@ -134,7 +134,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: deploy
-          path: "$RUNNER_TEMP/deploy.tar.gz"
+          path: "${{ runner.temp }}/deploy.tar.gz"
           retention-days: 7
 
   deploy:
