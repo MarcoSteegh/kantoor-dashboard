@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   loadCredentials: vi.fn(),
   initMappenstructuur: vi.fn(),
   initTemplates: vi.fn(),
+  renderAIPrompts: vi.fn(),
+  initWwft: vi.fn(),
   renderKanban: vi.fn(),
   renderCalendar: vi.fn(),
   renderSummary: vi.fn(),
@@ -33,6 +35,14 @@ vi.mock('../assets/mappenstructuur.ts', () => ({
 vi.mock('../assets/templates.ts', () => ({
   initTemplates: mocks.initTemplates,
 }));
+vi.mock('../assets/ai.ts', () => ({
+  renderAIPrompts: mocks.renderAIPrompts,
+}));
+vi.mock('../assets/wwft.ts', () => ({
+  initWwft: mocks.initWwft,
+}));
+vi.mock('../assets/components/wwft-overview.ts', () => ({}));
+vi.mock('../assets/components/wwft-detail.ts', () => ({}));
 vi.mock('../assets/render.ts', () => ({
   renderKanban: mocks.renderKanban,
   renderCalendar: mocks.renderCalendar,
@@ -57,6 +67,8 @@ const BASE_HTML = `
     <button class="main-tab" data-mode="credentials">Credentials</button>
     <button class="main-tab" data-mode="mappenstructuur">Mappen</button>
     <button class="main-tab" data-mode="templates">Modellen</button>
+    <button class="main-tab" data-mode="ai">AI</button>
+    <button class="main-tab" data-mode="wwft">WWFT/AMLR</button>
     <div id="tabs-dossiers"><button class="tab" data-tab="kanban">Kanban</button></div>
     <div id="tabs-planning">
       <button class="tab" data-tab="planning">Planning</button>
@@ -66,6 +78,8 @@ const BASE_HTML = `
     <div class="view" id="view-credentials"></div>
     <div class="view" id="view-mappenstructuur"></div>
     <div class="view" id="view-templates"></div>
+    <div class="view" id="view-ai"></div>
+    <div class="view" id="view-wwft"></div>
     <div class="view" id="view-kanban"></div>
     <div class="view" id="view-planning"></div>
     <div class="view" id="view-planning-year"></div>
@@ -128,6 +142,22 @@ describe('navigation', () => {
     expect(document.getElementById('view-templates')?.style.display).toBe(
       'flex',
     );
+  });
+
+  it('switchMode(ai) rendert de voorbeeldprompt', () => {
+    switchMode('ai');
+
+    expect(document.body.classList.contains('mode-ai')).toBe(true);
+    expect(mocks.renderAIPrompts).toHaveBeenCalled();
+    expect(document.getElementById('view-ai')?.style.display).toBe('flex');
+  });
+
+  it('switchMode(wwft) toont de wwft-view', () => {
+    switchMode('wwft');
+
+    expect(document.body.classList.contains('mode-wwft')).toBe(true);
+    expect(mocks.initWwft).toHaveBeenCalled();
+    expect(document.getElementById('view-wwft')?.style.display).toBe('flex');
   });
 
   it('switchMode(dossiers) activeert de eerste sub-tab zonder dubbele usage-log', () => {

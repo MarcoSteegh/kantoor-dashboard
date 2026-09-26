@@ -9,6 +9,12 @@ const VALID_DOSSIER_TYPES = ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbela
 const VALID_PLANNING_TYPES = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
 const VALID_PLANNING_STATUSES = ['open','bezig','concept','wacht','gereed'];
 
+const VALID_WWFT_STATUSES = ['nieuw', 'in_onderzoek', 'goedgekeurd', 'geweigerd', 'verlopen', 'herbeoordeling'];
+const VALID_WWFT_RISK_CLASSES = ['laag', 'standaard', 'hoog'];
+const VALID_WWFT_STEP_STATUSES = ['open', 'in_progress', 'gereed'];
+const VALID_WWFT_FOLDERS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'anders'];
+const WWFT_MAX_STEP = 8;
+
 // Display metadata (shared with frontend)
 const PLANNING_TYPE_LABELS = [
     'jaarrekening' => ['code' => 'JRK', 'label' => 'Jaarrekening'],

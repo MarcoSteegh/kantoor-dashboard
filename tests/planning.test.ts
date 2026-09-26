@@ -36,8 +36,19 @@ import '../assets/components/planning-list.js';
 import '../assets/components/planning-overview.js';
 import '../assets/components/planning-year-grid.js';
 import { store } from '../assets/store.ts';
+import type { Client, PlanningItem } from '../assets/store.ts';
+import type { KcPlanningList } from '../assets/components/planning-list.ts';
+import type { KcPlanningOverview } from '../assets/components/planning-overview.ts';
+import type { KcPlanningYearGrid } from '../assets/components/planning-year-grid.ts';
+import type { KcClientsList } from '../assets/components/clients-list.ts';
 import { apiRequest } from '../assets/api.ts';
 import { apiCall, showNotice } from '../assets/render.ts';
+
+interface ClientDetailView extends HTMLElement {
+  client: { id: number };
+  planningItems: PlanningItem[];
+  planningYear: number;
+}
 
 function setupDOM() {
   document.body.innerHTML = `
@@ -109,7 +120,7 @@ beforeEach(() => {
 
 describe('planningCard', () => {
   it('adds typeCode, typeLabel, statusLabel and month', () => {
-    const result = planningCard({ id: 1, type: 'jaarrekening', status: 'bezig', deadline: '2026-03-31' } as any);
+    const result = planningCard({ id: 1, type: 'jaarrekening', status: 'bezig', deadline: '2026-03-31' } as unknown as PlanningItem);
     expect(result.typeCode).toBe('JRK');
     expect(result.typeLabel).toBe('Jaarrekening');
     expect(result.statusLabel).toBe('Bezig');
@@ -117,7 +128,7 @@ describe('planningCard', () => {
   });
 
   it('falls back to raw values for unknown type/status', () => {
-    const result = planningCard({ id: 2, type: 'onbekend', status: 'onbekend', deadline: null } as any);
+    const result = planningCard({ id: 2, type: 'onbekend', status: 'onbekend', deadline: null } as unknown as PlanningItem);
     expect(result.typeCode).toBe('onbekend');
     expect(result.typeLabel).toBe('onbekend');
     expect(result.month).toBe(-1);
@@ -148,7 +159,7 @@ describe('planningStatusLit', () => {
 describe('renderPlanningYearGrid', () => {
   it('shows empty state when no items for user', async () => {
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid') as any;
+    const grid = document.getElementById('planning-year-grid') as KcPlanningYearGrid;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Geen klanten');
   });
@@ -159,7 +170,7 @@ describe('renderPlanningYearGrid', () => {
       { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', notes: '', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open' },
     ];
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid') as any;
+    const grid = document.getElementById('planning-year-grid') as KcPlanningYearGrid;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Brouwer');
     expect(grid.innerHTML).not.toContain('Dijkstra');
@@ -170,7 +181,7 @@ describe('renderPlanningYearGrid', () => {
   it('shows year in title', async () => {
     store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid') as any;
+    const grid = document.getElementById('planning-year-grid') as KcPlanningYearGrid;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Brouwer');
     const title = document.getElementById('planning-year-title');
@@ -183,10 +194,10 @@ describe('buildPlanningTabs', () => {
   it('creates tab buttons for each user', () => {
     document.body.innerHTML += '<div id="tabs-planning"></div>';
     buildPlanningTabs();
-    const tabs = document.getElementById('tabs-planning') as any;
+    const tabs = document.getElementById('tabs-planning') as HTMLElement;
     // 1 separator + 3 view tabs + 1 separator + 2 user tabs = 7 children
     expect(tabs.children.length).toBeGreaterThanOrEqual(2);
-    const userTabs = [...tabs.children].filter((el: HTMLElement) => el.dataset.on === 'planning-user-tab');
+    const userTabs = [...tabs.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.on === 'planning-user-tab');
     expect(userTabs.length).toBe(2);
     expect(userTabs[0].textContent).toBe('Anna');
     expect(userTabs[1].textContent).toBe('Marco');
@@ -203,7 +214,7 @@ describe('refreshPlanningViews', () => {
     store.currentViewId = 'planning-year';
     store.planningItems = [{ id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig' }];
     refreshPlanningViews();
-    const grid = document.getElementById('planning-year-grid') as any;
+    const grid = document.getElementById('planning-year-grid') as KcPlanningYearGrid;
     await grid.updateComplete;
     expect(grid.innerHTML).toContain('Brouwer');
   });
@@ -211,7 +222,7 @@ describe('refreshPlanningViews', () => {
 
 describe('kc-planning-list', () => {
   it('shows empty state when no items', async () => {
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.statusFilter = '';
     await el.updateComplete;
@@ -224,7 +235,7 @@ describe('kc-planning-list', () => {
       status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig',
       client_name: 'Brouwer BV',
     }];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.statusFilter = '';
     el.requestUpdate();
@@ -238,7 +249,7 @@ describe('kc-planning-list', () => {
       { id: 1, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31', status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig', client_name: 'Brouwer BV' },
       { id: 2, client_id: 2, user_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', notes: '', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'Dijkstra & Zn' },
     ];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 1;
     el.statusFilter = '';
     el.requestUpdate();
@@ -264,7 +275,7 @@ describe('kc-planning-list', () => {
       { id: 2, client_id: 2, user_id: 1, type: 'ib', year: 2026, deadline: iso(today), status: 'open', notes: '', month: 0, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'KlantB' },
       { id: 3, client_id: 1, user_id: 1, type: 'vpb', year: 2026, deadline: iso(later), status: 'open', notes: '', month: 0, typeCode: 'VPB', typeLabel: 'Aangifte VPB', statusLabel: 'Open', client_name: 'KlantC' },
     ];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.statusFilter = '';
     el.requestUpdate();
@@ -286,7 +297,7 @@ describe('kc-planning-list', () => {
       { id: 1, client_id: 1, user_id: 0, type: 'jaarrekening', year: 2026, deadline: '2027-03-31', status: 'open', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Open', client_name: 'KlantA' },
       { id: 2, client_id: 2, user_id: 0, type: 'ib', year: 2026, deadline: '2027-05-01', status: 'open', notes: '', month: 4, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'KlantB' },
     ];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.statusFilter = '';
     el.requestUpdate();
@@ -297,18 +308,18 @@ describe('kc-planning-list', () => {
 
 describe('kc-planning-overview', () => {
   it('shows empty state when no items', async () => {
-    const el = document.getElementById('planning-overview-content') as any;
+    const el = document.getElementById('planning-overview-content') as KcPlanningOverview;
     await el.updateComplete;
     expect(el.innerHTML).toContain('Geen planningitems');
   });
 
   it('renders totals table', async () => {
     store.planningItems = [
-      { id: 1, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' } as any,
-      { id: 2, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' } as any,
-      { id: 3, type: 'ib', status: 'open', typeCode: 'IB', statusLabel: 'Open' } as any,
+      { id: 1, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' } as unknown as PlanningItem,
+      { id: 2, type: 'jaarrekening', status: 'bezig', typeCode: 'JRK', statusLabel: 'Bezig' } as unknown as PlanningItem,
+      { id: 3, type: 'ib', status: 'open', typeCode: 'IB', statusLabel: 'Open' } as unknown as PlanningItem,
     ];
-    const el = document.getElementById('planning-overview-content') as any;
+    const el = document.getElementById('planning-overview-content') as KcPlanningOverview;
     el.requestUpdate();
     await el.updateComplete;
     expect(el.innerHTML).toContain('JRK');
@@ -383,7 +394,7 @@ describe('initPlanning', () => {
     const userFilter = document.getElementById('planning-filter-user') as HTMLSelectElement;
     userFilter.innerHTML = '<option value="">Alle</option><option value="2">Anna</option>';
     userFilter.value = '2';
-    const list = document.getElementById('planning-list') as any;
+    const list = document.getElementById('planning-list') as KcPlanningList;
     userFilter.dispatchEvent(new Event('change'));
     expect(list.userId).toBe(2);
 
@@ -429,7 +440,7 @@ describe('refreshPlanningViews views', () => {
     const statusFilter = document.getElementById('planning-filter-status') as HTMLSelectElement;
     statusFilter.innerHTML = '<option value="">Alle statussen</option><option value="bezig">Bezig</option>';
     statusFilter.value = 'bezig';
-    const list = document.getElementById('planning-list') as any;
+    const list = document.getElementById('planning-list') as KcPlanningList;
     refreshPlanningViews();
     expect(list.userId).toBe(2);
     expect(list.statusFilter).toBe('bezig');
@@ -437,7 +448,7 @@ describe('refreshPlanningViews views', () => {
 
   it('ververst het planning-overzicht bij viewId planning-overview', () => {
     store.currentViewId = 'planning-overview';
-    const ovw = document.getElementById('planning-overview-content') as any;
+    const ovw = document.getElementById('planning-overview-content') as KcPlanningOverview;
     const spy = vi.spyOn(ovw, 'requestUpdate');
     refreshPlanningViews();
     expect(spy).toHaveBeenCalled();
@@ -448,7 +459,7 @@ describe('refreshPlanningViews views', () => {
     store.currentViewId = 'clients';
     store.planningClients = [{ id: 1, name: 'Brouwer BV', client_number: 'CLI-001' }];
     refreshPlanningViews();
-    const list = document.getElementById('clients-list') as any;
+    const list = document.getElementById('clients-list') as KcClientsList;
     await list.updateComplete;
     expect(list.innerHTML).toContain('Brouwer BV');
   });
@@ -460,10 +471,10 @@ describe('renderBirthdayBanner', () => {
     vi.setSystemTime(new Date(2026, 7, 14));
     store.currentViewId = 'clients';
     store.planningClients = [
-      { id: 1, name: 'Jarig BV', birthdate: '1990-08-14', contacts: [{ name: 'Jan' }] },
+      { id: 1, name: 'Jarig BV', birthdate: '1990-08-14', contacts: [{ name: 'Jan', role: 'Test' }] },
       { id: 2, name: 'Later BV', birthdate: '1990-08-15', contacts: [] },
       { id: 3, name: 'Geen BV', birthdate: null },
-    ] as any;
+    ] as unknown as Client[];
     refreshPlanningViews();
     const banner = document.getElementById('birthday-banner') as HTMLDivElement;
     expect(banner.style.display).toBe('');
@@ -478,7 +489,7 @@ describe('renderBirthdayBanner', () => {
 
   it('verbergt de banner zonder verjaardagen in de komende 7 dagen', () => {
     store.currentViewId = 'clients';
-    store.planningClients = [{ id: 1, name: 'Brouwer BV', birthdate: '1980-01-01' }] as any;
+    store.planningClients = [{ id: 1, name: 'Brouwer BV', birthdate: '1980-01-01' }] as unknown as Client[];
     refreshPlanningViews();
     const banner = document.getElementById('birthday-banner') as HTMLDivElement;
     expect(banner.style.display).toBe('none');
@@ -489,7 +500,7 @@ describe('renderBirthdayBanner', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 1, 28));
     store.currentViewId = 'clients';
-    store.planningClients = [{ id: 1, name: 'Sprong BV', birthdate: '1990-02-29', contacts: [] }] as any;
+    store.planningClients = [{ id: 1, name: 'Sprong BV', birthdate: '1990-02-29', contacts: [] }] as unknown as Client[];
     refreshPlanningViews();
     const banner = document.getElementById('birthday-banner') as HTMLDivElement;
     expect(banner.style.display).toBe('');
@@ -503,7 +514,7 @@ describe('renderBirthdayBanner', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2028, 1, 29));
     store.currentViewId = 'clients';
-    store.planningClients = [{ id: 1, name: 'Sprong BV', birthdate: '1990-02-29', contacts: [] }] as any;
+    store.planningClients = [{ id: 1, name: 'Sprong BV', birthdate: '1990-02-29', contacts: [] }] as unknown as Client[];
     refreshPlanningViews();
     const banner = document.getElementById('birthday-banner') as HTMLDivElement;
     expect(banner.style.display).toBe('');
@@ -517,9 +528,9 @@ describe('renderBirthdayBanner', () => {
 describe('viewClient / recente klanten', () => {
   it('toont klantgegevens en onthoudt recente klanten', async () => {
     store.planningClients = [{ id: 1, name: 'Brouwer BV', client_number: 'CLI-001' }];
-    store.planningItems = [{ id: 1, client_id: 1, year: 2026, deadline: '2026-03-31' } as any];
+    store.planningItems = [{ id: 1, client_id: 1, year: 2026, deadline: '2026-03-31' } as unknown as PlanningItem];
     await window.viewClient(1);
-    const content = document.getElementById('client-detail-content') as any;
+    const content = document.getElementById('client-detail-content') as ClientDetailView;
     expect(content.client.id).toBe(1);
     expect(content.planningItems.length).toBe(1);
     expect(content.planningYear).toBe(2026);
@@ -538,7 +549,7 @@ describe('viewClient / recente klanten', () => {
     store.planningClients = [
       { id: 1, name: 'Brouwer BV' },
       { id: 2, name: 'Dijkstra & Zn' },
-    ] as any;
+    ] as unknown as Client[];
     localStorage.setItem('recentClientIds', '[2]');
     refreshPlanningViews();
     const grid = document.getElementById('clients-recent-grid');
@@ -548,7 +559,7 @@ describe('viewClient / recente klanten', () => {
 
   it('verbergt recente klanten bij een zoekterm', () => {
     store.currentViewId = 'clients';
-    store.planningClients = [{ id: 2, name: 'Dijkstra & Zn' }] as any;
+    store.planningClients = [{ id: 2, name: 'Dijkstra & Zn' }] as unknown as Client[];
     localStorage.setItem('recentClientIds', '[2]');
     (document.getElementById('clients-search') as HTMLInputElement).value = 'dij';
     refreshPlanningViews();
@@ -561,7 +572,7 @@ describe('openClientModal / saveClient', () => {
     store.planningClients = [{
       id: 2, name: 'Dijkstra & Zn', client_number: 'CLI-002', legal_form: 'bv', birthdate: '1980-05-05',
       contacts: [{ name: 'Piet', email: 'p@x.nl', phone: '0612345678', role: 'directeur' }],
-    }] as any;
+    }] as unknown as Client[];
     window.openClientModal(2);
     expect((document.getElementById('client-modal-id') as HTMLInputElement).value).toBe('2');
     expect((document.getElementById('client-name') as HTMLInputElement).value).toBe('Dijkstra & Zn');
@@ -660,7 +671,7 @@ describe('openPlanningModal / savePlanningItem / deletePlanningItem', () => {
   it('vult het formulier voor een bestaand planningitem', () => {
     initPlanning();
     store.planningClients = [{ id: 1, name: 'Brouwer BV' }];
-    store.planningItems = [{ id: 3, client_id: 1, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', user_id: 2, notes: 'Noot' } as any];
+    store.planningItems = [{ id: 3, client_id: 1, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', user_id: 2, notes: 'Noot' } as unknown as PlanningItem];
     window.openPlanningModal(3);
     expect((document.getElementById('planning-modal-id') as HTMLInputElement).value).toBe('3');
     expect((document.getElementById('planning-client') as HTMLSelectElement).value).toBe('1');
@@ -697,7 +708,7 @@ describe('openPlanningModal / savePlanningItem / deletePlanningItem', () => {
 
   it('editPlanningItem opent de modal', () => {
     initPlanning();
-    store.planningItems = [{ id: 3, client_id: 1, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', user_id: 2, notes: '' } as any];
+    store.planningItems = [{ id: 3, client_id: 1, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', user_id: 2, notes: '' } as unknown as PlanningItem];
     window.editPlanningItem(3);
     expect((document.getElementById('planning-modal-id') as HTMLInputElement).value).toBe('3');
   });
@@ -831,12 +842,12 @@ describe('kc-planning-list filters', () => {
       id, client_id: clientId, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-03-31',
       status: 'bezig', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Bezig',
       client_name: 'Klant ' + id, ...over,
-    } as any;
+    } as unknown as PlanningItem;
   }
 
   it('filtert op status', async () => {
     store.planningItems = [item(1, 1, { status: 'open', statusLabel: 'Open' }), item(2, 1, { status: 'bezig' })];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.statusFilter = 'bezig';
     el.requestUpdate();
@@ -848,7 +859,7 @@ describe('kc-planning-list filters', () => {
 
   it('filtert op klant-id', async () => {
     store.planningItems = [item(1, 1), item(2, 2)];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.clientId = 2;
     el.requestUpdate();
@@ -862,9 +873,9 @@ describe('kc-planning-list filters', () => {
     store.planningClients = [
       { id: 1, name: 'Brouwer BV', type: 'organization' },
       { id: 2, name: 'Jan', type: 'person' },
-    ] as any;
+    ] as unknown as Client[];
     store.planningItems = [item(1, 1), item(2, 2), item(3, 99)];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.clientType = 'organization';
     el.requestUpdate();
@@ -880,7 +891,7 @@ describe('kc-planning-list filters', () => {
       item(1, 1, { notes: 'belangrijke noot', client_name: 'KlantA' }),
       item(2, 1, { typeCode: 'IB', typeLabel: 'Aangifte IB', client_name: 'KlantB' }),
     ];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     const check = async (search: string, expectName: string) => {
       el.search = search;
@@ -903,7 +914,7 @@ describe('kc-planning-list filters', () => {
       item(2, 1, { user_id: 99, client_name: 'KlantB' }),
       item(3, 1, { user_id: 0, client_name: 'KlantC' }),
     ];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.requestUpdate();
     await el.updateComplete;
@@ -917,7 +928,7 @@ describe('kc-planning-list filters', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 7, 14));
     store.planningItems = [item(1, 1, { deadline: '2026-08-10' })];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.requestUpdate();
     await el.updateComplete;
@@ -935,7 +946,7 @@ describe('kc-planning-list filters', () => {
       item(2, 1, { deadline: '2026-08-25', client_name: 'KlantB' }),
       item(3, 1, { deadline: '2026-09-10', client_name: 'KlantC' }),
     ];
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.requestUpdate();
     await el.updateComplete;
@@ -951,7 +962,7 @@ describe('kc-planning-list filters', () => {
 
   it('toont een laad-hint bij meer dan 50 items', async () => {
     store.planningItems = Array.from({ length: 55 }, (_, i) => item(i + 1, 1, { client_name: 'Klant ' + i }));
-    const el = document.getElementById('planning-list') as any;
+    const el = document.getElementById('planning-list') as KcPlanningList;
     el.userId = 0;
     el.requestUpdate();
     await el.updateComplete;
@@ -963,7 +974,7 @@ describe('kc-planning-list filters', () => {
     const sc = document.createElement('div');
     sc.className = 'view-scroll';
     document.body.appendChild(sc);
-    const el = document.createElement('kc-planning-list') as any;
+    const el = document.createElement('kc-planning-list') as KcPlanningList;
     sc.appendChild(el);
     el.userId = 0;
     el.requestUpdate();
@@ -984,7 +995,7 @@ describe('kc-planning-year-grid statussen', () => {
     return {
       id, client_id: 1, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-01-31',
       status, notes: '', month, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: status,
-    } as any;
+    } as unknown as PlanningItem;
   }
 
   it('kleurt de maand op de zwaarste status en lege maanden leeg', async () => {
@@ -997,7 +1008,7 @@ describe('kc-planning-year-grid statussen', () => {
       gridItem(6, 5, 'gereed'),
     ];
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid') as any;
+    const grid = document.getElementById('planning-year-grid') as KcPlanningYearGrid;
     await grid.updateComplete;
     const html = grid.innerHTML as string;
     expect(html).toContain('p-cell-open');
@@ -1012,11 +1023,11 @@ describe('kc-planning-year-grid statussen', () => {
     store.planningClients = [
       { id: 1, name: 'Brouwer BV', client_number: 'CLI-001' },
       { id: 2, name: 'Dijkstra & Zn', client_number: null },
-    ] as any;
+    ] as unknown as Client[];
     store.planningItems = [gridItem(1, 1, 'open'), gridItem(2, 1, 'open')];
     store.planningItems[1].client_id = 2;
     renderPlanningYearGrid(1, 'Marco');
-    const grid = document.getElementById('planning-year-grid') as any;
+    const grid = document.getElementById('planning-year-grid') as KcPlanningYearGrid;
     await grid.updateComplete;
     const html = grid.innerHTML as string;
     expect(html).toContain('#CLI-001 Brouwer BV');

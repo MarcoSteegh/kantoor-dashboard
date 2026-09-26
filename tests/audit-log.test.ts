@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { KcAuditLog } from '../assets/components/audit-log.ts';
+import type { AuditEntry } from '../assets/store.ts';
 
-function makeElement(overrides: Partial<{ rows: any[]; page: number; total: number; loading: boolean }> = {}) {
+function makeElement(overrides: Partial<{ rows: Array<Partial<AuditEntry>>; page: number; total: number; loading: boolean }> = {}) {
   document.body.innerHTML = '';
   const el = new KcAuditLog();
   document.body.appendChild(el);
-  el.rows = overrides.rows ?? [];
+  el.rows = (overrides.rows ?? []) as AuditEntry[];
   el.page = overrides.page ?? 1;
   el.total = overrides.total ?? 0;
   el.loading = overrides.loading ?? false;

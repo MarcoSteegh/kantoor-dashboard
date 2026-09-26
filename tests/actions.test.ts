@@ -117,6 +117,8 @@ const shortcutsMocks = vi.hoisted(() => ({
 
 const renderMocks = vi.hoisted(() => ({ showNotice: vi.fn() }));
 
+const aiMocks = vi.hoisted(() => ({ copyAIPrompt: vi.fn() }));
+
 vi.mock('../assets/navigation.ts', () => ({
   switchMode: navMocks.switchMode,
   switchTab: navMocks.switchTab,
@@ -216,6 +218,9 @@ vi.mock('../assets/shortcuts.ts', () => ({
   closeKeyboardHelp: shortcutsMocks.closeKeyboardHelp,
 }));
 vi.mock('../assets/render.ts', () => ({ showNotice: renderMocks.showNotice }));
+vi.mock('../assets/ai.ts', () => ({
+  copyAIPrompt: aiMocks.copyAIPrompt,
+}));
 vi.mock('../assets/app.ts', () => ({
   refreshAll: vi.fn().mockResolvedValue(undefined),
 }));
@@ -376,6 +381,13 @@ describe('actions: handlers', () => {
     expect(modalMocks.hideModal).toHaveBeenCalledWith('client-detail-modal');
     expect(navMocks.switchMode).toHaveBeenCalledWith('dossiers');
     expect(navMocks.refreshViews).toHaveBeenCalled();
+  });
+
+  it('copy-ai-prompt kopieert de prompt van de gekozen kaart', () => {
+    const btn = document.createElement('button');
+    btn.dataset.promptId = 'fiscaal-assistent';
+    ACTIONS['copy-ai-prompt'](ctx(btn));
+    expect(aiMocks.copyAIPrompt).toHaveBeenCalledWith(btn);
   });
 });
 

@@ -168,6 +168,8 @@ const makenItems = () => [
 describe('exportPlanningICS / exportPlanning (actieve filters)', () => {
   let captured: Blob | null;
 
+  let revokeMock: ReturnType<typeof vi.fn>;
+
   beforeEach(() => {
     captured = null;
     document.body.innerHTML = '';
@@ -183,7 +185,8 @@ describe('exportPlanningICS / exportPlanning (actieve filters)', () => {
       captured = blob;
       return 'blob:test-export';
     });
-    (URL as { revokeObjectURL?: unknown }).revokeObjectURL = vi.fn();
+    revokeMock = vi.fn();
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeMock, writable: true, configurable: true });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
 
@@ -204,10 +207,9 @@ describe('exportPlanningICS / exportPlanning (actieve filters)', () => {
   it('trekt de object-URL pas na de click in (niet direct daarna)', async () => {
     withList({});
     exportPlanningICS();
-    const revoke = (URL as { revokeObjectURL: ReturnType<typeof vi.fn> }).revokeObjectURL;
-    expect(revoke).not.toHaveBeenCalled();
+    expect(revokeMock).not.toHaveBeenCalled();
     await new Promise(r => setTimeout(r, 1100));
-    expect(revoke).toHaveBeenCalledWith('blob:test-export');
+    expect(revokeMock).toHaveBeenCalledWith('blob:test-export');
   });
 
   it('ICS-exports respecteren het medewerker-filter', async () => {

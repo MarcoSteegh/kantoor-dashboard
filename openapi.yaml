@@ -437,6 +437,149 @@ paths:
         "200":
           $ref: "#/components/responses/ApiOk"
 
+  /api/wwft.php:
+    get:
+      tags: [WWFT]
+      summary: WWFT/AMLR-dossiers ophalen
+      description: "list=overzicht met voortgang per dossier, detail=volledig dossier met stappen, clients=klanten zonder dossier, simplicate=KvK/rechtsvorm van een klant (lokaal uit de Simplicate-sync; live fallback als het KvK-nummer nog ontbreekt)"
+      parameters:
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [list, detail, clients, simplicate]
+          default: list
+        - name: id
+          in: query
+          schema: { type: integer }
+          description: Verplicht bij actie detail
+        - name: client_id
+          in: query
+          schema: { type: integer }
+          description: Verplicht bij actie simplicate
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/WwftDossierStatus"
+          description: Filter op status (actie list)
+      responses:
+        "200":
+          description: WWFT-data
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - type: array
+                            items:
+                              $ref: "#/components/schemas/WwftDossier"
+                          - $ref: "#/components/schemas/WwftDossierDetail"
+                          - type: array
+                            items:
+                              $ref: "#/components/schemas/WwftClient"
+
+    post:
+      tags: [WWFT]
+      summary: Nieuw WWFT/AMLR-dossier aanmaken (8 stappen worden aangemaakt)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_id]
+              properties:
+                client_id:
+                  type: integer
+                  example: 1
+                action:
+                  type: string
+                  enum: [create]
+                kvk_number:
+                  type: string
+                  nullable: true
+                  description: Optionele vooraf ingevulde KvK (uit Simplicate)
+                legal_form:
+                  type: string
+                  nullable: true
+                  description: Optionele rechtsvorm (uit Simplicate of clients)
+      responses:
+        "201":
+          $ref: "#/components/responses/ApiOkWithId"
+
+    put:
+      tags: [WWFT]
+      summary: WWFT/AMLR-dossier bijwerken (velden en/of stappen)
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dossier_status:
+                  $ref: "#/components/schemas/WwftDossierStatus"
+                risk_class:
+                  $ref: "#/components/schemas/WwftRiskClass"
+                risk_override:
+                  type: boolean
+                risk_reason:
+                  type: string
+                  nullable: true
+                risk_factors:
+                  type: array
+                  items: { type: string }
+                  description: Codes van aangevinkte risico-indicatoren
+                kvk_number:
+                  type: string
+                  example: "12345678"
+                legal_form:
+                  type: string
+                  nullable: true
+                purpose:
+                  type: string
+                  nullable: true
+                  description: Doel en aard van de zakelijke relatie
+                conclusion:
+                  type: string
+                  nullable: true
+                decision:
+                  type: string
+                  nullable: true
+                next_review_date:
+                  type: string
+                  format: date
+                  nullable: true
+                steps:
+                  type: array
+                  description: Stap(pen) bijwerken (maximaal 8)
+                  items:
+                    $ref: "#/components/schemas/WwftStepInput"
+              description: "Een dossier kan pas worden goedgekeurd als alle 8 stappen gereed zijn."
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
+    delete:
+      tags: [WWFT]
+      summary: WWFT/AMLR-dossier verwijderen (beheerder)
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          $ref: "#/components/responses/ApiOk"
+
   # ─── Clients ───────────────────────────────────
   /api/clients.php:
     get:
@@ -1429,6 +1572,119 @@ components:
         id:
           type: integer
       required: [ok, id]
+
+    WwftDossierStatus:
+      type: string
+      enum: [nieuw, in_onderzoek, goedgekeurd, geweigerd, verlopen, herbeoordeling]
+
+    WwftRiskClass:
+      type: string
+      enum: [laag, standaard, hoog]
+
+    WwftStepStatus:
+      type: string
+      enum: [open, in_progress, gereed]
+
+    WwftStep:
+      type: object
+      properties:
+        id: { type: integer }
+        step_number: { type: integer, example: 1 }
+        status:
+          $ref: "#/components/schemas/WwftStepStatus"
+        completed_by: { type: integer, nullable: true }
+        completed_at: { type: string, nullable: true }
+        reference_folder:
+          type: string
+          nullable: true
+          description: "T1 t/m T8 of anders, afhankelijk van de stap"
+        reference_detail: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        data:
+          type: object
+          nullable: true
+          description: Vrije structuur per stap (bijv. UBO-gegevens, screeningsresultaat)
+
+    WwftDossier:
+      type: object
+      properties:
+        id: { type: integer }
+        client_id: { type: integer }
+        client_name: { type: string }
+        client_number: { type: string, nullable: true }
+        dossier_status:
+          $ref: "#/components/schemas/WwftDossierStatus"
+        risk_class:
+          $ref: "#/components/schemas/WwftRiskClass"
+        risk_override: { type: boolean }
+        risk_reason: { type: string, nullable: true }
+        risk_factors:
+          type: array
+          items: { type: string }
+        kvk_number: { type: string, nullable: true }
+        legal_form: { type: string, nullable: true }
+        purpose: { type: string, nullable: true }
+        conclusion: { type: string, nullable: true }
+        decision: { type: string, nullable: true }
+        next_review_date: { type: string, format: date, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }
+        steps_total: { type: integer, example: 8 }
+        steps_done: { type: integer, example: 3 }
+
+    WwftDossierDetail:
+      type: object
+      properties:
+        id: { type: integer }
+        client_id: { type: integer }
+        client_name: { type: string }
+        client_number: { type: string, nullable: true }
+        dossier_status:
+          $ref: "#/components/schemas/WwftDossierStatus"
+        risk_class:
+          $ref: "#/components/schemas/WwftRiskClass"
+        risk_override: { type: boolean }
+        risk_reason: { type: string, nullable: true }
+        risk_factors:
+          type: array
+          items: { type: string }
+        kvk_number: { type: string, nullable: true }
+        legal_form: { type: string, nullable: true }
+        purpose: { type: string, nullable: true }
+        conclusion: { type: string, nullable: true }
+        decision: { type: string, nullable: true }
+        next_review_date: { type: string, format: date, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/WwftStep"
+
+    WwftClient:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        client_number: { type: string, nullable: true }
+        legal_form: { type: string, nullable: true }
+        type: { type: string, nullable: true, enum: [person, organization], description: "person of organization (onderneming)" }
+
+    WwftStepInput:
+      type: object
+      required: [step_number]
+      properties:
+        step_number: { type: integer, minimum: 1, maximum: 8 }
+        status:
+          $ref: "#/components/schemas/WwftStepStatus"
+        reference_folder:
+          type: string
+          nullable: true
+        reference_detail: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        data:
+          type: object
+          nullable: true
 
     ApiError:
       type: object

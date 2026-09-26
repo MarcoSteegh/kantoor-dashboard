@@ -74,6 +74,7 @@ import {
   renderPlanningYearGrid,
 } from './planning.ts';
 import { openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
+import { copyAIPrompt } from './ai.ts';
 import { showNotice } from './render.ts';
 
 function idOf(el: HTMLElement): number {
@@ -445,6 +446,9 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'delete-template': ({ el }) => {
     const id = idOf(el);
     if (id) void deleteTemplate(id);
+  },
+  'copy-ai-prompt': ({ el }) => {
+    copyAIPrompt(el);
   },
 };
 

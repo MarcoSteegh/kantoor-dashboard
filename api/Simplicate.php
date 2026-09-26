@@ -42,7 +42,7 @@ class Simplicate {
      */
     public function getOrganizations(?string $since = null, int $limit = 100, int $offset = 0): array {
         $params = [
-            'select' => 'id,name,email,phone,visiting_address.,relation_number,is_active,updated_at,relation_manager.',
+            'select' => 'id,name,email,phone,visiting_address.,relation_number,is_active,updated_at,relation_manager.,coc_code,custom_fields',
             'limit' => $limit,
             'offset' => $offset,
             'sort' => '-updated_at',
@@ -53,6 +53,14 @@ class Simplicate {
         }
 
         return $this->request('GET', '/crm/organization', $params);
+    }
+
+    /**
+     Haal één organisatie op met alle attributen (incl. coc_code en custom fields).
+     @param string $id Simplicate-id in de vorm "organization:<uuid>"
+     */
+    public function getOrganizationById(string $id): array {
+        return $this->request('GET', '/crm/organization/' . rawurlencode($id));
     }
 
     /**

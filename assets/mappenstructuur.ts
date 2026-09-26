@@ -7,6 +7,10 @@ interface FolderTemplates {
   private: string[];
 }
 
+interface FolderNode {
+  [name: string]: FolderNode;
+}
+
 let templates: FolderTemplates | null = null;
 let rootDirHandle: FileSystemDirectoryHandle | null = null;
 let clientCheckTimer: ReturnType<typeof setTimeout> | null = null;
@@ -116,7 +120,11 @@ async function pickDirectory(): Promise<void> {
   }
 
   try {
-    rootDirHandle = await (window as any).showDirectoryPicker({ mode: 'readwrite' });
+    rootDirHandle = await (
+      window as unknown as {
+        showDirectoryPicker(opts: { mode: 'read' | 'readwrite' }): Promise<FileSystemDirectoryHandle>;
+      }
+    ).showDirectoryPicker({ mode: 'readwrite' });
   } catch (e) {
     if ((e as DOMException).name === 'AbortError') return;
     showNotice('Map kon niet geselecteerd worden.', 'error');
@@ -256,7 +264,7 @@ function updatePreview(): void {
 }
 
 function buildTreeHTML(rootName: string, paths: string[]): string {
-  const structure: Record<string, any> = {};
+  const structure: FolderNode = {};
   for (const p of paths) {
     const parts = p.split('/');
     let current = structure;
@@ -271,7 +279,7 @@ function buildTreeHTML(rootName: string, paths: string[]): string {
   return html;
 }
 
-function renderTree(obj: Record<string, any>, depth: number): string {
+function renderTree(obj: FolderNode, depth: number): string {
   let html = '';
   const entries = Object.keys(obj).sort(naturalCompare);
   for (const key of entries) {

@@ -7,12 +7,13 @@ vi.mock('../assets/render.ts', () => ({
 
 import { showNotice } from '../assets/render.ts';
 import { store } from '../assets/store.ts';
+import type { Task } from '../assets/store.ts';
 import { checkDeadlines } from '../assets/notifications.ts';
 
 const mockNotice = vi.mocked(showNotice);
 
 function task(id: number, deadline: string, userId = 1, status = 'open') {
-  return { id, title: `Taak ${id}`, status, deadline, userId, notes: '', user: '' } as any;
+  return { id, title: `Taak ${id}`, status, deadline, userId, notes: '', user: '' } as unknown as Task;
 }
 
 beforeEach(() => {

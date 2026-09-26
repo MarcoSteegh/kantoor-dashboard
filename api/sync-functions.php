@@ -95,6 +95,8 @@ function syncOrganization(PDO $pdo, array $org): string {
     $phone = $org['phone'] ?? null;
     $relationNumber = normalizeSimplicateClientNumber($org['relation_number'] ?? null);
     $relationManager = $org['relation_manager']['name'] ?? null;
+    $kvk = normalizeSimplicateKvk($org['coc_code'] ?? null);
+    $simplicateForm = simplicateLegalForm($org);
 
     // Simplicate gebruikt visiting_address voor organisaties.
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($org['visiting_address'] ?? null);
@@ -105,10 +107,11 @@ function syncOrganization(PDO $pdo, array $org): string {
     $existing = $stmt->fetch();
 
     if ($existing) {
-        // Rechtsvorm niet overschrijven als deze handmatig is ingesteld.
-        $legalForm = ($existing['legal_form'] ?? null) !== null ? $existing['legal_form'] : legalFormFromName($name);
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, legal_form = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $legalForm, $relationManager, $existing['id']]);
+        // Bestaande (handmatig ingestelde) rechtsvorm niet overschrijven; anders
+        // eerst de Rechtsvorm1 uit Simplicate gebruiken, dan pas de naam.
+        $legalForm = ($existing['legal_form'] ?? null) !== null ? $existing['legal_form'] : ($simplicateForm ?? legalFormFromName($name));
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, legal_form = ?, relation_manager = ?, kvk_number = COALESCE(?, kvk_number), synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $legalForm, $relationManager, $kvk, $existing['id']]);
 
         if ($existing['is_active'] && !$isActive) {
             return 'deactivated';
@@ -116,10 +119,86 @@ function syncOrganization(PDO $pdo, array $org): string {
         return 'updated';
     }
 
-    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, legal_form, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', legalFormFromName($name), $relationManager, $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, legal_form, relation_manager, is_active, kvk_number, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', $simplicateForm ?? legalFormFromName($name), $relationManager, $isActive, $kvk]);
 
     return 'created';
+}
+
+/**
+ * Normaliseer een KvK-nummer uit Simplicate (coc_code) naar een losse cijferreeks.
+ * Whitespace, punten en streepjes worden verwijderd; leeg wordt null.
+ */
+function normalizeSimplicateKvk(mixed $value): ?string {
+    if ($value === null) return null;
+    $value = trim((string)$value);
+    if ($value === '') return null;
+    $clean = preg_replace('/[\s.\\-]+/u', '', $value) ?? $value;
+    return $clean === '' ? null : $clean;
+}
+
+/**
+ * Lees de rechtsvorm uit het custom field 'Rechtsvorm1' (of 'Rechtsvorm') van een
+ * Simplicate-organisatie en vertaal die naar de interne short-code. Geeft null
+ * als Simplicate geen (herkenbare) rechtsvorm heeft.
+ */
+function simplicateLegalForm(array $org): ?string {
+    $customFields = $org['custom_fields'] ?? [];
+    if (!is_array($customFields)) return null;
+
+    $label = null;
+    foreach ($customFields as $field) {
+        if (!is_array($field)) continue;
+        if (($field['name'] ?? '') !== 'Rechtsvorm1' && ($field['label'] ?? '') !== 'Rechtsvorm1') continue;
+        $valueName = $field['value_name'] ?? null;
+        if (is_string($valueName) && trim($valueName) !== '') {
+            $label = trim($valueName);
+            break;
+        }
+        $value = $field['value'] ?? null;
+        if ($value !== null) {
+            foreach (($field['options'] ?? []) as $option) {
+                if (is_array($option) && ($option['value'] ?? null) === $value && !empty($option['label'])) {
+                    $label = (string)$option['label'];
+                    break 2;
+                }
+            }
+        }
+    }
+
+    if ($label === null) return null;
+    return legalFormFromSimplicateLabel($label);
+}
+
+/**
+ * Vertaal een Simplicate-rechtsvorm-label (dropdownwaarde) naar de interne code.
+ */
+function legalFormFromSimplicateLabel(string $label): ?string {
+    $l = mb_strtolower(trim($label), 'UTF-8');
+    $l = preg_replace('/\s+/', ' ', $l) ?? $l;
+
+    $match = [
+        'eenmanszaak' => 'eenmanszaak',
+        'besloten vennootschap' => 'bv',
+        'b.v.' => 'bv',
+        'bv' => 'bv',
+        'naamloze vennootschap' => 'nv',
+        'n.v.' => 'nv',
+        'nv' => 'nv',
+        'vennootschap onder firma' => 'vof',
+        'v.o.f.' => 'vof',
+        'vof' => 'vof',
+        'commanditaire vennootschap' => 'cv',
+        'c.v.' => 'cv',
+        'cv' => 'cv',
+        'maatschap' => 'maatschap',
+        'mts.' => 'maatschap',
+        'stichting' => 'stichting',
+        'vereniging' => 'vereniging',
+        'coöperatie' => 'cooperatie',
+        'cooperatie' => 'cooperatie',
+    ];
+    return $match[$l] ?? null;
 }
 
 function normalizeSimplicateClientNumber(mixed $value): ?string {

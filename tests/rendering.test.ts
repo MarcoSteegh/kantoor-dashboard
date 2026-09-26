@@ -17,6 +17,7 @@ import { showNotice, renderKanban, renderCalendar, renderSummary } from '../asse
 import { showModal, hideModal, trapFocus } from '../assets/modal.ts';
 import { askConfirm, resolveConfirm } from '../assets/confirm.ts';
 import { store } from '../assets/store.ts';
+import type { Task } from '../assets/store.ts';
 import '../assets/components/kanban-board.js';
 import '../assets/components/calendar-list.js';
 import '../assets/components/summary-panel.js';
@@ -189,7 +190,7 @@ describe('askConfirm / resolveConfirm', () => {
   });
 });
 
-function makeTask(overrides: Record<string, any> = {}) {
+function makeTask(overrides: Partial<Task> = {}) {
   return {
     id: overrides.id ?? 1,
     title: overrides.title ?? 'Test taak',

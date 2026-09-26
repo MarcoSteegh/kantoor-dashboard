@@ -31,12 +31,13 @@ import { apiRequest } from '../assets/api.ts';
 import { showNotice } from '../assets/render.ts';
 import { editTask } from '../assets/modal.ts';
 import { refreshViews } from '../assets/app.ts';
+import type { Task } from '../assets/store.ts';
 
 const mockApi = vi.mocked(apiRequest);
 const mockNotice = vi.mocked(showNotice);
 const mockEditTask = vi.mocked(editTask);
 
-function task(overrides: any = {}) {
+function task(overrides: Partial<Task> = {}) {
   return {
     id: overrides.id ?? 1,
     title: overrides.title ?? 'Test taak',

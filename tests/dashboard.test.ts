@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { store } from '../assets/store.ts';
+import type { Task, Client, PlanningItem } from '../assets/store.ts';
 import { renderDashboard } from '../assets/dashboard.ts';
 
 function isoUTC(d: Date): string {
@@ -17,7 +18,7 @@ beforeEach(() => {
 
 describe('renderDashboard', () => {
   it('toont taken vandaag met klikbare rijen', () => {
-    store.tasks = [{ id: 5, title: 'Aangifte indienen', status: 'open', deadline: isoUTC(new Date()), userId: 1, notes: '', user: 'Marco' } as any];
+    store.tasks = [{ id: 5, title: 'Aangifte indienen', status: 'open', deadline: isoUTC(new Date()), userId: 1, notes: '', user: 'Marco' } as unknown as Task];
     renderDashboard();
     const html = document.getElementById('dashboard-panel')!.innerHTML;
     expect(html).toContain('Mijn taken vandaag');
@@ -32,8 +33,8 @@ describe('renderDashboard', () => {
     const future = new Date();
     future.setDate(future.getDate() + 3);
     store.tasks = [
-      { id: 1, title: 'Te laat', status: 'open', deadline: isoUTC(past), userId: 1, notes: '', user: 'Marco' } as any,
-      { id: 2, title: 'Binnenkort', status: 'bezig', deadline: isoUTC(future), userId: 1, notes: '', user: 'Marco' } as any,
+      { id: 1, title: 'Te laat', status: 'open', deadline: isoUTC(past), userId: 1, notes: '', user: 'Marco' } as unknown as Task,
+      { id: 2, title: 'Binnenkort', status: 'bezig', deadline: isoUTC(future), userId: 1, notes: '', user: 'Marco' } as unknown as Task,
     ];
     renderDashboard();
     const html = document.getElementById('dashboard-panel')!.innerHTML;
@@ -47,7 +48,7 @@ describe('renderDashboard', () => {
     const today = new Date();
     const mmdd = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const birthdate = `1960-${mmdd}`;
-    store.planningClients = [{ id: 1, name: 'Janssen', type: 'person', birthdate } as any];
+    store.planningClients = [{ id: 1, name: 'Janssen', type: 'person', birthdate } as unknown as Client];
     renderDashboard();
     const html = document.getElementById('dashboard-panel')!.innerHTML;
     expect(html).toContain('Verjaardagen deze week');
@@ -58,10 +59,10 @@ describe('renderDashboard', () => {
   it('toont planning-statistieken voor het huidige jaar', () => {
     const year = new Date().getFullYear();
     store.planningItems = [
-      { id: 1, year, status: 'open', type: 'ib', typeCode: 'IB' } as any,
-      { id: 2, year, status: 'bezig', type: 'jaarrekening', typeCode: 'JRK' } as any,
-      { id: 3, year, status: 'open', type: 'vpb', typeCode: 'VPB' } as any,
-      { id: 4, year: year - 1, status: 'open', type: 'ib', typeCode: 'IB' } as any,
+      { id: 1, year, status: 'open', type: 'ib', typeCode: 'IB' } as unknown as PlanningItem,
+      { id: 2, year, status: 'bezig', type: 'jaarrekening', typeCode: 'JRK' } as unknown as PlanningItem,
+      { id: 3, year, status: 'open', type: 'vpb', typeCode: 'VPB' } as unknown as PlanningItem,
+      { id: 4, year: year - 1, status: 'open', type: 'ib', typeCode: 'IB' } as unknown as PlanningItem,
     ];
     renderDashboard();
     const html = document.getElementById('dashboard-panel')!.innerHTML;

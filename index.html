@@ -41,6 +41,8 @@
   <div class="main-tab" data-on="main-tab" data-mode="mappenstructuur">Mappenstructuur</div>
   <div class="main-tab" data-on="main-tab" data-mode="templates">Modellenbank</div>
   <div class="main-tab" data-on="main-tab" data-mode="credentials">Toegang</div>
+  <div class="main-tab" data-on="main-tab" data-mode="ai">AI</div>
+  <div class="main-tab" data-on="main-tab" data-mode="wwft">WWFT/AMLR</div>
 </div>
 
 <div id="view-dashboard" class="view">
@@ -163,6 +165,39 @@
     </div>
   </div>
   <div id="credentials-list" class="credentials-list" style="flex:1;overflow-y:auto"></div>
+</div>
+
+<div id="view-ai" class="view" style="display:none;">
+  <div class="planning-toolbar">
+    <h2>AI</h2>
+  </div>
+  <div class="view-scroll">
+    <div class="ai-panel">
+      <p class="field-hint" style="margin:0 0 var(--space-md)">Kopieer een prompt en plak hem in je AI-tool (bijv. ChatGPT of Claude).</p>
+      <div id="ai-prompts-list"></div>
+      <details class="ai-save-tips">
+        <summary>Hoe bewaar je een prompt in je AI-tool?</summary>
+        <p class="ai-save-intro">De namen wijzigen sneller dan de werking. Vind je de knop niet onder de naam die hier staat, zoek dan in je eigen omgeving naar de plek waar een vaste instructie kan worden opgeslagen.</p>
+        <ul class="ai-save-list">
+          <li><strong>ChatGPT, op de computer</strong> — Instellingen, dan Personalisatie, dan Custom instructions. Zet &ldquo;Enable customization&rdquo; aan voordat je de tekst plakt. Voor terugkerend werk: een project of een custom GPT met deze tekst als instructie.</li>
+          <li><strong>ChatGPT, op telefoon of tablet</strong> — Instellingen, dan Customize ChatGPT. Daar heet het net anders dan op de computer.</li>
+          <li><strong>Microsoft 365 Copilot</strong> — er is geen persoonlijke systeeminstructie zoals hierboven. Bewaar de prompt in een notitiebestand of, als je kantoor Copilot Studio gebruikt, in een agent. Anders: plakken bovenaan het gesprek.</li>
+          <li><strong>Claude</strong> — projectinstructies, of een style.</li>
+          <li><strong>Gemini</strong> — gems.</li>
+          <li><strong>Vakspecifieke tools</strong> — vaak geen invoerveld voor instructies. Plak de vijf regels dan bovenaan je vraag.</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div id="view-wwft" class="view" style="display:none;">
+  <div class="planning-toolbar">
+    <h2>WWFT/AMLR</h2>
+  </div>
+  <div class="view-scroll">
+    <div id="wwft-host" class="wwft-panel"></div>
+  </div>
 </div>
 
 <div id="view-mappenstructuur" class="view" style="display:none;">

@@ -23,7 +23,15 @@
     "Permanent dossier/P8 - Huwelijksgoederen en erfrecht",
     "Permanent dossier/P9 - Salarissen",
     "Permanent dossier/P10 - Auto",
-    "Permanent dossier/P11 - Diversen"
+    "Permanent dossier/P11 - Diversen",
+    "Permanent dossier/P12 - WWFT/T1 - KvK-controle",
+    "Permanent dossier/P12 - WWFT/T2 - Organogram",
+    "Permanent dossier/P12 - WWFT/T3 - Tekenbevoegden",
+    "Permanent dossier/P12 - WWFT/T4 - UBO's",
+    "Permanent dossier/P12 - WWFT/T5 - Documenten en vragen",
+    "Permanent dossier/P12 - WWFT/T6 - Risico's",
+    "Permanent dossier/P12 - WWFT/T7 - Dossier en conclusie",
+    "Permanent dossier/P12 - WWFT/T8 - Reviews"
   ],
   "private": [
     "{year}/I1 - IB man",

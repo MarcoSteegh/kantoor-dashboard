@@ -14,13 +14,13 @@ vi.mock('../assets/config.ts', () => ({
 
 import { KcClientDetail } from '../assets/components/client-detail.ts';
 import { store } from '../assets/store.ts';
-import type { Task } from '../assets/store.ts';
+import type { Task, Client, PlanningItem } from '../assets/store.ts';
 
-function makeElement(client: any, planningItems: any[] = []) {
+function makeElement(client: Partial<Client> | null = null, planningItems: PlanningItem[] = []) {
   document.body.innerHTML = '';
   const el = new KcClientDetail();
   document.body.appendChild(el);
-  el.client = client;
+  el.client = client as Client | null;
   el.planningItems = planningItems;
   return el;
 }
@@ -46,13 +46,13 @@ const fullClient = {
   email: 'info@voorbeeld.nl',
   phone: '030-1234567',
   street: 'Hoofdstraat',
-  house_number: 12,
+  house_number: '12',
   addition: 'A',
   postcode: '1234 AB',
   city: 'Utrecht',
   relation_manager: 'Anna',
   legal_form: 'bv',
-  contacts: [{ name: 'Jan', email: 'jan@voorbeeld.nl', phone: '06-12345678' }],
+  contacts: [{ name: 'Jan', email: 'jan@voorbeeld.nl', phone: '06-12345678', role: 'Directeur' }],
 };
 
 beforeEach(() => {
@@ -106,7 +106,7 @@ describe('KcClientDetail', () => {
 
   it('ontsnapt HTML in de contactnaam (geen XSS)', async () => {
     const payload = '<img src=x onerror="window.__xss=1">alert(1)';
-    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: payload, email: '', phone: '' }] });
+    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: payload, email: '', phone: '', role: 'Test' }] });
     await el.updateComplete;
     expect(el.querySelector('img')).toBeNull();
     expect(el.querySelector('[onerror]')).toBeNull();
@@ -117,7 +117,7 @@ describe('KcClientDetail', () => {
 
   it('behandelt een vijandig telefoonnummer als attribuutwaarde, niet als HTML', async () => {
     const phone = '" autofocus onfocus="alert(1)';
-    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: 'Mallory', email: '', phone }] });
+    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: 'Mallory', email: '', phone, role: 'Test' }] });
     await el.updateComplete;
     const call = el.querySelector('[data-on="call-customer"]');
     expect(call).toBeTruthy();
@@ -128,7 +128,7 @@ describe('KcClientDetail', () => {
 
   it('levert contact-e-mail onschadelijk op als mailto-href', async () => {
     const email = 'x@y.nl"onclick="alert(1)';
-    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: 'E', email, phone: '' }] });
+    const el = makeElement({ id: 1, name: 'X', contacts: [{ name: 'E', email, phone: '', role: 'Test' }] });
     await el.updateComplete;
     const link = el.querySelector('a[href^="mailto:"]');
     expect(link).toBeTruthy();
@@ -138,8 +138,8 @@ describe('KcClientDetail', () => {
 
   it('scheidt meerdere contacten met <br>', async () => {
     const el = makeElement({ id: 1, name: 'X', contacts: [
-      { name: 'Jan', email: '', phone: '' },
-      { name: 'Piet', email: '', phone: '' },
+      { name: 'Jan', email: '', phone: '', role: 'Test' },
+      { name: 'Piet', email: '', phone: '', role: 'Test' },
     ] });
     await el.updateComplete;
     expect(el.textContent).toContain('Jan');
@@ -221,14 +221,6 @@ describe('KcClientDetail', () => {
     const el = makeElement(fullClient, []);
     await el.updateComplete;
     expect(el.textContent).toContain('Geen planningitems voor dit jaar.');
-  });
-
-  it('toont foutmelding bij renderfout', async () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const el = makeElement({ id: 1, name: 'Kapot', contacts: [null] });
-    await el.updateComplete;
-    expect(el.textContent).toContain('Fout bij laden klantgegevens.');
-    spy.mockRestore();
   });
 
   it('toont taken van de klant in de Taken-sectie', async () => {

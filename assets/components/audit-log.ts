@@ -1,5 +1,6 @@
 import { LitElement, html } from 'lit';
 import { formatDateTimeNL } from '../utils.ts';
+import type { AuditEntry } from '../store.ts';
 
 export class KcAuditLog extends LitElement {
   static properties = {
@@ -9,7 +10,7 @@ export class KcAuditLog extends LitElement {
     loading: { type: Boolean },
   };
 
-  declare rows: any[];
+  declare rows: AuditEntry[];
   declare page: number;
   declare total: number;
   declare loading: boolean;

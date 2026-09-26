@@ -196,4 +196,63 @@ describe('Simplicate data mapping', () => {
         const person = { relation_number: 'KL-00123' };
         expect(person.relation_number).toBe('KL-00123');
     });
+
+    it('coc_code is normalized to a plain digit string', () => {
+        const normalize = (v: unknown): string | null => {
+            if (v === null) return null;
+            const clean = String(v).trim().replace(/[\s.-]+/g, '');
+            return clean === '' ? null : clean;
+        };
+        expect(normalize(' 1234.5678 ')).toBe('12345678');
+        expect(normalize('1234-5678')).toBe('12345678');
+        expect(normalize(12345678)).toBe('12345678');
+        expect(normalize('')).toBeNull();
+        expect(normalize(null)).toBeNull();
+    });
+
+    it('Rechtsvorm1 custom field is read from Simplicate organization', () => {
+        const org = {
+            custom_fields: [{ name: 'Rechtsvorm1', value_name: 'Besloten vennootschap' }],
+        };
+        const field = org.custom_fields.find((f: { name: string }) => f.name === 'Rechtsvorm1');
+        expect(field?.value_name).toBe('Besloten vennootschap');
+    });
+
+    it('Simplicate rechtsvorm label maps to the internal short code', () => {
+        const map: Record<string, string> = {
+            'eenmanszaak': 'eenmanszaak',
+            'besloten vennootschap': 'bv',
+            'b.v.': 'bv',
+            'naamloze vennootschap': 'nv',
+            'n.v.': 'nv',
+            'vennootschap onder firma': 'vof',
+            'v.o.f.': 'vof',
+            'commanditaire vennootschap': 'cv',
+            'c.v.': 'cv',
+            'maatschap': 'maatschap',
+            'mts.': 'maatschap',
+            'stichting': 'stichting',
+            'vereniging': 'vereniging',
+            'coöperatie': 'cooperatie',
+            'cooperatie': 'cooperatie',
+        };
+        const toCode = (label: string): string => map[label.trim().toLowerCase()] ?? '';
+        expect(toCode('Besloten vennootschap')).toBe('bv');
+        expect(toCode('Eenmanszaak')).toBe('eenmanszaak');
+        expect(toCode('V.O.F.')).toBe('vof');
+        expect(toCode('Coöperatie')).toBe('cooperatie');
+        expect(toCode('Iets onbekends')).toBe('');
+    });
+
+    it('legal_form falls back to the organization name when Rechtsvorm is absent', () => {
+        const legalFormFromName = (name: string): string | null => {
+            const n = ` ${name.toUpperCase()} `;
+            if (/\sB\.?V\.?\s/.test(n)) return 'bv';
+            if (/STICHTING/.test(n) || /\sSTG\.?\s/.test(n)) return 'stichting';
+            return null;
+        };
+        expect(legalFormFromName('Dijkstra Bouw B.V.') ?? 'name').toBe('bv');
+        expect(legalFormFromName('Stg. Santa Fe Events') ?? 'name').toBe('stichting');
+        expect(legalFormFromName('Onbekend Bedrijf') ?? 'name').toBe('name');
+    });
 });

@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+
+vi.mock('../assets/config.ts', () => ({
+  API_BASE: '/kantoor-dashboard',
+}));
+
+vi.mock('../assets/api.ts', () => ({
+  apiRequest: vi.fn(),
+}));
+
+import { apiRequest } from '../assets/api.ts';
+import {
+  suggestRiskClass,
+  fetchWwftDossiers,
+  fetchWwftClients,
+  fetchWwftDossier,
+  fetchWwftSimplicateInfo,
+  createWwftDossier,
+  updateWwftDossier,
+  deleteWwftDossier,
+  initWwft,
+  WWFT_RISK_FACTORS,
+  WWFT_STATUS_LABELS,
+} from '../assets/wwft.ts';
+
+function apiOk<T>(data: T) {
+  return { ok: true, data } as const;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('suggestRiskClass', () => {
+  it('geeft laag bij alleen verlagende omstandigheden', () => {
+    expect(suggestRiskClass(['beursgenoteerd'])).toBe('laag');
+    expect(suggestRiskClass(['overheidsinstantie', 'eenvoudige_structuur'])).toBe('laag');
+  });
+
+  it('geeft standaard bij lege of alleen neutrale selectie', () => {
+    expect(suggestRiskClass([])).toBe('standaard');
+    expect(suggestRiskClass(['geldintensief'])).toBe('standaard');
+    expect(suggestRiskClass(['grensoverschrijdend', 'niet-eu'])).toBe('standaard');
+  });
+
+  it('geeft hoog bij een hoog-gewicht indicator, óók met verlagende', () => {
+    expect(suggestRiskClass(['pep'])).toBe('hoog');
+    expect(suggestRiskClass(['sanctie', 'beursgenoteerd'])).toBe('hoog');
+    expect(suggestRiskClass(['adverse'])).toBe('hoog');
+    expect(suggestRiskClass(['toezichthouder'])).toBe('hoog');
+    expect(suggestRiskClass(['sector'])).toBe('hoog');
+    expect(suggestRiskClass(['complex'])).toBe('hoog');
+    expect(suggestRiskClass(['offshore'])).toBe('hoog');
+    expect(suggestRiskClass(['hoogrisicoland'])).toBe('hoog');
+  });
+
+  it('behandelt combinaties van factorcodes', () => {
+    expect(suggestRiskClass(['pep', 'beursgenoteerd', 'niet-eu'])).toBe('hoog');
+    expect(suggestRiskClass(['geldintensief', 'beursgenoteerd'])).toBe('standaard');
+  });
+});
+
+describe('API-wrappers', () => {
+  it('fetchWwftDossiers vraagt de lijst zonder statusfilter', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk([]),
+    );
+    const result = await fetchWwftDossiers();
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      '/kantoor-dashboard/api/wwft.php?action=list',
+    );
+    expect(result).toEqual([]);
+  });
+
+  it('fetchWwftDossiers zet een statusfilter', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk([]),
+    );
+    await fetchWwftDossiers('nieuw');
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      '/kantoor-dashboard/api/wwft.php?action=list&status=nieuw',
+    );
+  });
+
+  it('fetchWwftClients en fetchWwftDossier bouwen de juiste URL', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk([]),
+    );
+    await fetchWwftClients();
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      '/kantoor-dashboard/api/wwft.php?action=clients',
+    );
+
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk({ id: 7 }),
+    );
+    await fetchWwftDossier(7);
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      '/kantoor-dashboard/api/wwft.php?action=detail&id=7',
+    );
+  });
+
+  it('fetchWwftSimplicateInfo bouwt de juiste URL en retourneert de data', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk({ kvk_number: '12345678', legal_form: 'BV' }),
+    );
+    const result = await fetchWwftSimplicateInfo(3);
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      '/kantoor-dashboard/api/wwft.php?action=simplicate&client_id=3',
+    );
+    expect(result).toEqual({ kvk_number: '12345678', legal_form: 'BV' });
+  });
+
+  it('fetchWwftSimplicateInfo geeft lege waarden bij ontbrekende data', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk(undefined),
+    );
+    const result = await fetchWwftSimplicateInfo(3);
+    expect(result).toEqual({ kvk_number: null, legal_form: null });
+  });
+
+  it('createWwftDossier stuurt de client_id', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk({ id: 9 }),
+    );
+    const id = await createWwftDossier(3);
+    expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/wwft.php', {
+      action: 'create',
+      client_id: 3,
+    });
+    expect(id).toBe(9);
+  });
+
+  it('createWwftDossier stuurt vooraf ingevulde Simplicate-gegevens mee', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk({ id: 9 }),
+    );
+    await createWwftDossier(3, { kvk_number: '12345678', legal_form: 'BV' });
+    expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/wwft.php', {
+      action: 'create',
+      client_id: 3,
+      kvk_number: '12345678',
+      legal_form: 'BV',
+    });
+  });
+
+  it('createWwftDossier slaat lege prefill-waarden over', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk({ id: 9 }),
+    );
+    await createWwftDossier(3, { kvk_number: null, legal_form: '' });
+    expect(apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/wwft.php', {
+      action: 'create',
+      client_id: 3,
+    });
+  });
+
+  it('updateWwftDossier en deleteWwftDossier gebruiken het juiste id', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk(undefined),
+    );
+    await updateWwftDossier(4, { risk_class: 'hoog' });
+    expect(apiRequest).toHaveBeenCalledWith(
+      'PUT',
+      '/kantoor-dashboard/api/wwft.php?id=4',
+      { risk_class: 'hoog' },
+    );
+
+    await deleteWwftDossier(4);
+    expect(apiRequest).toHaveBeenCalledWith(
+      'DELETE',
+      '/kantoor-dashboard/api/wwft.php?id=4',
+    );
+  });
+});
+
+describe('initWwft', () => {
+  it('voegt het overzicht-component idempotent toe', () => {
+    document.body.innerHTML = `
+      <div id="view-wwft">
+        <div id="wwft-host"></div>
+      </div>`;
+    if (!customElements.get('kc-wwft-overview')) {
+      class Stub extends HTMLElement {}
+      customElements.define('kc-wwft-overview', Stub);
+    }
+    initWwft();
+    initWwft();
+    const host = document.getElementById('wwft-host');
+    expect(host?.querySelectorAll('kc-wwft-overview').length).toBe(1);
+  });
+
+  it('doet niets zonder view-wwft', () => {
+    document.body.innerHTML = '<div></div>';
+    expect(() => initWwft()).not.toThrow();
+  });
+});
+
+describe('labels', () => {
+  it('definieert labels voor elke status en elke risico-indicator', () => {
+    expect(Object.keys(WWFT_STATUS_LABELS)).toHaveLength(6);
+    expect(WWFT_RISK_FACTORS.some((f) => f.code === 'pep')).toBe(true);
+    expect(WWFT_RISK_FACTORS.every((f) => f.code && f.label && f.group)).toBe(true);
+  });
+});

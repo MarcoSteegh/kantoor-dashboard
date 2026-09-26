@@ -25,6 +25,8 @@ import {
   isModalDirty, clearModalGuard,
 } from '../assets/modal.ts';
 import { populateEditUserSelect } from '../assets/users-admin.ts';
+import type { Task } from '../assets/store.ts';
+import type { KcTaskModal } from '../assets/components/task-modal.ts';
 
 function setupDOM() {
   document.body.innerHTML = `
@@ -52,8 +54,8 @@ function setupDOM() {
   `;
 }
 
-function taskModal(): HTMLElement & Record<string, any> {
-  return document.getElementById('task-modal') as any;
+function taskModal(): KcTaskModal {
+  return document.getElementById('task-modal') as KcTaskModal;
 }
 
 beforeEach(() => {
@@ -142,7 +144,7 @@ describe('openModal / editTask / saveTask / deleteTask', () => {
   it('geeft de taak door aan show()', () => {
     const show = vi.fn();
     taskModal().show = show;
-    const task = { id: 1, title: 'X' } as any;
+    const task = { id: 1, title: 'X' } as unknown as Task;
     openModal(task);
     expect(show).toHaveBeenCalledWith(task);
   });

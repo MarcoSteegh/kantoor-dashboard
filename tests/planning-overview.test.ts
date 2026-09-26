@@ -24,8 +24,9 @@ vi.mock('../assets/api.ts', () => ({
 
 import { KcPlanningOverview } from '../assets/components/planning-overview.ts';
 import { store } from '../assets/store.ts';
+import type { PlanningItem } from '../assets/store.ts';
 
-function item(overrides: any = {}) {
+function item(overrides: Partial<PlanningItem> = {}): PlanningItem {
   return {
     id: overrides.id ?? 1,
     type: overrides.type ?? 'ib',
@@ -35,7 +36,7 @@ function item(overrides: any = {}) {
     user_id: overrides.user_id ?? null,
     statusLabel: overrides.statusLabel,
     ...overrides,
-  };
+  } as unknown as PlanningItem;
 }
 
 function makeOverview() {
