@@ -1587,7 +1587,10 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   margin: 0 0 var(--space-sm);
   font-size: 0.85em;
   color: var(--muted);
-  font-weight: 600;
+  /* Zwaarte afgevlakt: het label is al gedempt door kleur en schriftgrootte.
+     600 laste als vetgedrukt kopje; 500 houdt de hiërarchie zonder zwaarte.
+     Zonder deze regel zou h5 op de browserdefault (700) vallen. */
+  font-weight: 500;
 }
 .wwft-check-list {
   display: flex;

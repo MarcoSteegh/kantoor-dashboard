@@ -1,0 +1,321 @@
+# WWFT/AMLR - vastlegging: bronnen en gap-analyse
+
+**Status**: gap-analyse, opgesteld 29 september 2026 tegen commit `dd287e8`.
+**Niet-juridisch**: dit document is een technische vergelijking tussen gepubliceerde
+eisen en wat deze codebase daadwerkelijk vastlegt. Het is geen juridisch advies en geen
+verklaring van compliance. De finale beoordeling hoort bij de Wwft-compliancefunctionaris
+van het kantoor (en zo nodig externe counsel) om vast te stellen welke verplichtingen
+voor dit kantoor gelden en hoe ze worden ingevuld.
+
+## 1. Wie bedoeld is met RB, NOB en NOAB
+
+| Afkorting | Organisatie | Positie |
+| --- | --- | --- |
+| **RB** | Register Belastingadviseurs | Beroepsvereniging voor belastingadviseurs, gevormd per 1 januari 2011 uit College Belastingadviseurs en Nederlandse Federatie van Belastingadviseurs. Praktijkgericht, MKB. |
+| **NOB** | Nederlandse Orde van Belastingadviseurs | Beroepsorganisatie voor (universitair geschoolde) belastingadviseurs. |
+| **NOAB** | Nederlandse Orde van Administratie- en Belastingdeskundigen | Branchevereniging voor administratie- en belastingadvieskantoren, MKB. Eigen Wwft-opleidingen en ondersteuning. |
+| **NBA** | Koninklijke Nederlandse Beroepsorganisatie van Accountants | Accountants. |
+
+Belangrijk: de **Richtsnoeren Wwft zijn geschreven door NOB, RB en NBA samen**, niet door
+NOAB. De publicatie van 5 december 2023 is als NBA-handreiking 1124 uitgegeven en wordt met
+identieke inhoud op de sites van de betrokken organisaties gezet. NOAB publiceert eigen
+Wwft-materiaal, maar is geen auteur van deze richtsnoeren. De toezichthouder BFT
+verwijst in zijn leidraad van 24 oktober 2024 nog eveneens naar de NOB- en RB-richtsnoeren.
+
+**Toezichthouder** voor belastingadviseurs, accountants en (salaris)administratiekantoren is
+het Bureau Financieel Toezicht (BFT), niet de FIU. De FIU-Nederland ontvangt de meldingen.
+
+## 2. Bronnen
+
+| Bron | Wat het is | Relevantie |
+| --- | --- | --- |
+| Wet ter voorkoming van witwassen en financieren van terrorisme (Wwft) | Wet in formele sfeer | Bindend. Art. 33 (vastleggen en bewaren), art. 34a (doelbinding), art. 1a/1b (reikwijdte en vrijstellingen), art. 3 lid 11 (actueel houden), art. 9 (hoog risico: voorafgaande goedkeuring), art. 10a/10c (UBO-register en terugmeldplicht) |
+| Richtlijnen 2024-04-23, `tweedekamer.nl/downloads/document?id=2024D16658` | Algemene leidraad Wwft, Ministerie van Financiën en Justitie en Veiligheid | Uitleg van de wetgever; o.a. hoofdstuk 8 "Gegevensbescherming en bewaarplicht" |
+| Specifieke leidraad voor de naleving van de Wwft, BFT, 24-10-2024 (`bureauft.nl`) | Toezichthoudersleidraad voor accountants, belastingadviseurs, administratiekantoren e.a. | Beschrijft wat het BFT in de praktijk verwacht aan dossiervorming en controleert |
+| Richtsnoeren Wwft, NOB/RB/NBA, 5-12-2023 (NBA-handreiking 1124) | Gedeeltelijke interpretatierichtsnoeren voor belastingadviseurs en accountants | Hfd. 6.13 "Vastleggingseisen en bewaartermijn", 6.14 AVG, hfd. 5 risicomanagement, 8.5 "Dossiers inzien" |
+| Handreiking voor een risicobeleid Wwft, NOB, 12-2024 | Praktijkhandreiking risicobeleid | Ondersteunt eisen aan risicoanalyse en vastlegging |
+| Verordening (EU) 2024/1624 (AMLR), EUR-Lex `CELEX:32024R1624` | EU-verordening, van toepassing **10 juli 2027** | Bindend vanaf die datum. Art. 77 (bewaren), art. 26 lid 2 (actualiseren), art. 63 lid 3 (UBO-pogingen vastleggen) |
+| Verordening (EU) 2024/1640 (AMLD6) |richtlijn die het AMLR omzet naar nationaal recht | Implementatietraject; nog niet in Nederlandse wet omgezet op moment van opstelling |
+
+De ingangsdatum 10 juli 2027 is geverifieerd bij EUR-Lex ("Date of effect: 10/07/2027").
+De code hanteert dezelfde grensdatum in `api/wwft.php:1164` en
+`assets/wwft-ruleset-engine.ts`.
+
+## 3. Wat de bronnen voorschrijven
+
+### 3.1 Wat moet er worden vastgelegd (Wwft art. 33)
+
+De Wwft somt de gegevens die in elk geval moeten worden vastgelegd **expliciet** op, per
+categorie cliënt:
+
+- **Natuurlijke personen (geen UBO)**: geslachtsnaam, voornamen, geboortedatum, adres en
+  woonplaats dan wel plaats van vestiging van de cliënt *én van degene die namens die
+  persoon optreedt*; of een afschrift van een document met een persoonsidentificerend nummer
+  waarmee is geverifieerd. Daarnaast: de **aard, het nummer en de datum en plaats van
+  uitgifte** van het document waarmee de identiteit is geverifieerd.
+- **Natuurlijke personen die wél UBO zijn**: de identiteit, waaronder ten minste
+  geslachtsnaam en voornamen; plus **de gegevens en documenten die zijn vergaard op basis
+  van de redelijke maatregelen die zijn genomen om de identiteit te verifiëren**.
+- **Vennootschappen en andere juridische entiteiten**: rechtsvorm, statutaire naam,
+  handelsnaam, adres met huisnummer, postcode, plaats van vestiging en land van statutaire
+  zetel; indien ingeschreven bij de KvK: het **registratienummer én de wijze waarop de
+  identiteit is geverifieerd**. Bovendien moet het UBO-register worden geraadpleegd
+  (art. 10a) en discrepanties worden teruggemeld aan de KvK (art. 10c).
+- **Trusts en andere juridische constructies**: doel en aard van de trust/constructie, en het
+  recht waaronder die wordt beheerd.
+
+Vorm van de vastlegging is **"op opvraagbare wijze"** (art. 33 lid 1) en de gegevens moeten
+**op toegankelijke wijze gedurende vijf jaar** worden bewaard na het beëindigen van de
+zakelijke relatie of na het uitvoeren van de transactie (art. 33 lid 3).
+
+Art. 34a: de op grond van de Wwft verzamelde gegevens mogen **alleen** worden gebruikt voor
+naleving van de Wwft en niet voor commerciële doeleinden; de cliënt moet worden geïnformeerd
+over de gegevensverzameling op grond van de Wwft.
+
+### 3.2 Wat de toezichthouder in de praktijk verwacht (BFT-leidraad, 24-10-2024)
+
+Het cliëntenonderzoek mag **nooit** achterwege blijven; alleen de *intensiteit* verschilt
+(vereenvoudigd, normaal, verscherpt). Het standaardonderzoek omvat minimaal:
+
+1. de cliënt identificeren en zijn identiteit verifiëren aan de hand van een daartoe bestemd document;
+2. de **eigendoms- en zeggenschapsstructuur in kaart brengen én begrijpen**;
+3. bij een niet-natuurlijke persoon: de **UBO identificeren** en redelijke maatregelen nemen om zijn identiteit te verifiëren;
+4. **doel en beoogde aard** van de zakelijke relatie vaststellen;
+5. **monitoring** (voortdurend volgen) van het risicoprofiel op basis van een eigen risicobeleid;
+6. de hiermee samenhangende gegevens **vastleggen en bewaren in een dossier gedurende vijf jaar** na de transactie of het beëindigen van de cliëntrelatie.
+
+Het BFT merkt expliciet op dat een kopie van het identiteitsbewijs *niet* noodzakelijk is,
+mits de instelling de noodzakelijke gegevens heeft. En: waar de gegevens niet in een CRM of
+urenregistratie staan, moeten ze "**op andere consistente wijze**, bijvoorbeeld in het
+(elektronische) cliëntdossier" worden vastgelegd.
+
+Het cliëntenonderzoek geldt niet alleen bij onboarding: ook bij twijfel in de betrouwbaarheid
+van eerder verkregen gegevens, bij aanwijzingen van betrokkenheid, en bij verhoogd risico.
+
+De NOB/NBA-richtsnoeren kennen daarnaast een hoofdstuk over **"Dossiers inzien"** (8.5) - het
+BFT kan dossiers inzien. Dat maakt de *reconstructeerbaarheid* van een dossier tot een
+toezichtseis, niet tot een aardigheid.
+
+### 3.3 Wat de AMLR vanaf 10 juli 2027 aanvullend vraagt
+
+- **Art. 77 - Bewaren van informatie.** Kopie van alle documenten en informatie die bij het
+  cliëntenonderzoek zijn verkregen. De bewaarde documenten, informatie en registers
+  **mogen niet worden bewerkt**. Bewaartermijn **vijf jaar** ingaand op de datum van
+  beëindiging van de zakelijke relatie, de datum van de occasionele transactie, **of de datum
+  van weigering** om een relatie aan te gaan. Daarna: persoonsgegevens wissen. De toezichthouder
+  kan per geval een aanvullende termijn van maximaal vijf jaar eisen.
+- **Art. 26 lid 2 - Doorlopende monitoring.** De cliëntinformatie wordt geactualiseerd; de
+  termijn tussen actualisaties hangt af van het risico en is **maximaal één jaar** voor
+  cliënten met een hoger risico waarop verscherpte maatregelen van toepassing zijn, en
+  **maximaal vijf jaar** voor alle andere cliënten.
+- **Art. 63 lid 3 - Juridische entiteiten.** Zijn alle identificatiemiddelen uitgeput en
+  zijn nog steeds geen natuurlijke personen als UBO geïdentificeerd, of bestaat er
+  aanzienlijke en gerechtvaardigde onzekerheid, dan **bewaart de juridische entiteit de gegevens
+  over de maatregelen die zij heeft genomen** om de UBO's te identificeren.
+
+## 4. Wat deze codebase vastlegt
+
+Overzicht van de werkelijke opslag (kolomnamen zijn letterlijk uit de migraties):
+
+| Onderdeel | Tabel | Belangrijkste velden |
+| --- | --- | --- |
+| Dossier | `wwft_dossiers` | `client_id`, `dossier_status`, `risk_class`, `risk_override`, `risk_reason`, `kvk_number`, `legal_form`, `purpose`, `conclusion`, `decision`, `next_review_date`, `created_by`, `regime`, `regime_effective_date`, `applicable_ruleset_version`, `handler_id`, `reviewer_id` |
+| Stappen (8) | `wwft_steps` | `step_number`, `status`, `completed_by`, `completed_at`, `reference_folder`, `reference_detail` (VARCHAR 255), `notes`, `data` |
+| Risicofactoren | `wwft_risk_factors` | `factor_id`, `category`, `code`, `label`, `impact`, `source`, `assessed_at`, `assessed_by`, `legal_basis`, `version` |
+| Verplichte maatregelen | `wwft_mandatory_measures` | `measure_id`, `legal_basis`, `blocks_completion`, `prohibits_relationship`, `requires_senior_approval`, `required_actions`, `completed`, `status`, `completed_at`, `completed_by`, `evidence_doc_id` |
+| Screeningbevindingen | `wwft_screening_findings` | `type`, `screened_at`, `screened_by`, `status`, `details`, `source`, `reference_id`, `reviewed_at`, `reviewed_by`, `resolution`, `regulatory_source`, `legal_basis` |
+| CDD-fouten | `wwft_cdd_failures` | `type`, `details`, `detected_at`, `detected_by`, `status`, `investigation_steps` (JSON), `consequence`, `resolved_at`, `resolved_by`, `resolution` |
+| Verdenkingen/STR | `wwft_suspicions` | `type`, `description`, `detected_at`, `detected_by`, `status`, `str_reported_at`, `str_reference`, `legal_basis` |
+| UBO-structuur | `wwft_ubo_structure` + `_nodes` + `_edges` | `determination_status`, `ubo_identified`, `gaps_json`, `complex_structure`, `legal_basis_json`, `last_assessed_at`, `assessed_by`; per node `identifiers_json`, `address_json`, `nationality`, `fin`, `date_of_birth`, `data_quality`, `legal_basis`; per edge `evidence_json`, `legal_basis` |
+| Audit trail | `wwft_audit_trail` | `dossier_id`, `timestamp`, `user_id`, `action`, `entity`, `entity_id`, `field`, `old_value_json`, `new_value_json`, `source`, `regime`, `workflow_version`, `calculation_version`, `ip_address`, `user_agent` |
+| Kantoorcompliance | `office_compliance_settings` | o.a. `require_second_review_for_high` |
+
+Sterke punten, expliciet:
+
+- **Aanmaak is transactioneel per entiteit** voor alle sub-entiteiten (delete + insert in één
+  transactie), dus geen halve dossiers bij een fout.
+- **CDD-falen op UBO is goed geregeld**: type `UBO_CANNOT_BE_ESTABLISHED` vereist
+  niet-lege `investigationSteps` en elke stap moet een `result` in SUCCESS/FAILED/PARTIAL
+  hebben (`api/wwft.php:1129-1143`). Dit sluit aan op **AMLR art. 63 lid 3** en op de BFT-eis
+  om de onderzochte stappen te bewaren.
+- **Goedkeuringsgate** (`wwftApprovalBlockers`, `api/wwft.php:1362-1393`) blokkeert
+  goedkeuren als niet alle 8 stappen `gereed` zijn, er een blokkerende maatregel openstaat, of
+  er een openstaande CDD-fout is. De gate zit ín dezelfde transactie als de mutatie, dus een
+  geweigerde goedkeuring laat geen halve write achter.
+- **Juridische basis wordt per dossier vastgelegd** (`regime`, `regime_effective_date`,
+  `applicable_ruleset_version`), met de grensdatum 10-07-2027. Daarmee kan worden aangetoond
+  welk regime ten tijde van de beslissing gold. Dit is een eis die de BFT-leidraad en de
+  richtsnoeren niet letterlijk voorschrijven, maar die de toetsbaarheid sterk verbetert.
+- **Herleidbare PEP-regelgeving**: een bevestigde PEP-match leidt automatisch tot een
+  blokkerende maatregel; een potentiële match of een adverse-media-melding leidt bewust
+  *niet* automatisch tot een verplichte maatregel en verhoogt het risico niet automatisch.
+- **Doelbinding**: de app bewaart geen STR-inhoud, alleen een meldingsmoment en een
+  referentie. Dat is terugkerend tot de geheimhoudingsplicht.
+
+## 5. Gap-analyse
+
+Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**.
+
+### 5.1 Wwft art. 33 lid 2 - de verplichte gegevens
+
+| Eis | Status | Bewijs in code |
+| --- | --- | --- |
+| Rechtsvorm en KvK-nummer cliënt | **voldoet** | `wwft_dossiers.legal_form`, `kvk_number` |
+| **Statutaire naam, handelsnaam, adres + huisnummer, postcode, plaats van vestiging, land van statutaire zetel** | **niet aantoonbaar** | Geen van deze velden op `wwft_dossiers`; het dossier verwijst alleen naar `client_id` |
+| **De wijze waarop de identiteit is geverifieerd** | **voldoet niet** | Geen enkel veld legt vast welk document is gebruikt, welke aard/nummer/ datum/plaats van uitgifte. Wwft art. 33 lid 2 sub a vraagt dit expliciet |
+| UBO: identiteit (geslachtsnaam + voornamen) | **voldoet** | `wwft_ubo_nodes` via UI-veld `name` (`assets/components/wwft-detail.ts:47-59`) |
+| UBO: **gegevens en documenten vergaard ter verificatie** | **voldoet niet** | UI verzamelt alleen naam, type, eigendoms %, control %, controletype. De kolommen `identifiers_json`, `address_json`, `nationality`, `fin`, `date_of_birth`, `data_quality` bestaan wél (`api/migrations/043_wwft_ubo_structure.sql:29-40`) maar hebben **geen** invulveld. `evidence_json` per edge evenmin |
+| **Raadpleging UBO-register (art. 10a) vastgelegd** | **voldoet niet** | Geen veld voor of de raadpleging plaatsvond, wanneer, en met welke uitkomst |
+| **Terugmeldplicht discrepantie (art. 10c)** | **voldoet niet** | Geen entiteit voor discrepanties of teruggemelde meldingen aan de KvK |
+| Trust/juridische constructie: doel, aard, toepasselijk recht | **gedeeltelijk** | `wwft_ubo_structure.legal_basis_json` bestaat; doel/aard van de constructie wordt niet apart vastgelegd |
+| **Cliënt geïnformeerd over Wwft-gegevensverzameling (art. 34a)** | **voldoet niet** | Geen vastlegging van die informatieplicht en de datum waarop die is vervuld |
+
+### 5.2 Vorm van de vastlegging: "opvraagbare wijze" en toegankelijk (art. 33)
+
+| Eis | Status | Bewijs |
+| --- | --- | --- |
+| Dossier reproduceerbaar op verzoek | **gedeeltelijk** | PDF/DOCX-export bestaat (`assets/wwft-export.ts`) maar mist: verdenkingen/STR (geen veld in `WwftExportData`, regel 7-18), de hele audit trail, handler en reviewer, `risk_reason`-toelichting, risicofactor-metadata (juridische basis, impact), UBO `data_quality`/FIN/geboortedatum/gaps, `legalBasis`/`requiredActions`/`requiresSeniorApproval`/`evidenceDocId` van maatregelen, en `consequence`/`resolution` van CDD-fouten |
+| Audit trail inzichtelijk voor de gebruiker | **voldoet niet** | `wwft_audit_trail` wordt nergens getoond; `fetchWwftAuditTrail()` is nergens geïmporteerd. `GET action=audit_trail` is alleen uit de integratietest bereikbaar |
+| Vervangen bewaart geen historie | **voldoet niet** | Alle vijf sub-entiteiten en de UBO-graaf worden bij elke save volledig verwijderd en opnieuw ingevoegd: `api/wwft.php:392, 430, 480, 572, 622, 681, 683` |
+| **Geschiedenis reconstrueerbaar** | **voldoet niet** | `old_value_json` wordt nergens gevuld behalve op het delete-pad (`api/wwft.php:1017`). De vijf sub-entiteiten loggen alleen een `{count}`; risicofactoren loggen **niets** in de WWFT-trail (geen `wwftAudit()` tussen regel 385-421). Stapnotities, `reference_detail`, `data`, `handler_id` en `reviewer_id` worden niet in de trail vastgelegd (veld lijst op `api/wwft.php:991`) |
+| **Ongewijzigdheid records (AMLR art. 77)** | **voldoet niet** | Zie vorige regel: delete-then-insert vernietigt de eerdere inhoud, en de trail bevat geen voor-waarde. Vanaf 2027-07-10 een directe botsing met de AMLR-eis dat bewaarde gegevens "niet worden bewerkt" mogen worden |
+| Vastlegging wie wat deed is betrouwbaar | **voldoet niet** | `assessed_by`, `completed_by` (maatregelen), `screened_by` en `detected_by` worden uit de **request** overgenomen en niet gevalideerd tegen `users`; de kolommen hebben geen foreign key (`api/wwft.php:409, 457, 492`) |
+
+### 5.3 Bewaren: vijf jaar
+
+| Eis | Status | Bewijs |
+| --- | --- | --- |
+| **Vijf jaar bewaartermijn voor CDD-gegevens** | **voldoet niet** | Er bestaat **geen** retentie- of bewaartermijnlogica voor enige `wwft_*`-tabel. Wel aanwezig: `CLEANUP_RETENTION = 90` dagen voor `audit_log`, `login_attempts`, `api_requests`, `ip_requests` (`api/auth.php:23`). `wwft_audit_trail` wordt juist *nooit* opgeschoond - dus precies omgekeerd aan de eis |
+| **Aanvangstermijn: einde relatie / transactie** | **voldoet niet** | Geen veld voor beëindiging van de zakelijke relatie, dus geen berekenbare bewaartermijn. `next_review_date` is een herzieningsdatum en géén retentie-anker |
+| **Aanvangstermijn: datum van weigering (AMLR art. 77)** | **voldoet niet** | Status `geweigerd` bestaat in de statusovergangen (`api/wwft.php:1330-1340`) maar de datum waarop geweigerd werd, wordt niet als retentie-anker vastgelegd |
+| **Geen ongecontroleerde verwijdering** | **voldoet niet** | `ON DELETE CASCADE` vanuit `wwft_dossiers.client_id` (`api/migrations/036_wwft.sql:23`) naar alle sub-tabellen. `DELETE /api/clients.php?id=N` (`api/clients.php:117-123`) vernietigt daarmee het volledige dossier en **schrijft helemaal geen auditregel**, en die route kent geen `requireAdmin()`. `DELETE /api/wwft.php?id=N` legt alleen `client_id` en `client_name` vast, zonder snapshot van de vernietigde inhoud. `DELETE /api/audit.php` (`api/audit.php:44-56`) wist de volledige `audit_log` zonder datumgrens |
+| AVG versus bewaarplicht | **gedeeltelijk** | Er is geen AVG-verwerkingsregistratie, geen bewaarwijzer en geen verwijderverzoek-afhandeling die de Wwft-bewaarplicht kan respecteren. `CLEANUP_RETENTION = 90` werkt de Wwft-bewaarplicht voor `audit_log` feitelijk tegen |
+
+### 5.4 Risicomanagement, actueel houden, governance
+
+| Eis | Status | Bewijs |
+| --- | --- | --- |
+| Risicomanagement: analyse, beleid, compliancefunctie, opleiding (hfd. 5 richtsnoeren) | **niet aantoonbaar** | Er is één office-instelling (`require_second_review_for_high`). Geen kantoorrisicoanalyse, geen compliancefunctie- of opleidingsregistratie, geen klokkenluidersregeling, geen VOG-status |
+| **Actueel houden (Wwft art. 3 lid 11)** | **gedeeltelijk** | Stap 8 ("Actueel houden") en `next_review_date` bestaan, maar er wordt geen datum vastgelegd waarop de cliëntgegevens voor het laatst zijn geactualiseerd, en de herzieningstermijn wordt niet afgeleid van het risico |
+| **Actualisatietermijn risicogebaseerd (AMLR art. 26 lid 2)** | **voldoet niet** | Geen 1-jaar/5-jaar-logica per risicoklasse; vanaf 2027 vereist |
+| **Voorafgaande goedkeuring hoger management bij hoog risico (Wwft art. 9)** | **voldoet niet** | `requires_senior_approval` wordt opgeslagen (`api/wwft.php:451`) en door het PEP-template op true gezet, maar wordt **nergens afgedwongen**: `wwftApprovalBlockers()` leest de kolom niet |
+| Tweede beoordeling bij hoog risico | **voldoet** | `wwftApprovalBlockers()` vereist een reviewer die verschilt van de handler, als het kantoor de instelling aan heeft (`api/wwft.php:1384-1390`) |
+| Stappen mogen niet leeg worden goedgekeurd | **voldoet niet** | `PUT steps` valideert alleen `status` en `reference_folder` (`api/wwft.php:891-895`); een stap kan `gereed` worden zonder notities, referentie of `data`. Voor een dossierinzage door het BFT is dat te dun |
+| Dossieraanmaak is transactioneel | **voldoet niet** | `api/wwft.php:358-375` schrijft het dossier en de 8 stappen zonder transactie; een fout laat een dossier zonder stappen achter |
+
+### 5.5 Verdenkingen en meldplicht
+
+| Eis | Status | Bewijs |
+| --- | --- | --- |
+| Meldmoment en referentie vastgelegd, **zonder** meldingsinhoud | **voldoet** | `wwft_suspicions` bevat `str_reported_at`, `str_reference`, `legal_basis`; geen inhoud, geen attachment, geen FIU-ontvangstbewijs. Dat is correct met oog op de geheimhoudingsplicht |
+| Verdenking herleidbaar tot het dossier | **voldoet niet** | Geen koppeling van een verdenking naar CDD-fout, screeningbevinding, maatregel of stap. Ook geen opvolging/dispositie |
+| Melding opgenomen in het dossierdocument | **voldoet niet** | Verdenkingen ontbreken volledig in `WwftExportData`, dus niet in PDF of DOCX |
+
+### 5.6 Juridische basis per dossier
+
+| Eis | Status | Bewijs |
+| --- | --- | --- |
+| Vastgelegd welk regime gold ten tijde van de beslissing | **voldoet** | `regime`, `regime_effective_date`, `applicable_ruleset_version` per dossier; server-side afgeleid op basis van de beoordelingsdatum (`api/wwft.php:1162-1173`) |
+| **Toepasselijke artikelen server-side afgeleid** | **gedeeltelijk** | `applicable_articles_json` en `regulatory_context_json` zijn client-echo; de server valideert ze niet tegen de ruleset (`api/wwft.php:781-782`) |
+| Regimewijziging herlabelt geen geschiedenis | **voldoet niet** | `wwftAudit()` overschrijft het regime met de **huidige** waarde van het dossier (`api/wwft.php:1084-1089`), waardoor herclassificatie naar AMLR alle eerdere regels alsnog als AMLR labelt |
+| `GET regulatory_context` consistent met opslag | **voldoet niet** | Herberekent `framework` uit `regulatory_context_json.assessmentDate` en kan een andere waarde teruggeven dan de `regime` uit dezelfde response (`api/wwft.php:302, 313-316`) |
+
+## 6. Conclusie
+
+**Onze manier van vastlegging voldoet op dit moment niet aan de Wwft, en zal per
+10 juli 2027 ook niet aan de AMLR voldoen.** Dat is geen verwijt aan het ontwerp - de
+dossierstructuur en het goedkeuringsgate zijn inhoudelijk sterk - maar de vastlegging
+is nog niet *toetsbaar*. Samengevat:
+
+1. **Vijf jaar bewaartermijn ontbreekt volledig**, en er staan actieve verwijderroutes
+   (klantverwijdering zonder audit, volledige `audit_log`-wissing, 90-dagenpurge) tegenover
+   in plaats van bescherming. Dat is de ernstigste bevinding, omdat een bewaarplicht die
+   door de gebruiker zelf kan worden omzeild feitelijk niet bestaat.
+2. **De voorgeschreven gegevens worden niet vastgelegd.** Vooral de *wijze van
+   verificatie* (art. 33 lid 2), de UBO-verificatiegegevens, de UBO-registerraadpleging en
+   de terugmeldplicht ontbreken. Het databaseschema heeft de UBO-velden wél, de UI niet.
+3. **Geschiedenis is niet reconstrueerbaar.** Alles wordt vervangen bij elke save, en de
+   trail legt alleen tellingen vast, nooit de voor-waarde. Dat maakt de dossierinzage door
+   het BFT (§8.5 richtsnoeren) en de ongewijzigdheidseis van AMLR art. 77 onhaalbaar.
+4. **Governance-elementen ontbreken of worden niet afgedwongen**: `requires_senior_approval`
+   staat in de database maar wordt niet gecontroleerd; er is geen kantoorrisicoanalyse,
+   compliancefunctie-, opleidings- of klokkenluidersregistratie.
+5. **Toegankelijkheid ontbreekt**: de audit trail is nergens zichtbaar en de export sluit
+   verdenkingen en de trail uit.
+
+Wat wél voldoet, is het moeten waarderen: het goedkeuringsgate, de vastlegging van
+CDD-onderzoeksstappen bij een niet-identificeerbare UBO, de doelbinding rond
+meldingsinhoud, de risicogebaseerde regelgeving rond PEP en de per-dossier vastlegging van
+het regime. Dat is een goede basis om op voort te bouwen.
+
+## 7. Voorgestelde herstelvolgorde
+
+Niet alles heeft evenveel prioriteit. Deze volgorde volgt uit risico voor de toetsbaarheid.
+
+**Fase 1 - bewaarplicht en vernieling (blokkerend)**
+1. Bewaartermijn van vijf jaar invoeren als expliciete, centrale retentiepolicy, met een
+   retentie-anker per dossier (datum einde relatie, en vanaf 2027 de datum van weigering).
+2. Klantverwijdering die een WWFT-dossier vernietigt laten blokkeren of archiveren in plaats
+   van verwijderen, of een verplichte bewaarplaatsing afdwingen.
+3. `DELETE /api/audit.php` begrenzen met een datumgrens, of afschaffen.
+4. `CLEANUP_RETENTION` niet op `audit_log` laten werken zolang de bewaarplicht geldt, of
+   expliciet scheiden wat wel en niet onder de Wwft valt.
+
+**Fase 2 - reconstrueerbaarheid (blokkerend voor toezicht)**
+5. `old_value_json` vullen: de schrijver moet de vorige waarden lezen voordat er wordt
+   overschreven.
+6. Vervang-semantiek veranderen naar soft-delete of versiebeheer, zodat de eerdere inhoud
+   bewaard blijft (ook een directe AMLR art. 77-eis).
+7. Volledige payloads loggen in plaats van `{count}`, en `risk_factors` alsnog aan
+   `wwftAudit()` koppelen.
+8. Stapnotities, `reference_detail`, `data`, `handler_id` en `reviewer_id` in de trail
+   opnemen.
+
+**Fase 3 - de verplichte gegevens (wettelijke minimumnorm)**
+9. Veld voor de **wijze van identiteitsverificatie** (aard, nummer, datum en plaats van
+   uitgifte van het gebruikte document).
+10. De al bestaande UBO-kolommen (`address_json`, `nationality`, `fin`, `date_of_birth`,
+    `data_quality`, `evidence_json`) krijgen invulvelden in de UI.
+11. Vastlegging UBO-registerraadpleging en terugmelding discrepantie (art. 10a/10c).
+12. Vastlegging cliëntinformatieplicht (art. 34a).
+13. Statutaire naam, handelsnaam en vestigingsgegevens compleet maken.
+
+**Fase 4 - governance en toegankelijkheid**
+14. `requires_senior_approval` afdwingen in `wwftApprovalBlockers()`.
+15. Minimumvelden afdwingen om een stap `gereed` te zetten.
+16. Audit trail en verdenkingen zichtbaar maken en in de export opnemen.
+17. Actueel-houden datum vastleggen, met risicogebaseerde herzieningstermijn (1/5 jaar).
+18. Kantoorrisicoanalyse, compliancefunctie, opleiding en klokkenluiders vastleggen.
+19. Dossieraanmaak transactioneel maken.
+
+**Fase 5 - 2027**
+20. AMLR-conforme retentie inclusief weigeringsdatum, ongewijzigdheid en actualisatietermijn.
+21. `applicable_articles_json` server-side afleiden in plaats van client-echo.
+
+## 8. Openstaande interpretatievragen
+
+Deze punten zijn bewust *niet* als bevinding opgenomen, omdat het antwoord afhangt van het
+beleid van het kantoor en niet uit de braken volgt:
+
+- Geldt de Wwft voor **al** het werk van dit kantoor? De Wwft bevat een vrijstelling voor
+  werkzaamheden die zien op het bepalen van de rechtspositie, de vertegenwoordiging en
+  verdediging in rechte, en het adviseren in/om een rechtsgeding (zie richtsnoeren 4.6).
+  Een "fiscaal juridisch kantoor" heeft beide soorten werk. De reikwijdte moet per
+  werkstroom worden vastgesteld; de WWFT-dossierplicht geldt dan voor het fiscale deel.
+- Wordt het cliëntdossier bijgehouden in een **CRM of urenregistratiesysteem**? De BFT en de
+  richtsnoeren laten toe dat de verplichte gegevens daar staan. Als dat het geval is, is een
+  deel van fase 3 in dit systeem niet nodig, maar dan moet wel vaststaan dat die gegevens er
+  daadwerkelijk staan.
+- Wat is de **beleidsmatige risico-inschatting van het kantoor** zelf? De beoordeling van
+  cliënten hangt daarvan af; de indeling `standaard`/`hoog` in dit systeem zou daarop
+  gebaseerd moeten zijn.
+- Zijn de functies compliancefunctionaris, dagelijks beleidsbepaler en auditfunctie belegd,
+  en is de VOG-status per medewerker vastgelegd? Zo niet, dan valt dat buiten deze
+  applicatie maar is het wel een randvoorwaarde voor de naleving.
+
+## 9. Herkomst van dit document
+
+Gebaseerd op bronnen uit §2, gecontroleerd op 29 september 2026, tegen commit `dd287e8`.
+De codeverwijzingen in §4 en §5 zijn met `file:line` vastgelegd zodat ze navolgbaar blijven.
+Bij een wijziging in de WWFT/AMLR-teksten of in de genoemde richtsnoeren moet dit document
+opnieuw worden getoetst; de AMLR-eisen in §3.3 gelden pas vanaf 10 juli 2027.
