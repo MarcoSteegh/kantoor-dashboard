@@ -1084,6 +1084,11 @@ function runTests(string $baseUrl): int {
         'measures' => [$pepMeasure],
     ]);
     $t->status($r, 'PEP-maatregel opslaan', 200);
+    if ($r['httpCode'] !== 200) {
+        // Zonder deze regel blijft de oorzaak onzichtbaar: alle volgende
+        // WWFT-asserties cascading-falen omdat de maatregel ontbreekt.
+        $t->ok('PEP-maatregel foutmelding', false, substr($r['raw'], 0, 300));
+    }
     $t->ok('PEP-maatregel opslaan ok', ($r['json']['ok'] ?? null) === true);
 
     // 3) Zolang de blokkerende PEP-maatregel openstaat: goedkeuring geweigerd
@@ -1186,6 +1191,9 @@ function runTests(string $baseUrl): int {
         'findings' => [$pepFinding],
     ]);
     $t->status($r, 'PEP screening finding opslaan', 200);
+    if ($r['httpCode'] !== 200) {
+        $t->ok('PEP finding foutmelding', false, substr($r['raw'], 0, 300));
+    }
     $t->ok('PEP finding opslaan ok', ($r['json']['ok'] ?? null) === true);
 
     $r = $admin->request('GET', '/api/wwft.php?action=mandatory_measures&dossier_id=' . $wwftId);

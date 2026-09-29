@@ -433,6 +433,11 @@ handleApiRequest(function($method, $query, $body) {
                     INSERT INTO wwft_mandatory_measures (dossier_id, measure_id, type, legal_basis, label, description, blocks_completion, prohibits_relationship, requires_senior_approval, applies_to_profiles, required_actions, completed, status, completed_at, completed_by, evidence_doc_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
+                // Booleanvelden expliciet naar 0/1 casten: PDO stuurt een PHP-false
+                // anders als lege string, en MySQL 8 (STRICT_TRANS_TABLES, de
+                // standaard) weigert '' in een NOT NULL tinyint-kolom met
+                // "Incorrect integer value". MariaDB op XAMPP accepteert dat
+                // stilzwijgend, waardoor dit alleen in CI misging.
                 foreach ($body['measures'] as $measure) {
                     $stmt->execute([
                         $dossierId,
@@ -441,14 +446,14 @@ handleApiRequest(function($method, $query, $body) {
                         $measure['legalBasis'] ?? '',
                         $measure['label'] ?? '',
                         $measure['description'] ?? '',
-                        $measure['blocksCompletion'] ?? false,
-                        $measure['prohibitsRelationship'] ?? false,
-                        $measure['requiresSeniorApproval'] ?? false,
+                        !empty($measure['blocksCompletion']) ? 1 : 0,
+                        !empty($measure['prohibitsRelationship']) ? 1 : 0,
+                        !empty($measure['requiresSeniorApproval']) ? 1 : 0,
                         json_encode($measure['appliesToProfiles'] ?? []),
                         json_encode($measure['requiredActions'] ?? []),
-                        $measure['completed'] ?? false,
+                        !empty($measure['completed']) ? 1 : 0,
                         $measure['status'] ?? 'PENDING',
-                        $measure['completedAt'] ?? null,
+                        wwftNormalizeDateTime($measure['completedAt'] ?? null),
                         $measure['completedBy'] ?? null,
                         $measure['evidenceDocId'] ?? null,
                     ]);
@@ -483,13 +488,13 @@ handleApiRequest(function($method, $query, $body) {
                         $dossierId,
                         $finding['findingId'] ?? null,
                         $finding['type'] ?? '',
-                        $finding['screenedAt'] ?? null,
+                        wwftNormalizeDateTime($finding['screenedAt'] ?? null),
                         $finding['screenedBy'] ?? '',
                         $finding['status'] ?? '',
                         $finding['details'] ?? '',
                         $finding['source'] ?? '',
                         $finding['referenceId'] ?? null,
-                        $finding['reviewedAt'] ?? null,
+                        wwftNormalizeDateTime($finding['reviewedAt'] ?? null),
                         $finding['reviewedBy'] ?? null,
                         $finding['resolution'] ?? null,
                         json_encode($finding['linkedMandatoryMeasures'] ?? []),
@@ -575,10 +580,7 @@ handleApiRequest(function($method, $query, $body) {
                     // een feitelijk gegeven: als de client hem niet meestuurt is
                     // dat het registratiemoment. detected_by valt terug op de
                     // ingelogde gebruiker, zodat de herkomst altijd vaststaat.
-                    $detectedAt = trim((string)($failure['detectedAt'] ?? ''));
-                    if ($detectedAt === '') {
-                        $detectedAt = date('Y-m-d H:i:s');
-                    }
+                    $detectedAt = wwftNormalizeDateTime($failure['detectedAt'] ?? null) ?? date('Y-m-d H:i:s');
                     $detectedBy = (int)($failure['detectedBy'] ?? 0);
                     if ($detectedBy <= 0) {
                         $detectedBy = (int)$user['id'];
@@ -593,7 +595,7 @@ handleApiRequest(function($method, $query, $body) {
                         $failure['status'] ?? 'OPEN',
                         json_encode($failure['investigationSteps'] ?? []),
                         $failure['consequence'] ?? 'REQUEST_ADDITIONAL_INFO',
-                        $failure['resolvedAt'] ?? null,
+                        wwftNormalizeDateTime($failure['resolvedAt'] ?? null),
                         $failure['resolvedBy'] ?? null,
                         $failure['resolution'] ?? null,
                     ]);
@@ -626,10 +628,7 @@ handleApiRequest(function($method, $query, $body) {
                 foreach ($body['suspicions'] as $suspicion) {
                     // Zelfde afdaling als bij CDD-failures: NOT NULL-kolommen
                     // mogen niet op null terechtkomen.
-                    $detectedAt = trim((string)($suspicion['detectedAt'] ?? ''));
-                    if ($detectedAt === '') {
-                        $detectedAt = date('Y-m-d H:i:s');
-                    }
+                    $detectedAt = wwftNormalizeDateTime($suspicion['detectedAt'] ?? null) ?? date('Y-m-d H:i:s');
                     $detectedBy = (int)($suspicion['detectedBy'] ?? 0);
                     if ($detectedBy <= 0) {
                         $detectedBy = (int)$user['id'];
@@ -642,7 +641,7 @@ handleApiRequest(function($method, $query, $body) {
                         $detectedAt,
                         $detectedBy,
                         $suspicion['status'] ?? 'REPORTED',
-                        $suspicion['strReportedAt'] ?? null,
+                        wwftNormalizeDateTime($suspicion['strReportedAt'] ?? null),
                         $suspicion['strReference'] ?? null,
                         $suspicion['legalBasis'] ?? 'AMLR Art. 69',
                     ]);
@@ -1236,6 +1235,42 @@ function wwftNormalizeMeasure(array $row): array
  * sanctiematch of een adverse-media-melding is op zichzelf geen grond voor een
  * verplichte maatregel en verhoogt het risico niet automatisch.
  */
+
+/**
+ * Normaliseer een client-datetime naar MySQL-formaat 'Y-m-d H:i:s'.
+ *
+ * De frontend stuurt ISO-8601 inclusief tijdzone (bv. 2026-09-29T15:11:01+02:00),
+ * wat MySQL 8 in STRICT_TRANS_TABLES weigert met "Incorrect datetime value".
+ * MariaDB accepteert dezelfde string stilzwijgend, dus dit liep alleen in CI
+ * mis. PHP's DateTime interpreteert de offset en zet om naar UTC, zodat de
+ * opgeslagen waarde eenduidig is ongeacht de tijdzone van de client.
+ */
+function wwftNormalizeDateTime(mixed $value): ?string
+{
+    if ($value === null || $value === '' || is_bool($value) || is_array($value)) return null;
+    // Al DateTimeImmutable kent setTimezone(); DateTimeInterface niet.
+    if ($value instanceof DateTime) {
+        return DateTimeImmutable::createFromFormat('U', (string)$value->getTimestamp())
+            ->setTimezone(new DateTimeZone('UTC'))
+            ->format('Y-m-d H:i:s');
+    }
+    if ($value instanceof DateTimeImmutable) {
+        return $value->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+    if (!is_string($value)) return null;
+
+    $value = trim($value);
+    // Alvast gangbare MySQL-notatie ongemoeid laten.
+    if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value)) return $value;
+
+    try {
+        $dt = new DateTimeImmutable($value);
+    } catch (Exception) {
+        return null;
+    }
+    return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+}
+
 function wwftDerivedMeasures(array $finding): array
 {
     $type = (string)($finding['type'] ?? '');
