@@ -105,7 +105,12 @@ th { font-weight: 600; }
         <tr>
           <td><?= $r['version'] ?></td>
           <td><?= htmlspecialchars($r['name']) ?></td>
-          <td><?= $r['ok'] ? '<span class="badge-ok">✓ gelukt</span>' : '<span class="badge-fail">✗ ' . htmlspecialchars($r['error']) . '</span>' ?></td>
+          <td><?= $r['ok']
+                ? '<span class="badge-ok">✓ gelukt</span>'
+                    . (!empty($r['skipped'])
+                        ? ' <span class="badge-ok">' . (int) $r['skipped'] . ' al aanwezig</span>'
+                        : '')
+                : '<span class="badge-fail">✗ ' . htmlspecialchars((string) $r['error']) . '</span>' ?></td>
         </tr>
       <?php endforeach; ?>
     </table>

@@ -35,6 +35,15 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `assets/components/planning-overview.ts` | Lit component — planningoverzicht per type/status |
 | `assets/components/audit-log.ts` | Lit component — auditlogboek raadplegen |
 | `assets/components/select-options.ts` | Lit component — dynamische select-options |
+| `assets/wwft-domain.ts` | Domeintypen WWFT/AMLR (RiskProfile, MandatoryMeasure, ScreeningFinding, CDDFailure, Suspicion, RegulatoryContext, UBO) |
+| `assets/wwft-workflow-engine.ts` | WorkflowEngine (state machine), RiskAssessmentEngine (geen auto-HIGH voor PEP/adverse), ReviewEngine, `validateCddFailure` (Art. 21/57) |
+| `assets/wwft-ruleset-engine.ts` | RulesetEngine: toepasselijk wettelijk regime per datum (WWFT nu, AMLR vanaf 10-07-2027) + PENDING_LEGAL_REVIEW |
+| `assets/wwft-registries.ts` | Risicofactor-, maatregel-, screening-, CDD-failure-, verdenkings- en sanctieregistry (één bron van waarheid) |
+| `assets/wwft-ubo-engine.ts` | UboGraphEngine: eigendom en controle apart beoordeeld (Art. 51-60) |
+| `assets/wwft.ts` | WWFT/AMLR-module: dossiers, registry-backed risicofactoren, `suggestRiskClass` via RiskAssessmentEngine, `regulatoryContextFor` (RulesetEngine), API-wrappers incl. subentiteiten |
+| `assets/wwft-export.ts` | PDF (pdf-lib) en DOCX (docx) export van een WWFT-dossier; bundelt de dossierdata tot één document |
+| `assets/components/wwft-overview.ts` | Lit component — WWFT-dossiersoverzicht met klantfilter (Ondernemingen/Personen) |
+| `assets/components/wwft-detail.ts` | Lit component — WWFT-dossierdetail: 8 TIKL-stappen, behandelaar/tweede beoordelaar, risicovoorstel met override, regime-indicatie, PDF/DOCX-export |
 | `assets/dashboard.ts` | Plain HTML renderer voor dashboard-overzicht |
 | `assets/credentials.ts` | Toegang tab: CRUD inloggegevens, categoriefilter, gegroepeerde weergave |
 | `assets/mappenstructuur.ts` | Mappenstructuur tab: File System Access API, live preview, IB-dossier uitsluiten checkbox |
@@ -69,7 +78,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/log.php` | Foutenlogging (`logAppError()` → `app_log`) met trusted proxy support |
 | `api/audit.php` | Auditlogboek raadplegen/wissen |
 | `api/reassign.php` | Bulk herkoppelen dossiers + planning (admin-only, met validatie) |
-| `api/migrate.php` | Database migratie-engine |
+| `api/migrate.php` | Database migratie-engine; voert statements één voor één uit en tolereert uitsluitend DDL-fouten die "kolom/tabel bestaat al" betekenen (1050, 1060, 1061, 1091, 1826) |
 | `api/setpassword.php` | CLI: wachtwoord resetten |
 | `api/import.php` | CLI-only: import uit JSON (migratie-hulp) |
 | `api/update.php` | Web-updater met CSRF, backup via temp `.cnf` bestand |
@@ -85,10 +94,14 @@ Gebouwd voor Windows Server + IIS + PHP.
 | `api/folder-templates.php` | Serveert mappenstructuur templates (Zakelijk/Particulier) |
 | `api/check-client-number.php` | Controleert of een klantnummer al bestaat |
 | `api/templates.php` | CRUD sjablonen: upload, lijst, download (direct), bewerken (PUT), verwijderen |
+| `api/wwft.php` | WWFT/AMLR-dossiers: CRUD + 8 stappen, dossierteam (behandelaar/tweede beoordelaar), risicofactoren, verplichte maatregelen, screening-bevindingen, CDD-faalfouten, verdenkingen, UBO-structuur, regulatory context; PUT met state machine en blokkerende-maatregelen-check; uitgebreide wwft-audittrail |
 
 ### Database (MySQL/MariaDB)
-17 tabellen: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_templates`, `app_log`, `usage_log`, `request_log`  
-Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`
+33 tabellen, waaronder: `users`, `tasks`, `login_attempts`, `audit_log`, `clients`, `client_contacts`, `planning_items`, `api_requests`, `call_log`, `sync_log`, `credentials`, `templates`, `active_sessions`, `task_templates`, `app_log`, `usage_log`, `request_log`, `ip_requests`, `alert_state`, `deadline_email_state`, `db_version`  
+WWFT/AMLR-tabellen (migraties 036–046, 12 stuks): `wwft_dossiers` (+ regimekolommen uit 045, + `handler_id`/`reviewer_id` uit 046), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions`, `wwft_ubo_structure` + `wwft_ubo_nodes` + `wwft_ubo_edges`, `wwft_audit_trail`, `office_compliance_settings`  
+Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`
+
+Een verse installatie staat op `db_version = 46`: `schema.sql` zet versie 1, daarna draait de runner de resterende 44 migraties. Er zijn 45 migratiebestanden (001–046; 018 is nooit gebruikt).
 
 ### Overige
 | Bestand | Functie |
@@ -96,13 +109,14 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 | `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `scripts/migrate.php` | CLI-migratierunner: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes (pipeline + lokaal) |
-| `scripts/api-integration.php` | HTTP-integratietests (104 checks) tegen echte MySQL |
+| `scripts/api-integration.php` | HTTP-integratietests (375 checks) tegen echte MySQL, incl. WWFT users/team/projectie |
 | `scripts/api-integration-setup.php` | Idempotente test-DB-opbouw voor CI en lokaal |
 | `.github/workflows/test.yml` | CI: frontend (lint/typecheck/contract/unit/build), PHPStan, backup-scripts, API-integratietests |
 | `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 514 Vitest unit tests + 63 Playwright E2E tests |
+| `tests/` | 664 Vitest unit tests + 63 Playwright E2E tests |
+| `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
 
@@ -187,10 +201,14 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 397 Vitest tests (26 bestanden)
-- 228 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts)
-- 59 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export)
-- TypeScript strict mode — 0 fouten
+- 664 Vitest tests (40 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts`
+- 375 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. users/team/projectie)
+- 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
+- 63 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export)
+- TypeScript strict mode — 0 fouten; PHPStan level 5 — 0 fouten
+- Frontend-dekkingsdrempel 75% per metric in CI; actueel 84.1 stmts / 71.4 branches / 86.5 funcs / 85.8 lines
+- `npm run validate:api` vergelijkt `openapi.yaml` met de PHP-endpoints per pad/methode/action (method-scoped, geen globale `in_array`-scan); 5 mutatietests bewaken de validator zelf
+- `npm audit`: 0 kwetsbaarheden; `composer audit` draait in CI
 
 ### Monitoring & Deploy
 - Status-scherm (`api/health.php` + Status-knop in de header, alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies, request-timing + drempel-alerting (`api/health-alerts.php`); push-alerting via `api/alert-cron.php` (webhook + e-mail, alleen statusveranderingen)
@@ -205,27 +223,45 @@ Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (pers
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-1.13.0 — Augustus 2026
+1.14.0 — September 2026
 
 ## Eerdere fases
 
-### 1.13.0 - API-contractvalidatie, event-delegation-refactor en mobiele planning
-- **API-contract volledig afgedwongen** (`scripts/validate_api_contract.py`, via `npm run validate:api` + CI): `openapi.yaml` is uitgebreid van 8 naar **25 endpoints / 34 schemas** — alle PHP-endpoints (24 bestanden met `handleApiRequest` + `api/sse.php`) worden bidirectioneel gecontroleerd: elk geïmplementeerd pad+methode moet gedocumenteerd zijn én elk gedocumenteerd pad+methode moet daadwerkelijk bestaan (methode-detectie via `$method ===/!==`-guards met GET-fallthrough). Nieuwe schemas o.a. AppConfig, AuditEntry, BackupResult, CallLogEntry, Credential, HealthReport, ParseDocumentResult, SyncResult, TaskTemplate, DocumentTemplate, UsageReport.
-- **Event-delegation-refactor**: het gigantische `assets/app.ts`-switch-blok is vervangen door een gecentraliseerde delegator (`assets/delegator.ts` met registry + `initDelegator()`), een aparte navigatiemodule (`assets/navigation.ts` voor tabs/hash/refreshViews) en een actie-registry (`assets/actions.ts` met 50+ handlers via `data-action` + window-bridge). Geen import-cycles; `refreshViews`/`refreshAll` blijven bestaan (mocks en dynamische imports in kanban/task-modal/sse/users-admin blijven werken). Nieuwe tests: `tests/delegator.test.ts` (12), `tests/actions.test.ts` (20, incl. data-on-contract met `login-form`-whitelist en smoke-test over alle handlers), `tests/navigation.test.ts` (11).
-- **Mobiele leesweergave Planning**: jaar-overzicht-grid heeft op smalle schermen (`max-width: 640px`) een leesbare kaartweergave met maandlabels (via `data-month` op de jaar-grid-cellen) en full-width klantcel, zodat de planning op telefoon bruikbaar is zonder horizontaal scrollen.
-- **Document bewerken zonder herupload** (`api/templates.php` PUT): naam en/of categorie wijzigen via een bewerkmodal (edit-knop op elke kaart, `assets/templates.ts` `openEditModal`/`saveTemplateEdit`), met dezelfde validatie als upload (naam ≤200, categorie ≤50, geen duplicaatnaam) en audit-regel `template_update`; gedocumenteerd in `openapi.yaml` en met integratietests (hernoemen, zoeken op nieuwe naam, duplicaat geweigerd, lege naam geweigerd, onbekend id geweigerd).
-- **Confirm-consistentie**: native `confirm()` vervangen door de eigen `askConfirm()` uit `assets/confirm.ts` in zowel `templates.ts` (verwijderen) als `credentials.ts` (verwijderen).
-- **Klant-gecentreerd overzicht**: het klantdetail (`KcClientDetail`) toont naast de planningitems ook de taken (dossiers) van die klant — koppeling op klantnaam via `normalizeClientName` (hoofdletters/tekens ongevoelig), gesorteerd op deadline (zonder datum laatst), met teller en lege-melding; de knop "Naar Taken" sluit de modal, schakelt naar de Taken-module en vult de zoekbalk met de klantnaam (`actions.ts` `open-client-tasks`).
-- **Automatische deploy via self-hosted runner**: `deploy.yml` deployt automatisch bij merges naar `main` (én handmatig); de deploy-job draait op een self-hosted runner met label `kantoor-lan` op de productieserver (gate wacht op groene CI → build → archief in `DEPLOY_PATH` + `migrate.php --backup`). Fix: `dist/` wordt nu in de webroot-root gebundeld i.p.v. los meegeleverd.
-- **Taakopmerkingen verwijderd**: de Opmerkingen-thread in de taakmodal, `api/task-comments.php`, het `TaskComment`-schema en de `task_comments`-tabel zijn verwijderd (tabel wordt op bestaande installaties via migratie 033 opgeruimd; de verborgen "Sjabloon"-knop en `_saveAsTemplate` zijn eveneens uit de taakmodal gehaald).
-- **Tests**: nieuw `tests/templates.test.ts` (34 tests: laden/filter/empty-states, edit-modal, PUT-flow incl. foutpaden, upload, preview, download, pin, delete, netwerkfouten) → **514 Vitest-tests / 32 bestanden**; dekking 93.22/77.99/94.71/95.92 (≥75%).
-- Versie 1.13.0; README/HISTORIE/PLAN bijgewerkt.
+### 1.14.1 - WWFT-dossierteam, export, canonicalisatie & bugfixes
+- **Dossierteam**: `wwft_dossiers.handler_id` / `reviewer_id` (migratie 046) met selectvelden in stap 1. Server: `handler_id` verplicht, beoordelaar mag nooit gelijk zijn aan de behandelaar, `POST create` zet de aanmelder automatisch als behandelaar. `GET action=users` levert de select-opties. Frontend toont bij een laadfout een zichtbare melding en disabled velden i.p.v. stil te falen.
+- **PDF/DOCX-export** (`assets/wwft-export.ts`, migratie 046 voegt `office_compliance_settings`): dossierdata wordt per onderdeel opgehaald, gebundeld en als document gedownload met de dossiernaam in de bestandsnaam.
+- **Bugfix behandelerselectie**: `GET action=users` selecteerde `active`, een kolom die niet in `users` bestaat. Nu `SELECT id, name FROM users ORDER BY name`; 13 nieuwe integratiechecks dekken de users-actie, behandelbewaking, teamprojectie en dataminimalisatie.
+- **Canonisatie van de WWFT-engines** (zie `CANONICAL_ARCHITECTURE.md`): `AuditTrailService` verwijderd, dubbele `calculateNextReviewDate()` in `RiskAssessmentEngine` verwijderd, `RiskAssessmentEngine.assess()` gebruikt nu de parameter `mandatoryMeasureTriggers`.
+- **API-contractvalidator**: method-scoped scan in plaats van één globale `in_array`. Leest comments/strings en brace-diepte, onderscheidt body- en query-actions en accepteert `oneOf`/`allOf`/`anyOf` en lokale `$ref`. `openapi.yaml` aangevuld met `PlanningBatchRequest`/`PlanningBatchResult`, planning-batch POST-acties en het WWFT GET `office_compliance`-enum.
+- **Migratierunner**: statements worden één voor één uitgevoerd; alleen DDL-fouten 1050/1060/1061/1091/1826 ("bestaat al") worden overgeslagen, zodat één al aanwezige kolom de rest van dezelfde migratie niet meer overslaat.
+- **UI**: expliciete scoped veldhoogte van 40px in het algemene gegevensformulier, compactere risicogroepen, afzonderlijke checkbox-markering met focusstyling en niet-uppercase koppen.
+- **Versiebron gerepareerd**: `api/version.php` stond nog op `1.13.0`, terwijl de release-commit `1.14.0` de versiebron nooit had bijgewerkt — het Over-scherm toonde dus een verouderde versie. `api/version.php`, `package.json` en `package-lock.json` staan nu alle drie op `1.14.1`.
+- **Restwerk canonicalisatie afgerond**: de dubbele `AMLR_ART_69` (twee byte-voor-byte identieke blokken in het AMLR-ruleset) is verwijderd en de uniciteit van `getApplicableArticles` ligt nu vast in een test. De ongebruikte `MandatoryMeasureFactory` (153 regels, in zichzelf als deprecated gemarkeerd; alle zeven maatregeltypes zijn al gedekt door `MandatoryMeasureRegistry`) is geschrapt en de PHP-comment die ernaar verwees wijst nu naar de registry.
+- **Dependency-veiligheid**: `npm audit` stond op 4 moderate kwetsbaarheden (een path-traversal in `vitest` en een DoS in `undici`). Opgelost met `npm audit fix` plus een vitest-patchupgrade naar 4.1.11 binnen de bestaande `^4.1.9`-range; nu 0 kwetsbaarheden.
+- **Gates die stilletjes faalden gerepareerd** (alle drie zouden de release tegenhouden):
+  - De productiebuild (`npm run build`) brak op een ongebalanceerde accolade in `assets/style.css` (`lightningcss: Invalid empty selector`).
+  - PHPStan level 5 meldde 7 fouten in `api/wwft.php`: een redundante `&& ... !== null` na een `isset()` op vier plaatsen, en een `@param` voor een `$counts`-parameter die de functie niet heeft.
+  - De CI-drempel voor branch-dekking stond op 69.73% tegen een vereiste 70%. Opgelost met 14 nieuwe tests (regimeartikel-selectie incl. uniciteit, en de PDF/DOCX-generatie voor verouderde dossiers, onbekende statussen en edges zonder naam); nu 71.4% zonder de drempel te verlagen.
+- Totaal **664 Vitest-tests / 40 bestanden** en **375 integratiechecks**; `lint`, `typecheck`, `test`, `test:coverage`, `build`, `validate:api`, PHPStan, `php -l` en de 8 PHP-unit-testscripts groen.
+- Openstaand: browseracceptatie van de formulier- en checkboxstyling (incl. de gewenste niet-dikke koppen) en Playwright-dekking van de WWFT-flow.
 
-### 1.14.0 - WWFT/AMLR-module, Simplicate-prefill en klantfilter
+### 1.14.0 - WWFT/AMLR-module, Simplicate-prefill, klantfilter & juridisch gecorrigeerde workflow
 - **WWFT/AMLR-module** (`assets/wwft.ts` + `api/wwft.php` + migratie 036): een dossier per bestaande klant met de 8 verplichte TIKL-stappen (identiteit, VO, herkomst, bestemmingswijze, CONTROL, risicoklasse, monitoring, review-intervallen). Risicoklasse-voorstel met override + reden; per stap één verwijzing naar Permanent dossier (`P12 - WWFT/T1..T8`). Navigatie via `assets/navigation.ts` + `assets/actions.ts` (`open-wwft`).
 - **Simplicate KVK + rechtsvorm prefill via bestaande Sync**: de "Sync met Simplicate"-knop in Instellingen vult nu ook `clients.kvk_number` (uit `coc_code`) en verbetert `legal_form` via Simplicate-velden "Rechtsvorm1"/"Rechtsvorm" (label→korte code: BV/VOF/CV/Stichting/Coöperatie/...). WWFT-selectie leest eerst lokaal (geen live call); live fallback alleen bij leeg KVK en schrijft resultaat terug als cache. Migratie 037 voegt `kvk_number` terug toe aan `clients` (was in 005 verwijderd).
 - **Klanttype-filter in WWFT-dropdown**: naast "Kies klant..." een filter (Alles / Ondernemingen / Personen) op `clients.type` (person/organization). Selectie reset bij filterwijziging. Nieuwe component-test `tests/wwft-overview.test.ts`.
-- **Testfixes & TypeScript-schoonmaak**: `client-detail`, `export`, `planning` tests bijgewerkt (`house_number` string, `Contact.role` verplicht, `URL.revokeObjectURL` mock via `defineProperty`). Totaal **607 Vitest-tests / 38 bestanden**; `lint`, `typecheck`, `validate:api`, `php -l` allemaal groen.
+- **Juridisch gecorrigeerde workflow**: volledige herstructurering naar feiten → risicofactoren → risicobeoordeling → CDD-maatregelen, met afzonderlijke PEP-maatregelen (Art. 42), sancties-compliance, CDD-failure (Art. 21), STR (Art. 69), adverse media (INTERNAL_POLICY), UBO-graafmodel (Art. 51-60). Gescheiden concepten: `RiskProfile ≠ MandatoryMeasure ≠ ScreeningFinding ≠ CDDFailure ≠ Suspicion`.
+- **RegulatoryContext engine**: `RegulatoryContext` leidend voor toepasselijke regels; AMLR-regels pas na 10-07-2027. `RegulatoryContext` per dossier met `applicableArticles`. `PENDING_LEGAL_REVIEW` status voor onzekere regels.
+- **UBO-graafmodel**: nodes/edges met ownership & control apart, `UboDeterminationStatus` (NOT_INVESTIGATED → CANNOT_BE_ESTABLISHED → SENIOR_OFFICIAL_DESIGNATED). Geen `ownershipPct >= 25` only.
+- **Review engine**: Art. 26 lid 5-6, `ReviewPolicy` met `maxIntervalMonths` (wettelijk maximum), `eventDrivenTriggers`, `nextReviewDate`.
+- **Audit-punten afgerond** (post-implementatie-review):
+  - **State machine in de API**: `api/wwft.php` dwingt statusovergangen af (`wwftValidateStatusTransition`; `geweigerd` is terminal, `verlopen` → kan naar `herbeoordeling`). `goedgekeurd` vereist alle 8 stappen gereed **én** alle `blocks_completion`-verplichte maatregelen (status COMPLETED/WAIVED/NOT_APPLICABLE) afgerond.
+  - **Audittrail in alle mutaties**: `wwftAudit()` schrijft naar `wwft_audit_trail` (regime, source USER/REGULATORY, workflow_version, IP/user-agent) bij create, update (incl. oude status), delete en alle subentiteit-actions (`mandatory_measures`, `screening_findings`, `cdd_failures`, `suspicions`, `ubo_structure`, `regulatory_context`).
+  - **Nieuwe POST-actions** in `api/wwft.php` + frontend-wrappers in `assets/wwft.ts` en `openapi.yaml`; `regulatory_context` valideert framework op WWFT/AMLR.
+  - **Juridische correctie PEP/adverse**: PEP verhoogt het risicoprofiel NIET automatisch (Art. 42 = verplichte maatregel `PEP_ENHANCED_CDD`); adverse media = `INTERNAL_POLICY` zonder AMLR-grondslag. `RiskAssessmentEngine.HIGH_RISK_FACTORS` is gecorrigeerd; `suggestRiskClass(['pep'])` → `standaard`.
+  - **Negatieve juridische invarianten-tests**: nieuw `tests/wwft-engines.test.ts` (13 tests): geen auto-HIGH voor PEP/adverse, Art. 21-consequentie ≠ automatische STR, AMLR pas vanaf 10-07-2027 (`getApplicableFramework`), PENDING_LEGAL_REVIEW, staatmachine-terminaliteit, `validateCddFailure` (UBO_CANNOT_BE_ESTABLISHED vereist `investigationSteps`, Art. 57), UBO ≥25% of controle. Bestaande `wwft.test.ts`/`wwft-detail.test.ts`-asserties bijgesteld naar de gecorrigeerde semantiek.
+- **PEP-keten end-to-end gedekt** (vervolg op de review): nieuw WWFT-segment in `scripts/api-integration.php` (27 asserts) bewijst dat PEP + een legitiem standaard-profiel het dossier NIET laat goedkeuren zolang de verplichte Art. 42-maatregel openstaat — eerst alle 8 stappen gereed, daarna blokkade door de openstaande blokkerende maatregel (status blijft `nieuw`, transactie teruggedraaid), en pas na het afronden van de maatregel (`COMPLETED`) gaat het dossier naar `goedgekeurd`. De wwft-audittrail wordt daarbij gecontroleerd (create + update-records incl. `from_status`). Als tegenhanger op engines-niveau is `tests/wwft-engines.test.ts` uitgebreid: `getApplicableMeasures('STANDARD')` omvat `PEP_ENHANCED_CDD` met `blocksCompletion`, `requiresSeniorApproval` en de acties SENIOR_APPROVAL/herkomst/bestemmingswijze/monitoring.
+- **Testfixes & TypeScript-schoonmaak**: `client-detail`, `export`, `planning` tests bijgewerkt (`house_number` string, `Contact.role` verplicht, `URL.revokeObjectURL` mock via `defineProperty`). Totaal **636 Vitest-tests / 39 bestanden**; `lint`, `typecheck`, `validate:api`, `php -l` allemaal groen.
+- **Database migraties**: 038-045 (risk_factors, mandatory_measures, screening_findings, cdd_failures, suspicions, ubo_structure, audit_trail, regulatory_context).
 - Versie 1.14.0; HISTORIE bijgewerkt.
 
 ### 1.13.0 - API-contractvalidatie, event-delegation-refactor en mobiele planning

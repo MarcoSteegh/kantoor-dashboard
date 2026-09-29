@@ -1,6 +1,6 @@
 {
   "name": "kantoor-dashboard",
-  "version": "1.0.0",
+  "version": "1.14.1",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -38,7 +38,7 @@
     "@playwright/test": "^1.62.1",
     "@types/jszip": "^3.4.0",
     "@types/qrcode": "^1.5.6",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.11",
     "eslint": "^10.6.0",
     "globals": "^17.7.0",
     "jsdom": "^29.1.1",
@@ -46,11 +46,13 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.68.0",
     "vite": "^8.1.3",
-    "vitest": "^4.1.9"
+    "vitest": "^4.1.11"
   },
   "dependencies": {
+    "docx": "^9.7.2",
     "jszip": "^3.10.1",
     "lit": "^3.3.3",
+    "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4"
   }
 }

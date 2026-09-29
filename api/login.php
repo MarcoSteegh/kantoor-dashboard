@@ -135,7 +135,10 @@ handleApiRequest(function($method, $query, $body) {
             if ($remaining > 0) {
                 $errorMsg .= " Nog $remaining poging" . ($remaining === 1 ? '' : 'en') . ".";
             }
-            return error($errorMsg);
+            // 401: de authenticatie is mislukt. De API gaf hiervoor HTTP 200,
+            // waardoor clients die op de statuscode letten een mislukte login als
+            // succes zagen.
+            return error($errorMsg, 401);
         }
 
         // Wachtwoord klopt: beheerder doorloopt de MFA-stap.

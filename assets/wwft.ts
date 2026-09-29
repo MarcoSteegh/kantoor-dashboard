@@ -1,5 +1,9 @@
 import { apiRequest } from './api.ts';
 import { API_BASE } from './config.ts';
+import { RiskFactorRegistry } from './wwft-registries.js';
+import { riskAssessmentEngine } from './wwft-workflow-engine.js';
+import { rulesetEngine } from './wwft-ruleset-engine.js';
+import { DossierTeam } from './wwft-domain.js';
 
 export type WwftDossierStatus =
   | 'nieuw'
@@ -40,14 +44,180 @@ export interface WwftDossier {
   conclusion?: string | null;
   decision?: string | null;
   next_review_date?: string | null;
+  regime?: 'WWFT' | 'AMLR';
+  regime_effective_date?: string | null;
+  applicable_ruleset_version?: string | null;
   created_at: string;
   updated_at: string;
+  handler_id?: number | null;
+  reviewer_id?: number | null;
   steps_total?: number;
   steps_done?: number;
 }
 
 export interface WwftDossierDetail extends WwftDossier {
   steps: WwftStep[];
+  workflow?: WwftWorkflowSnapshot;
+  screening_findings?: WwftScreeningFinding[];
+  cdd_failures?: WwftCddFailure[];
+  suspicions?: WwftSuspicion[];
+  ubo_structure?: WwftStoredUboStructure;
+  regulatory_context?: WwftStoredRegulatoryContext;
+  team?: DossierTeam;
+}
+
+export interface WwftScreeningFinding {
+  findingId?: string;
+  type: string;
+  status?: string;
+  details: string;
+  source?: string;
+  screenedAt?: string;
+  reviewedAt?: string;
+  reviewedBy?: number;
+  resolution?: string;
+  linkedMandatoryMeasures?: string[];
+  regulatorySource?: string;
+  legalBasis?: string;
+}
+
+export interface WwftCddFailure {
+  failureId?: string;
+  type: string;
+  details?: string;
+  status?: string;
+  investigationSteps: Array<{ stepId?: string; description: string; performedAt?: string; performedBy?: number; result?: string }>;
+  consequence?: string;
+  resolution?: string;
+}
+
+export interface WwftMandatoryMeasure {
+  id?: number;
+  measureId: string;
+  type: string;
+  legalBasis: string;
+  label: string;
+  description: string;
+  blocksCompletion: boolean;
+  prohibitsRelationship: boolean;
+  requiresSeniorApproval: boolean;
+  appliesToProfiles: string[];
+  requiredActions: string[];
+  completed: boolean;
+  status: 'PENDING' | 'COMPLETED' | 'WAIVED';
+  completedAt?: string | null;
+  completedBy?: number | null;
+  evidenceDocId?: number | null;
+}
+
+export interface WwftSuspicion {
+  suspicionId?: string;
+  type: string;
+  description: string;
+  status?: string;
+  strReportedAt?: string;
+  strReference?: string;
+  legalBasis?: string;
+}
+
+export interface WwftUboNode {
+  id: string;
+  type: 'PERSON' | 'ENTITY' | 'CONSTRUCTION';
+  name: string;
+  isUbo?: boolean;
+  ownershipPct?: number;
+  controlPct?: number;
+  controlType?: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  identifiers?: unknown[];
+  nationality?: string | null;
+  fin?: string | null;
+  dateOfBirth?: string | null;
+  dataQuality?: 'VERIFIED' | 'SELF_DECLARED' | 'UNVERIFIED';
+  legalBasis?: string | null;
+}
+
+export interface WwftUboEdge {
+  from: string;
+  to: string;
+  ownershipPct: number;
+  controlPct: number;
+  controlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  evidence?: { note?: string } | null;
+  legalBasis?: string | null;
+}
+
+export interface WwftUboAssessment {
+  uboIdentified: boolean;
+  gaps: Array<{ type: string; description: string; affectedNodeIds?: string[]; severity: string }>;
+  complexStructure: boolean;
+  determinationStatus: string;
+  legalBasis: string[];
+  lastAssessedAt?: string;
+  assessedBy?: number;
+}
+
+export interface WwftStoredUboStructure {
+  nodes: WwftUboNode[];
+  edges: WwftUboEdge[];
+  rootNodeId: string;
+  determinationStatus?: string;
+  assessment?: WwftUboAssessment;
+}
+
+/** Labels voor de UBO-determiniestatus (Art. 51-60 / Art. 57). */
+export const WWFT_UBO_STATUS_LABELS: Record<string, string> = {
+  NOT_INVESTIGATED: 'Niet onderzocht',
+  INFORMATION_MISSING: 'Informatie ontbreekt',
+  CONFLICTING_INFORMATION: 'Tegenstrijdige informatie',
+  CANNOT_BE_ESTABLISHED: 'Niet vast te stellen — Art. 57 (senior official)',
+  SENIOR_OFFICIAL_DESIGNATED: 'Senior official aangewezen — Art. 57',
+};
+
+export const WWFT_UBO_TYPE_LABELS: Record<string, string> = {
+  PERSON: 'Natuurlijke persoon',
+  ENTITY: 'Rechtspersoon',
+  CONSTRUCTION: 'Constructie',
+};
+
+export const WWFT_UBO_CONTROL_LABELS: Record<string, string> = {
+  SHARES: 'Aandelen',
+  VOTING: 'Stemrecht',
+  CONTRACT: 'Contract',
+  OTHER: 'Overig',
+  INDIRECT: 'Indirect',
+};
+
+export interface WwftStoredRegulatoryContext {
+  assessmentDate?: string;
+  framework?: 'WWFT' | 'AMLR';
+  applicableRulesetVersion?: string;
+  applicableArticles?: string[];
+}
+
+/**
+ * Werkstroom-snapshot zoals de server die levert bij de dossiersdetails.
+ * De server is de enige bron van waarheid; de UI spiegelt uitsluitend wat
+ * hier staat (geen tweede state machine in de UI).
+ */
+export interface WwftWorkflowSnapshot {
+  allowed_statuses: WwftDossierStatus[];
+  approval_ready: boolean;
+  approval_blocked_reasons: string[];
+  missing_steps: number[];
+  blocking_measures: Array<{
+    measure_id?: string;
+    type?: string;
+    label?: string;
+    status?: string;
+  }>;
+  open_cdd_failures: Array<{
+    failure_id?: string;
+    type?: string;
+    details?: string;
+    status?: string;
+  }>;
+  review_due: boolean;
+  next_review_date: string | null;
 }
 
 export interface WwftClient {
@@ -153,25 +323,45 @@ export const WWFT_RISK_GROUPS: { key: WwftRiskGroup; label: string }[] = [
   { key: 'integriteit', label: 'Integriteitsrisico\u2019s' },
   { key: 'organisatie', label: 'Organisatie en activiteiten' },
   { key: 'geografisch', label: 'Geografische factoren' },
-  { key: 'verlagend', label: 'Verlagende omstandigheden' },
+  { key: 'verlagend', label: 'Omstandigheden die het risico verlagen' },
 ];
 
-export const WWFT_RISK_FACTORS: WwftRiskFactor[] = [
-  { code: 'pep', group: 'integriteit', weight: 'hoog', label: 'Klant of UBO is een Politiek Prominent Persoon (PEP)' },
-  { code: 'sanctie', group: 'integriteit', weight: 'hoog', label: 'Klant of UBO staat op een sanctielijst' },
-  { code: 'adverse', group: 'integriteit', weight: 'hoog', label: 'Negatieve berichtgeving over klant of betrokken personen' },
-  { code: 'toezichthouder', group: 'integriteit', weight: 'hoog', label: 'Eerdere maatregelen van toezichthouder of opsporingsinstanties' },
-  { code: 'sector', group: 'organisatie', weight: 'hoog', label: 'Activiteit in een hoog-risicosector (bijv. crypto, kansspelen, contant vastgoed)' },
-  { code: 'complex', group: 'organisatie', weight: 'hoog', label: 'Complexe eigendoms- of zeggenschapsstructuur zonder economische grond' },
-  { code: 'offshore', group: 'organisatie', weight: 'hoog', label: 'Betrokkenheid van offshore of niet-transparante jurisdicties' },
-  { code: 'geldintensief', group: 'organisatie', weight: 'middel', label: 'Contant- of geldintensieve bedrijfsvoering' },
-  { code: 'grensoverschrijdend', group: 'organisatie', weight: 'middel', label: 'Veel grensoverschrijdende transacties' },
-  { code: 'hoogrisicoland', group: 'geografisch', weight: 'hoog', label: 'Betrokkenheid bij een hoog-risicoland of -gebied (FATF-lijst)' },
-  { code: 'niet-eu', group: 'geografisch', weight: 'middel', label: 'Eigenaar of UBO woonachtig buiten de EER' },
-  { code: 'beursgenoteerd', group: 'verlagend', weight: 'verlagend', label: 'Beursgenoteerde onderneming met verplichte openbaarmaking' },
-  { code: 'overheidsinstantie', group: 'verlagend', weight: 'verlagend', label: 'Overheidsinstantie in een EU/EER-lidstaat' },
-  { code: 'eenvoudige_structuur', group: 'verlagend', weight: 'verlagend', label: 'Eenvoudige structuur: directe eigendom zonder indicatoren' },
-];
+/** Groepering per risicofactorcode voor de weergave in de UI. */
+const WWFT_RISK_GROUP_BY_CODE: Record<string, WwftRiskGroup> = {
+  pep: 'integriteit',
+  sanctie: 'integriteit',
+  adverse: 'integriteit',
+  toezichthouder: 'integriteit',
+  sector: 'organisatie',
+  complex: 'organisatie',
+  offshore: 'organisatie',
+  geldintensief: 'organisatie',
+  grensoverschrijdend: 'organisatie',
+  hoogrisicoland: 'geografisch',
+  'niet-eu': 'geografisch',
+  beursgenoteerd: 'verlagend',
+  overheidsinstantie: 'verlagend',
+  eenvoudige_structuur: 'verlagend',
+};
+
+/** Impact (domein) → legacy gewicht voor weergave en suggestie. */
+const WWFT_WEIGHT_BY_IMPACT: Record<string, WwftRiskFactor['weight']> = {
+  HIGHER: 'hoog',
+  NEUTRAL: 'middel',
+  LOWER: 'verlagend',
+};
+
+/**
+ * Risicofactoren afgeleid van RiskFactorRegistry (één bron van waarheid).
+ * Groepering en gewicht blijven identiek aan de historische weergave.
+ */
+export const WWFT_RISK_FACTORS: WwftRiskFactor[] = RiskFactorRegistry.getAll().map((f) => ({
+  code: f.code,
+  group: WWFT_RISK_GROUP_BY_CODE[f.code] ?? 'organisatie',
+  label: f.label,
+  weight: WWFT_WEIGHT_BY_IMPACT[f.impact] ?? 'middel',
+  description: f.description ?? f.label,
+}));
 
 export const WWFT_STATUS_LABELS: Record<WwftDossierStatus, { label: string; cls: string }> = {
   nieuw: { label: 'Nieuw', cls: 'w-status-nieuw' },
@@ -190,21 +380,57 @@ export const WWFT_RISK_LABELS: Record<WwftRiskClass, { label: string; cls: strin
 
 /**
  * Bereken de voorgestelde risicoklasse op basis van de aangevinkte
- * risico-indicatoren. Een hoog-gewicht indicator leidt altijd tot "hoog";
- * zonder indicatoren blijft de klasse "standaard".
+ * risico-indicatoren. Delegateert naar RiskAssessmentEngine (domeinregels).
+ * PEP en adverse media verhogen het profiel niet automatisch: deze leiden
+ * tot een verplichte maatregel (Art. 42 resp. intern beleid), niet tot
+ * een hogere risicoklasse.
  */
 export function suggestRiskClass(factors: string[]): WwftRiskClass {
-  const set = new Set(factors);
-  const has = (weight: WwftRiskFactor['weight']): boolean =>
-    WWFT_RISK_FACTORS.some((f) => f.weight === weight && set.has(f.code));
-  if (has('hoog')) return 'hoog';
-  if (has('middel')) return 'standaard';
-  if (has('verlagend')) return 'laag';
-  return 'standaard';
+  const byImpact = new Map<string, WwftRiskFactor['weight']>();
+  for (const f of RiskFactorRegistry.getAll()) {
+    byImpact.set(f.code, WWFT_WEIGHT_BY_IMPACT[f.impact] ?? 'middel');
+  }
+  const weighted = factors
+    .map((code) => ({ code, weight: byImpact.get(code) ?? ('middel' as const) }))
+    .filter((f) => WWFT_RISK_FACTORS.some((rf) => rf.code === f.code));
+  const res = riskAssessmentEngine.assess(weighted);
+  const toClass: Record<string, WwftRiskClass> = {
+    LOW: 'laag',
+    STANDARD: 'standaard',
+    HIGH: 'hoog',
+    UNDETERMINED: 'standaard',
+  };
+  return toClass[res.profile];
 }
 
 export function riskFactorByCode(code: string): WwftRiskFactor | undefined {
   return WWFT_RISK_FACTORS.find((f) => f.code === code);
+}
+
+/**
+ * Toepasselijk wettelijk regime + regelset voor een beoordelingsdatum.
+ * Centraal geregeld via RulesetEngine; geen hardcoded artikelen in de UI.
+ */
+export interface WwftRegulatoryContext {
+  framework: 'WWFT' | 'AMLR';
+  rulesetVersion: string;
+  applicableArticles: string[];
+  amlrEffectiveDate: string;
+  pendingReviews: string[];
+  transitionRuleVersion?: string;
+}
+
+export function regulatoryContextFor(assessmentDate?: string): WwftRegulatoryContext {
+  const date = assessmentDate ?? new Date().toISOString().slice(0, 10);
+  const { context, pendingReviews } = rulesetEngine.createRegulatoryContext(date);
+  return {
+    framework: context.framework,
+    rulesetVersion: context.applicableRulesetVersion,
+    applicableArticles: context.applicableArticles,
+    amlrEffectiveDate: rulesetEngine.getAmlrEffectiveDate(),
+    pendingReviews,
+    transitionRuleVersion: context.transitionRuleVersion,
+  };
 }
 
 export async function fetchWwftDossiers(status?: string): Promise<WwftDossier[]> {
@@ -217,6 +443,12 @@ export async function fetchWwftDossiers(status?: string): Promise<WwftDossier[]>
 export async function fetchWwftClients(): Promise<WwftClient[]> {
   const params = new URLSearchParams({ action: 'clients' });
   const res = await apiRequest<WwftClient[]>('GET', `${API_BASE}/api/wwft.php?${params.toString()}`);
+  return res.data || [];
+}
+
+export async function fetchWwftUsers(): Promise<Array<{ id: number; name: string }>> {
+  const params = new URLSearchParams({ action: 'users' });
+  const res = await apiRequest<Array<{ id: number; name: string }>>('GET', `${API_BASE}/api/wwft.php?${params.toString()}`);
   return res.data || [];
 }
 
@@ -273,6 +505,8 @@ export interface WwftDossierPayload {
   conclusion?: string | null;
   decision?: string | null;
   next_review_date?: string | null;
+  handler_id?: number | null;
+  reviewer_id?: number | null;
   steps?: WwftStep[];
 }
 
@@ -285,6 +519,220 @@ export async function updateWwftDossier(
 
 export async function deleteWwftDossier(id: number): Promise<void> {
   await apiRequest('DELETE', `${API_BASE}/api/wwft.php?id=${id}`);
+}
+
+export async function saveWwftScreeningFindings(
+  dossierId: number,
+  findings: WwftScreeningFinding[],
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'screening_findings',
+    dossier_id: dossierId,
+    findings,
+  });
+}
+
+export async function saveWwftCddFailures(
+  dossierId: number,
+  failures: WwftCddFailure[],
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'cdd_failures',
+    dossier_id: dossierId,
+    failures,
+  });
+}
+
+export async function saveWwftMandatoryMeasures(
+  dossierId: number,
+  measures: WwftMandatoryMeasure[],
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'mandatory_measures',
+    dossier_id: dossierId,
+    measures,
+  });
+}
+
+export interface WwftRiskFactorRecord {
+  factorId: string;
+  category: string;
+  code: string;
+  label: string;
+  description?: string;
+  impact: string;
+  value?: unknown;
+  source?: string;
+  assessedBy?: number;
+  legalBasis?: string;
+  version?: string;
+}
+
+/** Sla risicofactoren op in de registry-backed wwft_risk_factors-tabel (volledige vervanger). */
+export async function saveWwftRiskFactors(
+  dossierId: number,
+  factors: WwftRiskFactorRecord[],
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'risk_factors',
+    dossier_id: dossierId,
+    factors,
+  });
+}
+
+export async function saveWwftSuspicions(
+  dossierId: number,
+  suspicions: WwftSuspicion[],
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'suspicions',
+    dossier_id: dossierId,
+    suspicions,
+  });
+}
+
+export async function saveWwftUboStructure(
+  dossierId: number,
+  structure: WwftStoredUboStructure,
+  clientId?: number,
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'ubo_structure',
+    dossier_id: dossierId,
+    client_id: clientId ?? 0,
+    nodes: structure.nodes ?? [],
+    edges: structure.edges ?? [],
+    rootNodeId: structure.rootNodeId ?? '',
+    assessment: structure.assessment,
+  });
+}
+
+/** Haal de opgeslagen UBO-structuur op; null wanneer er nog geen structuur is vastgelegd. */
+export async function fetchWwftUboStructure(
+  dossierId: number,
+): Promise<WwftStoredUboStructure | null> {
+  const params = new URLSearchParams({
+    action: 'ubo_structure',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<Record<string, unknown> | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  const raw = res.data;
+  if (!raw || typeof raw !== 'object') return null;
+  const nodes = (raw.nodes_json as WwftUboNode[] | undefined) ?? [];
+  const edges = (raw.edges_json as WwftUboEdge[] | undefined) ?? [];
+  const determinationStatus = raw.determination_status as string | undefined;
+  return {
+    nodes: Array.isArray(nodes) ? nodes : [],
+    edges: Array.isArray(edges) ? edges : [],
+    rootNodeId: (raw.root_node_id as string | undefined) ?? '',
+    ...(determinationStatus ? { determinationStatus } : {}),
+  };
+}
+
+/** Haal screening-bevindingen op. */
+export async function fetchWwftScreeningFindings(
+  dossierId: number,
+): Promise<WwftScreeningFinding[]> {
+  const params = new URLSearchParams({
+    action: 'screening_findings',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<WwftScreeningFinding[] | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+/** Haal CDD-failures op. */
+export async function fetchWwftCddFailures(
+  dossierId: number,
+): Promise<WwftCddFailure[]> {
+  const params = new URLSearchParams({
+    action: 'cdd_failures',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<WwftCddFailure[] | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+/** Haal verplichte maatregelen op. */
+export async function fetchWwftMandatoryMeasures(
+  dossierId: number,
+): Promise<WwftMandatoryMeasure[]> {
+  const params = new URLSearchParams({
+    action: 'mandatory_measures',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<WwftMandatoryMeasure[] | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+/** Audit trail entry. */
+export interface WwftAuditTrailEntry {
+  id: number;
+  dossier_id: number | null;
+  timestamp: string;
+  user_id: number;
+  action: string;
+  entity: string;
+  entity_id: string;
+  field: string | null;
+  old_value_json: unknown | null;
+  new_value_json: unknown | null;
+  source: string;
+  regime: string;
+  workflow_version: string;
+  calculation_version: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+/** Haal audit trail op. */
+export async function fetchWwftAuditTrail(
+  dossierId: number,
+  limit = 50,
+  offset = 0,
+): Promise<WwftAuditTrailEntry[]> {
+  const params = new URLSearchParams({
+    action: 'audit_trail',
+    dossier_id: String(dossierId),
+    limit: String(limit),
+    offset: String(offset),
+  });
+  const res = await apiRequest<WwftAuditTrailEntry[] | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function saveWwftRegulatoryContext(
+  dossierId: number,
+  context: WwftStoredRegulatoryContext,
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'regulatory_context',
+    dossier_id: dossierId,
+    context: {
+      // `framework` wordt bewust niet meegestuurd: de server leidt het
+      // toepasselijke regime af uit `assessmentDate` (grensdatum 2027-07-10).
+      // Een clientwaarde zou de enige bron van waarheid kunnen ondermijnen.
+      assessmentDate: context.assessmentDate ?? new Date().toISOString().slice(0, 10),
+      applicableRulesetVersion: context.applicableRulesetVersion ?? null,
+      applicableArticles: context.applicableArticles ?? [],
+      regulatoryContext: context,
+    },
+  });
 }
 
 /** Openbaar event na het opslaan of verwijderen van een dossier. */

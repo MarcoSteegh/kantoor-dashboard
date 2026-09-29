@@ -49,6 +49,10 @@ Mappenstructuur/Installer/Output/
 test-results/
 coverage/
 
+# Python bytecode (scripts/validate_api_contract.py)
+__pycache__/
+*.py[cod]
+
 # Wegwerp-diagnosescripts (geen unit-tests; de echte tests staan in scripts/test_*.php)
 /test_parse.php
 /test_crypto.php

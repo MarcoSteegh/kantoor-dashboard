@@ -6,6 +6,8 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 
 - **Dashboard** — Overzichtspagina met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
+- **WWFT/AMLR-module** — Een dossier per bestaande klant met de 8 verplichte TIKL-stappen, risicoklasse-voorstel met override (engine-backed, geen auto-HIGH bij PEP/adverse media), verplichte wettelijke maatregelen (Art. 21/26/42/57), sanctie- en PEP-screening, UBO-structuur (≥25% eigendom óf controle), verdenkingen (STR, Art. 69), regulatory context (toepasselijk regime: WWFT nu, AMLR vanaf 10-07-2027) en een wwft-audittrail. Behandelaar en tweede beoordelaar zijn per dossier in te stellen (`team.handlerId`/`team.reviewerId`); een beoordelaar mag nooit gelijk zijn aan de behandelaar. Statusovergangen en goedkeuring worden in de API afgedwongen (state machine; alle stappen + blokkerende maatregelen gereed). PDF/DOCX-export van een dossier. Migraties 038–046 (036–037 = basis + KvK).
+- **Canonieke WWFT-regels** — De regels die de server hanteert staan in [`CANONICAL_ARCHITECTURE.md`](CANONICAL_ARCHITECTURE.md): regime-afleiding, risicofactorcanon (`RiskFactorRegistry`), goedkeuringsblokkades en de regels waarom PEP of een CDD-failure *niet* automatisch tot HIGH of STR leidt.
 - **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
 - **Toegang** — Beheer van inloggegevens (versleuteld met AES-256-GCM); categorieën: Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren; herinnering voor wachtwoord-rotatie zodra een inlog X maanden oud is (badge op de kaart + samenvattingsbanner; drempel via `CREDENTIAL_ROTATION_MONTHS`)
 - **Mappenstructuur** — Directe mapaanmaak op de PC via File System Access API (Chrome/Edge); Zakelijk/Particulier templates met `{year}` placeholders; live preview; IB-dossier uitsluiten
@@ -19,7 +21,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
 - **Web Updater** — `update.php` voor schema-migraties met backup vooraf
-- **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline)
+- **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline). Voert elke migratie statement-per-statement uit en negeert uitsluitend DDL-fouten die betekenen "deze kolom/tabel/index bestaat al" (1050, 1060, 1061, 1091, 1826); echte syntaxfouten (bijv. 1146) laten de migratie wél falen. Het aantal overgeslagen statements wordt gerapporteerd.
 - **Hardening-checklist** — `scripts/security-check.php`: CLI-controle op PHP ≥ 8.2, `APP_DEBUG`, `CREDENTIALS_KEY`, `install.php`, `.env/.bak/.sql/.log`-bescherming, back-upmap buiten webroot en cookie-flags; exit-code 0/1 voor de pipeline
 - **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker, request-timing (totaal/per-endpoint); drempel-alerting toont waarschuwingen/kritieke meldingen bovenaan (trage response-tijden, veel fouten, openstaande migraties, `APP_DEBUG`, DB/CREDENTIALS_KEY-problemen, geen HTTPS, onvertrouwde reverse proxy); fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
 - **Push-alerting** — geplande controle (`php api/alert-cron.php`, elke 10 min in de Taakplanner) stuurt bij statusverandering (nieuw of hersteld) een melding via webhook (`ALERT_WEBHOOK_URL`, bv. Teams/Slack/Discord/ntfy) en/of e-mail (`ALERT_EMAIL_TO`); herstelmeldingen via `ALERT_NOTIFY_RECOVERY`; alleen echte veranderingen worden gemeld (state in tabel `alert_state`, migratie 032). De Meldingen-kaart in het Status-scherm toont de configuratie en heeft een "Testmelding sturen"-knop (`api/health-alert-test.php`)
@@ -247,11 +249,11 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (514)
+npm test          # Vitest unit tests (664 in 40 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% per metric)
-npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (bidirectioneel)
+npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (63)
-php scripts/api-integration.php   # HTTP-integratietests (236 checks, echte MySQL)
+php scripts/api-integration.php   # HTTP-integratietests (375 checks, echte MySQL, incl. WWFT/AMLR-keten)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 php scripts/test_backup_status.php  # unit-test back-up-alerting
@@ -264,6 +266,10 @@ php scripts/migrate.php --dry-run  # migratiestatus checken / migraties draaien
 npm audit           # controleer npm-afhankelijkheden op kwetsbaarheden (drempel high)
 composer audit      # idem voor PHP-afhankelijkheden
 ```
+
+`npm run validate:api` eindigt op `Result: PASS`, maar meldt nog één waarschuwing:
+`/api/backup.php` en `/api/task-templates.php` zijn gedocumenteerd en bestaan, maar
+worden niet door de frontend aangeroepen. Dat is geen fout, wel iets om te weten.
 
 Dependency-updates lopen via **Dependabot** (wekelijks, npm + Composer + GitHub Actions) en beide audits draaien ook in CI, zodat een kwetsbaarheid de pipeline laat falen.
 
@@ -389,6 +395,19 @@ voor zowel de pipeline als handmatig gebruik:
 Exit-code `0` = niets pending of alles gelukt, `1` = fout. Zo faalt de deploy-pipeline
 netjes als een migratie mislukt. Een verse database zonder `db_version`-tabel geeft
 een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
+
+### Migraties
+
+Er staan 45 migratiebestanden (`001`–`046`; `018` is nooit gebruikt). Een verse
+installatie bestaat uit twee stappen en landt op `db_version = 46`:
+
+1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
+2. De runner draait daarna de resterende 44 migraties.
+
+De runner is tolerant voor historische migraties die niet idempotent geschreven zijn
+(zie bovenstaande tabel): een echte installatie én een herhaalde run geven allebei
+een groene uitkomst. De web-`update.php` toont hetzelfde, inclusief het aantal
+statements dat al aanwezig was.
 
 
 ## Licentie

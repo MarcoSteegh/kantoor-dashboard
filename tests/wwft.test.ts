@@ -45,9 +45,7 @@ describe('suggestRiskClass', () => {
   });
 
   it('geeft hoog bij een hoog-gewicht indicator, óók met verlagende', () => {
-    expect(suggestRiskClass(['pep'])).toBe('hoog');
     expect(suggestRiskClass(['sanctie', 'beursgenoteerd'])).toBe('hoog');
-    expect(suggestRiskClass(['adverse'])).toBe('hoog');
     expect(suggestRiskClass(['toezichthouder'])).toBe('hoog');
     expect(suggestRiskClass(['sector'])).toBe('hoog');
     expect(suggestRiskClass(['complex'])).toBe('hoog');
@@ -55,9 +53,20 @@ describe('suggestRiskClass', () => {
     expect(suggestRiskClass(['hoogrisicoland'])).toBe('hoog');
   });
 
+  it('verhoogt PEP niet automatisch naar hoog (verplichte maatregel, geen profielsprong)', () => {
+    expect(suggestRiskClass(['pep'])).toBe('standaard');
+    expect(suggestRiskClass(['pep', 'beursgenoteerd'])).toBe('laag');
+  });
+
+  it('verhoogt adverse media niet automatisch naar hoog (intern beleid, geen AMLR-grondslag)', () => {
+    expect(suggestRiskClass(['adverse'])).toBe('standaard');
+    expect(suggestRiskClass(['adverse', 'sanctie'])).toBe('hoog');
+  });
+
   it('behandelt combinaties van factorcodes', () => {
-    expect(suggestRiskClass(['pep', 'beursgenoteerd', 'niet-eu'])).toBe('hoog');
+    expect(suggestRiskClass(['pep', 'beursgenoteerd', 'niet-eu'])).toBe('standaard');
     expect(suggestRiskClass(['geldintensief', 'beursgenoteerd'])).toBe('standaard');
+    expect(suggestRiskClass(['sanctie', 'eenvoudige_structuur'])).toBe('hoog');
   });
 });
 

@@ -17,6 +17,7 @@ import { checkDeadlines } from './notifications.ts';
 import { parseHash, shouldApplyHash } from './routing.ts';
 import { trackUsage } from './usage.ts';
 import { initKeyboardHelp } from './shortcuts.ts';
+import { registerGlobalShortcuts } from './kb-nav.ts';
 import { applyCredentialsFilters, handleDocumentUpload, copyToClipboard, togglePassword } from './credentials.ts';
 import { applyTemplatesFilters, updateUploadTypeHint } from './templates.ts';
 import { switchMode, switchTab, restoreFromHash, refreshViews } from './navigation.ts';
@@ -165,6 +166,26 @@ setOnLogin(async () => {
     initKeyboardHelp();
     initDelegator();
     registerDashboardActions();
+
+    // Globale sneltoetsen (Ctrl+N, Ctrl+S, g d / g k / g p).
+    registerGlobalShortcuts({
+      newDossier: () => {
+        switchMode('wwft');
+        const overview = document.querySelector('kc-wwft-overview');
+        (overview as { _startNew?: () => void } | null)?._startNew?.();
+      },
+      saveDossier: () => {
+        const detail = document.querySelector('kc-wwft-detail') as
+          | (HTMLElement & { _save?: (e: Event) => Promise<void> })
+          | null;
+        if (!detail?._save) return;
+        void detail._save(new Event('submit', { cancelable: true }));
+      },
+      goToDossiers: () => switchMode('wwft'),
+      goToClients: () => switchMode('dossiers'),
+      goToPlanning: () => switchMode('planning'),
+    });
+
     switchMode(store.currentMode);
     restoreFromHash();
     window.addEventListener('hashchange', () => {

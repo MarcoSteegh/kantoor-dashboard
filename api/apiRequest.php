@@ -39,9 +39,14 @@ function ok(mixed $data = null): array {
     return $data !== null ? ['ok' => true, 'data' => $data] : ['ok' => true];
 }
 
-/** @return array{ok: false, error: string} */
-function error(string $msg): array {
-    return ['ok' => false, 'error' => $msg];
+/**
+ * Foutresponse. De HTTP-status wordt door handleApiRequest() gezet; `status`
+ * is een intern veld en komt niet in de JSON-body terecht.
+ *
+ * @return array{ok: false, error: string, status: int}
+ */
+function error(string $msg, int $status = 400): array {
+    return ['ok' => false, 'error' => $msg, 'status' => $status];
 }
 
 /** @return array{ok: true, data: array, total: int, page: int, limit: int} */
@@ -122,6 +127,21 @@ function handleApiRequest(callable $callback, bool $skipCsrf = false, bool $skip
 
         if (!array_key_exists('ok', $result)) {
             $result['ok'] = true;
+        }
+
+        // HTTP-status afleiden uit de response: een expliciete `status` van de
+        // endpoint heeft voorrang, anders wordt elke ok:false een 400. Voordat
+        // dit bestond kreeg élke fout HTTP 200, waardoor clients die alleen op
+        // de statuscode letten validatiefouten als succes zagen.
+        $status = null;
+        if (array_key_exists('status', $result)) {
+            $status = (int)$result['status'];
+            unset($result['status']);
+        } elseif ($result['ok'] === false) {
+            $status = 400;
+        }
+        if ($status !== null) {
+            http_response_code($status);
         }
 
         $json = json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

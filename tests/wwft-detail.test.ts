@@ -14,8 +14,11 @@ vi.mock('../assets/render.ts', () => ({
 }));
 
 import { apiRequest } from '../assets/api.ts';
+import { showNotice } from '../assets/render.ts';
 import { KcWwftDetail } from '../assets/components/wwft-detail.ts';
-import type { WwftDossierDetail, WwftStep } from '../assets/wwft.ts';
+import { reviewEngine } from '../assets/wwft-workflow-engine.js';
+import { RiskFactorRegistry } from '../assets/wwft-registries.ts';
+import type { WwftDossierDetail, WwftRiskFactorRecord, WwftStep } from '../assets/wwft.ts';
 
 function detail(overrides: Partial<WwftDossierDetail> = {}): WwftDossierDetail {
   return {
@@ -46,8 +49,25 @@ async function settle(el: KcWwftDetail): Promise<void> {
   await el.updateComplete;
 }
 
-async function makeDetail(d: WwftDossierDetail): Promise<KcWwftDetail> {
-  vi.mocked(apiRequest).mockResolvedValue({ ok: true, data: d } as never);
+async function makeDetail(
+  d: WwftDossierDetail,
+  ubo: unknown = null,
+): Promise<KcWwftDetail> {
+  vi.mocked(apiRequest).mockImplementation((async (
+    method: string,
+    url: string,
+  ) => {
+    if (url.includes('action=ubo_structure')) {
+      return { ok: true, data: ubo } as never;
+    }
+    if (url.includes('action=users')) {
+      return { ok: true, data: [{ id: 1, name: 'Test User' }, { id: 2, name: 'Test User 2' }] } as never;
+    }
+    if (method === 'POST') {
+      return { ok: true, data: {} } as never;
+    }
+    return { ok: true, data: d } as never;
+  }) as never);
   document.body.innerHTML = '';
   const el = new KcWwftDetail();
   el.dossierId = d.id;
@@ -61,19 +81,26 @@ beforeEach(() => {
 });
 
 describe('KcWwftDetail', () => {
-  it('toont klantnaam, status en alle 8 stappen', async () => {
+  it('toont klantnaam, status en 7 stappen (stap 6 staat apart)', async () => {
     const el = await makeDetail(detail());
     expect(el.textContent).toContain('Test BV');
     expect(el.textContent).toContain('Nieuw');
     expect(el.textContent).toContain('Standaard');
-    expect(el.querySelectorAll('details.wwft-step').length).toBe(8);
+    expect(el.querySelectorAll('details.wwft-step').length).toBe(7);
     expect(el.textContent).toContain('KvK-controle');
     expect(el.textContent).toContain('Actueel houden');
+    expect(el.textContent).toContain('Stap 6 · Risicokwalificatie');
+    expect(el.textContent).not.toContain('Stappen 1 t/m 8');
   });
 
-  it('toont de AMLR-notities bij de stappen', async () => {
+  it('toont AMLR-stapnotities alleen onder het AMLR-regime', async () => {
     const el = await makeDetail(detail());
-    expect(el.textContent).toContain('AMLR');
+    expect(el.textContent).toContain('WWFT');
+    expect(el.textContent).not.toContain('AMLR: per tekenbevoegde');
+
+    const amlr = await makeDetail(detail({ regime: 'AMLR', regime_effective_date: '2027-07-10' }));
+    expect(amlr.textContent).toContain('AMLR');
+    expect(amlr.textContent).toContain('AMLR: per tekenbevoegde');
   });
 
   it('laadt bestaande risicofactoren en toont het voorstel', async () => {
@@ -87,10 +114,77 @@ describe('KcWwftDetail', () => {
     const result = el.querySelector<HTMLElement>('.wwft-risk-result')!;
     expect(result.textContent).toContain('Standaard');
 
-    el.factors = ['pep'];
+    el.factors = ['sanctie'];
     el.requestUpdate();
     await el.updateComplete;
     expect(result.textContent).toContain('Hoog');
+  });
+
+  describe('canonical risicofactor-records', () => {
+    it('verrijkt codes met registry-metadata', async () => {
+      const el = await makeDetail(detail({ risk_factors: ['pep'] }));
+      const records = (
+        el as unknown as { _factorRecords: () => WwftRiskFactorRecord[] }
+      )._factorRecords();
+
+      expect(records).toHaveLength(1);
+      // Geen verzonnen waarden: alles komt uit RiskFactorRegistry.
+      const def = RiskFactorRegistry.getByCode('pep')!;
+      expect(records[0].factorId).toBe(def.factorId);
+      expect(records[0].category).toBe(def.category);
+      expect(records[0].impact).toBe(def.impact);
+      expect(records[0].legalBasis).toBe(def.legalBasis);
+      expect(records[0].label).toBe(def.label);
+      expect(records[0].assessedBy).toBeUndefined();
+    });
+
+    it('behoudt een onbekende code zonder verzonnen metadata', async () => {
+      const el = await makeDetail(detail({ risk_factors: ['onbekende_code'] }));
+      const records = (
+        el as unknown as { _factorRecords: () => WwftRiskFactorRecord[] }
+      )._factorRecords();
+
+      expect(records).toEqual([
+        {
+          factorId: 'onbekende_code',
+          category: '',
+          code: 'onbekende_code',
+          label: 'onbekende_code',
+          impact: 'NEUTRAL',
+        },
+      ]);
+    });
+
+    it('slaat de records naar het canonical endpoint bij het opslaan', async () => {
+      const el = await makeDetail(detail({ risk_factors: ['pep'] }));
+      await (
+        el as unknown as { _save: (e: Event) => Promise<void> }
+      )._save({ preventDefault: vi.fn() } as unknown as Event);
+
+      const post = vi
+        .mocked(apiRequest)
+        .mock.calls.find(
+          (c) =>
+            c[0] === 'POST' &&
+            (c[2] as Record<string, unknown>)?.action === 'risk_factors',
+        );
+      expect(post).toBeDefined();
+      const body = post![2] as Record<string, unknown>;
+      expect(body.dossier_id).toBe(el.dossierId);
+      const factors = body.factors as WwftRiskFactorRecord[];
+      expect(factors).toHaveLength(1);
+      expect(factors[0].code).toBe('pep');
+      expect(factors[0].impact).toBe(RiskFactorRegistry.getByCode('pep')!.impact);
+    });
+  });
+
+  it('verhoogt PEP niet automatisch naar hoog (wijzigt voorstel niet)', async () => {
+    const el = await makeDetail(detail());
+    el.factors = ['pep'];
+    el.requestUpdate();
+    await el.updateComplete;
+    const result = el.querySelector<HTMLElement>('.wwft-risk-result')!;
+    expect(result.textContent).toContain('Standaard');
   });
 
   it('wijst afwijking aan als de klasse verschilt van het voorstel', async () => {
@@ -98,7 +192,7 @@ describe('KcWwftDetail', () => {
     expect(el._override).toBe(false);
     expect(el.textContent).not.toContain('Reden afwijking');
 
-    el.factors = ['pep'];
+    el.factors = ['sanctie'];
     el.requestUpdate();
     await el.updateComplete;
     expect(el._override).toBe(true);
@@ -175,5 +269,235 @@ describe('KcWwftDetail', () => {
     document.body.appendChild(el);
     await settle(el);
     expect(el.textContent).toContain('Dossier niet gevonden');
+  });
+
+  it('toont werkstroomblokkades voordat een besluit mogelijk is', async () => {
+    const el = await makeDetail(
+      detail({
+        dossier_status: 'nieuw',
+        workflow: {
+          allowed_statuses: ['in_onderzoek', 'goedgekeurd', 'geweigerd', 'verlopen', 'herbeoordeling'],
+          approval_ready: false,
+          approval_blocked_reasons: [
+            'Alle 8 stappen dienen gereed te zijn (nog open: 1, 2, 3, 4, 5, 6, 7, 8).',
+            'Niet alle verplichte maatregelen zijn afgerond (1 blokkerend).',
+          ],
+          missing_steps: [1, 2, 3, 4, 5, 6, 7, 8],
+          blocking_measures: [
+            { measure_id: 'PEP_ENHANCED_CDD', type: 'PEP_MEASURES', label: 'PEP Enhanced Due Diligence', status: 'PENDING' },
+          ],
+          open_cdd_failures: [],
+          review_due: false,
+        },
+      }),
+    );
+    expect(el.textContent).toContain('Besluit en blokkades');
+    expect(el.textContent).toContain('Alle 8 stappen gereed:');
+    expect(el.textContent).toContain('nog open: 1, 2, 3, 4, 5, 6, 7, 8');
+    expect(el.textContent).toContain('1 blokkerend');
+    expect(el.textContent).toContain('Niet alle verplichte maatregelen');
+  });
+
+  it('beperkt de statusopties tot toegestane werkstroomovergangen', async () => {
+    const el = await makeDetail(
+      detail({
+        dossier_status: 'goedgekeurd',
+        workflow: {
+          allowed_statuses: ['herbeoordeling', 'verlopen'],
+          approval_ready: false,
+          approval_blocked_reasons: [],
+          missing_steps: [],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+        },
+      }),
+    );
+    const options = Array.from(
+      el.querySelectorAll('#wwft-status option') as NodeListOf<HTMLOptionElement>,
+    );
+    expect(options.filter((o) => !o.disabled).map((o) => o.value)).toEqual([
+      'goedgekeurd',
+      'verlopen',
+      'herbeoordeling',
+    ]);
+    expect(options.filter((o) => o.disabled).map((o) => o.value)).toEqual([
+      'nieuw',
+      'in_onderzoek',
+      'geweigerd',
+    ]);
+  });
+
+  it('waarschuwt bij een verlopen reviewtermijn', async () => {
+    const el = await makeDetail(
+      detail({
+        next_review_date: '2020-01-01',
+        workflow: {
+          allowed_statuses: ['in_onderzoek', 'geweigerd', 'verlopen', 'herbeoordeling'],
+          approval_ready: false,
+          approval_blocked_reasons: [],
+          missing_steps: [],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: true,
+        },
+      }),
+    );
+    expect(el.textContent).toContain('reviewdatum is gepasseerd');
+  });
+
+  it('berekent de reviewdatum via de ReviewEngine (geen eigen interval)', async () => {
+    const el = await makeDetail(detail());
+    const calc = (
+      el as unknown as { _calcNextReview: (risk: string) => string }
+    )._calcNextReview;
+    const today = new Date().toISOString().slice(0, 10);
+    expect(calc('hoog')).toBe(reviewEngine.calculateNextReviewDate('HIGH', today));
+    expect(calc('standaard')).toBe(reviewEngine.calculateNextReviewDate('STANDARD', today));
+    expect(calc('laag')).toBe(reviewEngine.calculateNextReviewDate('LOW', today));
+  });
+
+  it('registreert de toepasselijke RegulatoryContext bij het opslaan', async () => {
+    const el = await makeDetail(detail());
+    await (
+      el as unknown as { _save: (e: Event) => Promise<void> }
+    )._save({ preventDefault: vi.fn() } as unknown as Event);
+
+    const postCall = vi
+      .mocked(apiRequest)
+      .mock.calls.find(
+        (c) =>
+          c[0] === 'POST' &&
+          (c[2] as Record<string, unknown>)?.action === 'regulatory_context',
+      );
+    expect(postCall).toBeDefined();
+    const context = (postCall![2] as Record<string, unknown>)
+      .context as Record<string, unknown>;
+    // De server leidt het regime af uit assessmentDate; de client mag daarom
+    // geen framework meesturen die de enige bron van waarheid zou ondermijnen.
+    expect(context.assessmentDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(context).not.toHaveProperty('framework');
+    expect(context.applicableRulesetVersion).toBe('WWFT-2023');
+    expect(Array.isArray(context.applicableArticles)).toBe(true);
+  });
+
+  describe('UBO-structuur', () => {
+    const bv = detail({ legal_form: 'bv' });
+    const struktuur = {
+      nodes_json: [
+        { id: 'Test BV', type: 'ENTITY', name: 'Test BV', isUbo: false },
+        { id: 'Jan Jansen', type: 'PERSON', name: 'Jan Jansen', isUbo: false },
+      ],
+      edges_json: [
+        { from: 'Test BV', to: 'Jan Jansen', ownershipPct: 60, controlPct: 0, controlType: 'SHARES' },
+      ],
+      root_node_id: 'Test BV',
+      determination_status: 'SENIOR_OFFICIAL_DESIGNATED',
+    };
+
+    it('toont determinatie, eigendom én controle apart', async () => {
+      const el = await makeDetail(bv, struktuur);
+      expect(el.textContent).toContain('UBO-structuur (Art. 51-60)');
+      expect(el.textContent).toContain('Determinatie:');
+      expect(el.textContent).toContain('Jan Jansen');
+      expect(el.textContent).toContain('eigendom 60%');
+      expect(el.textContent).toContain('Aandelen');
+    });
+
+    it('leidt de UBO-conclusie af uit de keten (60% eigendom)', async () => {
+      const el = await makeDetail(bv, struktuur);
+      expect(el.textContent).toContain('Geïdentificeerde UBO');
+      expect(el.textContent).toContain('Eigendomsbelang 60.00%');
+    });
+
+    it('markeert een node als UBO en slaat de beoordeling op', async () => {
+      const el = await makeDetail(bv, struktuur);
+      await (
+        el as unknown as { _uboSave: (e: Event) => Promise<void> }
+      )._uboSave({ preventDefault: vi.fn() } as unknown as Event);
+
+      const post = vi
+        .mocked(apiRequest)
+        .mock.calls.find(
+          (c) =>
+            c[0] === 'POST' &&
+            (c[2] as Record<string, unknown>)?.action === 'ubo_structure',
+        );
+      expect(post).toBeDefined();
+      const payload = post![2] as Record<string, unknown>;
+      expect(payload.client_id).toBe(3);
+      const nodes = payload.nodes as Array<Record<string, unknown>>;
+      const jan = nodes.find((n) => n.id === 'Jan Jansen')!;
+      expect(jan.isUbo).toBe(true);
+      const assessment = payload.assessment as Record<string, unknown>;
+      expect(assessment.uboIdentified).toBe(true);
+      expect(assessment.determinationStatus).toBe('SENIOR_OFFICIAL_DESIGNATED');
+      expect(assessment.legalBasis).toContain('AMLR Art. 57');
+    });
+
+    it('registreert een node met zowel eigendom als controle', async () => {
+      const el = await makeDetail(bv, struktuur);
+      (
+        el as unknown as { _setUboForm: (p: Record<string, unknown>) => void }
+      )._setUboForm({
+        name: 'Stichting Pensioenfonds',
+        type: 'ENTITY',
+        nodeOwnership: '35.5',
+        nodeControl: '51',
+        nodeControlType: 'VOTING',
+      });
+      (
+        el as unknown as { _uboAddNode: (e: Event) => void }
+      )._uboAddNode({ preventDefault: vi.fn() } as unknown as Event);
+      await el.updateComplete;
+
+      expect(el.ubo!.nodes).toHaveLength(3);
+      const stichting = el.ubo!.nodes.find(
+        (n) => n.id === 'Stichting Pensioenfonds',
+      )!;
+      expect(stichting.ownershipPct).toBe(35.5);
+      expect(stichting.controlPct).toBe(51);
+      expect(stichting.controlType).toBe('VOTING');
+      expect(stichting.dataQuality).toBe('UNVERIFIED');
+      expect(el.textContent).toContain('controle 51%');
+    });
+
+    it('weigert een relatie zonder volledige keuze', async () => {
+      const el = await makeDetail(bv, struktuur);
+      (
+        el as unknown as { _setUboForm: (p: Record<string, unknown>) => void }
+      )._setUboForm({ from: 'Jan Jansen', to: '' });
+      (
+        el as unknown as { _uboAddEdge: (e: Event) => void }
+      )._uboAddEdge({ preventDefault: vi.fn() } as unknown as Event);
+      expect(el.ubo!.edges).toHaveLength(1);
+      const notice = vi.mocked(showNotice).mock.calls.at(-1)![0];
+      expect(notice).toBe('Kies zowel de bron als de doelnode.');
+    });
+
+    it('verwijdert een node samen met zijn relaties (wortel blijft)', async () => {
+      const el = await makeDetail(bv, struktuur);
+      (
+        el as unknown as { _uboRemoveNode: (e: Event) => void }
+      )._uboRemoveNode({
+        preventDefault: vi.fn(),
+        currentTarget: { dataset: { id: 'Test BV' } },
+      } as unknown as Event);
+      expect(el.ubo!.nodes).toHaveLength(2);
+
+      (
+        el as unknown as { _uboRemoveNode: (e: Event) => void }
+      )._uboRemoveNode({
+        preventDefault: vi.fn(),
+        currentTarget: { dataset: { id: 'Jan Jansen' } },
+      } as unknown as Event);
+      expect(el.ubo!.nodes).toHaveLength(1);
+      expect(el.ubo!.edges).toHaveLength(0);
+    });
+
+    it('verbergt de UBO-sectie bij een eenmanszaak', async () => {
+      const el = await makeDetail(detail({ legal_form: 'eenmanszaak' }), struktuur);
+      expect(el.textContent).not.toContain('UBO-structuur (Art. 51-60)');
+    });
   });
 });

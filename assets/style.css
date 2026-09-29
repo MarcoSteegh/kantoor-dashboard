@@ -10,6 +10,7 @@
   --header-bg: #2c5282;
   --header-text: #ffffff;
   --accent: #2c5282;
+  --primary: #2c5282;
   --accent-soft: #ebf4ff;
   --due-soon: #b7791f;
   --overdue: #e53e3e;
@@ -543,6 +544,25 @@ kc-clients-list, kc-planning-list { display: block; }
 .audit-table th, .audit-table td { padding: 0.4rem 0.5rem; text-align: left; border-bottom: 1px solid var(--line); }
 .audit-table th { position: sticky; top: 0; background: var(--panel); font-weight: 600; }
 .audit-table tr:hover { background: var(--surface); }
+.audit-table tr.selected { background: color-mix(in srgb, var(--accent) 15%, var(--surface)); }
+.audit-table input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+
+.bulk-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: var(--space-sm);
+  font-size: var(--font-sm);
+}
+.bulk-actions-bar .btn-sm { margin: 0; }
+
+.wwft-export-actions { display: flex; gap: var(--space-sm); }
+
 .overview-type-link { color: var(--accent); cursor: pointer; text-decoration: none; }
 .overview-type-link:hover { text-decoration: underline; }
 .type-detail-section { margin-bottom: 1.5rem; }
@@ -641,7 +661,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .planning-toolbar { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-md); flex-shrink: 0; position: sticky; top: 0; z-index: 1; background: var(--bg); }
 
 /* Actieknoppen in toolbars (rechts, eigen groep i.p.v. door elkaar) */
-.toolbar-actions { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; margin-left: auto; }
+.toolbar-actions { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: nowrap; margin-left: auto; }
 
 /* Planning cards (list view) */
 .p-card { background: var(--panel); padding: var(--space-lg); margin-bottom: var(--space-md); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05); border-left: 4px solid var(--surface); }
@@ -1151,10 +1171,19 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .field-hint {
   font-size: var(--font-sm);
   margin-left: var(--space-sm);
-  white-space: nowrap;
 }
 .field-hint.success { color: var(--success, #388e3c); }
 .field-hint.warning { color: var(--warning, #aa7814); }
+.field-error {
+  font-size: var(--font-sm);
+  color: var(--error, #c53030);
+  margin-left: var(--space-sm);
+}
+.wwft-grid select:disabled,
+.wwft-grid input:disabled {
+  background: var(--muted-panel);
+  cursor: not-allowed;
+}
 #folder-klantnummer-hint:empty { display: none; }
 
 /* ==================== Modellenbank ==================== */
@@ -1386,7 +1415,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   flex-wrap: wrap;
 }
 .wwft-head h3 { margin: 0; }
-.wwft-intro { margin: 0; max-width: 560px; }
+.wwft-intro { margin: 0; max-width: 100%; white-space: nowrap; }
 .wwft-new-client { max-width: 260px; }
 .wwft-filter-select { max-width: 180px; }
 
@@ -1437,6 +1466,44 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 }
 .wwft-detail-head h3 { margin: 0; flex: 1; }
 
+/* Exportknoppen staan rechts in de kop, na de badges. */
+.wwft-detail-actions {
+  display: flex;
+  gap: var(--space-sm, 6px);
+  margin-left: auto;
+}
+.wwft-detail-actions .btn-sm[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: 0.25em;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.wwft-detail-actions .btn-sm[disabled] .btn-icon::before {
+  content: '⏳';
+  animation: spin 1s linear infinite;
+}
+
+.wwft-detail-actions .btn-sm:not([disabled]) .btn-icon::before {
+  content: attr(data-icon);
+}
+
+.wwft-detail-actions .btn-sm[data-export="pdf"]:not([disabled]) .btn-icon::before { content: '📄'; }
+.wwft-detail-actions .btn-sm[data-export="docx"]:not([disabled]) .btn-icon::before { content: '📝'; }
+
 .wwft-section {
   border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
   border-radius: 8px;
@@ -1448,22 +1515,89 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-md);
   margin-bottom: var(--space-md);
+  align-items: start;
+}
+
+/* Consistente hoogte voor form-elementen in de Algemene gegevens grid */
+.wwft-grid select,
+.wwft-grid input:not([type="checkbox"]):not([type="radio"]),
+.wwft-grid textarea {
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  line-height: 1.4;
 }
 
 .wwft-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 6px 0;
+  display: inline-flex;
+  align-items: center;
   cursor: pointer;
+  user-select: none;
+  gap: var(--space-xs, 4px);
 }
-.wwft-check input { margin-top: 3px; }
-.wwft-risk-group { margin-bottom: var(--space-md); }
-.wwft-risk-group h5 { margin: 0 0 6px; font-size: 0.95em; }
+.wwft-check input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.wwft-check .checkmark {
+  flex: 0 0 18px;
+  height: 18px;
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+  border-radius: 6px;
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.wwft-check input:checked + .checkmark {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+.wwft-check input:checked + .checkmark::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-1px);
+}
+.wwft-check input:focus-visible + .checkmark {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wwft-check span {
+  margin-left: var(--space-xs);
+  font-size: 0.875em;
+  line-height: 1.4;
+}
+.wwft-risk-group {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+.wwft-risk-group h5 {
+  margin: 0 0 var(--space-sm);
+  font-size: 0.85em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.wwft-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .wwft-risk-result {
   border-top: 1px solid var(--border, rgba(128, 128, 128, 0.25));
   padding-top: var(--space-md);
-  max-width: 480px;
+  margin-top: var(--space-md);
 }
 
 .wwft-step {
@@ -1508,6 +1642,22 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   background: rgba(44, 82, 130, 0.08);
 }
 
+.wwft-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wwft-checklist li { padding-left: 22px; position: relative; }
+.wwft-checklist li::before {
+  content: '•';
+  position: absolute;
+  left: 6px;
+  color: var(--muted);
+}
+
 .wwft-actions {
   display: flex;
   justify-content: flex-end;
@@ -1521,6 +1671,27 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   border-radius: 6px;
   cursor: pointer;
 }
-.wwft-actions button[type='submit']:disabled { opacity: 0.6; cursor: default; }
+.wwft-step-disabled {
+  opacity: 0.6;
+  background: rgba(128, 128, 128, 0.02);
+}
+.wwft-step-disabled summary {
+  cursor: default;
+}
+.wwft-step-body-disabled {
+  padding: var(--space-md);
+}
+.wwft-disabled-hint {
+  color: var(--muted);
+  font-style: italic;
+  margin: 0;
+}
+.wwft-step-body-disabled .form-group select:disabled,
+.wwft-step-body-disabled .form-group input:disabled,
+.wwft-step-body-disabled .form-group textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: var(--panel, #fff);
+}
 
 .w-btn-danger { color: var(--error); border-color: rgba(229, 62, 62, 0.4); }

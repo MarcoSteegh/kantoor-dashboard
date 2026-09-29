@@ -1,4 +1,4 @@
-import { LitElement, html } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { showNotice } from '../render.ts';
 import { formatDateTimeNL } from '../utils.ts';
 import {
@@ -6,19 +6,85 @@ import {
   updateWwftDossier,
   notifyWwftChanged,
   suggestRiskClass,
+  fetchWwftUsers,
+  fetchWwftUboStructure,
+  saveWwftUboStructure,
+  saveWwftRegulatoryContext,
+  saveWwftRiskFactors,
+  fetchWwftScreeningFindings,
+  fetchWwftCddFailures,
+  fetchWwftMandatoryMeasures,
+  regulatoryContextFor,
   WWFT_STEPS,
   WWFT_FOLDERS,
   WWFT_RISK_GROUPS,
   WWFT_RISK_FACTORS,
   WWFT_STATUS_LABELS,
   WWFT_RISK_LABELS,
+  WWFT_UBO_STATUS_LABELS,
+  WWFT_UBO_TYPE_LABELS,
+  WWFT_UBO_CONTROL_LABELS,
 } from '../wwft.ts';
+import { reviewEngine } from '../wwft-workflow-engine.js';
+import { UboGraphEngine } from '../wwft-ubo-engine.js';
+import {
+  generatePdf,
+  generateDocx,
+  generateFilename,
+  type WwftExportData,
+} from '../wwft-export.ts';
+import { RiskFactorRegistry } from '../wwft-registries.ts';
 import type {
   WwftDossierDetail,
   WwftRiskClass,
+  WwftRiskFactorRecord,
   WwftStep,
   WwftStepStatus,
+  WwftStoredUboStructure,
+  WwftUboAssessment,
 } from '../wwft.ts';
+
+/** Formulierstate voor het toevoegen van UBO-nodes en -relaties. */
+interface UboForm {
+  name: string;
+  type: 'PERSON' | 'ENTITY' | 'CONSTRUCTION';
+  nodeOwnership: string;
+  nodeControl: string;
+  nodeControlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  from: string;
+  to: string;
+  edgeOwnership: string;
+  edgeControl: string;
+  edgeControlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+}
+
+const EMPTY_UBO_FORM: UboForm = {
+  name: '',
+  type: 'PERSON',
+  nodeOwnership: '',
+  nodeControl: '',
+  nodeControlType: 'SHARES',
+  from: '',
+  to: '',
+  edgeOwnership: '',
+  edgeControl: '',
+  edgeControlType: 'SHARES',
+};
+
+const CONTROL_TYPES: Array<'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT'> = [
+  'SHARES',
+  'VOTING',
+  'CONTRACT',
+  'OTHER',
+  'INDIRECT',
+];
+
+function toNumber(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (trimmed === '') return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : undefined;
+}
 
 export class KcWwftDetail extends LitElement {
   static properties = {
@@ -29,6 +95,12 @@ export class KcWwftDetail extends LitElement {
     loading: { type: Boolean },
     saving: { type: Boolean },
     loadError: { type: String },
+    ubo: { type: Object },
+    uboForm: { state: true },
+    users: { state: true },
+    userLoadError: { state: true },
+    handlerId: { type: Number },
+    reviewerId: { type: Number },
   };
 
   declare dossierId: number;
@@ -38,6 +110,14 @@ export class KcWwftDetail extends LitElement {
   declare loading: boolean;
   declare saving: boolean;
   declare loadError: string | null;
+  declare ubo: WwftStoredUboStructure | null;
+  declare private uboForm: UboForm;
+  declare private users: Array<{ id: number; name: string }>;
+  declare private userLoadError: boolean;
+  declare handlerId: number | null;
+  declare reviewerId: number | null;
+  /** Welke export momenteel loopt, of null als er geen export bezig is. */
+  declare exporting: 'pdf' | 'docx' | null;
 
   constructor() {
     super();
@@ -48,6 +128,13 @@ export class KcWwftDetail extends LitElement {
     this.loading = true;
     this.saving = false;
     this.loadError = null;
+    this.ubo = null;
+    this.uboForm = { ...EMPTY_UBO_FORM };
+    this.users = [];
+    this.userLoadError = false;
+    this.handlerId = null;
+    this.reviewerId = null;
+    this.exporting = null;
   }
 
   createRenderRoot() {
@@ -57,6 +144,30 @@ export class KcWwftDetail extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this._load();
+    // Keyboard shortcuts voor export
+    this._boundKeydown = this._handleKeydown.bind(this);
+    document.addEventListener('keydown', this._boundKeydown);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._boundKeydown) {
+      document.removeEventListener('keydown', this._boundKeydown);
+    }
+  }
+
+  private _boundKeydown: ((e: KeyboardEvent) => void) | null = null;
+
+  private _handleKeydown(e: KeyboardEvent): void {
+    if (e.ctrlKey && e.shiftKey) {
+      if (e.key === 'E') {
+        e.preventDefault();
+        this._exportPdf();
+      } else if (e.key === 'D') {
+        e.preventDefault();
+        this._exportDocx();
+      }
+    }
   }
 
   private _allSteps(detail: WwftDossierDetail): WwftStep[] {
@@ -88,6 +199,21 @@ export class KcWwftDetail extends LitElement {
       this.draft = detail;
       this.factors = Array.isArray(detail.risk_factors) ? [...detail.risk_factors] : [];
       this.riskClassDraft = detail.risk_class;
+      this.handlerId = detail.handler_id ?? null;
+      this.reviewerId = detail.reviewer_id ?? null;
+
+      this.ubo = await fetchWwftUboStructure(this.dossierId);
+      this.uboForm = { ...EMPTY_UBO_FORM };
+
+      try {
+        this.users = await fetchWwftUsers();
+        this.userLoadError = false;
+      } catch (e) {
+        // Niet stilzwijgend: zonder deze lijst kan de behandelaar niet gekozen worden.
+        this.users = [];
+        this.userLoadError = true;
+        console.error('WWFT: ophalen medewerkers mislukt', e);
+      }
     } catch (e) {
       this.loadError = e instanceof Error ? e.message : 'Dossier laden mislukt.';
     } finally {
@@ -101,6 +227,65 @@ export class KcWwftDetail extends LitElement {
 
   get _override(): boolean {
     return this.riskClassDraft !== this._suggested;
+  }
+
+  /**
+   * Zet de geselecteerde codes om naar canonical records uit de registry.
+   * `legalBasis` en `impact` komen ongewijzigd uit de registry; er wordt niets
+   * verzonnen. `assessedBy` laat de server invullen met de ingelogde gebruiker.
+   * Een code die niet in de registry staat blijft wel behouden, maar dan zonder
+   * verzonnen metadata.
+   */
+  private _factorRecords(): WwftRiskFactorRecord[] {
+    return this.factors.map((code) => {
+      const def = RiskFactorRegistry.getByCode(code);
+      if (!def) {
+        return { factorId: code, category: '', code, label: code, impact: 'NEUTRAL' };
+      }
+      return {
+        factorId: def.factorId,
+        category: def.category,
+        code: def.code,
+        label: def.label,
+        description: def.description,
+        impact: def.impact,
+        source: def.source,
+        legalBasis: def.legalBasis,
+        version: def.version,
+      };
+    });
+  }
+
+  /** Regime zoals de server het vastlegt; zonder expliciete waarde geldt WWFT. */
+  private get _regime(): 'WWFT' | 'AMLR' {
+    return this.draft?.regime === 'AMLR' ? 'AMLR' : 'WWFT';
+  }
+
+  /** Eenmanszaak kent geen UBO-structuur (geen rechtspersoon boven de cliënt). */
+  private get _uboVisible(): boolean {
+    if (!this.ubo) return false;
+    return (this.draft?.legal_form ?? '').trim().toLowerCase() !== 'eenmanszaak';
+  }
+
+  /**
+   * Reviewdatum via de ReviewEngine. De UI hanteert geen eigen interval; de
+   * engine is de enige implementatie van de reviewtermijnen.
+   */
+  _calcNextReview(risk: WwftRiskClass): string {
+    const today = new Date().toISOString().slice(0, 10);
+    const profile =
+      risk === 'hoog' ? 'HIGH' : risk === 'laag' ? 'LOW' : 'STANDARD';
+    return reviewEngine.calculateNextReviewDate(profile, today);
+  }
+
+  /** Retourneer een duidelijke weergave van de geselecteerde factoren met hun labels. */
+  private _selectedFactorsDisplay(): string {
+    const selected = this.factors.filter((code) =>
+      RiskFactorRegistry.getByCode(code) !== undefined,
+    );
+    if (selected.length === 0) return '';
+    const labels = selected.map((code) => RiskFactorRegistry.getByCode(code)!.label);
+    return `Geselecteerde indicatoren: ${labels.join(', ')}`;
   }
 
   private _onBack(e: Event): void {
@@ -143,6 +328,16 @@ export class KcWwftDetail extends LitElement {
     this.requestUpdate();
   }
 
+  private _setHandler(e: Event): void {
+    const raw = (e.target as HTMLSelectElement).value;
+    this.handlerId = raw === '' ? null : Number(raw);
+  }
+
+  private _setReviewer(e: Event): void {
+    const raw = (e.target as HTMLSelectElement).value;
+    this.reviewerId = raw === '' ? null : Number(raw);
+  }
+
   private async _save(e: Event): Promise<void> {
     e.preventDefault();
     if (!this.draft || this.saving) return;
@@ -173,16 +368,659 @@ export class KcWwftDetail extends LitElement {
         risk_override: override,
         risk_reason: override ? (this.draft.risk_reason?.trim() || null) : null,
         risk_factors: this.factors,
+        handler_id: this.handlerId,
+        reviewer_id: this.reviewerId,
         steps,
       });
+
+      // De toepasselijke RegulatoryContext wordt op hetzelfde moment vastgelegd
+      // als het dossier zelf, zodat bewijs en conclusie nooit uiteenlopen.
+      const assessmentDate = this.draft.created_at
+        ? this.draft.created_at.slice(0, 10)
+        : new Date().toISOString().slice(0, 10);
+      const derived = regulatoryContextFor(assessmentDate);
+      await saveWwftRegulatoryContext(this.dossierId, {
+        assessmentDate,
+        applicableRulesetVersion: derived.rulesetVersion,
+        applicableArticles: derived.applicableArticles,
+      });
+
+      // De codes zelf staan in het legacy JSON-veld; de auditbare records
+      // (factorId, impact, legalBasis, source) komen uit de canonical registry.
+      // Zo is wwft_risk_factors daadwerkelijk gevuld in plaats van dood.
+      await saveWwftRiskFactors(this.dossierId, this._factorRecords());
+
       notifyWwftChanged();
       showNotice('Dossier opgeslagen.', 'success');
       await this._load();
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : 'Opslaan mislukt.', 'error');
+      showNotice(
+        err instanceof Error ? err.message : 'Opslaan mislukt.',
+        'error',
+      );
     } finally {
       this.saving = false;
     }
+  }
+
+  /* ───────────── Export (PDF / DOCX) ───────────── */
+
+  /**
+   * Haalt de exportgegevens op. De beoordelingsonderdelen (screening, CDD,
+   * maatregelen) staan niet in het dossier-detailantwoord; die worden apart
+   * opgehaald zodat de export volledig is in plaats van half.
+   */
+  private async _exportData(): Promise<WwftExportData | null> {
+    if (!this.draft) return null;
+    const dossier = this.draft;
+    const [screeningFindings, cddFailures, mandatoryMeasures] = await Promise.all([
+      fetchWwftScreeningFindings(this.dossierId),
+      fetchWwftCddFailures(this.dossierId),
+      fetchWwftMandatoryMeasures(this.dossierId),
+    ]);
+    return {
+      dossier,
+      steps: this._allSteps(dossier),
+      uboStructure: this.ubo
+        ? {
+            nodes: this.ubo.nodes,
+            edges: this.ubo.edges,
+            determinationStatus: this.ubo.assessment?.determinationStatus,
+          }
+        : null,
+      screeningFindings,
+      cddFailures: cddFailures.map((f) => ({
+        type: f.type,
+        details: f.details,
+        status: f.status,
+        investigationSteps: f.investigationSteps,
+      })),
+      mandatoryMeasures: mandatoryMeasures.map((m) => ({
+        measureId: m.measureId,
+        label: m.label,
+        status: m.status,
+        blocksCompletion: m.blocksCompletion,
+      })),
+    };
+  }
+
+  private _download(filename: string, blob: Blob): void {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Niet direct intrekken: sommige browsers breken de download dan af.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private async _exportPdf(): Promise<void> {
+    this.exporting = 'pdf';
+    try {
+      const data = await this._exportData();
+      if (!data) return;
+      const bytes = await generatePdf(data);
+      // Uint8Array moet als eigen buffer worden doorgegeven; anders kan
+      // TypeScript een SharedArrayBuffer-achtige view construeren.
+      this._download(
+        generateFilename(data.dossier, 'pdf'),
+        new Blob([bytes.slice().buffer as ArrayBuffer], {
+          type: 'application/pdf',
+        }),
+      );
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'PDF-export mislukt.',
+        'error',
+      );
+    } finally {
+      this.exporting = null;
+    }
+  }
+
+  private async _exportDocx(): Promise<void> {
+    this.exporting = 'docx';
+    try {
+      const data = await this._exportData();
+      if (!data) return;
+      const blob = await generateDocx(data);
+      this._download(generateFilename(data.dossier, 'docx'), blob);
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'DOCX-export mislukt.',
+        'error',
+      );
+    } finally {
+      this.exporting = null;
+    }
+  }
+
+  /* ───────────── UBO-structuur ───────────── */
+
+  private _uboEngine(): UboGraphEngine {
+    return UboGraphEngine.import({
+      clientId: this.draft?.client_id ?? 0,
+      nodes: this.ubo?.nodes ?? [],
+      edges: this.ubo?.edges ?? [],
+      rootNodeId: this.ubo?.rootNodeId ?? this.ubo?.nodes[0]?.id ?? '',
+      assessment: this.ubo?.assessment,
+    });
+  }
+
+  /**
+   * Herberekent de UBO-beoordeling uit de keten. Eigendom (>=25%) en controle
+   * worden afzonderlijk beoordeeld; Art. 57 bepaalt de determinatiestatus.
+   */
+  private _uboAssessment(): WwftUboAssessment {
+    const engine = this._uboEngine();
+    const results = engine.calculateUBOs();
+    const determinationStatus = engine.determineUboStatus();
+    const legalBasis = ['AMLR Art. 51-53'];
+    if (
+      determinationStatus === 'SENIOR_OFFICIAL_DESIGNATED' ||
+      determinationStatus === 'CANNOT_BE_ESTABLISHED'
+    ) {
+      legalBasis.push('AMLR Art. 57');
+    }
+    return {
+      uboIdentified: results.some((r) => r.isUbo),
+      gaps: engine.identifyGaps(),
+      complexStructure: (this.ubo?.nodes.length ?? 0) > 3,
+      determinationStatus,
+      legalBasis,
+    };
+  }
+
+  private _setUboForm(patch: Partial<UboForm>): void {
+    this.uboForm = { ...this.uboForm, ...patch };
+  }
+
+  private _uboAddNode(e: Event): void {
+    e.preventDefault();
+    const name = this.uboForm.name.trim();
+    if (!name) {
+      showNotice('Geef een naam voor de node.', 'error');
+      return;
+    }
+    const nodes = [...(this.ubo?.nodes ?? [])];
+    if (nodes.some((n) => n.id === name)) {
+      showNotice('Deze node bestaat al.', 'error');
+      return;
+    }
+    const ownershipPct = toNumber(this.uboForm.nodeOwnership);
+    const controlPct = toNumber(this.uboForm.nodeControl);
+    nodes.push({
+      id: name,
+      type: this.uboForm.type,
+      name,
+      isUbo: false,
+      ownershipPct,
+      controlPct,
+      controlType: controlPct !== undefined ? this.uboForm.nodeControlType : undefined,
+      dataQuality: 'UNVERIFIED',
+    });
+    this.ubo = { ...(this.ubo as WwftStoredUboStructure), nodes, edges: [...(this.ubo?.edges ?? [])] };
+    this.uboForm = { ...this.uboForm, ...EMPTY_UBO_FORM };
+  }
+
+  private _uboAddEdge(e: Event): void {
+    e.preventDefault();
+    const from = this.uboForm.from;
+    const to = this.uboForm.to;
+    if (!from || !to) {
+      showNotice('Kies zowel de bron als de doelnode.', 'error');
+      return;
+    }
+    const edges = [...(this.ubo?.edges ?? [])];
+    edges.push({
+      from,
+      to,
+      ownershipPct: toNumber(this.uboForm.edgeOwnership) ?? 0,
+      controlPct: toNumber(this.uboForm.edgeControl) ?? 0,
+      controlType: this.uboForm.edgeControlType,
+    });
+    this.ubo = { ...(this.ubo as WwftStoredUboStructure), nodes: [...(this.ubo?.nodes ?? [])], edges };
+    this.uboForm = { ...this.uboForm, from: '', to: '', edgeOwnership: '', edgeControl: '' };
+  }
+
+  private _uboRemoveNode(e: Event): void {
+    const id = (e.currentTarget as HTMLElement).dataset.id ?? '';
+    if (!id || id === this.ubo?.rootNodeId) {
+      showNotice('De cliënt zelf kan niet worden verwijderd.', 'error');
+      return;
+    }
+    this.ubo = {
+      ...(this.ubo as WwftStoredUboStructure),
+      nodes: (this.ubo?.nodes ?? []).filter((n) => n.id !== id),
+      edges: (this.ubo?.edges ?? []).filter((edge) => edge.from !== id && edge.to !== id),
+    };
+  }
+
+  private async _uboSave(e: Event): Promise<void> {
+    e.preventDefault();
+    if (!this.ubo) return;
+    const engine = this._uboEngine();
+    const results = engine.calculateUBOs();
+    const isUbo = new Map(results.map((r) => [r.nodeId, r.isUbo]));
+    const assessment = this._uboAssessment();
+    const structure: WwftStoredUboStructure = {
+      nodes: (this.ubo.nodes ?? []).map((n) => ({
+        ...n,
+        isUbo: isUbo.get(n.id) ?? false,
+      })),
+      edges: this.ubo.edges ?? [],
+      rootNodeId: this.ubo.rootNodeId,
+      determinationStatus: assessment.determinationStatus,
+      assessment,
+    };
+    try {
+      await saveWwftUboStructure(
+        this.dossierId,
+        structure,
+        this.draft?.client_id ?? 0,
+      );
+      this.ubo = structure;
+      showNotice('UBO-structuur opgeslagen.', 'success');
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'UBO-structuur opslaan mislukt.',
+        'error',
+      );
+    }
+  }
+
+  /* ───────────── Render ───────────── */
+
+  private _renderSteps(d: WwftDossierDetail, currentStep: number) {
+    return html`
+      <section class="wwft-section">
+        <h4>Stappen</h4>
+        <p class="field-hint">
+          Per stap legt u een verwijzing vast naar het permanente dossier. WWFT- en
+          AMLR-stappen verwijzen naar dezelfde brongegevens in het dossier; de
+          stapnotities hieronder verschillen per regime.
+        </p>
+        ${WWFT_STEPS.filter((def) => def.number !== 6).map((def) => {
+          const step = d.steps.find((s) => s.step_number === def.number);
+          if (!step) return html``;
+          const recommended = `T${def.number}`;
+          const isCurrent = def.number === currentStep;
+          return html`
+            <details class="wwft-step" ?open=${isCurrent}>
+              <summary>
+                <span class="wwft-step-nr">${def.number}</span>
+                <span class="wwft-step-title">${def.title}</span>
+                <span class="w-badge w-step-${step.status}"
+                  >${step.status === 'open'
+                    ? 'Open'
+                    : step.status === 'in_progress'
+                      ? 'In onderzoek'
+                      : 'Gereed'}</span
+                >
+              </summary>
+              <div class="wwft-step-body">
+                <p class="field-hint">${def.description}</p>
+                ${def.amlr && this._regime === 'AMLR'
+                  ? html`<p class="w-amlr">${def.amlr}</p>`
+                  : ''}
+                <div class="wwft-grid">
+                  <div class="form-group">
+                    <label>Status</label>
+                    <select
+                      .value=${step.status}
+                      @change=${(e: Event) =>
+                        this._setStep(def.number, {
+                          status: (e.target as HTMLSelectElement)
+                            .value as WwftStepStatus,
+                        })}
+                    >
+                      <option value="open">Open</option>
+                      <option value="in_progress">In onderzoek</option>
+                      <option value="gereed">Gereed</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Verwijzing Permanent dossier</label>
+                    <select
+                      .value=${step.reference_folder ?? recommended}
+                      @change=${(e: Event) =>
+                        this._setStep(def.number, {
+                          reference_folder: (e.target as HTMLSelectElement).value,
+                        })}
+                    >
+                      ${WWFT_FOLDERS.map(
+                        (f) => html`
+                          <option value=${f.code}>
+                            ${f.code === recommended
+                              ? `${f.label} (aanbevolen)`
+                              : f.label}
+                          </option>
+                        `,
+                      )}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Bestand of nadere aanduiding</label>
+                    <input
+                      type="text"
+                      maxlength="255"
+                      placeholder="Bijv. KvK-uittreksel_2026.pdf"
+                      .value=${step.reference_detail ?? ''}
+                      @input=${(e: Event) =>
+                        this._setStep(def.number, {
+                          reference_detail: (e.target as HTMLInputElement).value,
+                        })}
+                    />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Extra gegevens (bijv. UBO- of tekenbevoegdenoverzicht, screeninguitkomst)</label>
+                  <textarea
+                    rows="2"
+                    .value=${(step.data?.extra as string) ?? ''}
+                    @input=${(e: Event) =>
+                      this._setStep(def.number, {
+                        data: {
+                          extra: (e.target as HTMLTextAreaElement).value,
+                        },
+                      })}
+                  ></textarea>
+                </div>
+                <div class="form-group">
+                  <label>Opmerkingen</label>
+                  <textarea
+                    rows="2"
+                    .value=${step.notes ?? ''}
+                    @input=${(e: Event) =>
+                      this._setStep(def.number, {
+                        notes: (e.target as HTMLTextAreaElement).value,
+                      })}
+                  ></textarea>
+                </div>
+                ${step.completed_at
+                  ? html`<p class="field-hint">
+                      Afgerond op ${formatDateTimeNL(step.completed_at)}.
+                    </p>`
+                  : ''}
+              </div>
+            </details>
+          `;
+        })}
+      </section>
+    `;
+  }
+
+  private _renderWorkflow(d: WwftDossierDetail) {
+    const wf = d.workflow;
+    if (!wf) return nothing;
+    const allowed = wf.allowed_statuses ?? [];
+    return html`
+      <section class="wwft-section">
+        <h4>Besluit en blokkades</h4>
+        <p class="field-hint">
+          De server bepaalt de toegestane overgangen en of goedkeuring mogelijk is.
+          Onderstaande punten moeten eerst zijn opgelost.
+        </p>
+        <p>
+          <strong>Alle ${WWFT_STEPS.length} stappen gereed:</strong>
+          ${wf.missing_steps.length > 0 ? 'niet' : 'ja'}
+        </p>
+        ${wf.approval_blocked_reasons.length > 0
+          ? html`
+              <ul class="wwft-blocked">
+                ${wf.approval_blocked_reasons.map(
+                  (reason) => html`<li>${reason}</li>`,
+                )}
+              </ul>
+            `
+          : html`<p class="w-ok">Goedkeuring is mogelijk.</p>`}
+        ${wf.blocking_measures.length > 0
+          ? html`
+              <ul class="wwft-blocked">
+                ${wf.blocking_measures.map(
+                  (m) => html`<li>${m.label ?? m.measure_id ?? m.type} — ${m.status ?? ''}</li>`,
+                )}
+              </ul>
+            `
+          : ''}
+        ${wf.open_cdd_failures.length > 0
+          ? html`
+              <ul class="wwft-blocked">
+                ${wf.open_cdd_failures.map(
+                  (f) => html`<li>CDD-failure: ${f.type ?? f.failure_id ?? ''}</li>`,
+                )}
+              </ul>
+            `
+          : ''}
+        ${wf.review_due
+          ? html`<p class="w-warn">
+              De reviewdatum is gepasseerd; het dossier moet worden herbeoordeeld.
+            </p>`
+          : ''}
+        <div class="form-group">
+          <label>Toegestane statusovergangen</label>
+          <ul>
+            ${allowed.map(
+              (s) => html`<li>${WWFT_STATUS_LABELS[s]?.label ?? s}</li>`,
+            )}
+          </ul>
+        </div>
+      </section>
+    `;
+  }
+
+  private _renderUbo() {
+    if (!this._uboVisible || !this.ubo) return nothing;
+    const nodes = this.ubo.nodes ?? [];
+    const edges = this.ubo.edges ?? [];
+    const assessment = this._uboAssessment();
+    const results = this._uboEngine().calculateUBOs();
+    const statusLabel =
+      WWFT_UBO_STATUS_LABELS[assessment.determinationStatus] ??
+      assessment.determinationStatus;
+    const nameOf = (id: string) => nodes.find((n) => n.id === id)?.name ?? id;
+
+    return html`
+      <section class="wwft-section">
+        <h4>UBO-structuur (Art. 51-60)</h4>
+        <p class="field-hint">
+          Eigendom (minimaal 25%) en feitelijke zeggenschap worden afzonderlijk
+          vastgelegd. De beoordeling wordt bij iedere opslag opnieuw uit de keten
+          afgeleid.
+        </p>
+
+        <p>
+          <strong>Determinatie:</strong> ${statusLabel} —
+          ${assessment.uboIdentified ? 'Geïdentificeerde UBO' : 'Geen UBO geïdentificeerd'}
+        </p>
+        <p class="field-hint">Juridische basis: ${assessment.legalBasis.join(', ')}</p>
+
+        <h5>Relaties</h5>
+        <ul class="wwft-ubo-list">
+          ${edges.map(
+            (edge) => html`
+              <li>
+                ${nameOf(edge.from)} → ${nameOf(edge.to)} ·
+                eigendom ${edge.ownershipPct}% ·
+                ${WWFT_UBO_CONTROL_LABELS[edge.controlType] ?? edge.controlType}
+                ${edge.controlPct > 0 ? `· controle ${edge.controlPct}%` : ''}
+              </li>
+            `,
+          )}
+        </ul>
+
+        <h5>Nodes</h5>
+        <ul class="wwft-ubo-list">
+          ${nodes.map(
+            (n) => html`
+              <li>
+                <strong>${n.name}</strong>
+                (${WWFT_UBO_TYPE_LABELS[n.type] ?? n.type})
+                ${n.ownershipPct !== undefined ? html` · eigendom ${n.ownershipPct}%` : ''}
+                ${n.controlPct !== undefined ? html` · controle ${n.controlPct}%` : ''}
+                ${n.dataQuality === 'UNVERIFIED' ? ' · onbevestigd' : ''}
+                <button
+                  type="button"
+                  class="btn-sm"
+                  data-id=${n.id}
+                  @click=${this._uboRemoveNode}
+                >
+                  Verwijderen
+                </button>
+              </li>
+            `,
+          )}
+        </ul>
+
+        ${results.length > 0
+          ? html`
+              <h5>Beoordeling per persoon</h5>
+              <ul class="wwft-ubo-list">
+                ${results.map(
+                  (r) => html`
+                    <li>
+                      <strong>${nameOf(r.nodeId)}</strong> — UBO
+                      <ul>
+                        ${r.reasons.map((reason) => html`<li>${reason}</li>`)}
+                      </ul>
+                    </li>
+                  `,
+                )}
+              </ul>
+            `
+          : ''}
+
+        <h5>Node toevoegen</h5>
+        <form class="wwft-grid" @submit=${this._uboAddNode}>
+          <div class="form-group">
+            <label>Naam</label>
+            <input
+              type="text"
+              .value=${this.uboForm.name}
+              @input=${(e: Event) => this._setUboForm({ name: (e.target as HTMLInputElement).value })}
+            />
+          </div>
+          <div class="form-group">
+            <label>Type</label>
+            <select
+              .value=${this.uboForm.type}
+              @change=${(e: Event) =>
+                this._setUboForm({
+                  type: (e.target as HTMLSelectElement).value as UboForm['type'],
+                })}
+            >
+              ${Object.entries(WWFT_UBO_TYPE_LABELS).map(
+                ([value, label]) => html`<option value=${value}>${label}</option>`,
+              )}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Eigendom %</label>
+            <input
+              type="number"
+              step="0.1"
+              .value=${this.uboForm.nodeOwnership}
+              @input=${(e: Event) => this._setUboForm({ nodeOwnership: (e.target as HTMLInputElement).value })}
+            />
+          </div>
+          <div class="form-group">
+            <label>Controle %</label>
+            <input
+              type="number"
+              step="0.1"
+              .value=${this.uboForm.nodeControl}
+              @input=${(e: Event) => this._setUboForm({ nodeControl: (e.target as HTMLInputElement).value })}
+            />
+          </div>
+          <div class="form-group">
+            <label>Controle via</label>
+            <select
+              .value=${this.uboForm.nodeControlType}
+              @change=${(e: Event) =>
+                this._setUboForm({
+                  nodeControlType: (e.target as HTMLSelectElement)
+                    .value as UboForm['nodeControlType'],
+                })}
+            >
+              ${CONTROL_TYPES.map(
+                (t) => html`<option value=${t}>${WWFT_UBO_CONTROL_LABELS[t]}</option>`,
+              )}
+            </select>
+          </div>
+          <div class="wwft-actions">
+            <button class="btn-sm" type="submit">Node toevoegen</button>
+          </div>
+        </form>
+
+        <h5>Relatie toevoegen</h5>
+        <form class="wwft-grid" @submit=${this._uboAddEdge}>
+          <div class="form-group">
+            <label>Van</label>
+            <select
+              .value=${this.uboForm.from}
+              @change=${(e: Event) => this._setUboForm({ from: (e.target as HTMLSelectElement).value })}
+            >
+              <option value="">Kies een node</option>
+              ${nodes.map((n) => html`<option value=${n.id}>${n.name}</option>`)}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Naar</label>
+            <select
+              .value=${this.uboForm.to}
+              @change=${(e: Event) => this._setUboForm({ to: (e.target as HTMLSelectElement).value })}
+            >
+              <option value="">Kies een node</option>
+              ${nodes.map((n) => html`<option value=${n.id}>${n.name}</option>`)}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Eigendom %</label>
+            <input
+              type="number"
+              step="0.1"
+              .value=${this.uboForm.edgeOwnership}
+              @input=${(e: Event) => this._setUboForm({ edgeOwnership: (e.target as HTMLInputElement).value })}
+            />
+          </div>
+          <div class="form-group">
+            <label>Controle %</label>
+            <input
+              type="number"
+              step="0.1"
+              .value=${this.uboForm.edgeControl}
+              @input=${(e: Event) => this._setUboForm({ edgeControl: (e.target as HTMLInputElement).value })}
+            />
+          </div>
+          <div class="form-group">
+            <label>Controle via</label>
+            <select
+              .value=${this.uboForm.edgeControlType}
+              @change=${(e: Event) =>
+                this._setUboForm({
+                  edgeControlType: (e.target as HTMLSelectElement)
+                    .value as UboForm['edgeControlType'],
+                })}
+            >
+              ${CONTROL_TYPES.map(
+                (t) => html`<option value=${t}>${WWFT_UBO_CONTROL_LABELS[t]}</option>`,
+              )}
+            </select>
+          </div>
+          <div class="wwft-actions">
+            <button class="btn-sm" type="submit">Relatie toevoegen</button>
+          </div>
+        </form>
+
+        <div class="wwft-actions">
+          <button class="btn-sm" type="button" @click=${this._uboSave}>
+            UBO-structuur opslaan
+          </button>
+        </div>
+      </section>
+    `;
   }
 
   render() {
@@ -199,6 +1037,10 @@ export class KcWwftDetail extends LitElement {
       const status = WWFT_STATUS_LABELS[d.dossier_status];
       const riskLabel = WWFT_RISK_LABELS[this.riskClassDraft];
       const currentStep = d.steps.find((s) => s.status !== 'gereed')?.step_number ?? 8;
+      const allowed = d.workflow?.allowed_statuses ?? [];
+      // De huidige status blijft altijd kiesbaar; alle andere statussen alleen
+      // wanneer de server ze als toegestane overgang noemt.
+      const selectable: string[] = [...allowed, d.dossier_status];
 
       return html`
         <div class="wwft-detail">
@@ -207,6 +1049,29 @@ export class KcWwftDetail extends LitElement {
             <h3>${d.client_name}</h3>
             <span class="w-badge ${status.cls}">${status.label}</span>
             <span class="w-badge ${riskLabel.cls}">${riskLabel.label} risico</span>
+            <span class="w-badge">Toepasselijk regime: ${this._regime}</span>
+            <span class="wwft-detail-actions">
+              <button
+                class="btn-sm"
+                type="button"
+                ?disabled=${this.exporting !== null}
+                @click=${this._exportPdf}
+                aria-label="Exporteer dossier naar PDF (Ctrl+Shift+E)"
+                data-export="pdf"
+              >
+                ${this.exporting === 'pdf' ? 'Bezig…' : 'PDF'}
+              </button>
+              <button
+                class="btn-sm"
+                type="button"
+                ?disabled=${this.exporting !== null}
+                @click=${this._exportDocx}
+                aria-label="Exporteer dossier naar Word (Ctrl+Shift+D)"
+                data-export="docx"
+              >
+                ${this.exporting === 'docx' ? 'Bezig…' : 'DOCX'}
+              </button>
+            </span>
           </div>
 
           <form @submit=${this._save}>
@@ -226,7 +1091,9 @@ export class KcWwftDetail extends LitElement {
                   >
                     ${Object.entries(WWFT_STATUS_LABELS).map(
                       ([value, meta]) => html`
-                        <option value=${value}>${meta.label}</option>
+                        <option value=${value} ?disabled=${!selectable.includes(value)}>
+                          ${meta.label}
+                        </option>
                       `,
                     )}
                   </select>
@@ -256,6 +1123,40 @@ export class KcWwftDetail extends LitElement {
                   />
                 </div>
                 <div class="form-group">
+                  <label for="wwft-handler">Behandelaar</label>
+                  <select
+                    id="wwft-handler"
+                    .value=${String(this.handlerId ?? '')}
+                    @change=${this._setHandler}
+                    ?disabled=${this.userLoadError}
+                  >
+                    <option value="">Kies een medewerker</option>
+                    ${this.users.map(
+                      (u) => html`<option value=${u.id}>${u.name}</option>`,
+                    )}
+                  </select>
+                  ${this.userLoadError
+                    ? html`<p class="field-error" role="alert">
+                        Medewerkers konden niet worden geladen. Herlaad de pagina; controleer
+                        zo nodig of gebruikerbeheer beschikbaar is.
+                      </p>`
+                    : ''}
+                </div>
+                <div class="form-group">
+                  <label for="wwft-reviewer">Tweede beoordelaar (optioneel)</label>
+                  <select id="wwft-reviewer" .value=${String(this.reviewerId ?? '')} @change=${this._setReviewer} ?disabled=${this.userLoadError}>
+                    <option value="">Geen</option>
+                    ${this.users
+                      .filter((u) => u.id !== this.handlerId)
+                      .map((u) => html`<option value=${u.id}>${u.name}</option>`)}
+                  </select>
+                  <p class="field-hint">
+                    Vereist bij hoog risico wanneer de kantoorinstelling
+                    "tweede beoordeling" actief is. Mag niet dezelfde persoon zijn als
+                    de behandelaar.
+                  </p>
+                </div>
+                <div class="form-group">
                   <label for="wwft-next-review">Volgende review (stap 8)</label>
                   <input
                     id="wwft-next-review"
@@ -264,6 +1165,10 @@ export class KcWwftDetail extends LitElement {
                     @input=${(e: Event) =>
                       this._setDraftField('next_review_date', (e.target as HTMLInputElement).value)}
                   />
+                  <p class="field-hint">
+                    Voorstel volgens de reviewregels:
+                    ${this._calcNextReview(this.riskClassDraft)}
+                  </p>
                 </div>
               </div>
               <div class="form-group">
@@ -279,35 +1184,51 @@ export class KcWwftDetail extends LitElement {
               </div>
             </section>
 
+${this._renderWorkflow(d)}
+
             <section class="wwft-section">
-              <h4>Stap 6 · Risicoclassificatie</h4>
+              <h4>Stap 6 · Risicokwalificatie</h4>
+
               <p class="field-hint">
                 Vink de indicatoren aan die op deze relatie van toepassing zijn.
                 Het systeem doet een voorstel; u kunt de klasse daarna aanpassen.
               </p>
+
+              ${this._selectedFactorsDisplay()
+                ? html`<p class="field-hint">${this._selectedFactorsDisplay()}. <em>Deze factoren bepalen het risicoprofiel.</em></p>`
+                : ''}
+
+              ${this._override
+                ? html`<p class="field-hint">U wijkt af van het voorstel. <span class="field-hint">Uw reden: ${this.draft.risk_reason ?? ''}</span></p>`
+                : ''}
+
               ${WWFT_RISK_GROUPS.map(
                 (group) => html`
                   <div class="wwft-risk-group">
                     <h5>${group.label}</h5>
-                    ${WWFT_RISK_FACTORS.filter((f) => f.group === group.key).map(
-                      (f) => {
-                        const checked = this.factors.includes(f.code);
-                        return html`
+                    <div class="wwft-check-list">
+                      ${WWFT_RISK_FACTORS.filter((f) => f.group === group.key).map(
+                        (f) => html`
                           <label class="wwft-check">
                             <input
                               type="checkbox"
-                              .checked=${checked}
+                              .checked=${this.factors.includes(f.code)}
                               @change=${() => this._toggleFactor(f.code)}
                             />
+                            <span class="checkmark" aria-hidden="true"></span>
                             <span>${f.label}</span>
                           </label>
-                        `;
-                      },
-                    )}
+                        `,
+                      )}
+                    </div>
                   </div>
                 `,
               )}
+
               <div class="wwft-risk-result">
+                ${this._selectedFactorsDisplay()
+                  ? html`<p class="field-hint">${this._selectedFactorsDisplay()}. <em>Deze factoren bepalen het risicoprofiel.</em></p>`
+                  : ''}
                 <div class="form-group">
                   <label for="wwft-risk-class">Risicoklasse</label>
                   <select
@@ -316,9 +1237,7 @@ export class KcWwftDetail extends LitElement {
                     @change=${this._setRiskClass}
                   >
                     ${Object.entries(WWFT_RISK_LABELS).map(
-                      ([value, meta]) => html`
-                        <option value=${value}>${meta.label}</option>
-                      `,
+                      ([value, meta]) => html`<option value=${value}>${meta.label}</option>`,
                     )}
                   </select>
                   <p class="field-hint">
@@ -337,137 +1256,21 @@ export class KcWwftDetail extends LitElement {
                           id="wwft-risk-reason"
                           type="text"
                           maxlength="1000"
-                          placeholder="Bijv. tegenstrijdige informatie in de screening"
-                          .value=${d.risk_reason ?? ''}
+                          .value=${this.draft.risk_reason ?? ''}
                           @input=${(e: Event) =>
-                            this._setDraftField(
-                              'risk_reason',
-                              (e.target as HTMLInputElement).value,
-                            )}
-                        />
+                            this._setDraftField('risk_reason', (e.target as HTMLInputElement).value)}
                       </div>
                     `
                   : ''}
               </div>
             </section>
 
-            <section class="wwft-section">
-              <h4>Stappen 1 t/m 8</h4>
-              ${WWFT_STEPS.map((def) => {
-                const step = d.steps.find((s) => s.step_number === def.number);
-                if (!step) return html``;
-                const folderOptions = WWFT_FOLDERS;
-                const recommended = `T${def.number}`;
-                const isCurrent = def.number === currentStep;
-                return html`
-                  <details class="wwft-step" ?open=${isCurrent}>
-                    <summary>
-                      <span class="wwft-step-nr">${def.number}</span>
-                      <span class="wwft-step-title">${def.title}</span>
-                      <span class="w-badge w-step-${step.status}"
-                        >${step.status === 'open'
-                          ? 'Open'
-                          : step.status === 'in_progress'
-                            ? 'In onderzoek'
-                            : 'Gereed'}</span
-                      >
-                    </summary>
-                    <div class="wwft-step-body">
-                      <p class="field-hint">${def.description}</p>
-                      ${def.amlr
-                        ? html`<p class="w-amlr">AMLR: ${def.amlr}</p>`
-                        : ''}
-                      <div class="wwft-grid">
-                        <div class="form-group">
-                          <label>Status</label>
-                          <select
-                            .value=${step.status}
-                            @change=${(e: Event) =>
-                              this._setStep(def.number, {
-                                status: (e.target as HTMLSelectElement)
-                                  .value as WwftStepStatus,
-                              })}
-                          >
-                            <option value="open">Open</option>
-                            <option value="in_progress">In onderzoek</option>
-                            <option value="gereed">Gereed</option>
-                          </select>
-                        </div>
-                        <div class="form-group">
-                          <label>Verwijzing Permanent dossier</label>
-                          <select
-                            .value=${step.reference_folder ?? recommended}
-                            @change=${(e: Event) =>
-                              this._setStep(def.number, {
-                                reference_folder: (e.target as HTMLSelectElement)
-                                  .value,
-                              })}
-                          >
-                            ${folderOptions.map(
-                              (f) => html`
-                                <option value=${f.code}>
-                                  ${f.code === recommended
-                                    ? `${f.label} (aanbevolen)`
-                                    : f.label}
-                                </option>
-                              `,
-                            )}
-                          </select>
-                        </div>
-                        <div class="form-group">
-                          <label>Bestand of nadere aanduiding</label>
-                          <input
-                            type="text"
-                            maxlength="255"
-                            placeholder="Bijv. KvK-uittreksel_2026.pdf"
-                            .value=${step.reference_detail ?? ''}
-                            @input=${(e: Event) =>
-                              this._setStep(def.number, {
-                                reference_detail: (e.target as HTMLInputElement)
-                                  .value,
-                              })}
-                          />
-                        </div>
-                      </div>
-                      <div class="form-group">
-                        <label>Extra gegevens (bijv. UBO- of tekenbevoegdenoverzicht, screeninguitkomst)</label>
-                        <textarea
-                          rows="2"
-                          .value=${(step.data?.extra as string) ?? ''}
-                          @input=${(e: Event) =>
-                            this._setStep(def.number, {
-                              data: {
-                                extra: (e.target as HTMLTextAreaElement).value,
-                              },
-                            })}
-                        ></textarea>
-                      </div>
-                      <div class="form-group">
-                        <label>Opmerkingen</label>
-                        <textarea
-                          rows="2"
-                          .value=${step.notes ?? ''}
-                          @input=${(e: Event) =>
-                            this._setStep(def.number, {
-                              notes: (e.target as HTMLTextAreaElement).value,
-                            })}
-                        ></textarea>
-                      </div>
-                      ${
-                        step.completed_at
-                          ? html`<p class="field-hint">
-                              Afgerond op ${formatDateTimeNL(step.completed_at)}.
-                            </p>`
-                          : ''
-                      }
-                    </div>
-                  </details>
-                `;
-              })}
-            </section>
+            ${this._renderUbo()}
+
+            ${this._renderSteps(d, currentStep)}
 
             <section class="wwft-section">
-              <h4>Stap 7 · Vastlegging en conclusie</h4>
+              <h4>Vastlegging en conclusie</h4>
               <div class="form-group">
                 <label for="wwft-conclusion">Conclusie</label>
                 <textarea

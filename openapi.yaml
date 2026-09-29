@@ -365,38 +365,49 @@ paths:
 
     post:
       tags: [Planning]
-      summary: Nieuw planningitem aanmaken
+      summary: Nieuw planningitem aanmaken of een jaarpakket in bulk (preview/maak)
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [client_id, deadline]
-              properties:
-                client_id:
-                  type: integer
-                  example: 1
-                year:
-                  type: integer
-                  example: 2026
-                type:
-                  $ref: "#/components/schemas/PlanningType"
-                user_id:
-                  type: integer
-                  nullable: true
-                deadline:
-                  type: string
-                  format: date
-                  example: "2026-06-30"
-                status:
-                  $ref: "#/components/schemas/PlanningStatus"
-                notes:
-                  type: string
-                  maxLength: 2000
+              oneOf:
+                - $ref: "#/components/schemas/PlanningBatchRequest"
+                - type: object
+                  description: >
+                    Enkel item. `action` wordt niet uitgewrongen; zonder `action`
+                    (of met een waarde die geen bulk-actie is) wordt één item gemaakt.
+                  required: [client_id, deadline]
+                  properties:
+                    client_id:
+                      type: integer
+                      example: 1
+                    year:
+                      type: integer
+                      example: 2026
+                    type:
+                      $ref: "#/components/schemas/PlanningType"
+                    user_id:
+                      type: integer
+                      nullable: true
+                    deadline:
+                      type: string
+                      format: date
+                      example: "2026-06-30"
+                    status:
+                      $ref: "#/components/schemas/PlanningStatus"
+                    notes:
+                      type: string
+                      maxLength: 2000
       responses:
         "201":
-          $ref: "#/components/responses/ApiOkWithId"
+          oneOf:
+            - $ref: "#/components/responses/ApiOkWithId"
+            - allOf:
+                - $ref: "#/components/schemas/ApiResponse"
+                - type: object
+                  properties:
+                    data: { $ref: "#/components/schemas/PlanningBatchResult" }
 
     put:
       tags: [Planning]
@@ -440,14 +451,24 @@ paths:
   /api/wwft.php:
     get:
       tags: [WWFT]
-      summary: WWFT/AMLR-dossiers ophalen
-      description: "list=overzicht met voortgang per dossier, detail=volledig dossier met stappen, clients=klanten zonder dossier, simplicate=KvK/rechtsvorm van een klant (lokaal uit de Simplicate-sync; live fallback als het KvK-nummer nog ontbreekt)"
+      summary: WWFT/AMLR-dossiers en subentiteiten ophalen
+      description: >-
+        Eén endpoint, dispatch via de queryparameter `action`.
+        Dossier: list, detail. Klantcontext: clients, users, simplicate.
+        Beoordeling: risk_factors, mandatory_measures, screening_findings,
+        cdd_failures, suspicions, ubo_structure. Governance:
+        office_compliance, regulatory_context, audit_trail.
       parameters:
         - name: action
           in: query
+          required: true
           schema:
             type: string
-            enum: [list, detail, clients, simplicate]
+            enum:
+              [list, detail, clients, users, simplicate, risk_factors,
+               mandatory_measures, screening_findings, cdd_failures,
+               suspicions, ubo_structure, office_compliance, audit_trail,
+               regulatory_context]
           default: list
         - name: id
           in: query
@@ -457,6 +478,10 @@ paths:
           in: query
           schema: { type: integer }
           description: Verplicht bij actie simplicate
+        - name: dossier_id
+          in: query
+          schema: { type: integer }
+          description: Verplicht bij de subentiteiten (risk_factors, mandatory_measures, screening_findings, cdd_failures, suspicions, ubo_structure, audit_trail, regulatory_context)
         - name: status
           in: query
           schema:
@@ -484,21 +509,33 @@ paths:
 
     post:
       tags: [WWFT]
-      summary: Nieuw WWFT/AMLR-dossier aanmaken (8 stappen worden aangemaakt)
+      summary: WWFT/AMLR-dossier aanmaken of subentiteiten opslaan
+      description: >-
+        Subentiteiten worden per actie vervangen (DELETE + INSERT in één
+        transactie), niet gepatcht. create= dossier aanmaken met 8 stappen
+        (handler is de ingelogde gebruiker). regulatory_context legt de
+        toepasselijke context vast; het regime wordt door de server afgeleid uit
+        `assessmentDate` (grensdatum 2027-07-10) en het clientveld `framework`
+        wordt genegeerd. office_compliance bewaart kantoorbrede
+        compliance-instellingen. Elke mutatie wordt in de wwft-audittrail
+        vastgelegd.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [client_id]
+              required: [action]
               properties:
-                client_id:
-                  type: integer
-                  example: 1
                 action:
                   type: string
-                  enum: [create]
+                  enum: [create, risk_factors, mandatory_measures, screening_findings, cdd_failures, suspicions, ubo_structure, regulatory_context, office_compliance]
+                client_id:
+                  type: integer
+                  description: Verplicht bij actie create
+                dossier_id:
+                  type: integer
+                  description: Verplicht bij acties risk_factors t/m regulatory_context
                 kvk_number:
                   type: string
                   nullable: true
@@ -507,9 +544,51 @@ paths:
                   type: string
                   nullable: true
                   description: Optionele rechtsvorm (uit Simplicate of clients)
+                context:
+                  type: object
+                  description: Verplicht bij actie regulatory_context
+                  properties:
+                    framework:
+                      type: string
+                      enum: [WWFT, AMLR]
+                    assessmentDate:
+                      type: string
+                      format: date
+                    applicableRulesetVersion:
+                      type: string
+                      nullable: true
+                    applicableArticles:
+                      type: array
+                      items: { type: string }
+                measures:
+                  type: array
+                  description: Verplicht bij actie mandatory_measures
+                  items: { type: object }
+                findings:
+                  type: array
+                  description: Verplicht bij actie screening_findings
+                  items: { type: object }
+                failures:
+                  type: array
+                  description: Verplicht bij actie cdd_failures; UBO_CANNOT_BE_ESTABLISHED vereist niet-lege investigationSteps
+                  items: { type: object }
+                suspicions:
+                  type: array
+                  description: Verplicht bij actie suspicions
+                  items: { type: object }
+                nodes:
+                  type: array
+                  description: Verplicht bij actie ubo_structure
+                  items: { type: object }
+                edges:
+                  type: array
+                  description: Verplicht bij actie ubo_structure
+                  items: { type: object }
       responses:
         "201":
           $ref: "#/components/responses/ApiOkWithId"
+        "200":
+          $ref: "#/components/responses/ApiOk"
 
     put:
       tags: [WWFT]
@@ -558,12 +637,30 @@ paths:
                   type: string
                   format: date
                   nullable: true
+                handler_id:
+                  type: integer
+                  nullable: true
+                  description: >-
+                    Verplicht behandelaar. Wordt bij create automatisch gevuld met
+                    de ingelogde gebruiker. Een PUT die `handler_id` of
+                    `reviewer_id` meestuurt mag `handler_id` niet op null zetten.
+                reviewer_id:
+                  type: integer
+                  nullable: true
+                  description: Tweede beoordelaar; mag niet gelijk zijn aan `handler_id`.
                 steps:
                   type: array
                   description: Stap(pen) bijwerken (maximaal 8)
                   items:
                     $ref: "#/components/schemas/WwftStepInput"
-              description: "Een dossier kan pas worden goedgekeurd als alle 8 stappen gereed zijn."
+              description: >-
+                Statusovergangen worden via de state machine afgedwongen (b.v.
+                geweigerd is terminal, verlopen kan naar herbeoordeling).
+                Goedkeuren vereist dat alle 8 stappen gereed zijn, dat er geen
+                open CDD-failures zijn en dat alle blokkerende verplichte
+                maatregelen zijn afgerond. `risk_factors` is hier de lijst met
+                codes; de canonical records schrijf je via POST risk_factors.
+                Elke wijziging wordt in de wwft-audittrail vastgelegd.
       responses:
         "200":
           $ref: "#/components/responses/ApiOk"
@@ -1605,6 +1702,82 @@ components:
           nullable: true
           description: Vrije structuur per stap (bijv. UBO-gegevens, screeningsresultaat)
 
+    DossierTeam:
+      type: object
+      description: >-
+        Behandelaar en tweede beoordelaar. Alleen aanwezig wanneer er een
+        behandelaar is toegewezen; `reviewerId` is optioneel.
+      properties:
+        handlerId: { type: integer }
+        reviewerId: { type: integer }
+
+    OfficeComplianceSettings:
+      type: object
+      description: Kantoorbrede compliance-instellingen (POST/GET action=office_compliance)
+      properties:
+        requireSecondReviewForHigh:
+          type: boolean
+          description: Tweede beoordeling verplicht bij risicoklasse hoog
+        defaultReviewerId: { type: integer, nullable: true }
+
+    WwftRiskFactorRecord:
+      type: object
+      description: >-
+        Canonical risicofactor-record uit `wwft_risk_factors` (camelCase).
+        `assessedBy` wordt door de server ingevuld met de ingelogde gebruiker
+        wanneer de client hem niet meestuurt.
+      properties:
+        id: { type: integer, nullable: true }
+        dossierId: { type: integer, nullable: true }
+        factorId: { type: string, example: RF_PEP }
+        category: { type: string, example: CUSTOMER }
+        code: { type: string, example: pep }
+        label: { type: string }
+        description: { type: string, nullable: true }
+        impact:
+          type: string
+          enum: [HIGHER, NEUTRAL, LOWER]
+        value: {}
+        source:
+          type: string
+          enum: [USER, SCREENING, SYNC, MANUAL]
+        assessedAt: { type: string, format: date-time, nullable: true }
+        assessedBy: { type: integer, nullable: true }
+        legalBasis:
+          type: string
+          nullable: true
+          description: >-
+            Komt uit de registry; wordt nooit verzonnen. `INTERNAL_POLICY` voor
+            interne beleidsregels, een AMLR-artikel voor wettelijke gronden.
+        version: { type: string, nullable: true }
+
+    WwftMandatoryMeasure:
+      type: object
+      description: Verplichte maatregel; blokkeert goedkeuring zolang status niet COMPLETED/WAIVED/NOT_APPLICABLE is
+      properties:
+        id: { type: integer, nullable: true }
+        measureId: { type: string, example: PEP_ENHANCED_CDD }
+        type: { type: string }
+        legalBasis: { type: string }
+        label: { type: string }
+        description: { type: string }
+        blocksCompletion: { type: boolean }
+        prohibitsRelationship: { type: boolean }
+        requiresSeniorApproval: { type: boolean }
+        appliesToProfiles:
+          type: array
+          items: { type: string }
+        requiredActions:
+          type: array
+          items: { type: string }
+        completed: { type: boolean }
+        status:
+          type: string
+          enum: [PENDING, IN_PROGRESS, COMPLETED, WAIVED, NOT_APPLICABLE]
+        completedAt: { type: string, format: date-time, nullable: true }
+        completedBy: { type: integer, nullable: true }
+        evidenceDocId: { type: integer, nullable: true }
+
     WwftDossier:
       type: object
       properties:
@@ -1656,10 +1829,162 @@ components:
         next_review_date: { type: string, format: date, nullable: true }
         created_at: { type: string }
         updated_at: { type: string }
+        regime:
+          type: string
+          enum: [WWFT, AMLR]
+          description: Door de server afgeleid uit `assessmentDate`, niet door de client gezet
+        applicable_articles:
+          type: array
+          items: { type: string }
+        regulatory_context: { type: object }
+        handler_id: { type: integer, nullable: true }
+        reviewer_id: { type: integer, nullable: true }
+        team:
+          $ref: "#/components/schemas/DossierTeam"
         steps:
           type: array
           items:
             $ref: "#/components/schemas/WwftStep"
+        workflow:
+          type: object
+          nullable: true
+          description: Werkstroom-snapshot (server is bron van waarheid)
+          properties:
+            allowed_statuses:
+              type: array
+              items: { $ref: "#/components/schemas/WwftDossierStatus" }
+            approval_ready: { type: boolean }
+            approval_blocked_reasons:
+              type: array
+              items: { type: string }
+            missing_steps:
+              type: array
+              items: { type: integer }
+            blocking_measures:
+              type: array
+              items:
+                type: object
+                properties:
+                  measure_id: { type: string }
+                  type: { type: string }
+                  label: { type: string }
+                  status: { type: string }
+            open_cdd_failures:
+              type: array
+              items:
+                type: object
+                properties:
+                  failure_id: { type: string }
+                  type: { type: string }
+                  details: { type: string }
+                  status: { type: string }
+            review_due: { type: boolean }
+            next_review_date: { type: string, format: date, nullable: true }
+        screening_findings:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              findingId: { type: string }
+              type: { type: string }
+              status: { type: string }
+              details: { type: string }
+              source: { type: string }
+              screenedAt: { type: string, format: date-time }
+              reviewedAt: { type: string, format: date-time }
+              reviewedBy: { type: integer }
+              resolution: { type: string }
+              linkedMandatoryMeasures:
+                type: array
+                items: { type: string }
+              regulatorySource: { type: string }
+              legalBasis: { type: string }
+        cdd_failures:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              failureId: { type: string }
+              type: { type: string }
+              details: { type: string }
+              status: { type: string }
+              investigationSteps:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    stepId: { type: string }
+                    description: { type: string }
+                    performedAt: { type: string, format: date-time }
+                    performedBy: { type: integer }
+                    result: { type: string }
+              consequence: { type: string }
+              resolution: { type: string }
+        ubo_structure:
+          type: object
+          nullable: true
+          properties:
+            nodes:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  type: { type: string, enum: [PERSON, ENTITY, CONSTRUCTION] }
+                  name: { type: string }
+                  isUbo: { type: boolean }
+                  ownershipPct: { type: number }
+                  controlPct: { type: number }
+                  controlType: { type: string }
+                  dataQuality: { type: string }
+            edges:
+              type: array
+              items:
+                type: object
+                properties:
+                  from: { type: string }
+                  to: { type: string }
+                  ownershipPct: { type: number }
+                  controlPct: { type: number }
+                  controlType: { type: string }
+            rootNodeId: { type: string }
+            determinationStatus: { type: string }
+            assessment:
+              type: object
+              properties:
+                uboIdentified: { type: boolean }
+                gaps:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type: { type: string }
+                      description: { type: string }
+                      affectedNodeIds:
+                        type: array
+                        items: { type: string }
+                      severity: { type: string }
+                complexStructure: { type: boolean }
+                determinationStatus: { type: string }
+                legalBasis:
+                  type: array
+                  items: { type: string }
+                lastAssessedAt: { type: string, format: date-time }
+                assessedBy: { type: integer }
+        regulatory_context:
+          type: object
+          nullable: true
+          properties:
+            regime: { type: string }
+            regime_effective_date: { type: string, format: date }
+            applicable_ruleset_version: { type: string }
+            transition_rule_version: { type: string, nullable: true }
+            applicable_articles:
+              type: array
+              items: { type: string }
+            regulatory_context: { type: object }
 
     WwftClient:
       type: object
@@ -1796,6 +2121,62 @@ components:
     PlanningStatus:
       type: string
       enum: [open, bezig, gereed]
+
+    PlanningBatchRequest:
+      type: object
+      description: >
+        Jaarpakket in bulk. `batch_preview` levert de voorgenomen regels zonder te
+        schrijven; `batch_create` maakt ze aan in één transactie. Beide delen dezelfde
+        invoer, dus de response is `batch_preview` plus `ids` bij `batch_create`.
+      required: [action, types]
+      properties:
+        action:
+          type: string
+          enum: [batch_preview, batch_create]
+        types:
+          type: array
+          minItems: 1
+          description: Te plannen types; onbekende waarden worden genegeerd.
+          items: { $ref: "#/components/schemas/PlanningType" }
+        year:
+          type: integer
+          example: 2026
+          description: Waarvoor gepland wordt; kan gekoken worden uit het huidige jaar.
+        client_type:
+          type: string
+          enum: [person, organization]
+          description: Filter op klantsoort; lege of weggelaten waarde betekent "alle klanten".
+        assign:
+          type: string
+          enum: [client, none, all]
+          default: client
+          description: >
+            `client` = toewijzen aan de relatiemanager van de klant,
+            `none` = niemand, `all` = alle items aan `user_id` (dan verplicht).
+        user_id:
+          type: integer
+          nullable: true
+          description: Verplicht wanneer `assign` = `all`.
+        deadlines:
+          type: object
+          additionalProperties: { type: string, format: date }
+          description: Per type een deadline; format `YYYY-MM-DD`.
+          example: { jaarrekening: "2026-06-30", btw_q1: "2026-04-30" }
+
+    PlanningBatchResult:
+      type: object
+      properties:
+        created: { type: integer, description: Aantal aangemaakte items (0 bij preview) }
+        skipped: { type: integer, description: Aantal klanten dat al een item heeft }
+        skippedNoForm: { type: integer, description: Aantal klanten zonder benodigd formulier }
+        clients: { type: integer, description: Aantal klanten in de selectie }
+        plannedClients: { type: integer, description: Aantal klanten dat een item krijgt }
+        byType: { type: object, additionalProperties: { type: integer } }
+        byUser: { type: object, additionalProperties: { type: integer } }
+        ids:
+          type: array
+          items: { type: integer }
+          description: "Alleen bij `batch_create`: de nieuwe planningitem-id's."
 
     PlanningUser:
       type: object

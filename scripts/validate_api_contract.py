@@ -150,6 +150,258 @@ def validate_endpoints(spec, implemented):
 
     return errors, warnings
 
+METHOD_BLOCK_RE = re.compile(r"\$method\s*===\s*'([A-Z]+)'")
+METHOD_GUARD_RE = re.compile(r"\$method\s*!==\s*'([A-Z]+)'")
+PLAIN_ACTION_RE = re.compile(r"\$action\s*===?\s*'([a-z0-9_]+)'")
+ARRAY_ACTION_RE = re.compile(
+    r"\$(?:body|query)\s*\[\s*['\"]action['\"]\s*\]\s*===?\s*'([a-z0-9_]+)'"
+)
+ACTION_IN_ARRAY_RE = re.compile(r"in_array\(\s*\$action\s*,\s*\[(.*?)\]", re.S)
+QUOTED_RE = re.compile(r"['\"]([a-z0-9_]+)['\"]")
+
+
+def _blank_strings_and_comments(line, in_block_comment):
+    """Blank out string bodies and comments so brace counting is reliable.
+
+    Returns (code, still_in_block_comment). Offsets are preserved 1:1 so a match
+    found in the original line can be located in the blanked line: a position that
+    became whitespace in `code` means the match sat inside a string or comment.
+    """
+    out = []
+    i, n = 0, len(line)
+    while i < n:
+        if in_block_comment:
+            if line.startswith('*/', i):
+                in_block_comment = False
+                out.append('  ')
+                i += 2
+            else:
+                out.append(' ')
+                i += 1
+            continue
+        if line.startswith('//', i) or line[i] == '#':
+            out.append(' ' * (n - i))
+            break
+        if line.startswith('/*', i):
+            in_block_comment = True
+            out.append('  ')
+            i += 2
+            continue
+        if line[i] in ('"', "'"):
+            quote = line[i]
+            out.append(' ')
+            i += 1
+            while i < n:
+                if line[i] == '\\':
+                    out.append('  ')
+                    i += 2
+                    continue
+                if line[i] == quote:
+                    out.append(' ')
+                    i += 1
+                    break
+                out.append(' ')
+                i += 1
+            continue
+        out.append(line[i])
+        i += 1
+    return ''.join(out), in_block_comment
+
+
+def _method_block_spans(raw_lines, stripped, depths):
+    """Locate `if ($method === 'X') { ... }` blocks as (method, first, last) line spans."""
+    spans = []
+    for i, line in enumerate(raw_lines):
+        m = METHOD_BLOCK_RE.search(line)
+        if not m:
+            continue
+        if stripped[i][m.start()] == ' ':      # method check sat in a string/comment
+            continue
+        base = depths[i]
+        # The closing brace is the first line where depth returns to `base`.
+        end = len(stripped) - 1
+        for j in range(i + 1, len(depths)):
+            if depths[j] <= base:
+                end = j - 1
+                break
+        spans.append((m.group(1), i, end))
+    return spans
+
+
+def extract_actions_per_method(raw_lines):
+    """Map HTTP method -> set of `action` values that method actually dispatches on.
+
+    Method scoping matters: wwft.php implements 14 GET actions and 9 POST actions in
+    the same file, so a file-wide union reports every action as missing on every method.
+    """
+    stripped = []
+    in_block = False
+    for line in raw_lines:
+        code, in_block = _blank_strings_and_comments(line, in_block)
+        stripped.append(code)
+
+    depths = []
+    depth = 0
+    for code in stripped:
+        depths.append(depth)
+        depth += code.count('{') - code.count('}')
+
+    spans = _method_block_spans(raw_lines, stripped, depths)
+
+    # Files that reject other methods up front (`if ($method !== 'POST') return ...;`)
+    # have no per-method blocks; everything outside a block belongs to that method.
+    fallback = None
+    for i, line in enumerate(raw_lines):
+        m = METHOD_GUARD_RE.search(line)
+        if m and 'return' in line and stripped[i][m.start()] != ' ':
+            fallback = m.group(1)
+            break
+
+    result = {}
+    for i, line in enumerate(raw_lines):
+        code = stripped[i]
+        owner = None
+        for method, start, end in spans:
+            if start <= i <= end and (owner is None or start > owner[1]):
+                owner = (start, method)
+        method = owner[1] if owner else fallback
+        if method is None:
+            continue
+
+        found = result.setdefault(method, set())
+        for regex in (PLAIN_ACTION_RE, ARRAY_ACTION_RE):
+            for m in regex.finditer(line):
+                if code[m.start()] == ' ':      # sat inside a string or comment
+                    continue
+                found.add(m.group(1))
+        for m in ACTION_IN_ARRAY_RE.finditer(line):
+            if code[m.start()] == ' ':
+                continue
+            found.update(QUOTED_RE.findall(m.group(1)))
+
+    return {k: v for k, v in result.items() if v}
+
+
+def collect_php_actions(api_dir):
+    """Map (path, method) -> set of `action` values the PHP source dispatches on.
+
+    Dispatcher-style endpoints (wwft.php, templates.php, planning.php, ...) route on
+    an `action` query/body parameter. Those enums drift easily and are invisible to a
+    path/method-only check, so they are compared per HTTP method.
+    """
+    found = {}
+    for fname in sorted(os.listdir(api_dir)):
+        if not fname.endswith('.php'):
+            continue
+        with open(os.path.join(api_dir, fname), 'r', encoding=READ_ENCODING) as f:
+            raw_lines = f.read().splitlines()
+        for method, actions in extract_actions_per_method(raw_lines).items():
+            found.setdefault(f'/api/{fname}', {})[method] = actions
+    return found
+
+
+def _resolve_schema(spec, schema, depth=0):
+    """Resolve a local `$ref` (one level is enough for `action` lookups)."""
+    if depth > 4 or not isinstance(schema, dict):
+        return schema or {}
+    ref = schema.get('$ref')
+    if not ref or not ref.startswith('#/'):
+        return schema
+    node = spec
+    for part in ref[2:].split('/'):
+        node = (node or {}).get(part) if isinstance(node, dict) else None
+    return _resolve_schema(spec, node or {}, depth + 1)
+
+
+def _action_enums_in_schema(spec, schema, depth=0, self_enum=False):
+    """Collect `action` enum values from a schema, descending into composition keywords.
+
+    Two shapes occur and both must be handled:
+      * query parameter: `schema: {type: string, enum: [...]}` -> the enum is the
+        schema itself, hence `self_enum`;
+      * request body: `properties: {action: {enum: [...]}}`, possibly nested in a
+        `oneOf` branch (task-templates.php `clone_year`) or behind a `$ref`.
+    A top-level `enum` on a request body describes the whole body, not `action`,
+    so `self_enum` is only used for the parameter case.
+    """
+    if depth > 6 or not isinstance(schema, dict):
+        return set()
+    schema = _resolve_schema(spec, schema, depth)
+    found = set()
+
+    if self_enum and schema.get('enum'):
+        found |= set(schema['enum'])
+
+    enum = ((schema.get('properties') or {}).get('action') or {}).get('enum')
+    if enum:
+        found |= set(enum)
+
+    for keyword in ('oneOf', 'allOf', 'anyOf'):
+        for branch in schema.get(keyword) or []:
+            found |= _action_enums_in_schema(spec, branch, depth + 1, self_enum)
+
+    return found
+
+
+def collect_spec_action_enums(spec):
+    """Map (path, method) -> set of documented `action` enum values.
+
+    `collect_endpoints` yields the operation object itself (not the path item),
+    so the parameters/requestBody are read directly from `detail`.
+    """
+    result = {}
+    for method, path, detail in collect_endpoints(spec):
+        actions = set()
+        for p in detail.get('parameters', []) or []:
+            if p.get('name') == 'action':
+                actions |= _action_enums_in_schema(spec, p.get('schema') or {}, self_enum=True)
+        body = (detail.get('requestBody') or {}).get('content', {}) or {}
+        for media in body.values():
+            actions |= _action_enums_in_schema(spec, media.get('schema') or {})
+        if actions:
+            result[(path, method.upper())] = actions
+    return result
+
+def validate_actions(spec, api_dir):
+    """Bidirectional check of documented `action` enums against the PHP source.
+
+    Compared per HTTP method: a single file can dispatch on a different action set
+    for GET than for POST, so a file-wide union is not a meaningful comparison.
+    Both directions are walked over the union of (path, method) pairs, otherwise an
+    action that PHP implements for a method the spec does not document at all
+    (planning.php's batch_* on POST) would never be checked.
+    """
+    errors = []
+    php = collect_php_actions(api_dir)
+    documented = collect_spec_action_enums(spec)
+
+    # php is keyed per path -> {method: actions}; flatten to (path, method).
+    php_flat = {
+        (path, method): actions
+        for path, methods in php.items()
+        for method, actions in methods.items()
+    }
+
+    for (path, method) in sorted(set(documented) | set(php_flat)):
+        spec_actions = documented.get((path, method), set())
+        php_actions = php_flat.get((path, method), set())
+        if not spec_actions and not php_actions:
+            continue
+
+        missing = sorted(php_actions - spec_actions)
+        if missing:
+            errors.append(
+                f"Actions: {method} {path} ondersteunt {', '.join(missing)} "
+                f"in PHP maar dit staat niet in de action-enum van openapi.yaml"
+            )
+        extra = sorted(spec_actions - php_actions)
+        if extra:
+            errors.append(
+                f"Actions: {method} {path} documenteert {', '.join(extra)} "
+                f"in openapi.yaml maar dit wordt niet geïmplementeerd in PHP"
+            )
+    return errors
+
 def find_frontend_references(documented_paths, frontend_dirs):
     """Return which documented paths are referenced by frontend source files."""
     referenced = set()
@@ -183,6 +435,9 @@ def main():
     ep_errors, ep_warnings = validate_endpoints(spec, implemented)
     errors.extend(ep_errors)
     warnings.extend(ep_warnings)
+
+    # 3. `action` enums of dispatcher-endpoints (bidirectional)
+    errors.extend(validate_actions(spec, api_dir))
 
     endpoints = collect_endpoints(spec)
     all_paths = set()
