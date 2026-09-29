@@ -635,20 +635,20 @@ export class KcWwftDetail extends LitElement {
 
   private _renderSteps(d: WwftDossierDetail, currentStep: number) {
     return html`
-      <section class="wwft-section">
-        <h4>Stappen</h4>
+      <section class="wwft-step-list">
+        <h4>Onderzoekstappen</h4>
         <p class="field-hint">
           Per stap legt u een verwijzing vast naar het permanente dossier. WWFT- en
           AMLR-stappen verwijzen naar dezelfde brongegevens in het dossier; de
           stapnotities hieronder verschillen per regime.
         </p>
-        ${WWFT_STEPS.filter((def) => def.number !== 6).map((def) => {
+        ${WWFT_STEPS.map((def) => {
           const step = d.steps.find((s) => s.step_number === def.number);
           if (!step) return html``;
           const recommended = `T${def.number}`;
           const isCurrent = def.number === currentStep;
           return html`
-            <details class="wwft-step" ?open=${isCurrent}>
+            <details class="wwft-step" data-step-number=${def.number} ?open=${isCurrent}>
               <summary>
                 <span class="wwft-step-nr">${def.number}</span>
                 <span class="wwft-step-title">${def.title}</span>
@@ -665,6 +665,7 @@ export class KcWwftDetail extends LitElement {
                 ${def.amlr && this._regime === 'AMLR'
                   ? html`<p class="w-amlr">${def.amlr}</p>`
                   : ''}
+                ${this._renderStepSpecificContent(def.number)}
                 <div class="wwft-grid">
                   <div class="form-group">
                     <label>Status</label>
@@ -752,61 +753,211 @@ export class KcWwftDetail extends LitElement {
     `;
   }
 
+  private _renderStepSpecificContent(stepNumber: number) {
+    switch (stepNumber) {
+      case 4:
+        return this._renderUbo();
+      case 5:
+        return html`
+          <div class="wwft-step-module">
+            <div class="form-group">
+              <label for="wwft-purpose">Doel en aard van de zakelijke relatie</label>
+              <textarea
+                id="wwft-purpose"
+                rows="3"
+                maxlength="2000"
+                .value=${this.draft?.purpose ?? ''}
+                @input=${(e: Event) =>
+                  this._setDraftField('purpose', (e.target as HTMLTextAreaElement).value)}
+              ></textarea>
+            </div>
+          </div>
+        `;
+      case 6:
+        return this._renderRiskAssessment();
+      case 7:
+        return html`
+          <div class="wwft-step-module wwft-conclusion">
+            <div class="form-group">
+              <label for="wwft-conclusion">Conclusie</label>
+              <textarea
+                id="wwft-conclusion"
+                rows="4"
+                placeholder="Samenvatting van bevindingen en de conclusie van het cliëntenonderzoek."
+                .value=${this.draft?.conclusion ?? ''}
+                @input=${(e: Event) =>
+                  this._setDraftField('conclusion', (e.target as HTMLTextAreaElement).value)}
+              ></textarea>
+            </div>
+            <div class="form-group">
+              <label for="wwft-decision">Beslissing</label>
+              <textarea
+                id="wwft-decision"
+                rows="2"
+                placeholder="Bijv. relatie aangegaan met standaard cliëntenonderzoek."
+                .value=${this.draft?.decision ?? ''}
+                @input=${(e: Event) =>
+                  this._setDraftField('decision', (e.target as HTMLTextAreaElement).value)}
+              ></textarea>
+            </div>
+            <p class="field-hint">
+              Dit dossier vormt het bewijsmateriaal voor de toezichthouder.
+              Elke wijziging wordt daarnaast in het auditlog vastgelegd.
+            </p>
+          </div>
+        `;
+      case 8:
+        return html`
+          <div class="wwft-step-module wwft-review">
+            <div class="form-group">
+              <label for="wwft-next-review">Volgende review</label>
+              <input
+                id="wwft-next-review"
+                type="date"
+                .value=${this.draft?.next_review_date ?? ''}
+                @input=${(e: Event) =>
+                  this._setDraftField('next_review_date', (e.target as HTMLInputElement).value)}
+              />
+              <p class="field-hint">
+                Voorstel volgens de reviewregels:
+                ${this._calcNextReview(this.riskClassDraft)}
+              </p>
+            </div>
+          </div>
+        `;
+      default:
+        return nothing;
+    }
+  }
+
+  private _renderRiskAssessment() {
+    return html`
+      <div class="wwft-step-module wwft-risk-assessment">
+        <p class="field-hint">
+          Vink de indicatoren aan die op deze relatie van toepassing zijn.
+          Het systeem doet een voorstel; u kunt de klasse daarna aanpassen.
+        </p>
+
+        ${this._override
+          ? html`<p class="field-hint">U wijkt af van het voorstel. <span class="field-hint">Uw reden: ${this.draft?.risk_reason ?? ''}</span></p>`
+          : ''}
+
+        ${WWFT_RISK_GROUPS.map(
+          (group) => html`
+            <div class="wwft-risk-group">
+              <h5>${group.label}</h5>
+              <div class="wwft-check-list">
+                ${WWFT_RISK_FACTORS.filter((f) => f.group === group.key).map(
+                  (f) => html`
+                    <label class="wwft-check">
+                      <input
+                        type="checkbox"
+                        .checked=${this.factors.includes(f.code)}
+                        @change=${() => this._toggleFactor(f.code)}
+                      />
+                      <span class="checkmark" aria-hidden="true"></span>
+                      <span>${f.label}</span>
+                    </label>
+                  `,
+                )}
+              </div>
+            </div>
+          `,
+        )}
+
+        <div class="wwft-risk-result">
+          ${this._selectedFactorsDisplay()
+            ? html`<p class="field-hint">${this._selectedFactorsDisplay()}. <em>Deze factoren bepalen het risicoprofiel.</em></p>`
+            : ''}
+          <div class="form-group">
+            <label for="wwft-risk-class">Risicoklasse</label>
+            <select
+              id="wwft-risk-class"
+              .value=${this.riskClassDraft}
+              @change=${this._setRiskClass}
+            >
+              ${Object.entries(WWFT_RISK_LABELS).map(
+                ([value, meta]) => html`<option value=${value}>${meta.label}</option>`,
+              )}
+            </select>
+            <p class="field-hint">
+              Voorstel van het systeem:
+              <span class="w-badge ${WWFT_RISK_LABELS[this._suggested].cls}"
+                >${WWFT_RISK_LABELS[this._suggested].label}</span
+              >
+              ${this._override ? ' — u wijkt af van dit voorstel.' : ''}
+            </p>
+          </div>
+          ${this._override
+            ? html`
+                <div class="form-group">
+                  <label for="wwft-risk-reason">Reden afwijking</label>
+                  <input
+                    id="wwft-risk-reason"
+                    type="text"
+                    maxlength="1000"
+                    .value=${this.draft?.risk_reason ?? ''}
+                    @input=${(e: Event) =>
+                      this._setDraftField('risk_reason', (e.target as HTMLInputElement).value)}
+                  />
+                </div>
+              `
+            : ''}
+        </div>
+      </div>
+    `;
+  }
+
   private _renderWorkflow(d: WwftDossierDetail) {
     const wf = d.workflow;
     if (!wf) return nothing;
-    const allowed = wf.allowed_statuses ?? [];
+    const completedSteps = Math.max(0, WWFT_STEPS.length - wf.missing_steps.length);
+    const openSteps = wf.missing_steps
+      .map((stepNumber) => WWFT_STEPS.find((step) => step.number === stepNumber)?.title ?? `Stap ${stepNumber}`)
+      .join(', ');
+    const additionalBlockers = wf.approval_blocked_reasons.filter(
+      (reason) =>
+        !/^Alle \d+ stappen dienen gereed te zijn/i.test(reason) &&
+        !(wf.blocking_measures.length > 0 && /^Niet alle verplichte maatregelen zijn afgerond/i.test(reason)),
+    );
     return html`
-      <section class="wwft-section">
-        <h4>Besluit en blokkades</h4>
-        <p class="field-hint">
-          De server bepaalt de toegestane overgangen en of goedkeuring mogelijk is.
-          Onderstaande punten moeten eerst zijn opgelost.
-        </p>
-        <p>
-          <strong>Alle ${WWFT_STEPS.length} stappen gereed:</strong>
-          ${wf.missing_steps.length > 0 ? 'niet' : 'ja'}
-        </p>
-        ${wf.approval_blocked_reasons.length > 0
+      <section class="wwft-workflow-summary ${wf.approval_ready ? 'is-ready' : 'is-blocked'}">
+        <div class="wwft-workflow-heading">
+          <h4>Goedkeuringscheck</h4>
+          <span class="wwft-workflow-status">
+            ${wf.approval_ready ? 'Klaar voor besluit' : 'Nog niet gereed'}
+          </span>
+        </div>
+        <div class="wwft-workflow-progress">
+          <strong>${completedSteps} van ${WWFT_STEPS.length} stappen afgerond</strong>
+          <div class="w-progress" aria-hidden="true">
+            <span style="width:${Math.round((completedSteps / WWFT_STEPS.length) * 100)}%"></span>
+          </div>
+        </div>
+        ${!wf.approval_ready
           ? html`
-              <ul class="wwft-blocked">
-                ${wf.approval_blocked_reasons.map(
+              <div class="wwft-workflow-blockers">
+                <h5>Openstaande punten</h5>
+                <ul>
+                  ${wf.missing_steps.length > 0
+                    ? html`<li><strong>Nog af te ronden:</strong> ${openSteps}</li>`
+                    : ''}
+                  ${additionalBlockers.map(
                   (reason) => html`<li>${reason}</li>`,
                 )}
-              </ul>
+                  ${wf.blocking_measures.map(
+                    (measure) => html`<li>${measure.label ?? measure.measure_id ?? measure.type} — ${measure.status ?? 'Open'}</li>`,
+                  )}
+                  ${wf.open_cdd_failures.map(
+                    (failure) => html`<li>Openstaand CDD-onderzoekspunt: ${failure.type ?? failure.failure_id ?? ''}</li>`,
+                  )}
+                  ${wf.review_due
+                    ? html`<li>De reviewdatum is verstreken; herbeoordeling is nodig.</li>`
+                    : ''}
+                </ul>
+              </div>
             `
-          : html`<p class="w-ok">Goedkeuring is mogelijk.</p>`}
-        ${wf.blocking_measures.length > 0
-          ? html`
-              <ul class="wwft-blocked">
-                ${wf.blocking_measures.map(
-                  (m) => html`<li>${m.label ?? m.measure_id ?? m.type} — ${m.status ?? ''}</li>`,
-                )}
-              </ul>
-            `
-          : ''}
-        ${wf.open_cdd_failures.length > 0
-          ? html`
-              <ul class="wwft-blocked">
-                ${wf.open_cdd_failures.map(
-                  (f) => html`<li>CDD-failure: ${f.type ?? f.failure_id ?? ''}</li>`,
-                )}
-              </ul>
-            `
-          : ''}
-        ${wf.review_due
-          ? html`<p class="w-warn">
-              De reviewdatum is gepasseerd; het dossier moet worden herbeoordeeld.
-            </p>`
-          : ''}
-        <div class="form-group">
-          <label>Toegestane statusovergangen</label>
-          <ul>
-            ${allowed.map(
-              (s) => html`<li>${WWFT_STATUS_LABELS[s]?.label ?? s}</li>`,
-            )}
-          </ul>
-        </div>
+          : html`<p class="wwft-workflow-ready">Alle voorwaarden voor goedkeuring zijn vervuld.</p>`}
       </section>
     `;
   }
@@ -823,8 +974,8 @@ export class KcWwftDetail extends LitElement {
     const nameOf = (id: string) => nodes.find((n) => n.id === id)?.name ?? id;
 
     return html`
-      <section class="wwft-section">
-        <h4>UBO-structuur (Art. 51-60)</h4>
+      <div class="wwft-step-module wwft-ubo-structure">
+        <h5>UBO-structuur (Art. 51-60)</h5>
         <p class="field-hint">
           Eigendom (minimaal 25%) en feitelijke zeggenschap worden afzonderlijk
           vastgelegd. De beoordeling wordt bij iedere opslag opnieuw uit de keten
@@ -1019,7 +1170,7 @@ export class KcWwftDetail extends LitElement {
             UBO-structuur opslaan
           </button>
         </div>
-      </section>
+      </div>
     `;
   }
 
@@ -1045,11 +1196,17 @@ export class KcWwftDetail extends LitElement {
       return html`
         <div class="wwft-detail">
           <div class="wwft-detail-head">
-            <button class="btn-sm" @click=${this._onBack}>← Overzicht</button>
-            <h3>${d.client_name}</h3>
-            <span class="w-badge ${status.cls}">${status.label}</span>
-            <span class="w-badge ${riskLabel.cls}">${riskLabel.label} risico</span>
-            <span class="w-badge">Toepasselijk regime: ${this._regime}</span>
+            <div class="wwft-detail-identity">
+              <button class="btn-sm" @click=${this._onBack}>← Overzicht</button>
+              <div class="wwft-detail-title">
+                <h3>${d.client_name}</h3>
+                <div class="wwft-detail-meta">
+                  <span class="w-badge ${status.cls}">${status.label}</span>
+                  <span class="w-badge ${riskLabel.cls}">${riskLabel.label} risico</span>
+                  <span class="w-badge">Toepasselijk regime: ${this._regime}</span>
+                </div>
+              </div>
+            </div>
             <span class="wwft-detail-actions">
               <button
                 class="btn-sm"
@@ -1156,154 +1313,12 @@ export class KcWwftDetail extends LitElement {
                     de behandelaar.
                   </p>
                 </div>
-                <div class="form-group">
-                  <label for="wwft-next-review">Volgende review (stap 8)</label>
-                  <input
-                    id="wwft-next-review"
-                    type="date"
-                    .value=${d.next_review_date ?? ''}
-                    @input=${(e: Event) =>
-                      this._setDraftField('next_review_date', (e.target as HTMLInputElement).value)}
-                  />
-                  <p class="field-hint">
-                    Voorstel volgens de reviewregels:
-                    ${this._calcNextReview(this.riskClassDraft)}
-                  </p>
-                </div>
-              </div>
-              <div class="form-group">
-                <label for="wwft-purpose">Doel en aard van de zakelijke relatie</label>
-                <textarea
-                  id="wwft-purpose"
-                  rows="3"
-                  maxlength="2000"
-                  .value=${d.purpose ?? ''}
-                  @input=${(e: Event) =>
-                    this._setDraftField('purpose', (e.target as HTMLTextAreaElement).value)}
-                ></textarea>
               </div>
             </section>
 
 ${this._renderWorkflow(d)}
 
-            <section class="wwft-section">
-              <h4>Stap 6 · Risicokwalificatie</h4>
-
-              <p class="field-hint">
-                Vink de indicatoren aan die op deze relatie van toepassing zijn.
-                Het systeem doet een voorstel; u kunt de klasse daarna aanpassen.
-              </p>
-
-              ${this._selectedFactorsDisplay()
-                ? html`<p class="field-hint">${this._selectedFactorsDisplay()}. <em>Deze factoren bepalen het risicoprofiel.</em></p>`
-                : ''}
-
-              ${this._override
-                ? html`<p class="field-hint">U wijkt af van het voorstel. <span class="field-hint">Uw reden: ${this.draft.risk_reason ?? ''}</span></p>`
-                : ''}
-
-              ${WWFT_RISK_GROUPS.map(
-                (group) => html`
-                  <div class="wwft-risk-group">
-                    <h5>${group.label}</h5>
-                    <div class="wwft-check-list">
-                      ${WWFT_RISK_FACTORS.filter((f) => f.group === group.key).map(
-                        (f) => html`
-                          <label class="wwft-check">
-                            <input
-                              type="checkbox"
-                              .checked=${this.factors.includes(f.code)}
-                              @change=${() => this._toggleFactor(f.code)}
-                            />
-                            <span class="checkmark" aria-hidden="true"></span>
-                            <span>${f.label}</span>
-                          </label>
-                        `,
-                      )}
-                    </div>
-                  </div>
-                `,
-              )}
-
-              <div class="wwft-risk-result">
-                ${this._selectedFactorsDisplay()
-                  ? html`<p class="field-hint">${this._selectedFactorsDisplay()}. <em>Deze factoren bepalen het risicoprofiel.</em></p>`
-                  : ''}
-                <div class="form-group">
-                  <label for="wwft-risk-class">Risicoklasse</label>
-                  <select
-                    id="wwft-risk-class"
-                    .value=${this.riskClassDraft}
-                    @change=${this._setRiskClass}
-                  >
-                    ${Object.entries(WWFT_RISK_LABELS).map(
-                      ([value, meta]) => html`<option value=${value}>${meta.label}</option>`,
-                    )}
-                  </select>
-                  <p class="field-hint">
-                    Voorstel van het systeem:
-                    <span class="w-badge ${WWFT_RISK_LABELS[this._suggested].cls}"
-                      >${WWFT_RISK_LABELS[this._suggested].label}</span
-                    >
-                    ${this._override ? ' — u wijkt af van dit voorstel.' : ''}
-                  </p>
-                </div>
-                ${this._override
-                  ? html`
-                      <div class="form-group">
-                        <label for="wwft-risk-reason">Reden afwijking</label>
-                        <input
-                          id="wwft-risk-reason"
-                          type="text"
-                          maxlength="1000"
-                          .value=${this.draft.risk_reason ?? ''}
-                          @input=${(e: Event) =>
-                            this._setDraftField('risk_reason', (e.target as HTMLInputElement).value)}
-                      </div>
-                    `
-                  : ''}
-              </div>
-            </section>
-
-            ${this._renderUbo()}
-
             ${this._renderSteps(d, currentStep)}
-
-            <section class="wwft-section">
-              <h4>Vastlegging en conclusie</h4>
-              <div class="form-group">
-                <label for="wwft-conclusion">Conclusie</label>
-                <textarea
-                  id="wwft-conclusion"
-                  rows="4"
-                  placeholder="Samenvatting van bevindingen en de conclusie van het cliëntenonderzoek."
-                  .value=${d.conclusion ?? ''}
-                  @input=${(e: Event) =>
-                    this._setDraftField(
-                      'conclusion',
-                      (e.target as HTMLTextAreaElement).value,
-                    )}
-                ></textarea>
-              </div>
-              <div class="form-group">
-                <label for="wwft-decision">Beslissing</label>
-                <textarea
-                  id="wwft-decision"
-                  rows="2"
-                  placeholder="Bijv. relatie aangegaan met standaard cliëntenonderzoek."
-                  .value=${d.decision ?? ''}
-                  @input=${(e: Event) =>
-                    this._setDraftField(
-                      'decision',
-                      (e.target as HTMLTextAreaElement).value,
-                    )}
-                ></textarea>
-              </div>
-              <p class="field-hint">
-                Dit dossier vormt het bewijsmateriaal voor de toezichthouder.
-                Elke wijziging wordt daarnaast in het auditlog vastgelegd.
-              </p>
-            </section>
 
             <div class="wwft-actions">
               <button class="btn-sm" type="button" @click=${this._onBack}>

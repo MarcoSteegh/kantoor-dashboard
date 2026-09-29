@@ -249,7 +249,7 @@ export class KcWwftOverview extends LitElement {
         <div class="wwft-overview">
           <div class="wwft-head">
             <h3>Cliëntenonderzoeken</h3>
-            <div class="toolbar-actions">
+            <div class="wwft-head-actions">
               <select
                 class="wwft-filter-select"
                 aria-label="Filter klanttype"
@@ -261,18 +261,20 @@ export class KcWwftOverview extends LitElement {
                 <option value="organization">Ondernemingen</option>
                 <option value="person">Personen</option>
               </select>
-              <select
-                class="wwft-new-client"
-                aria-label="Kies klant voor nieuw dossier"
-                .value=${String(this.newClientId)}
-                @change=${this._onNewClientChange}
-              >
-                <option value="">Kies klant...</option>
-                ${this._filteredClients.map(
-                  (c) => html`<option value=${c.id}>${c.name}</option>`,
-                )}
-              </select>
-<button class="btn btn-primary" @click=${this._create}>+ Nieuw dossier</button>
+              <div class="wwft-new-dossier">
+                <select
+                  class="wwft-new-client"
+                  aria-label="Kies klant voor nieuw dossier"
+                  .value=${String(this.newClientId)}
+                  @change=${this._onNewClientChange}
+                >
+                  <option value="">Kies klant...</option>
+                  ${this._filteredClients.map(
+                    (c) => html`<option value=${c.id}>${c.name}</option>`,
+                  )}
+                </select>
+                <button class="btn btn-primary" @click=${this._create}>+ Nieuw dossier</button>
+              </div>
             </div>
           </div>
           ${
@@ -312,7 +314,8 @@ export class KcWwftOverview extends LitElement {
           ${this.loading
             ? html`<p class="empty-state">Bezig met laden...</p>`
             : html`
-<table class="audit-table">
+              <div class="wwft-table-wrap" tabindex="0" aria-label="Dossierlijst; horizontaal scrollbaar">
+                <table class="audit-table wwft-table">
                   <thead>
                     <tr>
                       <th style="width:40px">
@@ -378,16 +381,18 @@ export class KcWwftOverview extends LitElement {
                           </td>
                           <td>${d.next_review_date ? formatDateNL(d.next_review_date) : '—'}</td>
                           <td>
-                            <button
-                              class="btn-sm"
-                              @click=${() => this._onOpen(d.id)}
-                              >Bekijk</button
-                            >
-                            <button
-                              class="btn-sm w-btn-danger"
-                              @click=${() => this._onDelete(d)}
-                              >Verwijder</button
-                            >
+                            <div class="wwft-row-actions">
+                              <button
+                                class="btn-sm"
+                                @click=${() => this._onOpen(d.id)}
+                                >Bekijk</button
+                              >
+                              <button
+                                class="btn-sm w-btn-danger"
+                                @click=${() => this._onDelete(d)}
+                                >Verwijder</button
+                              >
+                            </div>
                           </td>
                         </tr>
                       `;
@@ -395,7 +400,7 @@ export class KcWwftOverview extends LitElement {
                     ${
                       !this.dossiers.length
                         ? html`<tr>
-                            <td colspan="7">
+                            <td colspan="8">
                               <p class="empty-state">
                                 Nog geen WWFT/AMLR-dossiers. Kies een klant
                                 om het eerste dossier te starten.
@@ -406,6 +411,7 @@ export class KcWwftOverview extends LitElement {
                     }
                   </tbody>
                 </table>
+              </div>
                 ${this.selectedDossierIds.length > 0
                   ? html`
                       <div class="bulk-actions-bar">

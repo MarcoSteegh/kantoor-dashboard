@@ -63,6 +63,16 @@ describe('KcWwftOverview klantfilter', () => {
     expect(clientOptions(el)).toEqual(['Bouwbedrijf VOF', 'Jan Jansen', 'Bakkerij B.V.']);
   });
 
+  it('houdt de dossierlijst in een toegankelijke scrollcontainer met acht kolommen', async () => {
+    const el = await makeOverview();
+    const tableWrap = el.querySelector('.wwft-table-wrap');
+
+    expect(tableWrap?.getAttribute('tabindex')).toBe('0');
+    expect(tableWrap?.querySelectorAll('thead th')).toHaveLength(8);
+    expect(el.querySelector('.wwft-head-actions')).not.toBeNull();
+    expect(tableWrap?.querySelector('table.wwft-table')).not.toBeNull();
+  });
+
   it('filtert op ondernemingen', async () => {
     const el = await makeOverview();
     const filter = el.querySelector('.wwft-filter-select')! as HTMLSelectElement;

@@ -1402,8 +1402,18 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 /* ==================== WWFT/AMLR-tab ==================== */
 #view-wwft .planning-toolbar h2 { padding-left: var(--space-2xl); }
 .wwft-panel {
-  max-width: 1100px;
+  width: 100%;
+  max-width: 1200px;
+  min-width: 0;
+  margin-inline: auto;
   padding: 0 var(--space-2xl);
+}
+#wwft-host,
+kc-wwft-overview,
+kc-wwft-detail {
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
 
 .wwft-overview { display: flex; flex-direction: column; gap: var(--space-lg); }
@@ -1415,9 +1425,30 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   flex-wrap: wrap;
 }
 .wwft-head h3 { margin: 0; }
-.wwft-intro { margin: 0; max-width: 100%; white-space: nowrap; }
-.wwft-new-client { max-width: 260px; }
+.wwft-head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  flex: 1 1 640px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.wwft-new-dossier {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  flex: 1 1 380px;
+  min-width: 0;
+}
+.wwft-new-client { flex: 1 1 220px; max-width: 340px; min-width: 0; }
 .wwft-filter-select { max-width: 180px; }
+.wwft-intro { margin: 0; max-width: 72ch; white-space: normal; line-height: 1.5; }
+.wwft-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.wwft-table { min-width: 900px; }
+.wwft-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.wwft-row-actions button { margin: 0; }
 
 .wwft-client-link { color: var(--accent); text-decoration: none; }
 .wwft-client-link:hover { text-decoration: underline; }
@@ -1458,19 +1489,33 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 }
 
 .wwft-detail { display: flex; flex-direction: column; gap: var(--space-lg); }
-.wwft-detail-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  flex-wrap: wrap;
+.wwft-step-list { display: flex; flex-direction: column; gap: var(--space-sm); }
+.wwft-step-list > h4 { margin: 0; }
+.wwft-step-module {
+  padding-top: var(--space-md);
+  margin-top: var(--space-md);
+  border-top: 1px solid var(--line);
 }
-.wwft-detail-head h3 { margin: 0; flex: 1; }
+.wwft-step-module > h5:first-child { margin-top: 0; }
+.wwft-detail-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-md) var(--space-lg);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--line);
+}
+.wwft-detail-identity { display: flex; align-items: flex-start; gap: var(--space-md); min-width: 0; }
+.wwft-detail-title { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.wwft-detail-title h3 { margin: 0; }
+.wwft-detail-meta { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
 
 /* Exportknoppen staan rechts in de kop, na de badges. */
 .wwft-detail-actions {
   display: flex;
   gap: var(--space-sm, 6px);
-  margin-left: auto;
+  justify-content: flex-end;
+  align-self: start;
 }
 .wwft-detail-actions .btn-sm[disabled] {
   opacity: 0.6;
@@ -1603,6 +1648,29 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   margin-top: var(--space-md);
 }
 
+.wwft-workflow-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 0.42fr);
+  gap: var(--space-sm) var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border-left: 3px solid var(--warning);
+  background: color-mix(in srgb, var(--warning) 7%, var(--panel));
+}
+.wwft-workflow-summary.is-ready {
+  border-left-color: var(--success);
+  background: color-mix(in srgb, var(--success) 7%, var(--panel));
+}
+.wwft-workflow-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+.wwft-workflow-heading h4 { margin: 0; }
+.wwft-workflow-status { color: var(--text-secondary); font-size: var(--font-sm); font-weight: 600; }
+.wwft-workflow-progress { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
+.wwft-workflow-progress .w-progress { flex: 0 1 110px; width: auto; }
+.wwft-workflow-blockers { grid-column: 1 / -1; }
+.wwft-workflow-blockers h5 { margin: 0 0 var(--space-xs); font-size: var(--font-sm); }
+.wwft-workflow-blockers ul { margin: 0; padding-left: 1.2em; color: var(--text-secondary); }
+.wwft-workflow-blockers li + li { margin-top: 2px; }
+.wwft-workflow-ready { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); }
+
 .wwft-step {
   border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
   border-radius: 8px;
@@ -1698,3 +1766,21 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 }
 
 .w-btn-danger { color: var(--error); border-color: rgba(229, 62, 62, 0.4); }
+
+@media (max-width: 800px) {
+  .wwft-panel { padding-inline: var(--space-lg); }
+  .wwft-detail-head { grid-template-columns: minmax(0, 1fr); }
+  .wwft-detail-actions { justify-content: flex-start; }
+  .wwft-workflow-summary { grid-template-columns: minmax(0, 1fr); }
+  .wwft-workflow-progress { justify-content: flex-start; }
+  .wwft-head { align-items: stretch; gap: var(--space-md); }
+  .wwft-head-actions { flex-basis: 100%; justify-content: flex-start; }
+  .wwft-filter-select { flex: 1 1 100%; max-width: none; }
+  .wwft-new-dossier { flex-basis: 100%; justify-content: flex-start; }
+}
+
+@media (max-width: 480px) {
+  .wwft-new-dossier { align-items: stretch; flex-direction: column; }
+  .wwft-new-client { width: 100%; max-width: none; }
+  .wwft-new-dossier .btn { width: 100%; }
+}

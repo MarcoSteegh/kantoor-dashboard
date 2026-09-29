@@ -81,16 +81,37 @@ beforeEach(() => {
 });
 
 describe('KcWwftDetail', () => {
-  it('toont klantnaam, status en 7 stappen (stap 6 staat apart)', async () => {
+  it('toont klantnaam, status en de acht stappen in canonieke volgorde', async () => {
     const el = await makeDetail(detail());
     expect(el.textContent).toContain('Test BV');
     expect(el.textContent).toContain('Nieuw');
     expect(el.textContent).toContain('Standaard');
-    expect(el.querySelectorAll('details.wwft-step').length).toBe(7);
+    const steps = Array.from(el.querySelectorAll('details.wwft-step'));
+    expect(steps).toHaveLength(8);
+    expect(steps.map((step) => step.dataset.stepNumber)).toEqual([
+      '1', '2', '3', '4', '5', '6', '7', '8',
+    ]);
     expect(el.textContent).toContain('KvK-controle');
     expect(el.textContent).toContain('Actueel houden');
-    expect(el.textContent).toContain('Stap 6 · Risicokwalificatie');
+    expect(el.textContent).toContain('Risico’s beoordelen');
     expect(el.textContent).not.toContain('Stappen 1 t/m 8');
+  });
+
+  it('plaatst UBO, risico, conclusie en review bij hun canonieke stap', async () => {
+    const el = await makeDetail(detail({ legal_form: 'bv' }));
+    el.ubo = {
+      nodes: [{ id: 'bv', name: 'Test BV', type: 'ENTITY' }],
+      edges: [],
+      rootNodeId: 'bv',
+    };
+    el.requestUpdate();
+    await el.updateComplete;
+
+    expect(el.querySelector('details[data-step-number="4"] .wwft-ubo-structure')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="5"] #wwft-purpose')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="6"] .wwft-risk-assessment')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="7"] #wwft-conclusion')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="8"] #wwft-next-review')).not.toBeNull();
   });
 
   it('toont AMLR-stapnotities alleen onder het AMLR-regime', async () => {
@@ -271,7 +292,7 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('Dossier niet gevonden');
   });
 
-  it('toont werkstroomblokkades voordat een besluit mogelijk is', async () => {
+  it('toont voortgang en concrete blokkades in de goedkeuringscheck', async () => {
     const el = await makeDetail(
       detail({
         dossier_status: 'nieuw',
@@ -291,11 +312,33 @@ describe('KcWwftDetail', () => {
         },
       }),
     );
-    expect(el.textContent).toContain('Besluit en blokkades');
-    expect(el.textContent).toContain('Alle 8 stappen gereed:');
-    expect(el.textContent).toContain('nog open: 1, 2, 3, 4, 5, 6, 7, 8');
-    expect(el.textContent).toContain('1 blokkerend');
-    expect(el.textContent).toContain('Niet alle verplichte maatregelen');
+    expect(el.textContent).toContain('Goedkeuringscheck');
+    expect(el.textContent).toContain('0 van 8 stappen afgerond');
+    expect(el.textContent).toContain('Nog af te ronden: KvK-controle, Organogram, Tekenbevoegden, UBO’s, Documenten en vragen, Risico’s beoordelen, Vastlegging en conclusie, Actueel houden');
+    expect(el.textContent).toContain('PEP Enhanced Due Diligence — PENDING');
+    expect(el.textContent).not.toContain('De server bepaalt');
+    expect(el.textContent).not.toContain('Toegestane statusovergangen');
+  });
+
+  it('toont een rustige bevestiging wanneer de server goedkeuring toestaat', async () => {
+    const el = await makeDetail(
+      detail({
+        workflow: {
+          allowed_statuses: ['goedgekeurd'],
+          approval_ready: true,
+          approval_blocked_reasons: [],
+          missing_steps: [],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: null,
+        },
+      }),
+    );
+
+    expect(el.textContent).toContain('Klaar voor besluit');
+    expect(el.textContent).toContain('8 van 8 stappen afgerond');
+    expect(el.textContent).toContain('Alle voorwaarden voor goedkeuring zijn vervuld.');
   });
 
   it('beperkt de statusopties tot toegestane werkstroomovergangen', async () => {
@@ -343,7 +386,7 @@ describe('KcWwftDetail', () => {
         },
       }),
     );
-    expect(el.textContent).toContain('reviewdatum is gepasseerd');
+    expect(el.textContent).toContain('reviewdatum is verstreken; herbeoordeling is nodig');
   });
 
   it('berekent de reviewdatum via de ReviewEngine (geen eigen interval)', async () => {
