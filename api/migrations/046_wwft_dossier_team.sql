@@ -1,13 +1,22 @@
 -- 046_wwft_dossier_team.sql
 -- Dossier team: verplichte behandelaar + optionele tweede beoordelaar.
 -- De behandelaarplicht wordt in code afgedwongen (elke mutatie moet een
--- handler_id meesturen); de database bewaakt alleen de verwijzing.
+-- handler_id meesturen); de database bewaart alleen de verwijzing.
+-- Elke kolom en elke constraint staat in een eigen statement, zodat de
+-- runner een reeds aanwezige kolom (foutcode 1060) of constraint (1826)
+-- kan overslaan in plaats van de hele migratie te laten falen.
 
 ALTER TABLE wwft_dossiers
-  ADD COLUMN handler_id INT NULL,
-  ADD COLUMN reviewer_id INT NULL,
-  ADD CONSTRAINT fk_wwft_dossiers_handler   FOREIGN KEY (handler_id)  REFERENCES users(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_wwft_dossiers_reviewer  FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL;
+  ADD COLUMN handler_id INT NULL;
+
+ALTER TABLE wwft_dossiers
+  ADD COLUMN reviewer_id INT NULL;
+
+ALTER TABLE wwft_dossiers
+  ADD CONSTRAINT fk_wwft_dossiers_handler FOREIGN KEY (handler_id) REFERENCES users(id) ON DELETE SET NULL;
+
+ALTER TABLE wwft_dossiers
+  ADD CONSTRAINT fk_wwft_dossiers_reviewer FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL;
 
 -- Kantoorbrede compliance-instellingen (één keer per kantoor geconfigureerd).
 CREATE TABLE IF NOT EXISTS office_compliance_settings (

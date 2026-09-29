@@ -23,6 +23,14 @@ function execTolerant(PDO $pdo, string $sql, array &$errors, string $label): voi
         if (in_array($code, [1060, 1061, 1091], true)) {
             return;
         }
+        // MariaDB meldt een dubbele foreign key als 1005 met errno 121
+        // ("Duplicate key on write or update") in plaats van MySQLs 1826.
+        if ($code === 1005
+            && ((int)($e->errorInfo[2] ?? 0) === 121
+                || stripos($e->getMessage(), 'Duplicate key') !== false)
+        ) {
+            return;
+        }
         $errors[] = "$label: " . $e->getMessage();
     }
 }

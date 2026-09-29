@@ -43,13 +43,31 @@ function getPendingMigrations(int $currentVersion): array {
  */
 function isAlreadySatisfied(PDOException $e): bool {
     $code = isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : 0;
-    return in_array($code, [
+    if (in_array($code, [
         1050, // Table already exists
         1060, // Duplicate column name
         1061, // Duplicate key name
         1091, // Can't DROP; column/key does not exist
         1826, // Duplicate foreign key constraint name
-    ], true);
+    ], true)) {
+        return true;
+    }
+
+    // MariaDB meldt een dubbele foreign key NIET als 1826 maar als
+    // 1005 met errno 121 ("Duplicate key on write or update"). Zonder deze
+    // alinea faalt elke herhaalde uitvoering van 046 op een MariaDB-host
+    // (zoals XAMPP), terwijl MySQL 8 wél netjes 1826 geeft.
+    if ($code === 1005) {
+        $driverCode = (int)($e->errorInfo[2] ?? 0);
+        $message = $e->getMessage();
+        if ($driverCode === 121
+            || stripos($message, 'Duplicate key') !== false
+        ) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /** Verwijdert SQL-commentaar en splitst het bestand op afzonderlijke statements. */

@@ -206,7 +206,7 @@ Een verse installatie staat op `db_version = 46`: `schema.sql` zet versie 1, daa
 - 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
 - 63 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export)
 - TypeScript strict mode — 0 fouten; PHPStan level 5 — 0 fouten
-- Frontend-dekkingsdrempel 75% per metric in CI; actueel 84.1 stmts / 71.4 branches / 86.5 funcs / 85.8 lines
+- Frontend-dekkingsdrempel in CI: 75% voor statements/functions/lines en 70% voor branches (branches schommelt door voorbestande ongedekte edges); actueel 84.1 stmts / 71.4 branches / 86.5 funcs / 85.8 lines
 - `npm run validate:api` vergelijkt `openapi.yaml` met de PHP-endpoints per pad/methode/action (method-scoped, geen globale `in_array`-scan); 5 mutatietests bewaken de validator zelf
 - `npm audit`: 0 kwetsbaarheden; `composer audit` draait in CI
 
@@ -242,6 +242,11 @@ Een verse installatie staat op `db_version = 46`: `schema.sql` zet versie 1, daa
   - De productiebuild (`npm run build`) brak op een ongebalanceerde accolade in `assets/style.css` (`lightningcss: Invalid empty selector`).
   - PHPStan level 5 meldde 7 fouten in `api/wwft.php`: een redundante `&& ... !== null` na een `isset()` op vier plaatsen, en een `@param` voor een `$counts`-parameter die de functie niet heeft.
   - De CI-drempel voor branch-dekking stond op 69.73% tegen een vereiste 70%. Opgelost met 14 nieuwe tests (regimeartikel-selectie incl. uniciteit, en de PDF/DOCX-generatie voor verouderde dossiers, onbekende statussen en edges zonder naam); nu 71.4% zonder de drempel te verlagen.
+- **CI geblokkeerd door MariaDB-only migratiesyntaxis**: de `api-integration`-job faalde in CI op MySQL 8, terwijl lokaal (MariaDB) alles groen was. Migratie 045 gebruikte `ADD COLUMN IF NOT EXISTS` - dat kent alleen MariaDB en gaf op MySQL een syntaxfout (1064). Vervangen door gewone `ADD COLUMN`-statements; de runner slaat een al aanwezige kolom sowieso over (1060). Zie ook de idempotentie-fix hieronder.
+- **Idempotentie van de migratieketen hersteld** (twee echte bugs, lokaal onzichtbaar omdat de testdatabase nooit opnieuw gebootstrapt werd):
+  - Meerdere kolommen in één `ALTER TABLE` maakte de "overgeslagen bij reeds aanwezige kolom"-tolerantie van de runner zinloos: één al aanwezige kolom liet de hele migratie falen, waarna geen enkele nieuwe kolom meer werd toegevoegd en elke volgende poging opnieuw vastliep. Opgelost door elke kolom in haar eigen `ALTER TABLE` te zetten (migraties 029, 031, 045, 046).
+  - MariaDB meldt een dubbele foreign key als **1005 met errno 121** ("Duplicate key on write or update") in plaats van MySQLs **1826**. De runners (`api/migrate.php` en `scripts/sql-runner.php`) tolereerden alleen 1826, waardoor elke herhaalde uitvoering van migratie 046 op een MariaDB-host (XAMPP) faalde. Beide runners herkennen nu 1005/121.
+  - Geverifieerd met de echte CI-bootstrap (`scripts/api-integration-setup.php`) op een verse database: 44 migraties zonder fouten, en drie identieke herhalingen plus een bewust half-toegepast gemaakte 045 (4 kolommen en 2 indexen verwijderd) die zichzelf volledig herstelt.
 - Totaal **664 Vitest-tests / 40 bestanden** en **375 integratiechecks**; `lint`, `typecheck`, `test`, `test:coverage`, `build`, `validate:api`, PHPStan, `php -l` en de 8 PHP-unit-testscripts groen.
 - Openstaand: browseracceptatie van de formulier- en checkboxstyling (incl. de gewenste niet-dikke koppen) en Playwright-dekking van de WWFT-flow.
 

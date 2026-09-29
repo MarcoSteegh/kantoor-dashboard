@@ -250,7 +250,7 @@ npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
 npm test          # Vitest unit tests (664 in 40 bestanden)
-npm run test:coverage  # Vitest + dekking (drempel 75% per metric)
+npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 70% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (63)
 php scripts/api-integration.php   # HTTP-integratietests (375 checks, echte MySQL, incl. WWFT/AMLR-keten)

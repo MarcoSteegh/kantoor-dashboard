@@ -10,7 +10,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python, method-scoped), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 664 Vitest + 63 Playwright E2E + 375 API-integratietests; **frontend-dekkingsdrempel 75% per metric** (84.1/71.4/86.5/85.8) geforceerd in CI |
+| Testdekking | 🟢 9/10 | 664 Vitest + 63 Playwright E2E + 375 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** (84.1/71.4/86.5/85.8) geforceerd in CI |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -133,6 +133,7 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 - ✅ **Dependency-veiligheid** (1.14.1): `npm audit` stond op 4 moderate kwetsbaarheden (uit `vitest` path-traversal en een `undici` DoS). `npm audit fix` plus een vitest-patchupgrade naar 4.1.11 (binnen de bestaande `^4.1.9`-range, geen major-jump naar 5.x) levert **0 kwetsbaarheden** op; alle 664 tests blijven groen.
 - ✅ **Restwerk WWFT-canonicalisatie afgerond** (1.14.1): de dubbele `AMLR_ART_69` (twee byte-voor-byte identieke blokken) is uit het AMLR-ruleset verwijderd en de uniciteit van `getApplicableArticles` is nu vastgelegd in een test. De ongebruikte `MandatoryMeasureFactory` (153 regels, in zichzelf als deprecated gemarkeerd, alle zeven types al gedekt door `MandatoryMeasureRegistry`) is verwijderd; de PHP-comment die ernaar verwees wijst nu naar de registry. Zie `CANONICAL_ARCHITECTURE.md`.
 - ✅ **Gates die stilletjes faalden gerepareerd** (1.14.1): de productiebuild brak op een ongebalanceerde accolade in `assets/style.css` (`Invalid empty selector`), PHPStan level 5 meldde 7 fouten in `api/wwft.php` (redundante `!== null` na `isset()` in vier plaatsen en een `@param` voor een parameter die niet bestaat) en de dekkingsdrempel voor branches stond op 69.73% tegen een vereiste 70%. Alle drie opgelost zonder de drempel te verlagen.
+- ✅ **MySQL 8 faalde waar MariaDB slaagde** (1.14.1): de `api-integration`-job faalde in CI terwijl lokaal alles groen was. Migratie 045 gebruikte `ADD COLUMN IF NOT EXISTS`, wat alleen MariaDB kent. Tegelijk bleken twee idempotentiebugs die de herhaalde uitvoering op een bestaande database blokkeerden: meerdere kolommen per `ALTER TABLE` maakte de 1060-tolerantie zinloos, en MariaDB meldt een dubbele foreign key als 1005/errno 121 in plaats van MySQLs 1826 (waardoor 046 bij elke tweede run faalde). Opgelost in de migraties en beide runners; geverifieerd met de echte CI-bootstrap op een verse database plus drie herhalingen en een half-toegepast gemaakte migratie die zichzelf herstelt.
 - 🟡 **Nog open binnen deze fase**: browseracceptatie van de 40px-veldhoogte en de checkboxmarkering (incl. de gewenste niet-dikke koppen), en Playwright-dekking van de WWFT-flow.
 
 ---

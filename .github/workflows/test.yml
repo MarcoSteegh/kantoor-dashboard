@@ -23,7 +23,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run validate:api
       - run: npm test
-      - name: Coverage (min. 75% per metric)
+      - name: Coverage (75% stmts/funcs/lines, 70% branches)
         run: npm run test:coverage
       - run: npm run build
 
