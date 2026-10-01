@@ -667,15 +667,19 @@ paths:
 
     delete:
       tags: [WWFT]
-      summary: WWFT/AMLR-dossier verwijderen (beheerder)
+      summary: WWFT/AMLR-dossier hard verwijderen (tijdelijk uitgeschakeld)
       parameters:
         - name: id
           in: query
           required: true
           schema: { type: integer }
       responses:
-        "200":
-          $ref: "#/components/responses/ApiOk"
+        "409":
+          description: Hard verwijderen is uitgeschakeld om dossiergegevens te beschermen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 
   # ─── Clients ───────────────────────────────────
   /api/clients.php:
@@ -773,7 +777,7 @@ paths:
 
     delete:
       tags: [Klanten]
-      summary: Klant verwijderen (contacts worden cascade verwijderd)
+      summary: Klant verwijderen (geblokkeerd zolang een WWFT/AMLR-dossier gekoppeld is)
       parameters:
         - name: id
           in: query
@@ -782,6 +786,12 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ApiOk"
+        "409":
+          description: De klant heeft een gekoppeld WWFT/AMLR-dossier en kan niet hard worden verwijderd
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 
   # ─── Users ─────────────────────────────────────
   /api/users.php:

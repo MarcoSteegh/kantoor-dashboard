@@ -986,6 +986,16 @@ function runTests(string $baseUrl): int {
     $wwftId = (int)($r['json']['data']['id'] ?? 0);
     $t->ok('wwft dossier id > 0', $wwftId > 0);
 
+    $r = $admin->request('DELETE', '/api/clients.php?id=' . $wwftClientId);
+    $t->status($r, 'client met WWFT-dossier verwijderen wordt geblokkeerd', 409);
+    $t->matches('clientverwijdering meldt gekoppeld WWFT-dossier', (string)($r['json']['error'] ?? ''), '/WWFT\/AMLR-dossier aan gekoppeld/');
+
+    $r = $admin->request('DELETE', '/api/wwft.php?id=' . $wwftId);
+    $t->status($r, 'WWFT-dossier hard verwijderen wordt geblokkeerd', 409);
+    $t->matches('dossierverwijdering meldt gegevensverliesbeveiliging', (string)($r['json']['error'] ?? ''), '/Hard verwijderen.*uitgeschakeld/');
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $wwftId);
+    $t->ok('WWFT-dossier blijft bestaan na geblokkeerde verwijderingen', ($r['json']['ok'] ?? null) === true);
+
     // De behandelaar-/beoordelaarselectie is leeg als action=users faalt;
     // daarom deze actie expliciet afdekken (users heeft geen 'active'-kolom).
     $wwftWorkerName = 'wwftworker' . $stamp;

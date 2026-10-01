@@ -117,6 +117,11 @@ handleApiRequest(function($method, $query, $body) {
     if ($method === 'DELETE') {
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return error('Ongeldig ID.');
+        $stmt = $pdo->prepare('SELECT id FROM wwft_dossiers WHERE client_id = ? LIMIT 1');
+        $stmt->execute([$id]);
+        if ($stmt->fetchColumn() !== false) {
+            return error('Klant kan niet worden verwijderd zolang er een WWFT/AMLR-dossier aan gekoppeld is.', 409);
+        }
         $stmt = $pdo->prepare("DELETE FROM clients WHERE id = ?");
         $stmt->execute([$id]);
         return ok();

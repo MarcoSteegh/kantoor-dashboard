@@ -1010,17 +1010,7 @@ handleApiRequest(function($method, $query, $body) {
         $stmt->execute([$id]);
         $row = $stmt->fetch();
         if (!$row) return error('Dossier niet gevonden.');
-
-        $clientId = (int)$row['client_id'];
-        $name = wwftClientName($pdo, $clientId);
-        wwftAudit($pdo, $id, 'delete', 'wwft', (string)$id, [
-            'old' => ['client_id' => $clientId, 'client_name' => $name],
-        ], (int)$user['id']);
-        $del = $pdo->prepare("DELETE FROM wwft_dossiers WHERE id = ?");
-        $del->execute([$id]);
-
-        logAudit($pdo, 'delete', 'wwft', $id, "WWFT/AMLR-dossier #$id verwijderd voor $name", (int)$user['id']);
-        return ok();
+        return error('Hard verwijderen van WWFT/AMLR-dossiers is tijdelijk uitgeschakeld om gegevensverlies te voorkomen.', 409);
     }
 
     return error('Methode niet toegestaan.');

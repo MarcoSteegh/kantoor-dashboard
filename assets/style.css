@@ -1445,10 +1445,9 @@ kc-wwft-detail {
 .wwft-new-client { flex: 1 1 220px; max-width: 340px; min-width: 0; }
 .wwft-filter-select { max-width: 180px; }
 .wwft-intro { margin: 0; max-width: 72ch; white-space: normal; line-height: 1.5; }
+.wwft-retention-note { margin: 0; color: var(--text-secondary); font-size: var(--font-sm); }
 .wwft-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
 .wwft-table { min-width: 900px; }
-.wwft-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-.wwft-row-actions button { margin: 0; }
 
 .wwft-client-link { color: var(--accent); text-decoration: none; }
 .wwft-client-link:hover { text-decoration: underline; }
