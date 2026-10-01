@@ -32,7 +32,7 @@ $hash = password_hash($password, PASSWORD_DEFAULT);
 try {
     $pdo = db();
 
-    if ($role && in_array($role, ['beheerder', 'medewerker'], true)) {
+    if ($role && in_array($role, ['beheerder', 'medewerker', 'senior_goedkeurder'], true)) {
         $stmt = $pdo->prepare('UPDATE users SET password_hash = ?, role = ? WHERE name = ?');
         $stmt->execute([$hash, $role, $name]);
     } else {

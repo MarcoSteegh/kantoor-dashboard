@@ -14,7 +14,9 @@ import {
   fetchWwftScreeningFindings,
   fetchWwftCddFailures,
   fetchWwftMandatoryMeasures,
+  approveWwftSeniorMeasure,
   fetchWwftAuditTrail,
+  fetchWwftSuspicions,
   regulatoryContextFor,
   WWFT_STEPS,
   WWFT_FOLDERS,
@@ -46,7 +48,9 @@ import type {
   WwftUboNode,
   WwftUboIdentifier,
   WwftUboAssessment,
+  WwftMandatoryMeasure,
 } from '../wwft.ts';
+import { store } from '../store.ts';
 
 /** Formulierstate voor het toevoegen van UBO-nodes en -relaties. */
 interface UboForm {
@@ -59,6 +63,7 @@ interface UboForm {
   to: string;
   edgeOwnership: string;
   edgeControl: string;
+  edgeEvidence: string;
   edgeControlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
 }
 
@@ -72,6 +77,7 @@ const EMPTY_UBO_FORM: UboForm = {
   to: '',
   edgeOwnership: '',
   edgeControl: '',
+  edgeEvidence: '',
   edgeControlType: 'SHARES',
 };
 
@@ -115,6 +121,8 @@ export class KcWwftDetail extends LitElement {
     uboForm: { state: true },
     users: { state: true },
     userLoadError: { state: true },
+    mandatoryMeasures: { state: true },
+    seniorApprovalNotes: { state: true },
     auditTrail: { state: true },
     auditTrailLoading: { state: true },
     auditTrailHasMore: { state: true },
@@ -134,6 +142,8 @@ export class KcWwftDetail extends LitElement {
   declare private uboForm: UboForm;
   declare private users: Array<{ id: number; name: string }>;
   declare private userLoadError: boolean;
+  declare private mandatoryMeasures: WwftMandatoryMeasure[];
+  declare private seniorApprovalNotes: Record<string, string>;
   declare private auditTrail: WwftAuditTrailEntry[];
   declare private auditTrailLoading: boolean;
   declare private auditTrailHasMore: boolean;
@@ -156,6 +166,8 @@ export class KcWwftDetail extends LitElement {
     this.uboForm = { ...EMPTY_UBO_FORM };
     this.users = [];
     this.userLoadError = false;
+    this.mandatoryMeasures = [];
+    this.seniorApprovalNotes = {};
     this.auditTrail = [];
     this.auditTrailLoading = false;
     this.auditTrailHasMore = true;
@@ -232,6 +244,7 @@ export class KcWwftDetail extends LitElement {
 
       this.ubo = await fetchWwftUboStructure(this.dossierId);
       this.uboForm = { ...EMPTY_UBO_FORM };
+      this.mandatoryMeasures = await fetchWwftMandatoryMeasures(this.dossierId);
 
       try {
         this.users = await fetchWwftUsers();
@@ -343,6 +356,22 @@ export class KcWwftDetail extends LitElement {
     this.requestUpdate();
   }
 
+  private _setIdentityVerificationField(field: string, value: string): void {
+    const step = this.draft?.steps.find((item) => item.step_number === 1);
+    if (!step) return;
+    const stored = step.data?.identityVerification;
+    const verification =
+      stored && typeof stored === 'object' && !Array.isArray(stored)
+        ? (stored as Record<string, unknown>)
+        : {};
+    this._setStep(1, {
+      data: {
+        ...(step.data ?? {}),
+        identityVerification: { ...verification, [field]: value },
+      },
+    });
+  }
+
   private _toggleFactor(code: string): void {
     const set = new Set(this.factors);
     if (set.has(code)) set.delete(code);
@@ -366,6 +395,29 @@ export class KcWwftDetail extends LitElement {
     this.reviewerId = raw === '' ? null : Number(raw);
   }
 
+  private _setSeniorApprovalNote(measureId: string, note: string): void {
+    this.seniorApprovalNotes = { ...this.seniorApprovalNotes, [measureId]: note };
+  }
+
+  private async _approveSeniorMeasure(measureId: string): Promise<void> {
+    const note = this.seniorApprovalNotes[measureId]?.trim() ?? '';
+    if (!note) {
+      showNotice('Vul een toelichting in voor de senior-goedkeuring.', 'error');
+      return;
+    }
+    try {
+      await approveWwftSeniorMeasure(this.dossierId, measureId, note);
+      this.seniorApprovalNotes = { ...this.seniorApprovalNotes, [measureId]: '' };
+      showNotice('Senior-goedkeuring vastgelegd.', 'success');
+      await this._load();
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'Senior-goedkeuring opslaan mislukt.',
+        'error',
+      );
+    }
+  }
+
   private async _save(e: Event): Promise<void> {
     e.preventDefault();
     if (!this.draft || this.saving) return;
@@ -374,13 +426,16 @@ export class KcWwftDetail extends LitElement {
       const steps: WwftStep[] = this.draft.steps.map((step) => {
         const extra =
           step.data && step.data.extra ? String(step.data.extra).trim() : '';
+        const data = step.data ? { ...step.data } : {};
+        if (extra) data.extra = extra;
+        else delete data.extra;
         return {
           step_number: step.step_number,
           status: step.status,
           reference_folder: step.reference_folder || null,
           reference_detail: step.reference_detail?.trim() || null,
           notes: step.notes?.trim() || null,
-          data: extra ? { extra } : null,
+          data: Object.keys(data).length > 0 ? data : null,
         };
       });
       const override = this._override;
@@ -390,6 +445,8 @@ export class KcWwftDetail extends LitElement {
         legal_form: this.draft.legal_form?.trim() || null,
         purpose: this.draft.purpose?.trim() || null,
         next_review_date: this.draft.next_review_date || null,
+        relationship_ended_at: this.draft.relationship_ended_at || null,
+        relationship_refused_at: this.draft.relationship_refused_at || null,
         conclusion: this.draft.conclusion?.trim() || null,
         decision: this.draft.decision?.trim() || null,
         risk_class: this.riskClassDraft,
@@ -441,11 +498,18 @@ export class KcWwftDetail extends LitElement {
   private async _exportData(): Promise<WwftExportData | null> {
     if (!this.draft) return null;
     const dossier = this.draft;
-    const [screeningFindings, cddFailures, mandatoryMeasures] = await Promise.all([
+    const [screeningFindings, cddFailures, mandatoryMeasures, suspicions] = await Promise.all([
       fetchWwftScreeningFindings(this.dossierId),
       fetchWwftCddFailures(this.dossierId),
       fetchWwftMandatoryMeasures(this.dossierId),
+      fetchWwftSuspicions(this.dossierId),
     ]);
+    const auditTrail = [];
+    for (let offset = 0; ; offset += 100) {
+      const page = await fetchWwftAuditTrail(this.dossierId, 100, offset);
+      auditTrail.push(...page);
+      if (page.length < 100) break;
+    }
     return {
       dossier,
       steps: this._allSteps(dossier),
@@ -457,18 +521,17 @@ export class KcWwftDetail extends LitElement {
           }
         : null,
       screeningFindings,
-      cddFailures: cddFailures.map((f) => ({
-        type: f.type,
-        details: f.details,
-        status: f.status,
-        investigationSteps: f.investigationSteps,
+      cddFailures,
+      mandatoryMeasures,
+      suspicions: suspicions.map((item) => ({
+        suspicionId: item.suspicionId,
+        type: item.type,
+        status: item.status,
+        strReportedAt: item.strReportedAt,
+        strReference: item.strReference,
+        legalBasis: item.legalBasis,
       })),
-      mandatoryMeasures: mandatoryMeasures.map((m) => ({
-        measureId: m.measureId,
-        label: m.label,
-        status: m.status,
-        blocksCompletion: m.blocksCompletion,
-      })),
+      auditTrail,
     };
   }
 
@@ -630,9 +693,12 @@ export class KcWwftDetail extends LitElement {
       ownershipPct: toNumber(this.uboForm.edgeOwnership) ?? 0,
       controlPct: toNumber(this.uboForm.edgeControl) ?? 0,
       controlType: this.uboForm.edgeControlType,
+      evidence: this.uboForm.edgeEvidence.trim()
+        ? { note: this.uboForm.edgeEvidence.trim() }
+        : undefined,
     });
     this.ubo = { ...(this.ubo as WwftStoredUboStructure), nodes: [...(this.ubo?.nodes ?? [])], edges };
-    this.uboForm = { ...this.uboForm, from: '', to: '', edgeOwnership: '', edgeControl: '' };
+    this.uboForm = { ...this.uboForm, from: '', to: '', edgeOwnership: '', edgeControl: '', edgeEvidence: '' };
   }
 
   private _uboRemoveNode(e: Event): void {
@@ -735,6 +801,13 @@ export class KcWwftDetail extends LitElement {
           if (!step) return html``;
           const recommended = `T${def.number}`;
           const isCurrent = def.number === currentStep;
+          const storedVerification = step.data?.identityVerification;
+          const identityVerification =
+            storedVerification &&
+            typeof storedVerification === 'object' &&
+            !Array.isArray(storedVerification)
+              ? (storedVerification as Record<string, unknown>)
+              : {};
           return html`
             <details class="wwft-step" data-step-number=${def.number} ?open=${isCurrent}>
               <summary>
@@ -754,6 +827,82 @@ export class KcWwftDetail extends LitElement {
                   ? html`<p class="w-amlr">${def.amlr}</p>`
                   : ''}
                 ${this._renderStepSpecificContent(def.number)}
+                ${def.number === 1
+                  ? html`
+                      <div class="wwft-grid wwft-identity-verification">
+                        <div class="form-group">
+                          <label for="wwft-identity-method">Wijze van identiteitsverificatie</label>
+                          <input
+                            id="wwft-identity-method"
+                            type="text"
+                            maxlength="120"
+                            .value=${String(identityVerification.method ?? '')}
+                            @input=${(e: Event) =>
+                              this._setIdentityVerificationField(
+                                'method',
+                                (e.target as HTMLInputElement).value,
+                              )}
+                          />
+                        </div>
+                        <div class="form-group">
+                          <label for="wwft-identity-document-type">Aard document</label>
+                          <input
+                            id="wwft-identity-document-type"
+                            type="text"
+                            maxlength="120"
+                            .value=${String(identityVerification.documentType ?? '')}
+                            @input=${(e: Event) =>
+                              this._setIdentityVerificationField(
+                                'documentType',
+                                (e.target as HTMLInputElement).value,
+                              )}
+                          />
+                        </div>
+                        <div class="form-group">
+                          <label for="wwft-identity-document-number">Documentnummer</label>
+                          <input
+                            id="wwft-identity-document-number"
+                            type="text"
+                            maxlength="120"
+                            autocomplete="off"
+                            .value=${String(identityVerification.documentNumber ?? '')}
+                            @input=${(e: Event) =>
+                              this._setIdentityVerificationField(
+                                'documentNumber',
+                                (e.target as HTMLInputElement).value,
+                              )}
+                          />
+                        </div>
+                        <div class="form-group">
+                          <label for="wwft-identity-issue-date">Datum uitgifte</label>
+                          <input
+                            id="wwft-identity-issue-date"
+                            type="date"
+                            .value=${String(identityVerification.issueDate ?? '')}
+                            @input=${(e: Event) =>
+                              this._setIdentityVerificationField(
+                                'issueDate',
+                                (e.target as HTMLInputElement).value,
+                              )}
+                          />
+                        </div>
+                        <div class="form-group">
+                          <label for="wwft-identity-issue-place">Plaats uitgifte</label>
+                          <input
+                            id="wwft-identity-issue-place"
+                            type="text"
+                            maxlength="120"
+                            .value=${String(identityVerification.issuePlace ?? '')}
+                            @input=${(e: Event) =>
+                              this._setIdentityVerificationField(
+                                'issuePlace',
+                                (e.target as HTMLInputElement).value,
+                              )}
+                          />
+                        </div>
+                      </div>
+                    `
+                  : nothing}
                 <div class="wwft-grid">
                   <div class="form-group">
                     <label>Status</label>
@@ -812,6 +961,7 @@ export class KcWwftDetail extends LitElement {
                     @input=${(e: Event) =>
                       this._setStep(def.number, {
                         data: {
+                          ...(step.data ?? {}),
                           extra: (e.target as HTMLTextAreaElement).value,
                         },
                       })}
@@ -1058,6 +1208,58 @@ export class KcWwftDetail extends LitElement {
     `;
   }
 
+  private _renderSeniorApprovals() {
+    const measures = this.mandatoryMeasures.filter((measure) => measure.requiresSeniorApproval);
+    if (measures.length === 0) return nothing;
+    const canApprove = store.currentUser?.role === 'senior_goedkeurder';
+    return html`
+      <section class="wwft-senior-approvals">
+        <h4>Senior-goedkeuring</h4>
+        ${measures.map((measure) => {
+          const approval = measure.seniorApproval;
+          const approverName = approval
+            ? this.users.find((user) => user.id === approval.approvedBy)?.name ?? `Gebruiker #${approval.approvedBy}`
+            : '';
+          return html`
+            <div class="wwft-senior-approval-item">
+              <strong>${measure.label}</strong>
+              ${approval
+                ? html`<p>Goedgekeurd door ${approverName} op ${formatDateTimeNL(approval.approvedAt)}.</p>
+                    <p class="field-hint">Toelichting: ${approval.note}</p>`
+                : html`<p class="field-hint">Senior-goedkeuring vereist voor deze maatregel.</p>`}
+              ${!approval && canApprove
+                ? html`
+                    <div class="form-group">
+                      <label for="senior-approval-${measure.measureId}">Toelichting</label>
+                      <textarea
+                        id="senior-approval-${measure.measureId}"
+                        rows="2"
+                        maxlength="2000"
+                        .value=${this.seniorApprovalNotes[measure.measureId] ?? ''}
+                        @input=${(e: Event) =>
+                          this._setSeniorApprovalNote(
+                            measure.measureId,
+                            (e.target as HTMLTextAreaElement).value,
+                          )}
+                      ></textarea>
+                    </div>
+                    <button
+                      class="btn-sm"
+                      type="button"
+                      ?disabled=${!(this.seniorApprovalNotes[measure.measureId] ?? '').trim()}
+                      @click=${() => void this._approveSeniorMeasure(measure.measureId)}
+                    >
+                      Goedkeuren als senior
+                    </button>
+                  `
+                : ''}
+            </div>
+          `;
+        })}
+      </section>
+    `;
+  }
+
   private _renderUbo() {
     if (!this._uboVisible || !this.ubo) return nothing;
     const nodes = this.ubo.nodes ?? [];
@@ -1093,6 +1295,7 @@ export class KcWwftDetail extends LitElement {
                 eigendom ${edge.ownershipPct}% ·
                 ${WWFT_UBO_CONTROL_LABELS[edge.controlType] ?? edge.controlType}
                 ${edge.controlPct > 0 ? `· controle ${edge.controlPct}%` : ''}
+                ${edge.evidence?.note ? html`<p class="wwft-ubo-evidence">Onderbouwing: ${edge.evidence.note}</p>` : ''}
               </li>
             `,
           )}
@@ -1386,6 +1589,15 @@ export class KcWwftDetail extends LitElement {
               )}
             </select>
           </div>
+          <label class="form-group wwft-ubo-edge-evidence">
+            Onderbouwing of bewijsnotitie
+            <textarea
+              rows="2"
+              .value=${this.uboForm.edgeEvidence}
+              @input=${(e: Event) => this._setUboForm({ edgeEvidence: (e.target as HTMLTextAreaElement).value })}
+            ></textarea>
+            <span class="field-hint">Deze notitie vervangt geen verwijzing naar het brondocument in stap 4.</span>
+          </label>
           <div class="wwft-actions">
             <button class="btn-sm" type="submit">Node toevoegen</button>
           </div>
@@ -1604,7 +1816,40 @@ export class KcWwftDetail extends LitElement {
 
 ${this._renderWorkflow(d)}
 
+            ${this._renderSeniorApprovals()}
+
             ${this._renderSteps(d, currentStep)}
+
+            <section class="wwft-retention-section">
+              <details>
+                <summary>Retentieankers</summary>
+                <p class="field-hint">
+                  Leg alleen de gebeurtenisdatum vast; een dossierstatus vult deze niet automatisch in. Transactie- en weigeringstransactiedatums worden extern bijgehouden. Daarom berekent dit scherm geen verwijderdatum.
+                </p>
+                <div class="wwft-grid">
+                  <label class="form-group">
+                    Datum einde zakelijke relatie
+                    <input
+                      id="wwft-relationship-ended-at"
+                      type="date"
+                      .value=${d.relationship_ended_at ?? ''}
+                      @input=${(e: Event) =>
+                        this._setDraftField('relationship_ended_at', (e.target as HTMLInputElement).value || null)}
+                    />
+                  </label>
+                  <label class="form-group">
+                    Datum weigering zakelijke relatie
+                    <input
+                      id="wwft-relationship-refused-at"
+                      type="date"
+                      .value=${d.relationship_refused_at ?? ''}
+                      @input=${(e: Event) =>
+                        this._setDraftField('relationship_refused_at', (e.target as HTMLInputElement).value || null)}
+                    />
+                  </label>
+                </div>
+              </details>
+            </section>
 
             <section class="wwft-audit-section">
               <details @toggle=${this._onAuditTrailToggle}>

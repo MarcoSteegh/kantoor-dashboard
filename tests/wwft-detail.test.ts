@@ -18,7 +18,8 @@ import { showNotice } from '../assets/render.ts';
 import { KcWwftDetail } from '../assets/components/wwft-detail.ts';
 import { reviewEngine } from '../assets/wwft-workflow-engine.js';
 import { RiskFactorRegistry } from '../assets/wwft-registries.ts';
-import type { WwftDossierDetail, WwftRiskFactorRecord, WwftStep } from '../assets/wwft.ts';
+import { store } from '../assets/store.ts';
+import type { WwftDossierDetail, WwftMandatoryMeasure, WwftRiskFactorRecord, WwftStep } from '../assets/wwft.ts';
 
 function detail(overrides: Partial<WwftDossierDetail> = {}): WwftDossierDetail {
   return {
@@ -52,6 +53,7 @@ async function settle(el: KcWwftDetail): Promise<void> {
 async function makeDetail(
   d: WwftDossierDetail,
   ubo: unknown = null,
+  measures: WwftMandatoryMeasure[] = [],
 ): Promise<KcWwftDetail> {
   vi.mocked(apiRequest).mockImplementation((async (
     method: string,
@@ -62,6 +64,9 @@ async function makeDetail(
     }
     if (url.includes('action=users')) {
       return { ok: true, data: [{ id: 1, name: 'Test User' }, { id: 2, name: 'Test User 2' }] } as never;
+    }
+    if (url.includes('action=mandatory_measures')) {
+      return { ok: true, data: measures } as never;
     }
     if (method === 'POST') {
       return { ok: true, data: {} } as never;
@@ -228,6 +233,8 @@ describe('KcWwftDetail', () => {
 
   it('slaat dossiervelden en 8 stappen op, met standaard verwijzingsmappen', async () => {
     const el = await makeDetail(detail());
+    el.draft!.relationship_ended_at = '2026-09-30';
+    el.draft!.relationship_refused_at = '2026-09-29';
     const apiState = el as unknown as {
       _setStep: (n: number, patch?: Partial<WwftStep>) => void;
       _save: (e: Event) => Promise<void>;
@@ -251,6 +258,8 @@ describe('KcWwftDetail', () => {
     expect(payload.dossier_status).toBe('nieuw');
     expect(payload.risk_class).toBe('standaard');
     expect(payload.risk_override).toBe(false);
+    expect(payload.relationship_ended_at).toBe('2026-09-30');
+    expect(payload.relationship_refused_at).toBe('2026-09-29');
     const steps = payload.steps as WwftStep[];
     expect(steps).toHaveLength(8);
     const step2 = steps.find((s) => s.step_number === 2)!;
@@ -260,6 +269,99 @@ describe('KcWwftDetail', () => {
     expect(step2.notes).toBe('Structuur vastgesteld');
     const step1 = steps.find((s) => s.step_number === 1)!;
     expect(step1.reference_folder).toBe('T1');
+  });
+
+  it('bewaart identiteitsverificatie in de data van stap 1', async () => {
+    const el = await makeDetail(detail());
+    const step1 = el.draft!.steps.find((step) => step.step_number === 1)!;
+    step1.data = { extra: 'Bronnotitie behouden' };
+
+    const values: Array<[string, string]> = [
+      ['#wwft-identity-method', 'Controle aan de hand van document'],
+      ['#wwft-identity-document-type', 'Paspoort'],
+      ['#wwft-identity-document-number', 'NXT123456'],
+      ['#wwft-identity-issue-date', '2024-04-12'],
+      ['#wwft-identity-issue-place', 'Amsterdam'],
+    ];
+    for (const [selector, value] of values) {
+      const input = el.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+    }
+
+    await (
+      el as unknown as { _save: (e: Event) => Promise<void> }
+    )._save({ preventDefault: vi.fn() } as unknown as Event);
+
+    const put = vi.mocked(apiRequest).mock.calls.find((call) => call[0] === 'PUT');
+    const payload = put![2] as { steps: WwftStep[] };
+    const savedStep = payload.steps.find((step) => step.step_number === 1)!;
+    expect(savedStep.data).toEqual({
+      extra: 'Bronnotitie behouden',
+      identityVerification: {
+        method: 'Controle aan de hand van document',
+        documentType: 'Paspoort',
+        documentNumber: 'NXT123456',
+        issueDate: '2024-04-12',
+        issuePlace: 'Amsterdam',
+      },
+    });
+  });
+
+  it('toont senior-goedkeuring alleen aan de aparte rol en stuurt de toelichting mee', async () => {
+    const previousUser = store.currentUser;
+    const measure: WwftMandatoryMeasure = {
+      measureId: 'PEP_ENHANCED_CDD',
+      type: 'PEP_MEASURES',
+      legalBasis: 'AMLR Art. 42',
+      label: 'PEP Enhanced Due Diligence',
+      description: 'Verscherpt cliëntenonderzoek',
+      blocksCompletion: true,
+      prohibitsRelationship: false,
+      requiresSeniorApproval: true,
+      appliesToProfiles: ['HIGH'],
+      requiredActions: ['SENIOR_APPROVAL'],
+      completed: true,
+      status: 'COMPLETED',
+    };
+
+    try {
+      store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+      const adminView = await makeDetail(detail(), null, [measure]);
+      expect(adminView.querySelector('.wwft-senior-approvals button')).toBeNull();
+
+      store.currentUser = { id: 3, name: 'Senior', role: 'senior_goedkeurder' };
+      const seniorView = await makeDetail(detail(), null, [measure]);
+      const note = seniorView.querySelector<HTMLTextAreaElement>(
+        '#senior-approval-PEP_ENHANCED_CDD',
+      )!;
+      note.value = 'Herkomst middelen en monitoring beoordeeld.';
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+      await seniorView.updateComplete;
+      seniorView.querySelector<HTMLButtonElement>('.wwft-senior-approvals button')!.click();
+      await settle(seniorView);
+
+      const approvalCall = vi.mocked(apiRequest).mock.calls.find(
+        (call) =>
+          call[0] === 'POST' &&
+          (call[2] as Record<string, unknown>)?.action === 'senior_approval',
+      );
+      expect(approvalCall).toBeDefined();
+      expect(approvalCall![2]).toMatchObject({
+        dossier_id: 5,
+        measure_id: 'PEP_ENHANCED_CDD',
+        approval_note: 'Herkomst middelen en monitoring beoordeeld.',
+      });
+    } finally {
+      store.currentUser = previousUser;
+    }
+  });
+
+  it('leidt een weigeringdatum niet af uit de dossierstatus', async () => {
+    const el = await makeDetail(detail({ dossier_status: 'geweigerd' }));
+    expect(el.draft?.relationship_refused_at).toBeUndefined();
+    expect(el.querySelector<HTMLInputElement>('#wwft-relationship-refused-at')?.value).toBe('');
   });
 
   it('slaat risico-afwijking inclusief reden en factoren op', async () => {
@@ -625,6 +727,35 @@ describe('KcWwftDetail', () => {
       expect(el.ubo!.edges).toHaveLength(1);
       const notice = vi.mocked(showNotice).mock.calls.at(-1)![0];
       expect(notice).toBe('Kies zowel de bron als de doelnode.');
+    });
+
+    it('bewaart de relatie-onderbouwing in evidence_json via de bestaande save', async () => {
+      const el = await makeDetail(bv, struktuur);
+      (
+        el as unknown as { _setUboForm: (p: Record<string, unknown>) => void }
+      )._setUboForm({
+        from: 'Test BV',
+        to: 'Jan Jansen',
+        edgeOwnership: '60',
+        edgeControl: '0',
+        edgeControlType: 'SHARES',
+        edgeEvidence: 'Gecontroleerd aandeelhoudersregister 2026',
+      });
+      (
+        el as unknown as { _uboAddEdge: (e: Event) => void }
+      )._uboAddEdge({ preventDefault: vi.fn() } as unknown as Event);
+      await el.updateComplete;
+      expect(el.uboForm.edgeEvidence).toBe('');
+
+      await (
+        el as unknown as { _uboSave: (e: Event) => Promise<void> }
+      )._uboSave({ preventDefault: vi.fn() } as unknown as Event);
+      const post = vi.mocked(apiRequest).mock.calls.find(
+        (call) => call[0] === 'POST' && (call[2] as Record<string, unknown>)?.action === 'ubo_structure',
+      );
+      const payload = post![2] as Record<string, unknown>;
+      const edges = payload.edges as Array<Record<string, unknown>>;
+      expect(edges.at(-1)?.evidence).toEqual({ note: 'Gecontroleerd aandeelhoudersregister 2026' });
     });
 
     it('verwijdert een node samen met zijn relaties (wortel blijft)', async () => {

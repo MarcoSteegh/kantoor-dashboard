@@ -75,7 +75,7 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute([$userId]);
             $user = $stmt->fetch();
 
-            if (!$user || $user['role'] !== 'beheerder' || !$user['totp_secret']) {
+            if (!$user || !in_array($user['role'], ['beheerder', 'senior_goedkeurder'], true) || !$user['totp_secret']) {
                 return error('Onjuiste 2FA-sessie. Log opnieuw in.');
             }
 
@@ -141,8 +141,8 @@ handleApiRequest(function($method, $query, $body) {
             return error($errorMsg, 401);
         }
 
-        // Wachtwoord klopt: beheerder doorloopt de MFA-stap.
-        if ($user['role'] === 'beheerder') {
+        // Beheerders en senior-goedkeurders doorlopen MFA.
+        if (in_array($user['role'], ['beheerder', 'senior_goedkeurder'], true)) {
             $key = env('CREDENTIALS_KEY');
             if ($key === '') {
                 logAppError('MFA niet beschikbaar: CREDENTIALS_KEY ontbreekt in .env', 'login');

@@ -333,20 +333,83 @@ describe('KcWwftDetail export-acties', () => {
       urls.push(url);
       if (url.includes('action=ubo_structure')) return { ok: true, data: null } as never;
       if (url.includes('action=users')) return { ok: true, data: [] } as never;
-      if (url.includes('action=screening_findings')) return { ok: true, data: [] } as never;
+      if (url.includes('action=screening_findings')) return { ok: true, data: [{
+        finding_id: 'screen-1',
+        type: 'PEP_MATCH',
+        status: 'CONFIRMED_MATCH',
+        details: 'PEP-match bevestigd',
+        screened_at: '2026-09-25 10:00:00',
+        screened_by: 1,
+        source: 'register',
+      }] } as never;
       if (url.includes('action=cdd_failures')) return { ok: true, data: [] } as never;
-      if (url.includes('action=mandatory_measures')) return { ok: true, data: [] } as never;
+      if (url.includes('action=mandatory_measures')) return { ok: true, data: [{
+        measureId: 'PEP_ENHANCED_CDD',
+        label: 'PEP-maatregel',
+        status: 'COMPLETED',
+        blocksCompletion: true,
+        requiresSeniorApproval: true,
+        legalBasis: 'AMLR Art. 42',
+        requiredActions: ['SENIOR_APPROVAL'],
+        seniorApproval: { approvedBy: 3, approvedAt: '2026-09-25 11:00:00', note: 'Goedgekeurd' },
+      }] } as never;
+      if (url.includes('action=suspicions')) return { ok: true, data: [{
+        suspicion_id: 'str-1',
+        type: 'ML_SUSPICION',
+        description: 'GEHEIME MELDINGSINHOUD',
+        status: 'REPORTED',
+        str_reported_at: '2026-09-25 12:00:00',
+        str_reference: 'FIU-REF-1',
+        legal_basis: 'Wwft art. 16',
+      }] } as never;
+      if (url.includes('action=audit_trail')) {
+        const offset = Number(new URL(url, 'http://test').searchParams.get('offset'));
+        const row = (id: number) => ({
+          id,
+          dossier_id: 5,
+          timestamp: '2026-09-25 13:00:00',
+          user_id: 3,
+          action: 'approve',
+          entity: 'wwft_senior_approvals',
+          entity_id: String(id),
+          field: null,
+          old_value_json: null,
+          new_value_json: '{"approved_by":3}',
+          source: 'USER',
+          regime: 'AMLR',
+          workflow_version: 'v1',
+          calculation_version: null,
+          ip_address: null,
+          user_agent: null,
+        });
+        const page = offset === 0
+          ? Array.from({ length: 100 }, (_, index) => row(index + 1))
+          : [row(101)];
+        return { ok: true, data: page } as never;
+      }
       if (method === 'POST') return { ok: true, data: {} } as never;
       return { ok: true, data: dossier() } as never;
     }) as never);
 
-    await (
+    const data = await (
       el as unknown as { _exportData: () => Promise<WwftExportData | null> }
     )._exportData();
 
     expect(urls.some((u) => u.includes('action=screening_findings'))).toBe(true);
     expect(urls.some((u) => u.includes('action=cdd_failures'))).toBe(true);
     expect(urls.some((u) => u.includes('action=mandatory_measures'))).toBe(true);
+    expect(urls.some((u) => u.includes('action=suspicions'))).toBe(true);
+    expect(urls.some((u) => u.includes('action=audit_trail'))).toBe(true);
+    expect(data?.mandatoryMeasures?.[0].seniorApproval?.approvedBy).toBe(3);
+    expect(data?.screeningFindings?.[0].screenedAt).toBe('2026-09-25 10:00:00');
+    expect(data?.suspicions?.[0]).toMatchObject({
+      strReference: 'FIU-REF-1',
+      legalBasis: 'Wwft art. 16',
+    });
+    expect(data?.suspicions?.[0]).not.toHaveProperty('description');
+    expect(data?.auditTrail).toHaveLength(101);
+    expect(urls.filter((u) => u.includes('action=audit_trail'))).toHaveLength(2);
+    expect(urls.some((u) => u.includes('offset=100'))).toBe(true);
   });
 
   it('start een download met de juiste bestandsnaam', async () => {

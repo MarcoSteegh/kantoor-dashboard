@@ -1671,6 +1671,11 @@ kc-wwft-detail {
 .wwft-workflow-blockers ul { margin: 0; padding-left: 1.2em; color: var(--text-secondary); }
 .wwft-workflow-blockers li + li { margin-top: 2px; }
 .wwft-workflow-ready { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); }
+.wwft-senior-approvals { padding: var(--space-md) 0; border-bottom: 1px solid var(--line); }
+.wwft-senior-approvals h4 { margin: 0 0 var(--space-sm); }
+.wwft-senior-approval-item { display: grid; gap: var(--space-sm); padding: var(--space-sm) 0; }
+.wwft-senior-approval-item p { margin: 0; }
+.wwft-senior-approval-item .form-group { max-width: 48rem; }
 
 .wwft-step {
   border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
@@ -1763,6 +1768,9 @@ kc-wwft-detail {
 .wwft-audit-entry > .field-hint { margin: var(--space-xs) 0; }
 .wwft-audit-values { margin-top: var(--space-xs); }
 .wwft-audit-values pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0; padding: var(--space-sm); background: var(--muted-panel); color: var(--text); font-size: var(--font-sm); }
+.wwft-retention-section { padding-top: var(--space-sm); border-top: 1px solid var(--line); }
+.wwft-retention-section > details > summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); font-weight: 600; }
+.wwft-retention-section > details > .field-hint { max-width: 78ch; margin: var(--space-sm) 0; }
 .wwft-step-disabled {
   opacity: 0.6;
   background: rgba(128, 128, 128, 0.02);
