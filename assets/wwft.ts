@@ -128,12 +128,28 @@ export interface WwftUboNode {
   ownershipPct?: number;
   controlPct?: number;
   controlType?: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
-  identifiers?: unknown[];
+  identifiers?: WwftUboIdentifier[];
+  address?: WwftUboAddress | null;
   nationality?: string | null;
   fin?: string | null;
   dateOfBirth?: string | null;
   dataQuality?: 'VERIFIED' | 'SELF_DECLARED' | 'UNVERIFIED';
   legalBasis?: string | null;
+}
+
+export interface WwftUboIdentifier {
+  type: string;
+  value: string;
+  issuingAuthority?: string;
+}
+
+export interface WwftUboAddress {
+  street?: string;
+  houseNumber?: string;
+  addition?: string;
+  postcode?: string;
+  city?: string;
+  country?: string;
 }
 
 export interface WwftUboEdge {

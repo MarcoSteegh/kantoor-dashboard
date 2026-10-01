@@ -41,6 +41,8 @@ import type {
   WwftStep,
   WwftStepStatus,
   WwftStoredUboStructure,
+  WwftUboNode,
+  WwftUboIdentifier,
   WwftUboAssessment,
 } from '../wwft.ts';
 
@@ -598,6 +600,44 @@ export class KcWwftDetail extends LitElement {
     };
   }
 
+  private _updateUboNode(nodeId: string, patch: Partial<WwftUboNode>): void {
+    if (!this.ubo) return;
+    this.ubo = {
+      ...this.ubo,
+      nodes: this.ubo.nodes.map((node) =>
+        node.id === nodeId ? { ...node, ...patch } : node,
+      ),
+    };
+  }
+
+  private _updateUboIdentifier(
+    nodeId: string,
+    index: number,
+    patch: Partial<WwftUboIdentifier>,
+  ): void {
+    const node = this.ubo?.nodes.find((item) => item.id === nodeId);
+    if (!node) return;
+    const identifiers = [...(node.identifiers ?? [])];
+    identifiers[index] = { ...identifiers[index], ...patch };
+    this._updateUboNode(nodeId, { identifiers });
+  }
+
+  private _addUboIdentifier(nodeId: string): void {
+    const node = this.ubo?.nodes.find((item) => item.id === nodeId);
+    if (!node) return;
+    this._updateUboNode(nodeId, {
+      identifiers: [...(node.identifiers ?? []), { type: '', value: '' }],
+    });
+  }
+
+  private _removeUboIdentifier(nodeId: string, index: number): void {
+    const node = this.ubo?.nodes.find((item) => item.id === nodeId);
+    if (!node) return;
+    this._updateUboNode(nodeId, {
+      identifiers: (node.identifiers ?? []).filter((_, itemIndex) => itemIndex !== index),
+    });
+  }
+
   private async _uboSave(e: Event): Promise<void> {
     e.preventDefault();
     if (!this.ubo) return;
@@ -920,12 +960,18 @@ export class KcWwftDetail extends LitElement {
         !/^Alle \d+ stappen dienen gereed te zijn/i.test(reason) &&
         !(wf.blocking_measures.length > 0 && /^Niet alle verplichte maatregelen zijn afgerond/i.test(reason)),
     );
+    const blockerCount =
+      wf.missing_steps.length +
+      additionalBlockers.length +
+      wf.blocking_measures.length +
+      wf.open_cdd_failures.length +
+      Number(wf.review_due);
     return html`
       <section class="wwft-workflow-summary ${wf.approval_ready ? 'is-ready' : 'is-blocked'}">
         <div class="wwft-workflow-heading">
           <h4>Goedkeuringscheck</h4>
           <span class="wwft-workflow-status">
-            ${wf.approval_ready ? 'Klaar voor besluit' : 'Nog niet gereed'}
+            ${wf.approval_ready ? 'Geen systeemblokkade' : 'Systeemblokkade'}
           </span>
         </div>
         <div class="wwft-workflow-progress">
@@ -936,28 +982,30 @@ export class KcWwftDetail extends LitElement {
         </div>
         ${!wf.approval_ready
           ? html`
-              <div class="wwft-workflow-blockers">
-                <h5>Openstaande punten</h5>
-                <ul>
-                  ${wf.missing_steps.length > 0
-                    ? html`<li><strong>Nog af te ronden:</strong> ${openSteps}</li>`
-                    : ''}
-                  ${additionalBlockers.map(
-                  (reason) => html`<li>${reason}</li>`,
-                )}
-                  ${wf.blocking_measures.map(
-                    (measure) => html`<li>${measure.label ?? measure.measure_id ?? measure.type} — ${measure.status ?? 'Open'}</li>`,
-                  )}
-                  ${wf.open_cdd_failures.map(
-                    (failure) => html`<li>Openstaand CDD-onderzoekspunt: ${failure.type ?? failure.failure_id ?? ''}</li>`,
-                  )}
-                  ${wf.review_due
-                    ? html`<li>De reviewdatum is verstreken; herbeoordeling is nodig.</li>`
-                    : ''}
-                </ul>
-              </div>
+              <details class="wwft-workflow-details">
+                <summary>Openstaande punten (${blockerCount})</summary>
+                <div class="wwft-workflow-blockers">
+                  <ul>
+                    ${wf.missing_steps.length > 0
+                      ? html`<li><strong>Nog af te ronden:</strong> ${openSteps}</li>`
+                      : ''}
+                    ${additionalBlockers.map(
+                      (reason) => html`<li>${reason}</li>`,
+                    )}
+                    ${wf.blocking_measures.map(
+                      (measure) => html`<li>${measure.label ?? measure.measure_id ?? measure.type} — ${measure.status ?? 'Open'}</li>`,
+                    )}
+                    ${wf.open_cdd_failures.map(
+                      (failure) => html`<li>Openstaand CDD-onderzoekspunt: ${failure.type ?? failure.failure_id ?? ''}</li>`,
+                    )}
+                    ${wf.review_due
+                      ? html`<li>De reviewdatum is verstreken; herbeoordeling is nodig.</li>`
+                      : ''}
+                  </ul>
+                </div>
+              </details>
             `
-          : html`<p class="wwft-workflow-ready">Alle voorwaarden voor goedkeuring zijn vervuld.</p>`}
+          : html`<p class="wwft-workflow-ready">Er zijn geen blokkades geregistreerd in het systeem.</p>`}
       </section>
     `;
   }
@@ -1007,19 +1055,209 @@ export class KcWwftDetail extends LitElement {
           ${nodes.map(
             (n) => html`
               <li>
-                <strong>${n.name}</strong>
-                (${WWFT_UBO_TYPE_LABELS[n.type] ?? n.type})
-                ${n.ownershipPct !== undefined ? html` · eigendom ${n.ownershipPct}%` : ''}
-                ${n.controlPct !== undefined ? html` · controle ${n.controlPct}%` : ''}
-                ${n.dataQuality === 'UNVERIFIED' ? ' · onbevestigd' : ''}
-                <button
-                  type="button"
-                  class="btn-sm"
-                  data-id=${n.id}
-                  @click=${this._uboRemoveNode}
-                >
-                  Verwijderen
-                </button>
+                <div class="wwft-ubo-node-row">
+                  <span>
+                    <strong>${n.name}</strong>
+                    (${WWFT_UBO_TYPE_LABELS[n.type] ?? n.type})
+                    ${n.ownershipPct !== undefined ? html` · eigendom ${n.ownershipPct}%` : ''}
+                    ${n.controlPct !== undefined ? html` · controle ${n.controlPct}%` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    class="btn-sm"
+                    data-id=${n.id}
+                    @click=${this._uboRemoveNode}
+                  >
+                    Verwijderen
+                  </button>
+                </div>
+                <details class="wwft-ubo-verification" data-node-id=${n.id}>
+                  <summary>Identiteits- en verificatiegegevens</summary>
+                  <p class="field-hint">
+                    Leg hier de beschikbare gegevens vast. Verwijzingen naar brondocumenten en overige onderzoeksbevindingen blijven onderdeel van het dossier.
+                  </p>
+                  <div class="wwft-grid">
+                    <label class="form-group">
+                      Datakwaliteit
+                      <select
+                        data-ubo-field="data-quality"
+                        .value=${n.dataQuality ?? 'UNVERIFIED'}
+                        @change=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            dataQuality: (e.target as HTMLSelectElement).value as WwftUboNode['dataQuality'],
+                          })}
+                      >
+                        <option value="UNVERIFIED">Niet geverifieerd</option>
+                        <option value="SELF_DECLARED">Zelfverklaard</option>
+                        <option value="VERIFIED">Geverifieerd</option>
+                      </select>
+                    </label>
+                    <label class="form-group">
+                      Nationaliteit
+                      <input
+                        type="text"
+                        data-ubo-field="nationality"
+                        .value=${n.nationality ?? ''}
+                        @input=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            nationality: (e.target as HTMLInputElement).value || null,
+                          })}
+                      />
+                    </label>
+                    <label class="form-group">
+                      FIN
+                      <input
+                        type="text"
+                        data-ubo-field="fin"
+                        .value=${n.fin ?? ''}
+                        @input=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            fin: (e.target as HTMLInputElement).value || null,
+                          })}
+                      />
+                    </label>
+                    <label class="form-group">
+                      Geboortedatum
+                      <input
+                        type="date"
+                        data-ubo-field="date-of-birth"
+                        .value=${n.dateOfBirth ?? ''}
+                        @input=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            dateOfBirth: (e.target as HTMLInputElement).value || null,
+                          })}
+                      />
+                    </label>
+                  </div>
+                  <h6>Adres</h6>
+                  <div class="wwft-grid">
+                    <label class="form-group">
+                      Straat
+                      <input
+                        type="text"
+                        data-ubo-field="address-street"
+                        .value=${n.address?.street ?? ''}
+                        @input=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            address: {
+                              ...n.address,
+                              street: (e.target as HTMLInputElement).value,
+                            },
+                          })}
+                      />
+                    </label>
+                    <label class="form-group">
+                      Huisnummer en toevoeging
+                      <input
+                        type="text"
+                        data-ubo-field="address-house-number"
+                        .value=${[n.address?.houseNumber, n.address?.addition].filter(Boolean).join(' ')}
+                        @input=${(e: Event) => {
+                          const [houseNumber = '', ...addition] = (e.target as HTMLInputElement).value.split(' ');
+                          this._updateUboNode(n.id, {
+                            address: { ...n.address, houseNumber, addition: addition.join(' ') },
+                          });
+                        }}
+                      />
+                    </label>
+                    <label class="form-group">
+                      Postcode
+                      <input
+                        type="text"
+                        data-ubo-field="address-postcode"
+                        .value=${n.address?.postcode ?? ''}
+                        @input=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            address: {
+                              ...n.address,
+                              postcode: (e.target as HTMLInputElement).value,
+                            },
+                          })}
+                      />
+                    </label>
+                    <label class="form-group">
+                      Plaats
+                      <input
+                        type="text"
+                        data-ubo-field="address-city"
+                        .value=${n.address?.city ?? ''}
+                        @input=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            address: { ...n.address, city: (e.target as HTMLInputElement).value },
+                          })}
+                      />
+                    </label>
+                    <label class="form-group">
+                      Land
+                      <input
+                        type="text"
+                        data-ubo-field="address-country"
+                        .value=${n.address?.country ?? ''}
+                        @input=${(e: Event) =>
+                          this._updateUboNode(n.id, {
+                            address: { ...n.address, country: (e.target as HTMLInputElement).value },
+                          })}
+                      />
+                    </label>
+                  </div>
+                  <h6>Identificerende gegevens</h6>
+                  ${(n.identifiers ?? []).map(
+                    (identifier, index) => html`
+                      <div class="wwft-grid wwft-ubo-identifier-row">
+                        <label class="form-group">
+                          Type
+                          <input
+                            type="text"
+                            data-ubo-field=${`identifier-type-${index}`}
+                            .value=${identifier.type}
+                            @input=${(e: Event) =>
+                              this._updateUboIdentifier(n.id, index, {
+                                type: (e.target as HTMLInputElement).value,
+                              })}
+                          />
+                        </label>
+                        <label class="form-group">
+                          Nummer
+                          <input
+                            type="text"
+                            data-ubo-field=${`identifier-value-${index}`}
+                            .value=${identifier.value}
+                            @input=${(e: Event) =>
+                              this._updateUboIdentifier(n.id, index, {
+                                value: (e.target as HTMLInputElement).value,
+                              })}
+                          />
+                        </label>
+                        <label class="form-group">
+                          Uitgevende instantie
+                          <input
+                            type="text"
+                            data-ubo-field=${`identifier-authority-${index}`}
+                            .value=${identifier.issuingAuthority ?? ''}
+                            @input=${(e: Event) =>
+                              this._updateUboIdentifier(n.id, index, {
+                                issuingAuthority: (e.target as HTMLInputElement).value,
+                              })}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          class="btn-sm w-btn-danger"
+                          @click=${() => this._removeUboIdentifier(n.id, index)}
+                        >
+                          Verwijderen
+                        </button>
+                      </div>
+                    `,
+                  )}
+                  <button
+                    type="button"
+                    class="btn-sm"
+                    @click=${() => this._addUboIdentifier(n.id)}
+                  >
+                    Identificerend gegeven toevoegen
+                  </button>
+                </details>
               </li>
             `,
           )}
@@ -1320,11 +1558,11 @@ ${this._renderWorkflow(d)}
 
             ${this._renderSteps(d, currentStep)}
 
-            <div class="wwft-actions">
+            <div class="wwft-actions wwft-save-bar">
               <button class="btn-sm" type="button" @click=${this._onBack}>
                 ← Terug
               </button>
-              <button ?disabled=${this.saving}>
+              <button type="submit" ?disabled=${this.saving}>
                 ${this.saving ? 'Bezig met opslaan...' : 'Opslaan'}
               </button>
             </div>

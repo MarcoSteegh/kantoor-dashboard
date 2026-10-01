@@ -86,6 +86,7 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('Test BV');
     expect(el.textContent).toContain('Nieuw');
     expect(el.textContent).toContain('Standaard');
+    expect(el.querySelector('.wwft-save-bar button[type="submit"]')?.textContent).toContain('Opslaan');
     const steps = Array.from(el.querySelectorAll('details.wwft-step'));
     expect(steps).toHaveLength(8);
     expect(steps.map((step) => step.dataset.stepNumber)).toEqual([
@@ -318,6 +319,8 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('PEP Enhanced Due Diligence — PENDING');
     expect(el.textContent).not.toContain('De server bepaalt');
     expect(el.textContent).not.toContain('Toegestane statusovergangen');
+    expect(el.querySelector('.wwft-workflow-details')?.open).toBe(false);
+    expect(el.textContent).toContain('Openstaande punten (9)');
   });
 
   it('toont een rustige bevestiging wanneer de server goedkeuring toestaat', async () => {
@@ -336,9 +339,10 @@ describe('KcWwftDetail', () => {
       }),
     );
 
-    expect(el.textContent).toContain('Klaar voor besluit');
+    expect(el.textContent).toContain('Geen systeemblokkade');
     expect(el.textContent).toContain('8 van 8 stappen afgerond');
-    expect(el.textContent).toContain('Alle voorwaarden voor goedkeuring zijn vervuld.');
+    expect(el.textContent).toContain('Er zijn geen blokkades geregistreerd in het systeem.');
+    expect(el.textContent).not.toContain('Alle voorwaarden voor goedkeuring zijn vervuld');
   });
 
   it('beperkt de statusopties tot toegestane werkstroomovergangen', async () => {
@@ -445,6 +449,70 @@ describe('KcWwftDetail', () => {
       expect(el.textContent).toContain('Jan Jansen');
       expect(el.textContent).toContain('eigendom 60%');
       expect(el.textContent).toContain('Aandelen');
+    });
+
+    it('bewaart bestaande UBO-identiteits- en verificatiegegevens bij aanpassen', async () => {
+      const storedStructure = {
+        ...struktuur,
+        nodes_json: [
+          struktuur.nodes_json[0],
+          {
+            ...struktuur.nodes_json[1],
+            identifiers: [{ type: 'PASPOORT', value: 'N12345', issuingAuthority: 'Gemeente' }],
+            address: {
+              street: 'Voorbeeldstraat',
+              houseNumber: '12',
+              addition: 'A',
+              postcode: '1234 AB',
+              city: 'Utrecht',
+              country: 'NL',
+            },
+            nationality: 'NL',
+            fin: 'FIN-OLD',
+            dateOfBirth: '1980-01-02',
+            dataQuality: 'SELF_DECLARED',
+          },
+        ],
+      };
+      const el = await makeDetail(bv, storedStructure);
+      const nodeEditor = el.querySelector<HTMLDetailsElement>(
+        '.wwft-ubo-verification[data-node-id="Jan Jansen"]',
+      )!;
+      const fin = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="fin"]')!;
+      fin.value = 'FIN-NEW';
+      fin.dispatchEvent(new Event('input'));
+      const quality = nodeEditor.querySelector<HTMLSelectElement>('[data-ubo-field="data-quality"]')!;
+      quality.value = 'VERIFIED';
+      quality.dispatchEvent(new Event('change'));
+      const street = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="address-street"]')!;
+      street.value = 'Nieuwe straat';
+      street.dispatchEvent(new Event('input'));
+      const identifierValue = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="identifier-value-0"]')!;
+      identifierValue.value = 'N67890';
+      identifierValue.dispatchEvent(new Event('input'));
+
+      await el.updateComplete;
+      await (
+        el as unknown as { _uboSave: (e: Event) => Promise<void> }
+      )._uboSave({ preventDefault: vi.fn() } as unknown as Event);
+
+      const post = vi.mocked(apiRequest).mock.calls.find(
+        (call) => call[0] === 'POST' && (call[2] as Record<string, unknown>)?.action === 'ubo_structure',
+      );
+      const payload = post![2] as Record<string, unknown>;
+      const nodes = payload.nodes as Array<Record<string, unknown>>;
+      const jan = nodes.find((node) => node.id === 'Jan Jansen')!;
+      expect(jan.fin).toBe('FIN-NEW');
+      expect(jan.nationality).toBe('NL');
+      expect(jan.dateOfBirth).toBe('1980-01-02');
+      expect(jan.dataQuality).toBe('VERIFIED');
+      expect(jan.address).toEqual({
+        ...storedStructure.nodes_json[1].address,
+        street: 'Nieuwe straat',
+      });
+      expect(jan.identifiers).toEqual([
+        { type: 'PASPOORT', value: 'N67890', issuingAuthority: 'Gemeente' },
+      ]);
     });
 
     it('leidt de UBO-conclusie af uit de keten (60% eigendom)', async () => {

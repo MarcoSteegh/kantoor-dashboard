@@ -1497,6 +1497,13 @@ kc-wwft-detail {
   border-top: 1px solid var(--line);
 }
 .wwft-step-module > h5:first-child { margin-top: 0; }
+.wwft-ubo-node-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.wwft-ubo-verification { margin-top: var(--space-xs); }
+.wwft-ubo-verification > summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); }
+.wwft-ubo-verification > .field-hint { margin: var(--space-sm) 0; }
+.wwft-ubo-verification h6 { margin: var(--space-md) 0 var(--space-xs); color: var(--text-secondary); font-size: var(--font-sm); }
+.wwft-ubo-identifier-row { align-items: end; }
+.wwft-ubo-identifier-row > .btn-sm { align-self: end; margin-bottom: var(--space-md); }
 .wwft-detail-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1622,20 +1629,14 @@ kc-wwft-detail {
   line-height: 1.4;
 }
 .wwft-risk-group {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: var(--space-md);
-  margin-bottom: var(--space-sm);
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--line);
 }
 .wwft-risk-group h5 {
   margin: 0 0 var(--space-sm);
-  font-size: 0.85em;
-  color: var(--muted);
-  /* Zwaarte afgevlakt: het label is al gedempt door kleur en schriftgrootte.
-     600 laste als vetgedrukt kopje; 500 houdt de hiërarchie zonder zwaarte.
-     Zonder deze regel zou h5 op de browserdefault (700) vallen. */
-  font-weight: 500;
+  font-size: 0.95em;
+  color: var(--text-secondary);
+  font-weight: 600;
 }
 .wwft-check-list {
   display: flex;
@@ -1665,8 +1666,9 @@ kc-wwft-detail {
 .wwft-workflow-status { color: var(--text-secondary); font-size: var(--font-sm); font-weight: 600; }
 .wwft-workflow-progress { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); }
 .wwft-workflow-progress .w-progress { flex: 0 1 110px; width: auto; }
-.wwft-workflow-blockers { grid-column: 1 / -1; }
-.wwft-workflow-blockers h5 { margin: 0 0 var(--space-xs); font-size: var(--font-sm); }
+.wwft-workflow-details { grid-column: 1 / -1; }
+.wwft-workflow-details summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); font-weight: 600; }
+.wwft-workflow-blockers { padding-top: var(--space-xs); }
 .wwft-workflow-blockers ul { margin: 0; padding-left: 1.2em; color: var(--text-secondary); }
 .wwft-workflow-blockers li + li { margin-top: 2px; }
 .wwft-workflow-ready { grid-column: 1 / -1; margin: 0; color: var(--text-secondary); }
@@ -1733,6 +1735,16 @@ kc-wwft-detail {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-sm);
+}
+.wwft-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  justify-content: space-between;
+  margin: var(--space-md) calc(-1 * var(--space-lg)) 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 .wwft-actions button[type='submit'] {
   background: var(--accent);
