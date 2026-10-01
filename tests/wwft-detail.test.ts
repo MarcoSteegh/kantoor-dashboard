@@ -323,6 +323,47 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('Openstaande punten (9)');
   });
 
+  it('laadt de gedeeltelijke gebeurtenislog pas bij openen en verbergt netwerkmetadata', async () => {
+    const el = await makeDetail(detail());
+    expect(
+      vi.mocked(apiRequest).mock.calls.some((call) => String(call[1]).includes('action=audit_trail')),
+    ).toBe(false);
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      ok: true,
+      data: [{
+        id: 9,
+        dossier_id: 5,
+        timestamp: '2026-10-01 12:00:00',
+        user_id: 7,
+        action: 'update',
+        entity: 'wwft',
+        entity_id: '5',
+        field: 'dossier_status',
+        old_value_json: '{"dossier_status":"nieuw"}',
+        new_value_json: '{"dossier_status":"in_onderzoek"}',
+        source: 'USER',
+        regime: 'WWFT',
+        workflow_version: 'v1.0',
+        calculation_version: null,
+        ip_address: '203.0.113.42',
+        user_agent: 'Synthetic Browser Agent',
+      }],
+    } as never);
+
+    const disclosure = el.querySelector<HTMLDetailsElement>('.wwft-audit-section > details')!;
+    disclosure.open = true;
+    disclosure.dispatchEvent(new Event('toggle'));
+    await settle(el);
+
+    expect(el.textContent).toContain('Gebeurtenislog (gedeeltelijk)');
+    expect(el.textContent).toContain('Gebruiker 7');
+    expect(el.textContent).toContain('dossier_status');
+    expect(el.textContent).toContain('in_onderzoek');
+    expect(el.textContent).not.toContain('203.0.113.42');
+    expect(el.textContent).not.toContain('Synthetic Browser Agent');
+  });
+
   it('toont een rustige bevestiging wanneer de server goedkeuring toestaat', async () => {
     const el = await makeDetail(
       detail({

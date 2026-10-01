@@ -1753,6 +1753,16 @@ kc-wwft-detail {
   border-radius: 6px;
   cursor: pointer;
 }
+.wwft-audit-section { padding-top: var(--space-sm); border-top: 1px solid var(--line); }
+.wwft-audit-section > details > summary,
+.wwft-audit-values > summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); font-weight: 600; }
+.wwft-audit-list { list-style: none; margin: var(--space-sm) 0; padding: 0; }
+.wwft-audit-entry { padding: var(--space-sm) 0; border-bottom: 1px solid var(--line); }
+.wwft-audit-entry-head { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xs) var(--space-md); }
+.wwft-audit-entry-head time { color: var(--text-secondary); font-size: var(--font-sm); }
+.wwft-audit-entry > .field-hint { margin: var(--space-xs) 0; }
+.wwft-audit-values { margin-top: var(--space-xs); }
+.wwft-audit-values pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0; padding: var(--space-sm); background: var(--muted-panel); color: var(--text); font-size: var(--font-sm); }
 .wwft-step-disabled {
   opacity: 0.6;
   background: rgba(128, 128, 128, 0.02);

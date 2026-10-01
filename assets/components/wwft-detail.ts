@@ -14,6 +14,7 @@ import {
   fetchWwftScreeningFindings,
   fetchWwftCddFailures,
   fetchWwftMandatoryMeasures,
+  fetchWwftAuditTrail,
   regulatoryContextFor,
   WWFT_STEPS,
   WWFT_FOLDERS,
@@ -41,6 +42,7 @@ import type {
   WwftStep,
   WwftStepStatus,
   WwftStoredUboStructure,
+  WwftAuditTrailEntry,
   WwftUboNode,
   WwftUboIdentifier,
   WwftUboAssessment,
@@ -81,6 +83,18 @@ const CONTROL_TYPES: Array<'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIREC
   'INDIRECT',
 ];
 
+function formatAuditValue(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'string') {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return value;
+    }
+  }
+  return JSON.stringify(value, null, 2) ?? String(value);
+}
+
 function toNumber(value: string): number | undefined {
   const trimmed = value.trim();
   if (trimmed === '') return undefined;
@@ -101,6 +115,10 @@ export class KcWwftDetail extends LitElement {
     uboForm: { state: true },
     users: { state: true },
     userLoadError: { state: true },
+    auditTrail: { state: true },
+    auditTrailLoading: { state: true },
+    auditTrailHasMore: { state: true },
+    auditTrailError: { state: true },
     handlerId: { type: Number },
     reviewerId: { type: Number },
   };
@@ -116,6 +134,10 @@ export class KcWwftDetail extends LitElement {
   declare private uboForm: UboForm;
   declare private users: Array<{ id: number; name: string }>;
   declare private userLoadError: boolean;
+  declare private auditTrail: WwftAuditTrailEntry[];
+  declare private auditTrailLoading: boolean;
+  declare private auditTrailHasMore: boolean;
+  declare private auditTrailError: string | null;
   declare handlerId: number | null;
   declare reviewerId: number | null;
   /** Welke export momenteel loopt, of null als er geen export bezig is. */
@@ -134,6 +156,10 @@ export class KcWwftDetail extends LitElement {
     this.uboForm = { ...EMPTY_UBO_FORM };
     this.users = [];
     this.userLoadError = false;
+    this.auditTrail = [];
+    this.auditTrailLoading = false;
+    this.auditTrailHasMore = true;
+    this.auditTrailError = null;
     this.handlerId = null;
     this.reviewerId = null;
     this.exporting = null;
@@ -496,6 +522,28 @@ export class KcWwftDetail extends LitElement {
       );
     } finally {
       this.exporting = null;
+    }
+  }
+
+  private _onAuditTrailToggle(e: Event): void {
+    const details = e.currentTarget as HTMLDetailsElement;
+    if (details.open && this.auditTrail.length === 0 && this.auditTrailHasMore && !this.auditTrailLoading) {
+      void this._loadAuditTrail();
+    }
+  }
+
+  private async _loadAuditTrail(): Promise<void> {
+    if (this.auditTrailLoading || !this.auditTrailHasMore) return;
+    this.auditTrailLoading = true;
+    this.auditTrailError = null;
+    try {
+      const entries = await fetchWwftAuditTrail(this.dossierId, 50, this.auditTrail.length);
+      this.auditTrail = [...this.auditTrail, ...entries];
+      this.auditTrailHasMore = entries.length === 50;
+    } catch (error) {
+      this.auditTrailError = error instanceof Error ? error.message : 'Gebeurtenislog laden mislukt.';
+    } finally {
+      this.auditTrailLoading = false;
     }
   }
 
@@ -1557,6 +1605,62 @@ export class KcWwftDetail extends LitElement {
 ${this._renderWorkflow(d)}
 
             ${this._renderSteps(d, currentStep)}
+
+            <section class="wwft-audit-section">
+              <details @toggle=${this._onAuditTrailToggle}>
+                <summary>Gebeurtenislog (gedeeltelijk)</summary>
+                <p class="field-hint">
+                  Alleen gebeurtenissen die het systeem heeft geregistreerd worden getoond. Eerdere waarden ontbreken soms; dit overzicht is geen volledige reconstructie van het dossier.
+                </p>
+                ${this.auditTrailLoading
+                  ? html`<p class="field-hint">Gebeurtenissen laden…</p>`
+                  : ''}
+                ${this.auditTrailError
+                  ? html`
+                      <p class="field-error" role="alert">${this.auditTrailError}</p>
+                      <button type="button" class="btn-sm" @click=${this._loadAuditTrail}>Opnieuw proberen</button>
+                    `
+                  : ''}
+                ${!this.auditTrailLoading && !this.auditTrailError && this.auditTrail.length === 0
+                  ? html`<p class="field-hint">Geen gebeurtenissen geregistreerd.</p>`
+                  : ''}
+                ${this.auditTrail.length > 0
+                  ? html`
+                      <ol class="wwft-audit-list">
+                        ${this.auditTrail.map((entry) => html`
+                          <li class="wwft-audit-entry">
+                            <div class="wwft-audit-entry-head">
+                              <strong>${entry.action}</strong>
+                              <time datetime=${entry.timestamp}>${formatDateTimeNL(entry.timestamp)}</time>
+                            </div>
+                            <p class="field-hint">
+                              Gebruiker ${entry.user_id} · ${entry.entity}${entry.field ? ` · ${entry.field}` : ''} · ${entry.regime}
+                            </p>
+                            ${entry.old_value_json !== null || entry.new_value_json !== null
+                              ? html`
+                                  <details class="wwft-audit-values">
+                                    <summary>Veldgegevens</summary>
+                                    ${entry.old_value_json !== null
+                                      ? html`<pre><strong>Oud</strong>
+${formatAuditValue(entry.old_value_json)}</pre>`
+                                      : ''}
+                                    ${entry.new_value_json !== null
+                                      ? html`<pre><strong>Nieuw</strong>
+${formatAuditValue(entry.new_value_json)}</pre>`
+                                      : ''}
+                                  </details>
+                                `
+                              : ''}
+                          </li>
+                        `)}
+                      </ol>
+                      ${this.auditTrailHasMore
+                        ? html`<button type="button" class="btn-sm" ?disabled=${this.auditTrailLoading} @click=${this._loadAuditTrail}>Oudere gebeurtenissen laden</button>`
+                        : ''}
+                    `
+                  : ''}
+              </details>
+            </section>
 
             <div class="wwft-actions wwft-save-bar">
               <button class="btn-sm" type="button" @click=${this._onBack}>
