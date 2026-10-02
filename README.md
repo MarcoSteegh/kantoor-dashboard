@@ -7,7 +7,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 - **Dashboard** — Overzichtspagina met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
 - **WWFT/AMLR-module** — Een dossier per bestaande klant met de 8 verplichte TIKL-stappen, risicoklasse-voorstel met override (engine-backed, geen auto-HIGH bij PEP/adverse media), verplichte wettelijke maatregelen (Art. 21/26/42/57), sanctie- en PEP-screening, UBO-structuur (≥25% eigendom óf controle), verdenkingen (STR, Art. 69), regulatory context (toepasselijk regime: WWFT nu, AMLR vanaf 10-07-2027) en een wwft-audittrail. Behandelaar en tweede beoordelaar zijn per dossier in te stellen (`team.handlerId`/`team.reviewerId`); een beoordelaar mag nooit gelijk zijn aan de behandelaar. Statusovergangen en goedkeuring worden in de API afgedwongen (state machine; alle stappen + blokkerende maatregelen gereed). PDF/DOCX-export van een dossier. Migraties 038–046 (036–037 = basis + KvK).
-- **Canonieke WWFT-regels** — De regels die de server hanteert staan in [`CANONICAL_ARCHITECTURE.md`](CANONICAL_ARCHITECTURE.md): regime-afleiding, risicofactorcanon (`RiskFactorRegistry`), goedkeuringsblokkades en de regels waarom PEP of een CDD-failure *niet* automatisch tot HIGH of STR leidt.
+- **Canonieke WWFT-regels** — De regels die de server hanteert staan in [`CANONIEKE_ARCHITECTUUR.md`](CANONIEKE_ARCHITECTUUR.md): regime-afleiding, risicofactorcanon (`RiskFactorRegistry`), goedkeuringsblokkades en de regels waarom PEP of een CDD-failure *niet* automatisch tot HIGH of STR leidt.
 - **Compliance-beoordeling WWFT-dossier** — De gap-analyse van de dossiervastlegging tegen de Wwft, de BFT-leidraad, de NOB/RB/NBA-richtsnoeren en de AMLR (vanaf 10-07-2027) staat in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md), met bronverwijzingen en `file:line`-bewijs. **Status: voldoet op dit moment niet** — zie dat document voor de herstelvolgorde.
 - **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
 - **Toegang** — Beheer van inloggegevens (versleuteld met AES-256-GCM); categorieën: Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren; herinnering voor wachtwoord-rotatie zodra een inlog X maanden oud is (badge op de kaart + samenvattingsbanner; drempel via `CREDENTIAL_ROTATION_MONTHS`)
@@ -399,8 +399,10 @@ een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
 
 ### Migraties
 
-Er staan 45 migratiebestanden (`001`–`046`; `018` is nooit gebruikt). Een verse
-installatie bestaat uit twee stappen en landt op `db_version = 46`:
+Er staan 45 migratiebestanden (`001`–`046`; het gat bij `018` is vervallen: dat bestand
+maakte de tabel `task_comments` en is in 1.13.0 geschrapt toen de taakopmerkingen werden
+verwijderd, zie migratie `033`). Een verse installatie bestaat uit twee stappen en landt op
+`db_version = 46`:
 
 1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
 2. De runner draait daarna de resterende 44 migraties.

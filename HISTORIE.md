@@ -101,7 +101,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 WWFT/AMLR-tabellen (migraties 036–046, 12 stuks): `wwft_dossiers` (+ regimekolommen uit 045, + `handler_id`/`reviewer_id` uit 046), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions`, `wwft_ubo_structure` + `wwft_ubo_nodes` + `wwft_ubo_edges`, `wwft_audit_trail`, `office_compliance_settings`  
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`
 
-Een verse installatie staat op `db_version = 46`: `schema.sql` zet versie 1, daarna draait de runner de resterende 44 migraties. Er zijn 45 migratiebestanden (001–046; 018 is nooit gebruikt).
+Een verse installatie staat op `db_version = 46`: `schema.sql` zet versie 1, daarna draait de runner de resterende 44 migraties. Er zijn 45 migratiebestanden (001–046; het gat bij 018 is vervallen: dat bestand maakte `task_comments` en is in 1.13.0 geschrapt, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |
@@ -231,7 +231,7 @@ Een verse installatie staat op `db_version = 46`: `schema.sql` zet versie 1, daa
 - **Dossierteam**: `wwft_dossiers.handler_id` / `reviewer_id` (migratie 046) met selectvelden in stap 1. Server: `handler_id` verplicht, beoordelaar mag nooit gelijk zijn aan de behandelaar, `POST create` zet de aanmelder automatisch als behandelaar. `GET action=users` levert de select-opties. Frontend toont bij een laadfout een zichtbare melding en disabled velden i.p.v. stil te falen.
 - **PDF/DOCX-export** (`assets/wwft-export.ts`, migratie 046 voegt `office_compliance_settings`): dossierdata wordt per onderdeel opgehaald, gebundeld en als document gedownload met de dossiernaam in de bestandsnaam.
 - **Bugfix behandelerselectie**: `GET action=users` selecteerde `active`, een kolom die niet in `users` bestaat. Nu `SELECT id, name FROM users ORDER BY name`; 13 nieuwe integratiechecks dekken de users-actie, behandelbewaking, teamprojectie en dataminimalisatie.
-- **Canonisatie van de WWFT-engines** (zie `CANONICAL_ARCHITECTURE.md`): `AuditTrailService` verwijderd, dubbele `calculateNextReviewDate()` in `RiskAssessmentEngine` verwijderd, `RiskAssessmentEngine.assess()` gebruikt nu de parameter `mandatoryMeasureTriggers`.
+- **Canonisatie van de WWFT-engines** (zie `CANONIEKE_ARCHITECTUUR.md`): `AuditTrailService` verwijderd, dubbele `calculateNextReviewDate()` in `RiskAssessmentEngine` verwijderd, `RiskAssessmentEngine.assess()` gebruikt nu de parameter `mandatoryMeasureTriggers`.
 - **API-contractvalidator**: method-scoped scan in plaats van één globale `in_array`. Leest comments/strings en brace-diepte, onderscheidt body- en query-actions en accepteert `oneOf`/`allOf`/`anyOf` en lokale `$ref`. `openapi.yaml` aangevuld met `PlanningBatchRequest`/`PlanningBatchResult`, planning-batch POST-acties en het WWFT GET `office_compliance`-enum.
 - **Migratierunner**: statements worden één voor één uitgevoerd; alleen DDL-fouten 1050/1060/1061/1091/1826 ("bestaat al") worden overgeslagen, zodat één al aanwezige kolom de rest van dezelfde migratie niet meer overslaat.
 - **UI**: expliciete scoped veldhoogte van 40px in het algemene gegevensformulier, compactere risicogroepen, afzonderlijke checkbox-markering met focusstyling en niet-uppercase koppen.

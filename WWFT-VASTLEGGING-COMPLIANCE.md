@@ -235,7 +235,7 @@ is nog niet *toetsbaar*. Samengevat:
    verificatie* (art. 33 lid 2), de UBO-verificatiegegevens, de UBO-registerraadpleging en
    de terugmeldplicht ontbreken. Het databaseschema heeft de UBO-velden wél, de UI niet.
 3. **Geschiedenis is niet reconstrueerbaar.** Alles wordt vervangen bij elke save, en de
-   trail legt alleen tellingen vast, nooit de voor-waarde. Dat maakt de dossierinzage door
+   trail legt alleen tellingen vast, nooit de voorwaarde. Dat maakt de dossierinzage door
    het BFT (§8.5 richtsnoeren) en de ongewijzigdheidseis van AMLR art. 77 onhaalbaar.
 4. **Governance-elementen ontbreken of worden niet afgedwongen**: `requires_senior_approval`
    staat in de database maar wordt niet gecontroleerd; er is geen kantoorrisicoanalyse,
@@ -243,7 +243,7 @@ is nog niet *toetsbaar*. Samengevat:
 5. **Toegankelijkheid ontbreekt**: de audit trail is nergens zichtbaar en de export sluit
    verdenkingen en de trail uit.
 
-Wat wél voldoet, is het moeten waarderen: het goedkeuringsgate, de vastlegging van
+Wat wél voldoet, is het moeten waarderen: de goedkeuringsgate, de vastlegging van
 CDD-onderzoeksstappen bij een niet-identificeerbare UBO, de doelbinding rond
 meldingsinhoud, de risicogebaseerde regelgeving rond PEP en de per-dossier vastlegging van
 het regime. Dat is een goede basis om op voort te bouwen.
