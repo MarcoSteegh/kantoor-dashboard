@@ -176,6 +176,7 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | **De wijze waarop de identiteit is geverifieerd** | **gedeeltelijk** | Stap 1 kan in `wwft_steps.data.identityVerification` wijze, documentsoort, nummer, uitgiftedatum en -plaats opslaan. Het is JSON-invoer zonder server-side completeness/formatvalidatie of verplichte velden bij afronden; controleer of deze vastlegging aansluit op het dossierbeleid |
 | UBO: identiteit (geslachtsnaam + voornamen) | **voldoet** | `wwft_ubo_nodes` via UI-veld `name` (`assets/components/wwft-detail.ts:47-59`) |
 | UBO: **gegevens en documenten vergaard ter verificatie** | **gedeeltelijk** | De UI kan identifiers, adres, nationaliteit, FIN, geboortedatum en datakwaliteit opslaan; UBO-relaties hebben een bewijsnotitie. Dat is geen documentupload of gevalideerd verificatiedossier en vereist nog inhoudelijke beoordeling van de verzamelde velden |
+| Eenmanszaak zonder UBO-structuur | **technisch afgedwongen** | De API weigert UBO-claims voor effectieve rechtsvorm `eenmanszaak` en blokkeert omzetting via dossier- of klant-`PUT` zolang claims bestaan. Een legacy-graaf moet expliciet leeg worden vastgelegd; de old/new-snapshot blijft in de audittrail. Dit is een systeeminvariant, geen zelfstandige juridische beoordeling van iedere cliëntrelatie |
 | **Raadpleging UBO-register (art. 10a) vastgelegd** | **voldoet niet** | Geen veld voor of de raadpleging plaatsvond, wanneer, en met welke uitkomst |
 | **Terugmeldplicht discrepantie (art. 10c)** | **voldoet niet** | Geen entiteit voor discrepanties of teruggemelde meldingen aan de KvK |
 | Trust/juridische constructie: doel, aard, toepasselijk recht | **gedeeltelijk** | `wwft_ubo_structure.legal_basis_json` bestaat; doel/aard van de constructie wordt niet apart vastgelegd |
@@ -271,7 +272,7 @@ Actuele status van de oorspronkelijke punten per 1 oktober 2026:
 | --- | --- |
 | 1–4 Bewaren/vernietiging | 1 gedeeltelijk (relatie-einde en relatieweigering als anker); 2 hard-delete geblokkeerd; 3–4 open (geen purgebeleid en geen wijziging aan algemene `audit_log`-opschoning) |
 | 5–8 Reconstructie | 5, 7 en 8 vastgelegd met old/new-snapshots; 6 gedeeltelijk (triggers blokkeren directe audittrail-DML, maar bronrijen blijven vervangbaar en DDL/TRIGGER-bevoegde accounts kunnen de triggers wijzigen) |
-| 9–13 Verplichte gegevens | 9–10 gedeeltelijk (identiteitsvelden en UBO-gegevens/evidence-notitie); 11–13 open |
+| 9–13 Verplichte gegevens | 9–10 gedeeltelijk (identiteitsvelden en UBO-gegevens/evidence-notitie); UBO-regel voor eenmanszaak technisch afgedwongen; 11–13 open |
 | 14–19 Governance/toegankelijkheid | 14 gedeeltelijk (gate voor gemarkeerde maatregelen); 16 gedeeltelijk (auditfeed en export); 19 transactionele dossieraanmaak gerealiseerd; 15, 17 en 18 open |
 | 20–21 AMLR 2027 | Open; retentie, wettelijke actualisatietermijnen en server-afleiding van alle toepasselijke artikelen zijn niet afgerond |
 

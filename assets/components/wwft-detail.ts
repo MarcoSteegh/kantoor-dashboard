@@ -785,6 +785,45 @@ export class KcWwftDetail extends LitElement {
     }
   }
 
+  private _hasLegacySoleProprietorUbo(): boolean {
+    if (this._uboVisible || !this.ubo) return false;
+    const nodes = this.ubo.nodes ?? [];
+    const edges = this.ubo.edges ?? [];
+    return nodes.length > 1 || edges.length > 0 || nodes.some((node) => node.isUbo);
+  }
+
+  private async _clearLegacySoleProprietorUbo(): Promise<void> {
+    if (!this.draft || !this._hasLegacySoleProprietorUbo()) return;
+    const emptyStructure: WwftStoredUboStructure = {
+      nodes: [],
+      edges: [],
+      rootNodeId: '',
+      determinationStatus: 'NOT_INVESTIGATED',
+      assessment: {
+        uboIdentified: false,
+        gaps: [],
+        complexStructure: false,
+        determinationStatus: 'NOT_INVESTIGATED',
+        legalBasis: [],
+      },
+    };
+    try {
+      await saveWwftUboStructure(
+        this.dossierId,
+        emptyStructure,
+        this.draft.client_id,
+      );
+      this.ubo = emptyStructure;
+      notifyWwftChanged();
+      showNotice('De oude UBO-graaf is geleegd; de wijziging staat in de audittrail.', 'success');
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'Oude UBO-gegevens wissen mislukt.',
+        'error',
+      );
+    }
+  }
+
   /* ───────────── Render ───────────── */
 
   private _renderSteps(d: WwftDossierDetail, currentStep: number) {
@@ -1261,7 +1300,27 @@ export class KcWwftDetail extends LitElement {
   }
 
   private _renderUbo() {
-    if (!this._uboVisible || !this.ubo) return nothing;
+    if (!this.ubo) return nothing;
+    if (!this._uboVisible) {
+      if (!this._hasLegacySoleProprietorUbo()) return nothing;
+      return html`
+        <section class="wwft-step-module wwft-ubo-legacy" role="status">
+          <h5>Oude UBO-gegevens gevonden</h5>
+          <p class="field-hint">
+            De rechtsvorm is eenmanszaak. Een eenmanszaak heeft geen UBO-structuur;
+            deze bestaande graaf wordt niet automatisch verwijderd. Leg de graaf
+            expliciet leeg vast om de oude waarden in de audittrail te behouden.
+          </p>
+          <button
+            class="btn-sm"
+            type="button"
+            @click=${() => void this._clearLegacySoleProprietorUbo()}
+          >
+            UBO-graaf leeg vastleggen
+          </button>
+        </section>
+      `;
+    }
     const nodes = this.ubo.nodes ?? [];
     const edges = this.ubo.edges ?? [];
     const assessment = this._uboAssessment();

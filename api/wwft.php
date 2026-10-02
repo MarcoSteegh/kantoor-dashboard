@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/validate.php';
+require_once __DIR__ . '/wwft-ubo-policy.php';
 require_once __DIR__ . '/log.php';
 require_once __DIR__ . '/Simplicate.php';
 require_once __DIR__ . '/sync-functions.php';
@@ -15,7 +16,7 @@ handleApiRequest(function($method, $query, $body) {
         $action = $query['action'] ?? 'list';
 
         if ($action === 'list') {
-            $sql = "SELECT d.*, c.name AS client_name
+                $sql = "SELECT d.*, c.name AS client_name, c.legal_form AS client_legal_form
                     FROM wwft_dossiers d
                     JOIN clients c ON c.id = d.client_id";
             $params = [];
@@ -64,7 +65,7 @@ handleApiRequest(function($method, $query, $body) {
             $id = (int)($query['id'] ?? 0);
             if ($id <= 0) return error('Ongeldig ID.');
             $stmt = $pdo->prepare("
-                SELECT d.*, c.name AS client_name, c.client_number
+                SELECT d.*, c.name AS client_name, c.client_number, c.legal_form AS client_legal_form
                 FROM wwft_dossiers d
                 JOIN clients c ON c.id = d.client_id
                 WHERE d.id = ?
@@ -818,6 +819,16 @@ handleApiRequest(function($method, $query, $body) {
             if (!in_array($determinationStatus, $allowedDeterminationStatus, true)) {
                 return error('Ongeldige determinationStatus: ' . $determinationStatus);
             }
+            if (wwftDossierIsSoleProprietorship($pdo, $dossierId)) {
+                $hasSubmittedClaims = count($nodes) > 0
+                    || count($edges) > 0
+                    || !empty($assessment['uboIdentified'])
+                    || !empty($assessment['gaps'])
+                    || $determinationStatus !== 'NOT_INVESTIGATED';
+                if ($hasSubmittedClaims) {
+                    return error('Een eenmanszaak kan geen UBO-structuur hebben. Leg eerst expliciet een lege structuur vast.', 409);
+                }
+            }
             $pdo->beginTransaction();
             try {
                 $oldStructureStmt = $pdo->prepare("SELECT * FROM wwft_ubo_structure WHERE dossier_id = ?");
@@ -1052,6 +1063,14 @@ handleApiRequest(function($method, $query, $body) {
         ]);
         if ($errors) return error($errors);
 
+        if (array_key_exists('legal_form', $body)
+            && !wwftDossierIsSoleProprietorship($pdo, $id)
+            && wwftDossierIsSoleProprietorship($pdo, $id, (string)$body['legal_form'])
+            && wwftDossierHasUboClaims($pdo, $id)
+        ) {
+            return error('Deze rechtsvorm kan geen UBO-structuur hebben. Leg de bestaande structuur eerst expliciet leeg vast.', 409);
+        }
+
         // State-machine: statusovergangen worden afgedwongen.
         if (array_key_exists('dossier_status', $body) && $body['dossier_status'] !== $prevStatus) {
             $err = wwftValidateStatusTransition($prevStatus, $body['dossier_status']);
@@ -1271,6 +1290,10 @@ function wwftDecodeDossier(array $row): array {
     $decoded['id'] = (int)$row['id'];
     $decoded['client_id'] = (int)$row['client_id'];
     $decoded['risk_override'] = (int)$row['risk_override'] === 1;
+    if (trim((string)($decoded['legal_form'] ?? '')) === '' && isset($row['client_legal_form'])) {
+        $decoded['legal_form'] = $row['client_legal_form'];
+    }
+    unset($decoded['client_legal_form']);
     $decoded['handler_id'] = $row['handler_id'] !== null ? (int)$row['handler_id'] : null;
     $decoded['reviewer_id'] = $row['reviewer_id'] !== null ? (int)$row['reviewer_id'] : null;
     $decoded['risk_factors'] = isset($row['risk_factors']) && $row['risk_factors'] !== ''

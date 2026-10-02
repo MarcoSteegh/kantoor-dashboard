@@ -1592,6 +1592,110 @@ function runTests(string $baseUrl): int {
     $t->eq('oude UBO-nodewaarde vastgelegd', $uboUpdateAudit['old']['nodes'][1]['nationality'] ?? null, 'NL');
     $t->eq('nieuwe UBO-nodewaarde vastgelegd', $uboUpdateAudit['new']['nodes'][1]['nationality'] ?? null, 'BE');
 
+    // Eenmanszaken hebben geen UBO-structuur: beide rechtsvormroutes moeten een
+    // bestaande graaf laten oplossen voordat de rechtsvorm kan wijzigen.
+    $soleClientName = "WWFT Eenmanszaak $stamp";
+    $soleClientNumber = 'EZ-' . substr($stamp, -12);
+    $r = $admin->request('POST', '/api/clients.php', [
+        'name' => $soleClientName,
+        'client_number' => $soleClientNumber,
+        'birthdate' => '1985-03-14',
+        'legal_form' => 'bv',
+        'force' => true,
+    ]);
+    $t->ok('UBO-policy testclient aanmaken', ($r['json']['ok'] ?? null) === true);
+    $soleClientId = (int)($r['json']['data']['id'] ?? 0);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'create',
+        'client_id' => $soleClientId,
+        'legal_form' => 'bv',
+    ]);
+    $t->status($r, 'UBO-policy testdossier aanmaken', 200);
+    $soleDossierId = (int)($r['json']['data']['id'] ?? 0);
+    $legacyUbo = [
+        'nodes' => [
+            ['id' => 'E2E BV', 'type' => 'ENTITY', 'name' => 'E2E BV', 'isUbo' => false],
+            ['id' => 'E2E eigenaar', 'type' => 'PERSON', 'name' => 'E2E eigenaar', 'isUbo' => true],
+        ],
+        'edges' => [
+            ['from' => 'E2E BV', 'to' => 'E2E eigenaar', 'ownershipPct' => 100, 'controlPct' => 0, 'controlType' => 'SHARES'],
+        ],
+        'rootNodeId' => 'E2E BV',
+        'assessment' => [
+            'uboIdentified' => true,
+            'gaps' => [],
+            'complexStructure' => false,
+            'determinationStatus' => 'SENIOR_OFFICIAL_DESIGNATED',
+            'legalBasis' => ['AMLR Art. 51-60'],
+        ],
+    ];
+    $r = $admin->request('POST', '/api/wwft.php', array_merge($legacyUbo, [
+        'action' => 'ubo_structure',
+        'dossier_id' => $soleDossierId,
+        'client_id' => $soleClientId,
+    ]));
+    $t->status($r, 'UBO-structuur opslaan voor rechtspersoon', 200);
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $soleDossierId, ['legal_form' => 'eenmanszaak']);
+    $t->status($r, 'dossierrechtsvorm naar eenmanszaak met UBO-graaf blokkeren', 409);
+    $r = $admin->request('PUT', '/api/clients.php?id=' . $soleClientId, [
+        'name' => $soleClientName,
+        'client_number' => $soleClientNumber,
+        'birthdate' => '1985-03-14',
+        'legal_form' => 'eenmanszaak',
+    ]);
+    $t->status($r, 'klantrechtsvorm naar eenmanszaak met UBO-graaf blokkeren', 409);
+
+    $emptyUbo = [
+        'nodes' => [],
+        'edges' => [],
+        'rootNodeId' => '',
+        'assessment' => [
+            'uboIdentified' => false,
+            'gaps' => [],
+            'complexStructure' => false,
+            'determinationStatus' => 'NOT_INVESTIGATED',
+            'legalBasis' => [],
+        ],
+    ];
+    $r = $admin->request('POST', '/api/wwft.php', array_merge($emptyUbo, [
+        'action' => 'ubo_structure',
+        'dossier_id' => $soleDossierId,
+        'client_id' => $soleClientId,
+    ]));
+    $t->status($r, 'bestaande UBO-graaf expliciet en auditbaar leegmaken', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $soleDossierId);
+    $clearedUboAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_ubo_structure') continue;
+        $newValue = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (($newValue['nodes'] ?? null) !== []) continue;
+        $clearedUboAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => $newValue,
+        ];
+        break;
+    }
+    $t->ok('lege UBO-graaf bewaart oude gegevens in audit-snapshot', is_array($clearedUboAudit)
+        && count($clearedUboAudit['old']['nodes'] ?? []) === 2
+        && ($clearedUboAudit['new']['nodes'] ?? null) === []);
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $soleDossierId, ['legal_form' => 'eenmanszaak']);
+    $t->status($r, 'dossierrechtsvorm na leegmaken wijzigen', 200);
+    $r = $admin->request('PUT', '/api/clients.php?id=' . $soleClientId, [
+        'name' => $soleClientName,
+        'client_number' => $soleClientNumber,
+        'birthdate' => '1985-03-14',
+        'legal_form' => 'eenmanszaak',
+    ]);
+    $t->status($r, 'klantrechtsvorm na leegmaken wijzigen', 200);
+    $r = $admin->request('POST', '/api/wwft.php', array_merge($legacyUbo, [
+        'action' => 'ubo_structure',
+        'dossier_id' => $soleDossierId,
+        'client_id' => $soleClientId,
+    ]));
+    $t->status($r, 'nieuwe UBO-structuur voor eenmanszaak blokkeren', 409);
+
     // 10) RegulatoryContext wordt bij opslaan geregistreerd (wordt getriggerd door detail-save in UI,
     //     hier testen we de GET/POST direct).
     $regContext = [

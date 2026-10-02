@@ -17,6 +17,8 @@ de releaseversie wordt daarom niet vooruitgezet.
   en weigeren directe audittrail-`UPDATE`/`DELETE` met database-triggers.
 - Dossier en acht onderzoekstappen worden atomair aangemaakt; een fout tijdens de
   stapinvoer rolt ook het dossierrecord terug.
+- Eenmanszaak-UBO-regels zijn server-side afgedwongen op dossier- en klantrechtsvorm;
+  een legacy-graaf kan expliciet en met old/new-audit worden leeggemaakt.
 - Identiteitsverificatie staat in stapdata; UBO-gegevens en bewijsnotities zijn
   invoerbaar. De audittrail bewaart old/new-snapshots en is zichtbaar/pagineerbaar.
 - `senior_goedkeurder` is een aparte MFA-rol. De server leidt PEP-verplichtingen

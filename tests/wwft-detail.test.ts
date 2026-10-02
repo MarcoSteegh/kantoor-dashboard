@@ -778,9 +778,34 @@ describe('KcWwftDetail', () => {
       expect(el.ubo!.edges).toHaveLength(0);
     });
 
-    it('verbergt de UBO-sectie bij een eenmanszaak', async () => {
+    it('verbergt de UBO-sectie bij een eenmanszaak en biedt auditbare legacy-opschoning', async () => {
       const el = await makeDetail(detail({ legal_form: 'eenmanszaak' }), struktuur);
       expect(el.textContent).not.toContain('UBO-structuur (Art. 51-60)');
+      expect(el.querySelector('.wwft-ubo-legacy')).not.toBeNull();
+
+      const clearButton = el.querySelector<HTMLButtonElement>(
+        '.wwft-ubo-legacy button',
+      )!;
+      clearButton.click();
+      await settle(el);
+
+      const saveCall = vi.mocked(apiRequest).mock.calls.find(
+        (call) =>
+          call[0] === 'POST' &&
+          (call[2] as Record<string, unknown>)?.action === 'ubo_structure',
+      );
+      expect(saveCall).toBeDefined();
+      expect(saveCall![2]).toMatchObject({
+        dossier_id: 5,
+        client_id: 3,
+        nodes: [],
+        edges: [],
+        assessment: {
+          uboIdentified: false,
+          determinationStatus: 'NOT_INVESTIGATED',
+        },
+      });
+      expect(el.textContent).not.toContain('Oude UBO-gegevens gevonden');
     });
   });
 });

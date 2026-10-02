@@ -4,6 +4,7 @@ require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/validate.php';
 require_once __DIR__ . '/legal-form.php';
+require_once __DIR__ . '/wwft-ubo-policy.php';
 
 handleApiRequest(function($method, $query, $body) {
     $pdo = db();
@@ -89,6 +90,15 @@ handleApiRequest(function($method, $query, $body) {
     if ($method === 'PUT') {
         $id = (int)($query['id'] ?? 0);
         if ($id <= 0) return error('Ongeldig ID.');
+        $currentLegalFormStmt = $pdo->prepare('SELECT legal_form FROM clients WHERE id = ?');
+        $currentLegalFormStmt->execute([$id]);
+        $currentLegalForm = normalizeLegalForm($currentLegalFormStmt->fetchColumn() ?: null);
+        if ($legalForm === 'eenmanszaak'
+            && $currentLegalForm !== 'eenmanszaak'
+            && wwftClientHasUboClaims($pdo, $id)
+        ) {
+            return error('De rechtsvorm kan niet naar eenmanszaak worden gewijzigd zolang een gekoppeld WWFT-dossier een UBO-structuur bevat. Leg deze eerst expliciet leeg vast.', 409);
+        }
         if ($num !== '') {
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM clients WHERE client_number = ? AND id != ?");
             $stmt->execute([$num, $id]);

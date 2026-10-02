@@ -32,6 +32,8 @@ lockfile; de volgende wijzigingen zijn nog niet als release vastgesteld.
 - Dossier plus acht stappen wordt atomair aangemaakt. Migratie 050 blokkeert
   audittrail-`UPDATE`/`DELETE` zolang triggers actief zijn; DDL/`TRIGGER`-rechten
   kunnen ze wijzigen, dus privilege-separatie blijft open.
+- API weigert UBO-claims bij eenmanszaak en rechtsvormconversies zolang er
+  UBO-claims bestaan; legacy-data wordt alleen expliciet, met audit-snapshot, geleegd.
 - `senior_goedkeurder` is een afzonderlijke MFA-rol; de server handhaaft de gate
   en houdt bevestigde PEP-maatregelen canoniek bij vervanging.
 - Er is geen automatische vijfjaarstermijn/purge. Occasionele transacties en
