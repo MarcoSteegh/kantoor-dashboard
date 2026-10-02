@@ -428,30 +428,37 @@ handleApiRequest(function($method, $query, $body) {
                 }
             }
 
-            $stmt = $pdo->prepare("
-                INSERT INTO wwft_dossiers (client_id, regime, regime_effective_date, applicable_ruleset_version, dossier_status, risk_class, kvk_number, legal_form, created_by, handler_id, reviewer_id)
-                VALUES (?, 'WWFT', CURRENT_DATE, 'WWFT-2023', 'nieuw', 'standaard', ?, ?, ?, ?, ?)
-            ");
-            $stmt->execute([
-                $clientId,
-                $kvk !== '' ? $kvk : null,
-                $legalForm !== '' ? $legalForm : null,
-                $handlerId,
-                $handlerId,
-                $reviewerId,
-            ]);
-            $id = (int)$pdo->lastInsertId();
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare("
+                    INSERT INTO wwft_dossiers (client_id, regime, regime_effective_date, applicable_ruleset_version, dossier_status, risk_class, kvk_number, legal_form, created_by, handler_id, reviewer_id)
+                    VALUES (?, 'WWFT', CURRENT_DATE, 'WWFT-2023', 'nieuw', 'standaard', ?, ?, ?, ?, ?)
+                ");
+                $stmt->execute([
+                    $clientId,
+                    $kvk !== '' ? $kvk : null,
+                    $legalForm !== '' ? $legalForm : null,
+                    $handlerId,
+                    $handlerId,
+                    $reviewerId,
+                ]);
+                $id = (int)$pdo->lastInsertId();
 
-            $stepStmt = $pdo->prepare("INSERT INTO wwft_steps (dossier_id, step_number) VALUES (?, ?)");
-            for ($n = 1; $n <= WWFT_MAX_STEP; $n++) {
-                $stepStmt->execute([$id, $n]);
+                $stepStmt = $pdo->prepare("INSERT INTO wwft_steps (dossier_id, step_number) VALUES (?, ?)");
+                for ($n = 1; $n <= WWFT_MAX_STEP; $n++) {
+                    $stepStmt->execute([$id, $n]);
+                }
+
+                $name = wwftClientName($pdo, $clientId);
+                wwftAudit($pdo, $id, 'create', 'wwft', (string)$id, [
+                    'new' => ['client_id' => $clientId, 'regime' => 'WWFT', 'ruleset_version' => 'WWFT-2023'],
+                ], (int)$user['id'], ['source' => 'USER']);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
             }
-
-            $name = wwftClientName($pdo, $clientId);
             logAudit($pdo, 'create', 'wwft', $id, "WWFT/AMLR-dossier aangemaakt voor $name (client $clientId)", (int)$user['id']);
-            wwftAudit($pdo, $id, 'create', 'wwft', (string)$id, [
-                'new' => ['client_id' => $clientId, 'regime' => 'WWFT', 'ruleset_version' => 'WWFT-2023'],
-            ], (int)$user['id'], ['source' => 'USER']);
             return ok(['id' => $id]);
         }
 
@@ -509,30 +516,32 @@ handleApiRequest(function($method, $query, $body) {
             if ($dossierId <= 0) return error('Ongeldig dossier_id.');
             if (!is_array($measures)) return error('measures moet een lijst zijn.');
 
-            foreach (wwftRequiredSeniorMeasures($pdo, $dossierId) as $measureId => $requiredMeasure) {
-                $providedIndex = null;
-                foreach ($measures as $index => $measure) {
-                    if (is_array($measure) && ($measure['measureId'] ?? '') === $measureId) {
-                        $providedIndex = $index;
-                        break;
-                    }
-                }
-                if ($providedIndex === null) {
-                    $measures[] = $requiredMeasure;
-                } else {
-                    $progressFields = array_intersect_key(
-                        $measures[$providedIndex],
-                        array_flip(['completed', 'status', 'completedAt', 'completedBy', 'evidenceDocId'])
-                    );
-                    $measures[$providedIndex] = array_merge($requiredMeasure, $progressFields);
-                }
-            }
-
             $pdo->beginTransaction();
             try {
                 $oldStmt = $pdo->prepare("SELECT * FROM wwft_mandatory_measures WHERE dossier_id = ? ORDER BY id");
                 $oldStmt->execute([$dossierId]);
                 $oldMeasures = $oldStmt->fetchAll();
+                $storedMeasuresById = [];
+                foreach ($oldMeasures as $storedMeasure) {
+                    $storedMeasuresById[(string)$storedMeasure['measure_id']] = wwftNormalizeMeasure($storedMeasure);
+                }
+                $progressKeys = array_flip(['completed', 'status', 'completedAt', 'completedBy', 'evidenceDocId']);
+                foreach (wwftRequiredSeniorMeasures($pdo, $dossierId) as $measureId => $requiredMeasure) {
+                    $providedIndex = null;
+                    foreach ($measures as $index => $measure) {
+                        if (is_array($measure) && ($measure['measureId'] ?? '') === $measureId) {
+                            $providedIndex = $index;
+                            break;
+                        }
+                    }
+                    $storedProgress = array_intersect_key($storedMeasuresById[$measureId] ?? [], $progressKeys);
+                    if ($providedIndex === null) {
+                        $measures[] = array_merge($requiredMeasure, $storedProgress);
+                    } else {
+                        $requestedProgress = array_intersect_key($measures[$providedIndex], $progressKeys);
+                        $measures[$providedIndex] = array_merge($requiredMeasure, $storedProgress, $requestedProgress);
+                    }
+                }
                 $stmt = $pdo->prepare("DELETE FROM wwft_mandatory_measures WHERE dossier_id = ?");
                 $stmt->execute([$dossierId]);
                 $stmt = $pdo->prepare("

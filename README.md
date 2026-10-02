@@ -2,11 +2,21 @@
 
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
+**Actuele experimentstand (2026-10-02)**: app-versiebronnen blijven op `1.14.1`;
+de WWFT-uitbreidingen zijn nog niet als release vastgesteld. De huidige branch
+heeft migraties tot `db_version = 50` en 453 HTTP-integratiechecks. Migratie 050
+voegt triggers toe die WWFT-auditregels tegen gewone `UPDATE`/`DELETE` blokkeren;
+dossier en acht stappen worden binnen één transactie aangemaakt;
+installatie vereist `TRIGGER`-recht en een account met DDL-/TRIGGER-rechten kan de
+triggers nog steeds verwijderen. De migratierunners behandelen MySQL-fout 1359
+(trigger bestaat al) als idempotent bij een herhaalde bootstrap. Er is nog geen
+retentie-purge. Deze status is leidend waar oudere productopsommingen hieronder afwijken.
+
 ## Functionaliteiten
 
 - **Dashboard** — Overzichtspagina met "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
-- **WWFT/AMLR-module** — Een dossier per bestaande klant met de 8 TIKL-stappen, expliciete identiteitsverificatievelden, UBO-identiteits-/relatiegegevens en bewijsnotities, risicoklasse-voorstel, screening, CDD en server-afgeleide PEP-maatregelen. Goedkeuring met `requires_senior_approval` vereist een afzonderlijke `senior_goedkeurder`-rol met MFA en een auditbaar besluit. De audittrail bevat old/new-snapshots en is zichtbaar in dossierdetail en PDF/DOCX-export; verdenkingen worden alleen als metadata geëxporteerd, niet met meldingsinhoud. Relatie-einde en relatieweigering zijn expliciete retentieankers; automatische bewaartermijn/purge is niet geïmplementeerd en incidentele transacties worden extern bijgehouden. Hard-delete van dossiers/klanten met WWFT-dossier wordt geblokkeerd. AMLR-regels gelden vanaf 10-07-2027. Migraties 036–049.
+- **WWFT/AMLR-module** — Een dossier per bestaande klant met de 8 TIKL-stappen, expliciete identiteitsverificatievelden, UBO-identiteits-/relatiegegevens en bewijsnotities, risicoklasse-voorstel, screening, CDD en server-afgeleide PEP-maatregelen. Goedkeuring met `requires_senior_approval` vereist een afzonderlijke `senior_goedkeurder`-rol met MFA en een auditbaar besluit. De audittrail bevat old/new-snapshots en is zichtbaar in dossierdetail en PDF/DOCX-export; database-triggers blokkeren directe audittrail-`UPDATE`/`DELETE` zolang actief. Verdenkingen worden alleen als metadata geëxporteerd. Relatie-einde en relatieweigering zijn retentieankers; automatische purge ontbreekt. Hard-delete is geblokkeerd. AMLR-regels gelden vanaf 10-07-2027. Migraties 036–050.
 - **Canonieke WWFT-regels** — De regels die de server hanteert staan in [`CANONICAL_ARCHITECTURE.md`](CANONICAL_ARCHITECTURE.md): regime-afleiding, risicofactorcanon (`RiskFactorRegistry`), goedkeuringsblokkades en de regels waarom PEP of een CDD-failure *niet* automatisch tot HIGH of STR leidt.
 - **Compliance-beoordeling WWFT-dossier** — De gap-analyse van de dossiervastlegging tegen de Wwft, de BFT-leidraad, de NOB/RB/NBA-richtsnoeren en de AMLR (vanaf 10-07-2027) staat in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md), met bronverwijzingen en `file:line`-bewijs. **Status: voldoet op dit moment niet** — zie dat document voor de herstelvolgorde.
 - **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
@@ -253,8 +263,8 @@ npm run preview   # Preview de build lokaal
 npm test          # Vitest unit tests (673 in 40 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 70% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
-npm run test:e2e  # Playwright E2E tests (63)
-php scripts/api-integration.php   # HTTP-integratietests (445 checks, echte MySQL, incl. WWFT/AMLR-keten)
+npm run test:e2e  # Playwright E2E tests (64)
+php scripts/api-integration.php   # HTTP-integratietests (453 checks, echte MySQL, incl. WWFT/AMLR-keten)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 php scripts/test_backup_status.php  # unit-test back-up-alerting
@@ -399,11 +409,11 @@ een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
 
 ### Migraties
 
-Er staan 48 migratiebestanden (`001`–`049`; `018` is nooit gebruikt). Een verse
-installatie bestaat uit twee stappen en landt op `db_version = 49`:
+Er staan 49 migratiebestanden (`001`–`050`; `018` is nooit gebruikt). Een verse
+installatie bestaat uit twee stappen en landt op `db_version = 50`:
 
 1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
-2. De runner draait daarna de resterende 47 migraties.
+2. De runner draait daarna de resterende 48 migraties.
 
 De runner is tolerant voor historische migraties die niet idempotent geschreven zijn
 (zie bovenstaande tabel): een echte installatie én een herhaalde run geven allebei

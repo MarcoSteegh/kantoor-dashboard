@@ -7,7 +7,7 @@ verklaring van compliance. De finale beoordeling hoort bij de Wwft-compliancefun
 van het kantoor (en zo nodig externe counsel) om vast te stellen welke verplichtingen
 voor dit kantoor gelden en hoe ze worden ingevuld.
 
-**Implementatiestatus bijgewerkt op 1 oktober 2026**: §4–7 zijn oorspronkelijk
+**Implementatiestatus bijgewerkt op 2 oktober 2026**: §4–7 zijn oorspronkelijk
 opgesteld tegen commit `dd287e8` (29 september 2026). De codecorrecties hieronder
 zijn nagekeken in de niet-uitgebrachte worktree `wwft-layout-experiment`; ze
 vervangen de genoemde implementatiestatus, niet de juridische bronanalyse. De
@@ -188,8 +188,8 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | Dossier reproduceerbaar op verzoek | **gedeeltelijk** | PDF/DOCX bevat nu stappen/identiteitsgegevens, UBO-details, screening/CDD, maatregelen, team/regime, verdenkingsmetadata en alle gepagineerde audit-snapshots. De export bevat geen verdenkingsbeschrijving (bewuste dataminimalisatie) en is nog niet aantoonbaar een volledige kopie van ieder permanent dossierdocument of alle risicofactor-metadata |
 | Audit trail inzichtelijk voor de gebruiker | **gedeeltelijk** | `fetchWwftAuditTrail()` voedt een gepagineerde/lazy geladen auditfeed in dossierdetail; `_exportData()` haalt alle auditpagina's op voor PDF/DOCX. Dit blijft afhankelijk van de beschikbare applicatie-auditrecords |
 | Vervangen bewaart geen historie | **gedeeltelijk** | Subentiteiten en UBO-graaf blijven via delete+insert vervangen. Voor/na-snapshots worden nu in `wwft_audit_trail` geschreven, zodat applicatiewijzigingen reconstrueerbaar zijn; de originele subentiteitsrijen zijn zelf geen immutable versies |
-| **Geschiedenis reconstrueerbaar** | **gedeeltelijk** | Dossier, stappen (incl. `reference_detail`/`data`/team), risicofactoren en subentiteiten schrijven old/new-snapshots. Seniorbesluiten hebben afzonderlijke actor-, tijd-, reden- en requirements-hashregistratie. Dit beschermt niet tegen rechtstreekse databasewijziging van de trail |
-| **Ongewijzigdheid records (AMLR art. 77)** | **voldoet niet** | Old/new-snapshots verbeteren reconstructie, maar vervangwrites blijven bestaan en de applicatiedatabasegebruiker kan auditregels rechtstreeks wijzigen/verwijderen. Er is geen database-level immutable storage; art. 77 is hiermee niet aangetoond |
+| **Geschiedenis reconstrueerbaar** | **gedeeltelijk** | Dossier, stappen (incl. `reference_detail`/`data`/team), risicofactoren en subentiteiten schrijven old/new-snapshots. Seniorbesluiten hebben afzonderlijke actor-, tijd-, reden- en requirements-hashregistratie. Migratie 050 blokkeert directe audittrail-UPDATE/DELETE zolang de triggers bestaan; subentiteitsbronrijen blijven vervangbaar |
+| **Ongewijzigdheid records (AMLR art. 77)** | **voldoet niet** | Migratie 050-triggers weigeren gewone UPDATE/DELETE op `wwft_audit_trail`, maar een principal met DDL/TRIGGER-rechten kan ze verwijderen of aanpassen. Daarnaast worden bron-subentiteiten nog vervangen en externe documenten/bronnen zijn niet immutabel gekoppeld. Art. 77 is hiermee niet aangetoond |
 | Vastlegging wie wat deed is betrouwbaar | **voldoet niet** | `assessed_by`, `completed_by` (maatregelen), `screened_by` en `detected_by` worden uit de **request** overgenomen en niet gevalideerd tegen `users`; de kolommen hebben geen foreign key (`api/wwft.php:409, 457, 492`) |
 
 ### 5.3 Bewaren: vijf jaar
@@ -212,7 +212,7 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | **Voorafgaande goedkeuring hoger management bij hoog risico (Wwft art. 9)** | **gedeeltelijk** | Voor maatregelen met `requires_senior_approval` is er een aparte `senior_goedkeurder`-rol met MFA en een server-side gate. Bevestigde PEP-maatregelen worden canoniek afgedwongen en besluiten zijn hash-gebonden/audited. De kantoorbrede reikwijdte van art. 9 en de beleidsmatige invulling moeten nog door de compliancefunctie worden vastgesteld |
 | Tweede beoordeling bij hoog risico | **voldoet** | `wwftApprovalBlockers()` vereist een reviewer die verschilt van de handler, als het kantoor de instelling aan heeft (`api/wwft.php:1384-1390`) |
 | Stappen mogen niet leeg worden goedgekeurd | **voldoet niet** | `PUT steps` valideert alleen `status` en `reference_folder` (`api/wwft.php:891-895`); een stap kan `gereed` worden zonder notities, referentie of `data`. Voor een dossierinzage door het BFT is dat te dun |
-| Dossieraanmaak is transactioneel | **voldoet niet** | `api/wwft.php:358-375` schrijft het dossier en de 8 stappen zonder transactie; een fout laat een dossier zonder stappen achter |
+| Dossieraanmaak is transactioneel | **voldoet** | `POST action=create` schrijft dossier en acht stappen binnen één PDO-transactie; bij een exception wordt teruggedraaid |
 
 ### 5.5 Verdenkingen en meldplicht
 
@@ -270,9 +270,9 @@ Actuele status van de oorspronkelijke punten per 1 oktober 2026:
 | Punten | Status |
 | --- | --- |
 | 1–4 Bewaren/vernietiging | 1 gedeeltelijk (relatie-einde en relatieweigering als anker); 2 hard-delete geblokkeerd; 3–4 open (geen purgebeleid en geen wijziging aan algemene `audit_log`-opschoning) |
-| 5–8 Reconstructie | 5, 7 en 8 vastgelegd met old/new-snapshots; 6 open (subentiteiten worden nog vervangen en de database beschermt de trail niet tegen directe wijziging) |
+| 5–8 Reconstructie | 5, 7 en 8 vastgelegd met old/new-snapshots; 6 gedeeltelijk (triggers blokkeren directe audittrail-DML, maar bronrijen blijven vervangbaar en DDL/TRIGGER-bevoegde accounts kunnen de triggers wijzigen) |
 | 9–13 Verplichte gegevens | 9–10 gedeeltelijk (identiteitsvelden en UBO-gegevens/evidence-notitie); 11–13 open |
-| 14–19 Governance/toegankelijkheid | 14 gedeeltelijk (gate voor gemarkeerde maatregelen); 16 gedeeltelijk (auditfeed en export); 15 en 17–19 open |
+| 14–19 Governance/toegankelijkheid | 14 gedeeltelijk (gate voor gemarkeerde maatregelen); 16 gedeeltelijk (auditfeed en export); 19 transactionele dossieraanmaak gerealiseerd; 15, 17 en 18 open |
 | 20–21 AMLR 2027 | Open; retentie, wettelijke actualisatietermijnen en server-afleiding van alle toepasselijke artikelen zijn niet afgerond |
 
 De onderstaande genummerde acties zijn de oorspronkelijke herstelomschrijving;
@@ -312,7 +312,7 @@ lees ze samen met deze statuskaart en §5, die de actuele beoordeling bevat.
 16. Audit trail en verdenkingen zichtbaar maken en in de export opnemen.
 17. Actueel-houden datum vastleggen, met risicogebaseerde herzieningstermijn (1/5 jaar).
 18. Kantoorrisicoanalyse, compliancefunctie, opleiding en klokkenluiders vastleggen.
-19. Dossieraanmaak transactioneel maken.
+19. **Gerealiseerd:** dossier en acht stappen worden atomair aangemaakt; bij een exception rolt de transactie terug.
 
 **Fase 5 - 2027**
 20. AMLR-conforme retentie inclusief weigeringsdatum, ongewijzigdheid en actualisatietermijn.
@@ -343,7 +343,7 @@ beleid van het kantoor en niet uit de braken volgt:
 
 Gebaseerd op bronnen uit §2, gecontroleerd op 29 september 2026, tegen commit `dd287e8`.
 De codeverwijzingen in §4 en §5 zijn met `file:line` vastgelegd zodat ze navolgbaar blijven.
-De implementatiestatus is op 1 oktober 2026 opnieuw gecontroleerd in de
+De implementatiestatus is op 2 oktober 2026 opnieuw gecontroleerd in de
 niet-uitgebrachte worktree `wwft-layout-experiment`; de juridische bronanalyse is
 niet opnieuw beoordeeld.
 Bij een wijziging in de WWFT/AMLR-teksten of in de genoemde richtsnoeren moet dit document

@@ -9,30 +9,36 @@ van de onderstaande werkboomwijzigingen.
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 673 Vitest-unit-tests + 445 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 673 Vitest-unit-tests + 453 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python, method-scoped), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 673 Vitest + 63 Playwright E2E + 445 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** (83.09/70.33/86.19/85.83) geforceerd in CI |
+| Testdekking | 🟢 9/10 | 673 Vitest + 64 Playwright E2E + 453 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** (83.09/70.33/86.19/85.83) geforceerd in CI |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
 
-## Werkboomstatus 2026-10-01 (niet uitgebracht)
+## Werkboomstatus 2026-10-02 (niet uitgebracht)
 
 De applicatieversie blijft `1.14.1` in `api/version.php`, `package.json` en de
 lockfile; de volgende wijzigingen zijn nog niet als release vastgesteld.
 
-- Migraties 047–049 blokkeren hard-delete via klant/dossier, slaan relatie-einde
-  en relatieweigering expliciet op en voegen versiegebonden seniorbesluiten toe.
+- Migraties 047–050 blokkeren hard-delete via klant/dossier, slaan relatie-einde
+  en relatieweigering expliciet op, voegen versiegebonden seniorbesluiten toe en
+  blokkeren directe audittrail-UPDATE/DELETE met database-triggers.
 - Identiteitsverificatie, UBO-gegevens en relatie-evidence zijn in de detail-UI
   vast te leggen. Old/new-audit-snapshots zijn aanwezig en de gepagineerde trail
   is zichtbaar en wordt volledig in PDF/DOCX opgenomen.
+- Dossier plus acht stappen wordt atomair aangemaakt. Migratie 050 blokkeert
+  audittrail-`UPDATE`/`DELETE` zolang triggers actief zijn; DDL/`TRIGGER`-rechten
+  kunnen ze wijzigen, dus privilege-separatie blijft open.
 - `senior_goedkeurder` is een afzonderlijke MFA-rol; de server handhaaft de gate
   en houdt bevestigde PEP-maatregelen canoniek bij vervanging.
 - Er is geen automatische vijfjaarstermijn/purge. Occasionele transacties en
   transactieweigeringen blijven extern; overige open compliancepunten staan in
   [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md).
+- Laatste volledige Playwright-run: 63 direct geslaagd en één flaky
+  `crud-tasks.spec.ts`-taakbewerk-test die na retry slaagde; totaal 64 tests.
 
 ## ✅ Gereed
 
@@ -172,13 +178,13 @@ Uitgevoerd in 1.14.1 en vastgelegd in `CANONICAL_ARCHITECTURE.md`. Wat overblijf
 ### Compliance WWFT-dossiervastlegging (herzien 2026-10-01)
 De bronanalyse en de actuele implementatiestatus staan in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md). Dit blijft een technische gap-analyse, geen juridisch advies of complianceverklaring.
 - **Bewaren/verwijderen:** relatie-einde en relatieweigering zijn expliciete ankers (migratie 048), en hard-delete via klant- of dossierroute wordt geblokkeerd (migratie 047/API-guards). Er is nog geen centrale vijfjaarspolicy, vervaldatum, purge of bron voor occasionele transacties; dit onderdeel blijft open.
-- **Reconstructie:** old/new-snapshots bestaan voor dossier/stappen en subentiteiten, en de audittrail is zichtbaar en exporteerbaar. Vervangwrites blijven bestaan en de database zelf beschermt auditrecords niet tegen DBA-/directe SQL-wijzigingen; AMLR-onveranderlijkheid is hiermee niet aangetoond.
+- **Reconstructie:** old/new-snapshots bestaan voor dossier/stappen en subentiteiten, en de audittrail is zichtbaar/exporteerbaar. Migratie 050-triggers blokkeren directe audittrail-UPDATE/DELETE. Subentiteitsvervanging blijft bestaan; accounts met DDL/TRIGGER-rechten kunnen de triggers verwijderen, dus volledige AMLR-onveranderlijkheid is niet aangetoond.
 - **Vastlegging:** stap 1 heeft identiteitsverificatievelden en UBO-nodes/relaties hebben aanvullende velden/evidence-notities. UBO-registerraadpleging, discrepantiemelding, cliëntinformatie en volledige juridische-entiteitsgegevens ontbreken nog.
 - **Governance/toegankelijkheid:** een aparte MFA-rol en server-side senior approval zijn toegevoegd voor maatregelen die dit vereisen; kantoorbeleid, opleiding, compliancefunctie, minimale stapvereisten en risicogebaseerde actualisatie blijven open. Export bevat audittrail en alleen veilige verdenkingsmetadata.
 
 ### Integriteit audit-trail op databaseniveau (WWFT)
-- Bewuste openstaande keuze: `wwft_audit_trail` is alleen **applicatie-level** onveranderlijk (de code doet uitsluitend INSERT's; er is geen UPDATE/DELETE-pad). De database zelf beschermt **niet** tegen `UPDATE`/`DELETE` van auditregels, wijziging van historische juridische beslissingen of `old_status`/`new_status`, noch tegen achteraf wijzigen van de actor — de app-db-user heeft `SELECT/INSERT/UPDATE/DELETE` op alle tabellen en migratie 044 definieert géén triggers of grants.
-- Dit is bewust niet in Fase 4 opgelost; aanbevolen vervolg (beheerder-niveau, eigen migratie): `BEFORE UPDATE`/`BEFORE DELETE`-triggers op `wwft_audit_trail` die met `SIGNAL SQLSTATE '45000'` weigeren, plus — indien gewenst — een strikter grant-model (app-user zonder UPDATE/DELETE op de audittabel) zodra het keuringsproces dat vereist.
+- Migratie 050 voegt `BEFORE UPDATE`- en `BEFORE DELETE`-triggers op `wwft_audit_trail` toe. De integratiesuite test beide directe DML-pogingen met dezelfde app-databaseverbinding; beide worden geweigerd zolang de triggers actief zijn.
+- Resterende grens: een principal met DDL/`TRIGGER`-rechten kan de triggers verwijderen of vervangen; er is geen gescheiden migratie-/runtime-account en de oorspronkelijke subentiteitsrijen worden nog vervangen. Beperk DDL/TRIGGER-toegang en behandel art. 77 als niet volledig aangetoond.
 
 ### Deploy & infrastructuur
 - ✅ **Automatisch deployen bij merges naar `main`** gerealiseerd via een self-hosted runner (zie Fase 9); SSH-route voor een publiek bereikbare server blijft als alternatief gedocumenteerd in README.

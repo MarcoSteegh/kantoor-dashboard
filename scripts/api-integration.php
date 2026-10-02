@@ -986,6 +986,62 @@ function runTests(string $baseUrl): int {
     $wwftId = (int)($r['json']['data']['id'] ?? 0);
     $t->ok('wwft dossier id > 0', $wwftId > 0);
 
+    require_once __DIR__ . '/../api/db.php';
+    $integrationPdo = db();
+    $auditIdStmt = $integrationPdo->prepare('SELECT id FROM wwft_audit_trail WHERE dossier_id = ? ORDER BY id DESC LIMIT 1');
+    $auditIdStmt->execute([$wwftId]);
+    $auditId = (int)$auditIdStmt->fetchColumn();
+    $t->ok('WWFT create-auditrecord bestaat voor immutable test', $auditId > 0);
+    $updateRejected = false;
+    try {
+        $integrationPdo->prepare('UPDATE wwft_audit_trail SET action = ? WHERE id = ?')->execute(['tampered', $auditId]);
+    } catch (PDOException $e) {
+        $updateRejected = ($e->errorInfo[0] ?? '') === '45000';
+    }
+    $t->ok('database weigert directe UPDATE van WWFT-auditrecord', $updateRejected);
+    $deleteRejected = false;
+    try {
+        $integrationPdo->prepare('DELETE FROM wwft_audit_trail WHERE id = ?')->execute([$auditId]);
+    } catch (PDOException $e) {
+        $deleteRejected = ($e->errorInfo[0] ?? '') === '45000';
+    }
+    $t->ok('database weigert directe DELETE van WWFT-auditrecord', $deleteRejected);
+
+    $r = $admin->request('POST', '/api/clients.php', [
+        'name' => "WWFT Atomic Rollback $stamp",
+        'client_number' => 'WA-' . $stamp,
+        'birthdate' => '1985-03-14',
+    ]);
+    $atomicClientId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('rollback-testklant aangemaakt', $atomicClientId > 0);
+    $stepFailureTrigger = 'it_fail_wwft_step_' . $stamp;
+    $triggerInstalled = false;
+    try {
+        $integrationPdo->exec("CREATE TRIGGER `$stepFailureTrigger` BEFORE INSERT ON wwft_steps FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'integration-forced-step-failure'");
+        $triggerInstalled = true;
+    } catch (PDOException) {
+        $triggerInstalled = false;
+    }
+    $t->ok('tijdelijke stap-fouttrigger geïnstalleerd', $triggerInstalled);
+    if ($triggerInstalled) {
+        try {
+            $failedCreate = $admin->request('POST', '/api/wwft.php', [
+                'action' => 'create',
+                'client_id' => $atomicClientId,
+            ]);
+            $t->ok('stapfout meldt dossieraanmaak als mislukt', ($failedCreate['json']['ok'] ?? true) === false);
+            $countDossier = $integrationPdo->prepare('SELECT COUNT(*) FROM wwft_dossiers WHERE client_id = ?');
+            $countDossier->execute([$atomicClientId]);
+            $t->eq('rollback verwijdert half aangemaakt dossier', (int)$countDossier->fetchColumn(), 0);
+        } finally {
+            $integrationPdo->exec("DROP TRIGGER IF EXISTS `$stepFailureTrigger`");
+        }
+    }
+    $admin->request('DELETE', '/api/clients.php?id=' . $atomicClientId);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $wwftId);
+    $t->eq('nieuw WWFT-dossier bevat direct alle stappen', count($r['json']['data']['steps'] ?? []), 8);
+
     $r = $admin->request('DELETE', '/api/clients.php?id=' . $wwftClientId);
     $t->status($r, 'client met WWFT-dossier verwijderen wordt geblokkeerd', 409);
     $t->matches('clientverwijdering meldt gekoppeld WWFT-dossier', (string)($r['json']['error'] ?? ''), '/WWFT\/AMLR-dossier aan gekoppeld/');

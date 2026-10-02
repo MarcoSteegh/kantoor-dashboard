@@ -1,7 +1,7 @@
 # Canonical Architecture - Wwft/AMLR Module
 
-**Versie:** 1.3
-**Datum:** 2026-10-01
+**Versie:** 1.4
+**Datum:** 2026-10-02
 **Fase:** 5B - Canonicalisatie afgerond, op één naamskeuze na
 
 Dit document beschrijft welke implementatie per domein leidend is, zodat er geen twee
@@ -27,7 +27,7 @@ genoteerd als *Open* en betreft een bewuste naamgeving-keuze, geen achterstand.
 | **Screening** | `wwftDerivedMeasures()` (`api/wwft.php`) | `wwft_screening_findings` | De server leidt maatregelen af uit bevindingen. Alleen een **bevestigde** PEP-match levert `PEP_ENHANCED_CDD`; clientvervanging kan die canonieke maatregel niet verwijderen of afzwakken. Een potentiële sanctiematch of adverse media levert geen maatregel op | Geen tweede regelmotor in de UI |
 | **CDD Failure** | `validateCddFailure()` (`api/wwft.php`) | `wwft_cdd_failures` | Server valideert dat `UBO_CANNOT_BE_ESTABLISHED` gedocumenteerde `investigationSteps` heeft **en** dat elke stap een `result` in `SUCCESS`/`FAILED`/`PARTIAL` draagt; `SENIOR_OFFICIAL_DESIGNATED` met `terminateRelation` is een tegenspraak (Art. 57 is een uitweg, geen beëindiging). `detected_at`/`detected_by` vallen terug op het registratietijdstip en de ingelogde gebruiker | `_cddAddFailure()` / `_cddSave()`; GET levert camelCase met `investigationSteps` als array |
 | **UBO** | `UboGraphEngine` + `UboDeterminationStatus` (domain) | `wwft_ubo_structure`, `wwft_ubo_nodes`, `wwft_ubo_edges` | Snapshot checkt `open_cdd_failures` (UBO_CANNOT_BE_ESTABLISHED); geen directe determinatie-enforcement | `_uboView()` gebruikt `UboGraphEngine.import().export()`; `_uboSave()` persist met assessment |
-| **Audit** | `wwftAudit()` (PHP) → `wwft_audit_trail` | `wwft_audit_trail` | Dossier-, stap- en subentiteitsmutaties schrijven old/new-snapshots; seniorbesluiten schrijven actor, tijd, rationale en requirements-hash | Gepagineerde auditfeed in detail; export haalt alle pagina's op. Dit is applicatie-audit, geen database-level onveranderlijkheidswaarborg |
+| **Audit** | `wwftAudit()` (PHP) → `wwft_audit_trail` | `wwft_audit_trail` | Dossier-, stap- en subentiteitsmutaties schrijven old/new-snapshots; migratie 050-triggers weigeren gewone `UPDATE`/`DELETE`; seniorbesluiten schrijven actor, tijd, rationale en requirements-hash | Gepagineerde auditfeed in detail; export haalt alle pagina's op. DDL-/TRIGGER-bevoegde principals kunnen triggers verwijderen; subentiteitsbronrijen worden nog vervangen |
 | **Export** | `assets/wwft-export.ts` (PDF via `pdf-lib`, DOCX via `docx`) | Geen (client-side rendering uit opgeslagen dossierdata) | Geen: de server levert dossierdata, de browser rendert het document | `_exportData()` bundelt team/regime, stap- en identiteitsgegevens, UBO-details, screening/CDD, maatregelen, veilige verdenkingsmetadata en de volledige audittrail; meldingsbeschrijving blijft uitgesloten |
 | **Provenance/Verification** | `SYNC ≠ VERIFIED` model in `wwft-overview.ts` | `clients` tabel (Simplicate data); `wwft_dossiers.kvk_number`, `legal_form` | `_create()` blokkeert tot `_simplicateVerified === true` | Checkbox "Ik verifieer..." verplicht voor dossier aanmaken |
 
@@ -102,7 +102,7 @@ assets/wwft-ruleset-engine.ts     → RulesetEngine (canonical RegulatoryContext
 assets/wwft-domain.ts             → Canonical TypeScript types (interfaces, enums)
 assets/components/wwft-detail.ts  → UI detail (gebruikt engines, registries, wrappers)
 assets/components/wwft-overview.ts → UI overzicht (Simplicate SYNC/VERIFIED)
-scripts/api-integration.php       → HTTP-integratietests (445 checks, echte MySQL)
+scripts/api-integration.php       → HTTP-integratietests (453 checks, echte MySQL)
 scripts/validate_api_contract.py  → openapi.yaml ↔ PHP, per pad/methode/action
 tests/wwft.test.ts                → API-wrapper- en canonicaliseringscontracten
 tests/wwft-detail.test.ts         → Detailcomponent, riskfactoropslag, team
@@ -134,10 +134,11 @@ De suite telt 673 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat 
 | `047_wwft_dossier_delete_restrict.sql` | Blokkeert cascadeverwijdering van WWFT-dossiers via klanten |
 | `048_wwft_retention_anchors.sql` | Expliciete relatie-einde- en relatieweigeringsdatums (geen automatische purge) |
 | `049_wwft_senior_approvals.sql` | Apart, versiegebonden seniorbesluit met actor, tijd en toelichting |
+| `050_wwft_audit_append_only.sql` | Triggers die directe UPDATE/DELETE van WWFT-auditregels weigeren |
 
-Er zijn 48 migratiebestanden (`001`–`049`; `018` is nooit gebruikt). Een verse
-installatie is `schema.sql` (zet `db_version = 1`) plus de resterende 47 migraties,
-en eindigt op `db_version = 49`.
+Er zijn 49 migratiebestanden (`001`–`050`; `018` is nooit gebruikt). Een verse
+installatie is `schema.sql` (zet `db_version = 1`) plus de resterende 48 migraties,
+en eindigt op `db_version = 50`.
 
 api/wwft.php                    → Server enforcement, workflow, persistence
 assets/wwft.ts                  → Frontend types, API wrappers, registry mapping

@@ -18,9 +18,9 @@ function execTolerant(PDO $pdo, string $sql, array &$errors, string $label): voi
     try {
         $pdo->exec($sql);
     } catch (PDOException $e) {
-        $code = (int)($e->errorInfo[1] ?? 0); // MySQL-specifieke foutcode (1060/1061/1091)
-        // 1060 = duplicate column, 1061 = duplicate key, 1091 = can't drop (ontbreekt al)
-        if (in_array($code, [1060, 1061, 1091], true)) {
+        $code = (int)($e->errorInfo[1] ?? 0); // MySQL-specifieke DDL-foutcode
+        // 1060 = duplicate column, 1061 = duplicate key, 1091 = can't drop (ontbreekt al), 1359 = trigger bestaat al
+        if (in_array($code, [1060, 1061, 1091, 1359], true)) {
             return;
         }
         // MariaDB meldt een dubbele foreign key als 1005 met errno 121

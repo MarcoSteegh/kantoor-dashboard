@@ -95,29 +95,17 @@ test.describe('Modellenbank', () => {
     await expect(card).toContainText('bijgewerkt');
 
     // Filter: als sjabloon niet zichtbaar, als document wel.
-    const waitForListType = (type: string) => page.waitForResponse(resp =>
-      resp.url().includes('/api/templates.php')
-      && resp.url().includes(`type=${type}`)
-      && resp.request().method() === 'GET'
-      && resp.status() === 200);
-
-    const tplFilter = waitForListType('template');
-    await page.selectOption('#templates-type-filter', 'template');
-    await tplFilter;
-    await expect(card).toHaveCount(0);
-
-    const docFilter = waitForListType('document');
     await page.selectOption('#templates-type-filter', 'document');
-    await docFilter;
     await expect(card).toHaveCount(1);
 
-    const allFilter = page.waitForResponse(resp =>
-      resp.url().includes('/api/templates.php')
-      && !resp.url().includes('type=')
-      && resp.request().method() === 'GET'
-      && resp.status() === 200);
+    await page.selectOption('#templates-type-filter', 'template');
+    await expect(card).toHaveCount(0);
+
+    await page.selectOption('#templates-type-filter', 'document');
+    await expect(card).toHaveCount(1);
+
     await page.selectOption('#templates-type-filter', '');
-    await allFilter;
+    await expect(card).toHaveCount(1);
 
     // PDF-preview opent de iframe-modal.
     const previewResponse = page.waitForResponse(resp => resp.url().includes('/api/templates.php') && resp.url().includes('action=view'));

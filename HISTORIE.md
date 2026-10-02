@@ -5,24 +5,28 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-10-01)
+## Werkboomstatus (2026-10-02)
 
 De applicatieversie in `api/version.php`, `package.json` en de root-entry van
 `package-lock.json` is consistent **1.14.1**. De WWFT-uitbreidingen hieronder
 staan nog alleen in `wwft-layout-experiment` en zijn niet als release vastgesteld;
 de releaseversie wordt daarom niet vooruitgezet.
 
-- Migraties 047–049 blokkeren hard-delete via klant/dossier, voegen expliciete
-  relatie-einde-/relatieweigeringsankers toe en bewaren versiegebonden
-  seniorbesluiten.
+- Migraties 047–050 blokkeren hard-delete via klant/dossier, voegen expliciete
+  relatie-einde-/relatieweigeringsankers en versiegebonden seniorbesluiten toe,
+  en weigeren directe audittrail-`UPDATE`/`DELETE` met database-triggers.
+- Dossier en acht onderzoekstappen worden atomair aangemaakt; een fout tijdens de
+  stapinvoer rolt ook het dossierrecord terug.
 - Identiteitsverificatie staat in stapdata; UBO-gegevens en bewijsnotities zijn
   invoerbaar. De audittrail bewaart old/new-snapshots en is zichtbaar/pagineerbaar.
 - `senior_goedkeurder` is een aparte MFA-rol. De server leidt PEP-verplichtingen
   canoniek af en voorkomt dat clientvervanging ze verwijdert of afzwakt.
 - PDF/DOCX bevat uitgebreidere dossier- en auditgegevens; verdenkingen worden
   alleen als metadata geëxporteerd, zonder meldingsbeschrijving.
-- Laatste verificatie: 673 Vitest-tests, 445 HTTP-integratiechecks en
+- Laatste verificatie: 673 Vitest-tests, 453 HTTP-integratiechecks en
   83,09%/70,33%/86,19%/85,83% coverage (statements/branches/functies/regels).
+  Playwright: 64 tests totaal; laatste volledige run 63 direct geslaagd en één
+  flaky taakbewerk-test die na retry slaagde.
   Dit is technische verificatie, geen complianceverklaring.
 
 ## Huidige architectuur
@@ -119,10 +123,10 @@ de releaseversie wordt daarom niet vooruitgezet.
 ### Database (MySQL/MariaDB)
 Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `planning_items`, `credentials`, `templates`, `app_log`, `usage_log`, `request_log`, `alert_state`, `deadline_email_state` en `db_version`.
 
-WWFT/AMLR-tabellen (migraties 036–049): `wwft_dossiers` (+ regime/team/retentievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions`, `wwft_ubo_structure` + nodes/edges, `wwft_audit_trail`, `wwft_senior_approvals`, `office_compliance_settings`
+WWFT/AMLR-tabellen (migraties 036–050): `wwft_dossiers` (+ regime/team/retentievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions`, `wwft_ubo_structure` + nodes/edges, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `office_compliance_settings`
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`
 
-Een verse installatie staat op `db_version = 49`: `schema.sql` zet versie 1, daarna draait de runner de resterende 47 migraties. Er zijn 48 migratiebestanden (001–049; 018 is nooit gebruikt).
+Een verse installatie staat op `db_version = 50`: `schema.sql` zet versie 1, daarna draait de runner de resterende 48 migraties. Er zijn 49 migratiebestanden (001–050; 018 is nooit gebruikt).
 
 ### Overige
 | Bestand | Functie |
@@ -130,13 +134,13 @@ Een verse installatie staat op `db_version = 49`: `schema.sql` zet versie 1, daa
 | `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `scripts/migrate.php` | CLI-migratierunner: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes (pipeline + lokaal) |
-| `scripts/api-integration.php` | HTTP-integratietests (445 checks) tegen echte MySQL, incl. WWFT-retentie, audit en senior approvals |
+| `scripts/api-integration.php` | HTTP-integratietests (453 checks) tegen echte MySQL, incl. WWFT-retentie, audit en senior approvals |
 | `scripts/api-integration-setup.php` | Idempotente test-DB-opbouw voor CI en lokaal |
 | `.github/workflows/test.yml` | CI: frontend (lint/typecheck/contract/unit/build), PHPStan, backup-scripts, API-integratietests |
 | `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 673 Vitest unit tests + 63 Playwright E2E tests |
+| `tests/` | 673 Vitest unit tests + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
@@ -225,7 +229,7 @@ Een verse installatie staat op `db_version = 49`: `schema.sql` zet versie 1, daa
 - 664 Vitest tests (40 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts`
 - 375 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. users/team/projectie)
 - 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
-- 63 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export)
+- 64 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export, WWFT-seniorapproval)
 - TypeScript strict mode — 0 fouten; PHPStan level 5 — 0 fouten
 - Frontend-dekkingsdrempel in CI: 75% voor statements/functions/lines en 70% voor branches (branches schommelt door voorbestande ongedekte edges); actueel 84.1 stmts / 71.4 branches / 86.5 funcs / 85.8 lines
 - `npm run validate:api` vergelijkt `openapi.yaml` met de PHP-endpoints per pad/methode/action (method-scoped, geen globale `in_array`-scan); 5 mutatietests bewaken de validator zelf
