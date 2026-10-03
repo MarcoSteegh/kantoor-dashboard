@@ -18,7 +18,8 @@ import { showNotice } from '../assets/render.ts';
 import { KcWwftDetail } from '../assets/components/wwft-detail.ts';
 import { reviewEngine } from '../assets/wwft-workflow-engine.js';
 import { RiskFactorRegistry } from '../assets/wwft-registries.ts';
-import type { WwftDossierDetail, WwftRiskFactorRecord, WwftStep } from '../assets/wwft.ts';
+import { store } from '../assets/store.ts';
+import type { WwftDossierDetail, WwftMandatoryMeasure, WwftRiskFactorRecord, WwftStep } from '../assets/wwft.ts';
 
 function detail(overrides: Partial<WwftDossierDetail> = {}): WwftDossierDetail {
   return {
@@ -52,6 +53,7 @@ async function settle(el: KcWwftDetail): Promise<void> {
 async function makeDetail(
   d: WwftDossierDetail,
   ubo: unknown = null,
+  measures: WwftMandatoryMeasure[] = [],
 ): Promise<KcWwftDetail> {
   vi.mocked(apiRequest).mockImplementation((async (
     method: string,
@@ -62,6 +64,9 @@ async function makeDetail(
     }
     if (url.includes('action=users')) {
       return { ok: true, data: [{ id: 1, name: 'Test User' }, { id: 2, name: 'Test User 2' }] } as never;
+    }
+    if (url.includes('action=mandatory_measures')) {
+      return { ok: true, data: measures } as never;
     }
     if (method === 'POST') {
       return { ok: true, data: {} } as never;
@@ -81,16 +86,38 @@ beforeEach(() => {
 });
 
 describe('KcWwftDetail', () => {
-  it('toont klantnaam, status en 7 stappen (stap 6 staat apart)', async () => {
+  it('toont klantnaam, status en de acht stappen in canonieke volgorde', async () => {
     const el = await makeDetail(detail());
     expect(el.textContent).toContain('Test BV');
     expect(el.textContent).toContain('Nieuw');
     expect(el.textContent).toContain('Standaard');
-    expect(el.querySelectorAll('details.wwft-step').length).toBe(7);
+    expect(el.querySelector('.wwft-save-bar button[type="submit"]')?.textContent).toContain('Opslaan');
+    const steps = Array.from(el.querySelectorAll('details.wwft-step'));
+    expect(steps).toHaveLength(8);
+    expect(steps.map((step) => step.dataset.stepNumber)).toEqual([
+      '1', '2', '3', '4', '5', '6', '7', '8',
+    ]);
     expect(el.textContent).toContain('KvK-controle');
     expect(el.textContent).toContain('Actueel houden');
-    expect(el.textContent).toContain('Stap 6 · Risicokwalificatie');
+    expect(el.textContent).toContain('Risico’s beoordelen');
     expect(el.textContent).not.toContain('Stappen 1 t/m 8');
+  });
+
+  it('plaatst UBO, risico, conclusie en review bij hun canonieke stap', async () => {
+    const el = await makeDetail(detail({ legal_form: 'bv' }));
+    el.ubo = {
+      nodes: [{ id: 'bv', name: 'Test BV', type: 'ENTITY' }],
+      edges: [],
+      rootNodeId: 'bv',
+    };
+    el.requestUpdate();
+    await el.updateComplete;
+
+    expect(el.querySelector('details[data-step-number="4"] .wwft-ubo-structure')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="5"] #wwft-purpose')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="6"] .wwft-risk-assessment')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="7"] #wwft-conclusion')).not.toBeNull();
+    expect(el.querySelector('details[data-step-number="8"] #wwft-next-review')).not.toBeNull();
   });
 
   it('toont AMLR-stapnotities alleen onder het AMLR-regime', async () => {
@@ -209,6 +236,8 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('Bronverwijzing of nadere aanduiding');
     const renderRoot = (el as unknown as { renderRoot: ParentNode }).renderRoot;
     expect(renderRoot.querySelector('input[type="file"]')).toBeNull();
+    el.draft!.relationship_ended_at = '2026-09-30';
+    el.draft!.relationship_refused_at = '2026-09-29';
     const apiState = el as unknown as {
       _setStep: (n: number, patch?: Partial<WwftStep>) => void;
       _save: (e: Event) => Promise<void>;
@@ -232,6 +261,8 @@ describe('KcWwftDetail', () => {
     expect(payload.dossier_status).toBe('nieuw');
     expect(payload.risk_class).toBe('standaard');
     expect(payload.risk_override).toBe(false);
+    expect(payload.relationship_ended_at).toBe('2026-09-30');
+    expect(payload.relationship_refused_at).toBe('2026-09-29');
     const steps = payload.steps as WwftStep[];
     expect(steps).toHaveLength(8);
     const step2 = steps.find((s) => s.step_number === 2)!;
@@ -241,6 +272,99 @@ describe('KcWwftDetail', () => {
     expect(step2.notes).toBe('Structuur vastgesteld');
     const step1 = steps.find((s) => s.step_number === 1)!;
     expect(step1.reference_folder).toBe('T1');
+  });
+
+  it('bewaart identiteitsverificatie in de data van stap 1', async () => {
+    const el = await makeDetail(detail());
+    const step1 = el.draft!.steps.find((step) => step.step_number === 1)!;
+    step1.data = { extra: 'Bronnotitie behouden' };
+
+    const values: Array<[string, string]> = [
+      ['#wwft-identity-method', 'Controle aan de hand van document'],
+      ['#wwft-identity-document-type', 'Paspoort'],
+      ['#wwft-identity-document-number', 'NXT123456'],
+      ['#wwft-identity-issue-date', '2024-04-12'],
+      ['#wwft-identity-issue-place', 'Amsterdam'],
+    ];
+    for (const [selector, value] of values) {
+      const input = el.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await el.updateComplete;
+    }
+
+    await (
+      el as unknown as { _save: (e: Event) => Promise<void> }
+    )._save({ preventDefault: vi.fn() } as unknown as Event);
+
+    const put = vi.mocked(apiRequest).mock.calls.find((call) => call[0] === 'PUT');
+    const payload = put![2] as { steps: WwftStep[] };
+    const savedStep = payload.steps.find((step) => step.step_number === 1)!;
+    expect(savedStep.data).toEqual({
+      extra: 'Bronnotitie behouden',
+      identityVerification: {
+        method: 'Controle aan de hand van document',
+        documentType: 'Paspoort',
+        documentNumber: 'NXT123456',
+        issueDate: '2024-04-12',
+        issuePlace: 'Amsterdam',
+      },
+    });
+  });
+
+  it('toont senior-goedkeuring alleen aan de aparte rol en stuurt de toelichting mee', async () => {
+    const previousUser = store.currentUser;
+    const measure: WwftMandatoryMeasure = {
+      measureId: 'PEP_ENHANCED_CDD',
+      type: 'PEP_MEASURES',
+      legalBasis: 'AMLR Art. 42',
+      label: 'PEP Enhanced Due Diligence',
+      description: 'Verscherpt cliëntenonderzoek',
+      blocksCompletion: true,
+      prohibitsRelationship: false,
+      requiresSeniorApproval: true,
+      appliesToProfiles: ['HIGH'],
+      requiredActions: ['SENIOR_APPROVAL'],
+      completed: true,
+      status: 'COMPLETED',
+    };
+
+    try {
+      store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+      const adminView = await makeDetail(detail(), null, [measure]);
+      expect(adminView.querySelector('.wwft-senior-approvals button')).toBeNull();
+
+      store.currentUser = { id: 3, name: 'Senior', role: 'senior_goedkeurder' };
+      const seniorView = await makeDetail(detail(), null, [measure]);
+      const note = seniorView.querySelector<HTMLTextAreaElement>(
+        '#senior-approval-PEP_ENHANCED_CDD',
+      )!;
+      note.value = 'Herkomst middelen en monitoring beoordeeld.';
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+      await seniorView.updateComplete;
+      seniorView.querySelector<HTMLButtonElement>('.wwft-senior-approvals button')!.click();
+      await settle(seniorView);
+
+      const approvalCall = vi.mocked(apiRequest).mock.calls.find(
+        (call) =>
+          call[0] === 'POST' &&
+          (call[2] as Record<string, unknown>)?.action === 'senior_approval',
+      );
+      expect(approvalCall).toBeDefined();
+      expect(approvalCall![2]).toMatchObject({
+        dossier_id: 5,
+        measure_id: 'PEP_ENHANCED_CDD',
+        approval_note: 'Herkomst middelen en monitoring beoordeeld.',
+      });
+    } finally {
+      store.currentUser = previousUser;
+    }
+  });
+
+  it('leidt een weigeringdatum niet af uit de dossierstatus', async () => {
+    const el = await makeDetail(detail({ dossier_status: 'geweigerd' }));
+    expect(el.draft?.relationship_refused_at).toBeUndefined();
+    expect(el.querySelector<HTMLInputElement>('#wwft-relationship-refused-at')?.value).toBe('');
   });
 
   it('slaat risico-afwijking inclusief reden en factoren op', async () => {
@@ -274,7 +398,7 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('Dossier niet gevonden');
   });
 
-  it('toont werkstroomblokkades voordat een besluit mogelijk is', async () => {
+  it('toont voortgang en concrete blokkades in de goedkeuringscheck', async () => {
     const el = await makeDetail(
       detail({
         dossier_status: 'nieuw',
@@ -294,11 +418,77 @@ describe('KcWwftDetail', () => {
         },
       }),
     );
-    expect(el.textContent).toContain('Besluit en blokkades');
-    expect(el.textContent).toContain('Alle 8 stappen gereed:');
-    expect(el.textContent).toContain('nog open: 1, 2, 3, 4, 5, 6, 7, 8');
-    expect(el.textContent).toContain('1 blokkerend');
-    expect(el.textContent).toContain('Niet alle verplichte maatregelen');
+    expect(el.textContent).toContain('Goedkeuringscheck');
+    expect(el.textContent).toContain('0 van 8 stappen afgerond');
+    expect(el.textContent).toContain('Nog af te ronden: KvK-controle, Organogram, Tekenbevoegden, UBO’s, Documenten en vragen, Risico’s beoordelen, Vastlegging en conclusie, Actueel houden');
+    expect(el.textContent).toContain('PEP Enhanced Due Diligence — PENDING');
+    expect(el.textContent).not.toContain('De server bepaalt');
+    expect(el.textContent).not.toContain('Toegestane statusovergangen');
+    expect(el.querySelector('.wwft-workflow-details')?.open).toBe(false);
+    expect(el.textContent).toContain('Openstaande punten (9)');
+  });
+
+  it('laadt de gedeeltelijke gebeurtenislog pas bij openen en verbergt netwerkmetadata', async () => {
+    const el = await makeDetail(detail());
+    expect(
+      vi.mocked(apiRequest).mock.calls.some((call) => String(call[1]).includes('action=audit_trail')),
+    ).toBe(false);
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      ok: true,
+      data: [{
+        id: 9,
+        dossier_id: 5,
+        timestamp: '2026-10-01 12:00:00',
+        user_id: 7,
+        action: 'update',
+        entity: 'wwft',
+        entity_id: '5',
+        field: 'dossier_status',
+        old_value_json: '{"dossier_status":"nieuw"}',
+        new_value_json: '{"dossier_status":"in_onderzoek"}',
+        source: 'USER',
+        regime: 'WWFT',
+        workflow_version: 'v1.0',
+        calculation_version: null,
+        ip_address: '203.0.113.42',
+        user_agent: 'Synthetic Browser Agent',
+      }],
+    } as never);
+
+    const disclosure = el.querySelector<HTMLDetailsElement>('.wwft-audit-section > details')!;
+    disclosure.open = true;
+    disclosure.dispatchEvent(new Event('toggle'));
+    await settle(el);
+
+    expect(el.textContent).toContain('Gebeurtenislog (gedeeltelijk)');
+    expect(el.textContent).toContain('Gebruiker 7');
+    expect(el.textContent).toContain('dossier_status');
+    expect(el.textContent).toContain('in_onderzoek');
+    expect(el.textContent).not.toContain('203.0.113.42');
+    expect(el.textContent).not.toContain('Synthetic Browser Agent');
+  });
+
+  it('toont een rustige bevestiging wanneer de server goedkeuring toestaat', async () => {
+    const el = await makeDetail(
+      detail({
+        workflow: {
+          allowed_statuses: ['goedgekeurd'],
+          approval_ready: true,
+          approval_blocked_reasons: [],
+          missing_steps: [],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: null,
+        },
+      }),
+    );
+
+    expect(el.textContent).toContain('Geen systeemblokkade');
+    expect(el.textContent).toContain('8 van 8 stappen afgerond');
+    expect(el.textContent).toContain('Er zijn geen blokkades geregistreerd in het systeem.');
+    expect(el.textContent).not.toContain('Alle voorwaarden voor goedkeuring zijn vervuld');
   });
 
   it('beperkt de statusopties tot toegestane werkstroomovergangen', async () => {
@@ -346,7 +536,7 @@ describe('KcWwftDetail', () => {
         },
       }),
     );
-    expect(el.textContent).toContain('reviewdatum is gepasseerd');
+    expect(el.textContent).toContain('reviewdatum is verstreken; herbeoordeling is nodig');
   });
 
   it('berekent de reviewdatum via de ReviewEngine (geen eigen interval)', async () => {
@@ -405,6 +595,70 @@ describe('KcWwftDetail', () => {
       expect(el.textContent).toContain('Jan Jansen');
       expect(el.textContent).toContain('eigendom 60%');
       expect(el.textContent).toContain('Aandelen');
+    });
+
+    it('bewaart bestaande UBO-identiteits- en verificatiegegevens bij aanpassen', async () => {
+      const storedStructure = {
+        ...struktuur,
+        nodes_json: [
+          struktuur.nodes_json[0],
+          {
+            ...struktuur.nodes_json[1],
+            identifiers: [{ type: 'PASPOORT', value: 'N12345', issuingAuthority: 'Gemeente' }],
+            address: {
+              street: 'Voorbeeldstraat',
+              houseNumber: '12',
+              addition: 'A',
+              postcode: '1234 AB',
+              city: 'Utrecht',
+              country: 'NL',
+            },
+            nationality: 'NL',
+            fin: 'FIN-OLD',
+            dateOfBirth: '1980-01-02',
+            dataQuality: 'SELF_DECLARED',
+          },
+        ],
+      };
+      const el = await makeDetail(bv, storedStructure);
+      const nodeEditor = el.querySelector<HTMLDetailsElement>(
+        '.wwft-ubo-verification[data-node-id="Jan Jansen"]',
+      )!;
+      const fin = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="fin"]')!;
+      fin.value = 'FIN-NEW';
+      fin.dispatchEvent(new Event('input'));
+      const quality = nodeEditor.querySelector<HTMLSelectElement>('[data-ubo-field="data-quality"]')!;
+      quality.value = 'VERIFIED';
+      quality.dispatchEvent(new Event('change'));
+      const street = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="address-street"]')!;
+      street.value = 'Nieuwe straat';
+      street.dispatchEvent(new Event('input'));
+      const identifierValue = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="identifier-value-0"]')!;
+      identifierValue.value = 'N67890';
+      identifierValue.dispatchEvent(new Event('input'));
+
+      await el.updateComplete;
+      await (
+        el as unknown as { _uboSave: (e: Event) => Promise<void> }
+      )._uboSave({ preventDefault: vi.fn() } as unknown as Event);
+
+      const post = vi.mocked(apiRequest).mock.calls.find(
+        (call) => call[0] === 'POST' && (call[2] as Record<string, unknown>)?.action === 'ubo_structure',
+      );
+      const payload = post![2] as Record<string, unknown>;
+      const nodes = payload.nodes as Array<Record<string, unknown>>;
+      const jan = nodes.find((node) => node.id === 'Jan Jansen')!;
+      expect(jan.fin).toBe('FIN-NEW');
+      expect(jan.nationality).toBe('NL');
+      expect(jan.dateOfBirth).toBe('1980-01-02');
+      expect(jan.dataQuality).toBe('VERIFIED');
+      expect(jan.address).toEqual({
+        ...storedStructure.nodes_json[1].address,
+        street: 'Nieuwe straat',
+      });
+      expect(jan.identifiers).toEqual([
+        { type: 'PASPOORT', value: 'N67890', issuingAuthority: 'Gemeente' },
+      ]);
     });
 
     it('leidt de UBO-conclusie af uit de keten (60% eigendom)', async () => {
@@ -478,6 +732,35 @@ describe('KcWwftDetail', () => {
       expect(notice).toBe('Kies zowel de bron als de doelnode.');
     });
 
+    it('bewaart de relatie-onderbouwing in evidence_json via de bestaande save', async () => {
+      const el = await makeDetail(bv, struktuur);
+      (
+        el as unknown as { _setUboForm: (p: Record<string, unknown>) => void }
+      )._setUboForm({
+        from: 'Test BV',
+        to: 'Jan Jansen',
+        edgeOwnership: '60',
+        edgeControl: '0',
+        edgeControlType: 'SHARES',
+        edgeEvidence: 'Gecontroleerd aandeelhoudersregister 2026',
+      });
+      (
+        el as unknown as { _uboAddEdge: (e: Event) => void }
+      )._uboAddEdge({ preventDefault: vi.fn() } as unknown as Event);
+      await el.updateComplete;
+      expect(el.uboForm.edgeEvidence).toBe('');
+
+      await (
+        el as unknown as { _uboSave: (e: Event) => Promise<void> }
+      )._uboSave({ preventDefault: vi.fn() } as unknown as Event);
+      const post = vi.mocked(apiRequest).mock.calls.find(
+        (call) => call[0] === 'POST' && (call[2] as Record<string, unknown>)?.action === 'ubo_structure',
+      );
+      const payload = post![2] as Record<string, unknown>;
+      const edges = payload.edges as Array<Record<string, unknown>>;
+      expect(edges.at(-1)?.evidence).toEqual({ note: 'Gecontroleerd aandeelhoudersregister 2026' });
+    });
+
     it('verwijdert een node samen met zijn relaties (wortel blijft)', async () => {
       const el = await makeDetail(bv, struktuur);
       (
@@ -498,9 +781,34 @@ describe('KcWwftDetail', () => {
       expect(el.ubo!.edges).toHaveLength(0);
     });
 
-    it('verbergt de UBO-sectie bij een eenmanszaak', async () => {
+    it('verbergt de UBO-sectie bij een eenmanszaak en biedt auditbare legacy-opschoning', async () => {
       const el = await makeDetail(detail({ legal_form: 'eenmanszaak' }), struktuur);
       expect(el.textContent).not.toContain('UBO-structuur (Art. 51-60)');
+      expect(el.querySelector('.wwft-ubo-legacy')).not.toBeNull();
+
+      const clearButton = el.querySelector<HTMLButtonElement>(
+        '.wwft-ubo-legacy button',
+      )!;
+      clearButton.click();
+      await settle(el);
+
+      const saveCall = vi.mocked(apiRequest).mock.calls.find(
+        (call) =>
+          call[0] === 'POST' &&
+          (call[2] as Record<string, unknown>)?.action === 'ubo_structure',
+      );
+      expect(saveCall).toBeDefined();
+      expect(saveCall![2]).toMatchObject({
+        dossier_id: 5,
+        client_id: 3,
+        nodes: [],
+        edges: [],
+        assessment: {
+          uboIdentified: false,
+          determinationStatus: 'NOT_INVESTIGATED',
+        },
+      });
+      expect(el.textContent).not.toContain('Oude UBO-gegevens gevonden');
     });
   });
 });

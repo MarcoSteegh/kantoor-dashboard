@@ -110,6 +110,16 @@ function requireAdmin(): array {
     return $user;
 }
 
+function requireSeniorApprover(): array {
+    $user = requireAuth();
+    if ($user['role'] !== 'senior_goedkeurder') {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Geen senior-goedkeurdersrechten.']);
+        exit;
+    }
+    return $user;
+}
+
 // Login rate limiting: max 5 pogingen per IP per 15 minuten
 define('RATE_LIMIT_MAX', 5);
 define('RATE_LIMIT_WINDOW', 900);

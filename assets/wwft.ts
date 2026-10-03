@@ -44,6 +44,8 @@ export interface WwftDossier {
   conclusion?: string | null;
   decision?: string | null;
   next_review_date?: string | null;
+  relationship_ended_at?: string | null;
+  relationship_refused_at?: string | null;
   regime?: 'WWFT' | 'AMLR';
   regime_effective_date?: string | null;
   applicable_ruleset_version?: string | null;
@@ -108,6 +110,11 @@ export interface WwftMandatoryMeasure {
   completedAt?: string | null;
   completedBy?: number | null;
   evidenceDocId?: number | null;
+  seniorApproval?: {
+    approvedBy: number;
+    approvedAt: string;
+    note: string;
+  } | null;
 }
 
 export interface WwftSuspicion {
@@ -128,12 +135,28 @@ export interface WwftUboNode {
   ownershipPct?: number;
   controlPct?: number;
   controlType?: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
-  identifiers?: unknown[];
+  identifiers?: WwftUboIdentifier[];
+  address?: WwftUboAddress | null;
   nationality?: string | null;
   fin?: string | null;
   dateOfBirth?: string | null;
   dataQuality?: 'VERIFIED' | 'SELF_DECLARED' | 'UNVERIFIED';
   legalBasis?: string | null;
+}
+
+export interface WwftUboIdentifier {
+  type: string;
+  value: string;
+  issuingAuthority?: string;
+}
+
+export interface WwftUboAddress {
+  street?: string;
+  houseNumber?: string;
+  addition?: string;
+  postcode?: string;
+  city?: string;
+  country?: string;
 }
 
 export interface WwftUboEdge {
@@ -505,6 +528,8 @@ export interface WwftDossierPayload {
   conclusion?: string | null;
   decision?: string | null;
   next_review_date?: string | null;
+  relationship_ended_at?: string | null;
+  relationship_refused_at?: string | null;
   handler_id?: number | null;
   reviewer_id?: number | null;
   steps?: WwftStep[];
@@ -554,6 +579,19 @@ export async function saveWwftMandatoryMeasures(
   });
 }
 
+export async function approveWwftSeniorMeasure(
+  dossierId: number,
+  measureId: string,
+  approvalNote: string,
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'senior_approval',
+    dossier_id: dossierId,
+    measure_id: measureId,
+    approval_note: approvalNote,
+  });
+}
+
 export interface WwftRiskFactorRecord {
   factorId: string;
   category: string;
@@ -589,6 +627,29 @@ export async function saveWwftSuspicions(
     dossier_id: dossierId,
     suspicions,
   });
+}
+
+export async function fetchWwftSuspicions(
+  dossierId: number,
+): Promise<WwftSuspicion[]> {
+  const params = new URLSearchParams({
+    action: 'suspicions',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<Array<Record<string, unknown>> | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  if (!Array.isArray(res.data)) return [];
+  return res.data.map((row) => ({
+    suspicionId: String(row.suspicion_id ?? ''),
+    type: String(row.type ?? ''),
+    description: '',
+    status: String(row.status ?? ''),
+    strReportedAt: String(row.str_reported_at ?? ''),
+    strReference: String(row.str_reference ?? ''),
+    legalBasis: String(row.legal_basis ?? ''),
+  }));
 }
 
 export async function saveWwftUboStructure(
@@ -640,11 +701,26 @@ export async function fetchWwftScreeningFindings(
     action: 'screening_findings',
     dossier_id: String(dossierId),
   });
-  const res = await apiRequest<WwftScreeningFinding[] | null | undefined>(
+  const res = await apiRequest<Array<Record<string, unknown>> | null | undefined>(
     'GET',
     `${API_BASE}/api/wwft.php?${params.toString()}`,
   );
-  return Array.isArray(res.data) ? res.data : [];
+  if (!Array.isArray(res.data)) return [];
+  return res.data.map((row) => ({
+    findingId: String(row.finding_id ?? ''),
+    type: String(row.type ?? ''),
+    status: String(row.status ?? ''),
+    details: String(row.details ?? ''),
+    source: String(row.source ?? ''),
+    screenedAt: String(row.screened_at ?? ''),
+    screenedBy: Number(row.screened_by ?? 0) || undefined,
+    referenceId: row.reference_id == null ? null : String(row.reference_id),
+    reviewedAt: String(row.reviewed_at ?? ''),
+    reviewedBy: Number(row.reviewed_by ?? 0) || undefined,
+    resolution: String(row.resolution ?? ''),
+    regulatorySource: String(row.regulatory_source ?? ''),
+    legalBasis: String(row.legal_basis ?? ''),
+  }));
 }
 
 /** Haal CDD-failures op. */

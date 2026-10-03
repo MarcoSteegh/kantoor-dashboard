@@ -353,7 +353,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
 
   'open-settings': () => {
     showModal('settings-modal');
-    if (store.currentUser?.role === 'beheerder') void loadMfaSettings();
+    if (['beheerder', 'senior_goedkeurder'].includes(store.currentUser?.role ?? '')) void loadMfaSettings();
   },
   'close-settings': () => closeModalById('settings-modal'),
 

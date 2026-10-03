@@ -986,6 +986,115 @@ function runTests(string $baseUrl): int {
     $wwftId = (int)($r['json']['data']['id'] ?? 0);
     $t->ok('wwft dossier id > 0', $wwftId > 0);
 
+    require_once __DIR__ . '/../api/db.php';
+    $integrationPdo = db();
+    $auditIdStmt = $integrationPdo->prepare('SELECT id FROM wwft_audit_trail WHERE dossier_id = ? ORDER BY id DESC LIMIT 1');
+    $auditIdStmt->execute([$wwftId]);
+    $auditId = (int)$auditIdStmt->fetchColumn();
+    $t->ok('WWFT create-auditrecord bestaat voor immutable test', $auditId > 0);
+    $updateRejected = false;
+    try {
+        $integrationPdo->prepare('UPDATE wwft_audit_trail SET action = ? WHERE id = ?')->execute(['tampered', $auditId]);
+    } catch (PDOException $e) {
+        $updateRejected = ($e->errorInfo[0] ?? '') === '45000';
+    }
+    $t->ok('database weigert directe UPDATE van WWFT-auditrecord', $updateRejected);
+    $deleteRejected = false;
+    try {
+        $integrationPdo->prepare('DELETE FROM wwft_audit_trail WHERE id = ?')->execute([$auditId]);
+    } catch (PDOException $e) {
+        $deleteRejected = ($e->errorInfo[0] ?? '') === '45000';
+    }
+    $t->ok('database weigert directe DELETE van WWFT-auditrecord', $deleteRejected);
+
+    $r = $admin->request('POST', '/api/clients.php', [
+        'name' => "WWFT Atomic Rollback $stamp",
+        'client_number' => 'WA-' . $stamp,
+        'birthdate' => '1985-03-14',
+    ]);
+    $atomicClientId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('rollback-testklant aangemaakt', $atomicClientId > 0);
+    $stepFailureTrigger = 'it_fail_wwft_step_' . $stamp;
+    $triggerInstalled = false;
+    try {
+        $integrationPdo->exec("CREATE TRIGGER `$stepFailureTrigger` BEFORE INSERT ON wwft_steps FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'integration-forced-step-failure'");
+        $triggerInstalled = true;
+    } catch (PDOException) {
+        $triggerInstalled = false;
+    }
+    $t->ok('tijdelijke stap-fouttrigger geïnstalleerd', $triggerInstalled);
+    if ($triggerInstalled) {
+        try {
+            $failedCreate = $admin->request('POST', '/api/wwft.php', [
+                'action' => 'create',
+                'client_id' => $atomicClientId,
+            ]);
+            $t->ok('stapfout meldt dossieraanmaak als mislukt', ($failedCreate['json']['ok'] ?? true) === false);
+            $countDossier = $integrationPdo->prepare('SELECT COUNT(*) FROM wwft_dossiers WHERE client_id = ?');
+            $countDossier->execute([$atomicClientId]);
+            $t->eq('rollback verwijdert half aangemaakt dossier', (int)$countDossier->fetchColumn(), 0);
+        } finally {
+            $integrationPdo->exec("DROP TRIGGER IF EXISTS `$stepFailureTrigger`");
+        }
+    }
+    $admin->request('DELETE', '/api/clients.php?id=' . $atomicClientId);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $wwftId);
+    $t->eq('nieuw WWFT-dossier bevat direct alle stappen', count($r['json']['data']['steps'] ?? []), 8);
+
+    $r = $admin->request('DELETE', '/api/clients.php?id=' . $wwftClientId);
+    $t->status($r, 'client met WWFT-dossier verwijderen wordt geblokkeerd', 409);
+    $t->matches('clientverwijdering meldt gekoppeld WWFT-dossier', (string)($r['json']['error'] ?? ''), '/WWFT\/AMLR-dossier aan gekoppeld/');
+
+    $r = $admin->request('DELETE', '/api/wwft.php?id=' . $wwftId);
+    $t->status($r, 'WWFT-dossier hard verwijderen wordt geblokkeerd', 409);
+    $t->matches('dossierverwijdering meldt gegevensverliesbeveiliging', (string)($r['json']['error'] ?? ''), '/Hard verwijderen.*uitgeschakeld/');
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $wwftId);
+    $t->ok('WWFT-dossier blijft bestaan na geblokkeerde verwijderingen', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, [
+        'relationship_ended_at' => '2026-09-30',
+        'relationship_refused_at' => '2026-09-29',
+        'steps' => [[
+            'step_number' => 1,
+            'status' => 'in_progress',
+            'reference_folder' => 'T1',
+            'reference_detail' => 'KvK-controle.pdf',
+            'notes' => 'Controle opnieuw uitgevoerd',
+            'data' => ['extra' => 'Bron: handelsregister'],
+        ]],
+    ]);
+    $t->status($r, 'relatie-retentieankers en stap opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $wwftId);
+    $t->eq('relatie-einddatum wordt teruggeleverd', $r['json']['data']['relationship_ended_at'] ?? null, '2026-09-30');
+    $t->eq('relatie-weigeringsdatum wordt teruggeleverd', $r['json']['data']['relationship_refused_at'] ?? null, '2026-09-29');
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $anchorAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        $newValues = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (is_array($newValues) && array_key_exists('relationship_ended_at', $newValues)) {
+            $anchorAudit = [
+                'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+                'new' => $newValues,
+            ];
+            break;
+        }
+    }
+    $t->ok('audit-snapshot van dossierupdate bestaat', is_array($anchorAudit));
+    $t->ok('oude relatie-einddatum expliciet null in audit-snapshot', is_array($anchorAudit['old']) && array_key_exists('relationship_ended_at', $anchorAudit['old']) && $anchorAudit['old']['relationship_ended_at'] === null);
+    $t->eq('nieuwe relatie-einddatum in audit-snapshot', $anchorAudit['new']['relationship_ended_at'] ?? null, '2026-09-30');
+    $t->ok('oude relatie-weigeringsdatum expliciet null in audit-snapshot', is_array($anchorAudit['old']) && array_key_exists('relationship_refused_at', $anchorAudit['old']) && $anchorAudit['old']['relationship_refused_at'] === null);
+    $t->eq('nieuwe relatie-weigeringsdatum in audit-snapshot', $anchorAudit['new']['relationship_refused_at'] ?? null, '2026-09-29');
+    $t->eq('oude stapstatus in audit-snapshot', $anchorAudit['old']['steps']['1']['status'] ?? null, 'open');
+    $t->eq('nieuwe stapstatus in audit-snapshot', $anchorAudit['new']['steps']['1']['status'] ?? null, 'in_progress');
+    $t->ok('oude stapnotitie expliciet null in audit-snapshot', is_array($anchorAudit['old']['steps']['1'] ?? null) && array_key_exists('notes', $anchorAudit['old']['steps']['1']) && $anchorAudit['old']['steps']['1']['notes'] === null);
+    $t->eq('nieuwe stapnotitie in audit-snapshot', $anchorAudit['new']['steps']['1']['notes'] ?? null, 'Controle opnieuw uitgevoerd');
+    $t->eq('from_status blijft de dossierstatus', $anchorAudit['new']['from_status'] ?? null, 'nieuw');
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, [
+        'relationship_ended_at' => 'niet-een-datum',
+    ]);
+    $t->status($r, 'ongeldige relatie-einddatum geweigerd', 400);
+
     // De behandelaar-/beoordelaarselectie is leeg als action=users faalt;
     // daarom deze actie expliciet afdekken (users heeft geen 'active'-kolom).
     $wwftWorkerName = 'wwftworker' . $stamp;
@@ -997,6 +1106,33 @@ function runTests(string $baseUrl): int {
         static fn($u) => ($u['name'] ?? '') === $wwftWorkerName
     ))['id'] ?? 0);
     $t->ok('wwft-testmedewerker id gevonden', $wwftWorkerId > 0);
+
+    $seniorName = 'seniorapprover' . $stamp;
+    $seniorPassword = 'SeniorTest1234!';
+    $r = $admin->request('POST', '/api/users.php', [
+        'name' => $seniorName,
+        'password' => $seniorPassword,
+        'role' => 'senior_goedkeurder',
+    ]);
+    $t->ok('senior-goedkeurder aanmaken', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/users.php');
+    $seniorUserId = (int)(current(array_filter(
+        $r['json']['data'] ?? [],
+        static fn($u) => ($u['name'] ?? '') === $seniorName
+    ))['id'] ?? 0);
+    $t->ok('senior-goedkeurder id gevonden', $seniorUserId > 0);
+
+    $seniorProbe = new ApiClient($baseUrl);
+    $seniorStart = $seniorProbe->request('POST', '/api/login.php', [
+        'name' => $seniorName,
+        'password' => $seniorPassword,
+    ], false);
+    $t->ok('senior-goedkeurder login vereist MFA', ($seniorStart['json']['mfaRequired'] ?? null) === true);
+    $senior = new ApiClient($baseUrl);
+    $r = $senior->login($seniorName, $seniorPassword);
+    $t->status($r, 'senior-goedkeurder MFA-login', 200);
+    $t->ok('senior-goedkeurder MFA-login ok', ($r['json']['ok'] ?? null) === true
+        && ($r['json']['user']['role'] ?? null) === 'senior_goedkeurder');
 
     $r = $admin->request('GET', '/api/wwft.php?action=users');
     $t->status($r, 'wwft users-lijst', 200);
@@ -1057,8 +1193,25 @@ function runTests(string $baseUrl): int {
     $t->status($r, 'alle stappen gereed zetten', 200);
     $t->ok('stappen gereed zetten ok', ($r['json']['ok'] ?? null) === true);
 
-    // 2) PEP vastgesteld (standaard-profiel is legitiem): verplichte Art. 42-maatregel
-    //    activeren en open laten staan.
+    // 2) Bevestigde PEP-screening activeert de server-afgeleide Art. 42-maatregel.
+    $pepFinding = [
+        'findingId' => 'PEP_TEST_' . $stamp,
+        'type' => 'PEP_MATCH',
+        'status' => 'CONFIRMED_MATCH',
+        'details' => 'Integratietest: bevestigde PEP-match',
+        'screenedAt' => date('Y-m-d H:i:s'),
+        'screenedBy' => 1,
+        'source' => 'INTEGRATION_TEST',
+    ];
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'screening_findings',
+        'dossier_id' => $wwftId,
+        'findings' => [$pepFinding],
+    ]);
+    $t->status($r, 'bevestigde PEP-screening opslaan', 200);
+    $t->ok('PEP-screening activeert servermaatregel', ($r['json']['ok'] ?? null) === true);
+
+    // Test daarnaast dat lijstvervanging de server-afgeleide maatregel niet kan verwijderen.
     $pepMeasure = [
         'measureId' => 'PEP_ENHANCED_CDD',
         'type' => 'PEP_MEASURES',
@@ -1090,6 +1243,33 @@ function runTests(string $baseUrl): int {
         $t->ok('PEP-maatregel foutmelding', false, substr($r['raw'], 0, 300));
     }
     $t->ok('PEP-maatregel opslaan ok', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'mandatory_measures',
+        'dossier_id' => $wwftId,
+        'measures' => [],
+    ]);
+    $t->status($r, 'lijstvervanging kan PEP-maatregel niet verwijderen', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=mandatory_measures&dossier_id=' . $wwftId);
+    $t->ok('PEP-maatregel blijft bestaan na lege vervanging', count($r['json']['data'] ?? []) === 1);
+    $t->eq('senior-goedkeuring blijft serververplicht', $r['json']['data'][0]['requiresSeniorApproval'] ?? null, true);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $pendingMeasureAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_mandatory_measures') continue;
+        $newMeasures = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (is_array($newMeasures) && ($newMeasures[0]['status'] ?? '') === 'PENDING') {
+            $pendingMeasureAudit = [
+                'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+                'new' => $newMeasures,
+            ];
+            break;
+        }
+    }
+    $t->ok('audit-snapshot van verplichte maatregel bestaat', is_array($pendingMeasureAudit));
+    $t->ok('oude servermaatregel blijft in audit-snapshot', is_array($pendingMeasureAudit['old'])
+        && count($pendingMeasureAudit['old']) === 1
+        && ($pendingMeasureAudit['old'][0]['measure_id'] ?? '') === 'PEP_ENHANCED_CDD');
+    $t->eq('nieuwe maatregelstatus volledig vastgelegd', $pendingMeasureAudit['new'][0]['status'] ?? null, 'PENDING');
 
     // 3) Zolang de blokkerende PEP-maatregel openstaat: goedkeuring geweigerd
     //    én de status blijft ongewijzigd (transactie wordt teruggedraaid).
@@ -1115,8 +1295,78 @@ function runTests(string $baseUrl): int {
     ]);
     $t->status($r, 'PEP-maatregel afronden', 200);
     $t->ok('PEP-maatregel afronden ok', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $completedMeasureAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_mandatory_measures') continue;
+        $newMeasures = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (is_array($newMeasures) && ($newMeasures[0]['status'] ?? '') === 'COMPLETED') {
+            $completedMeasureAudit = [
+                'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+                'new' => $newMeasures,
+            ];
+            break;
+        }
+    }
+    $t->ok('audit-snapshot maatregelafronding bestaat', is_array($completedMeasureAudit));
+    $t->eq('oude maatregelstatus vastgelegd', $completedMeasureAudit['old'][0]['status'] ?? null, 'PENDING');
+    $t->eq('nieuwe maatregelstatus vastgelegd', $completedMeasureAudit['new'][0]['status'] ?? null, 'COMPLETED');
 
-    // 5) Na voltooiing van de blokkerende maatregel kan het dossier wél worden goedgekeurd.
+    // 5) Afronding van de maatregel vervangt de afzonderlijke senior-goedkeuring niet.
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, ['dossier_status' => 'goedgekeurd']);
+    $t->ok('goedkeuring zonder seniorbesluit geweigerd', ($r['json']['ok'] ?? null) === false);
+    $t->matches('senior-goedkeuring als blokkadereden', (string)($r['json']['error'] ?? ''), '/Senior-goedkeuring ontbreekt/');
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'senior_approval',
+        'dossier_id' => $wwftId,
+        'measure_id' => 'PEP_ENHANCED_CDD',
+        'approval_note' => 'Niet-senior kan dit besluit niet nemen.',
+    ]);
+    $t->status($r, 'beheerder kan geen senior-goedkeuring afgeven', 403);
+
+    $r = $senior->request('POST', '/api/wwft.php', [
+        'action' => 'senior_approval',
+        'dossier_id' => $wwftId,
+        'measure_id' => 'PEP_ENHANCED_CDD',
+        'approval_note' => 'Herkomst middelen en verscherpte monitoring beoordeeld.',
+    ]);
+    $t->status($r, 'senior-goedkeuring vastleggen', 200);
+    $t->ok('senior-goedkeuring actie ok', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=mandatory_measures&dossier_id=' . $wwftId);
+    $approval = $r['json']['data'][0]['seniorApproval'] ?? null;
+    $t->ok('senior-goedkeuring wordt teruggeleverd', is_array($approval));
+    $t->eq('senior-goedkeuring herleidbaar tot gebruiker', (int)($approval['approvedBy'] ?? 0), $seniorUserId);
+    $t->eq('senior-goedkeuringstoelichting opgeslagen', $approval['note'] ?? null, 'Herkomst middelen en verscherpte monitoring beoordeeld.');
+
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $t->ok('senior-goedkeuring in WWFT-audittrail', count(array_filter(
+        $r['json']['data'] ?? [],
+        static fn($row) => ($row['entity'] ?? '') === 'wwft_senior_approvals'
+            && ($row['action'] ?? '') === 'approve'
+    )) === 1);
+
+    // Clientwijzigingen mogen de server-afgeleide PEP-verplichtingen niet afzwakken.
+    $pepMeasure['requiresSeniorApproval'] = false;
+    $pepMeasure['blocksCompletion'] = false;
+    $pepMeasure['requiredActions'] = [];
+    $pepMeasure['legalBasis'] = 'Client supplied';
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'mandatory_measures',
+        'dossier_id' => $wwftId,
+        'measures' => [$pepMeasure],
+    ]);
+    $t->status($r, 'clientwijziging maatregel weigert geen serverbeleid', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=mandatory_measures&dossier_id=' . $wwftId);
+    $savedPepMeasure = $r['json']['data'][0] ?? [];
+    $t->eq('senior-goedkeuring blijft verplicht na clientwijziging', $savedPepMeasure['requiresSeniorApproval'] ?? null, true);
+    $t->eq('PEP-maatregel blijft blokkerend na clientwijziging', $savedPepMeasure['blocksCompletion'] ?? null, true);
+    $t->ok('vereiste acties blijven server-canoniek', in_array('SENIOR_APPROVAL', $savedPepMeasure['requiredActions'] ?? [], true));
+    $t->eq('juridische basis blijft server-canoniek', $savedPepMeasure['legalBasis'] ?? null, 'AMLR Art. 42');
+    $t->ok('bestaande goedkeuring hoort bij ongewijzigd serverbeleid', is_array($savedPepMeasure['seniorApproval'] ?? null));
+
+    // Na een aparte, herleidbare senior-goedkeuring kan het dossier worden goedgekeurd.
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, ['dossier_status' => 'goedgekeurd']);
     $t->status($r, 'goedgekeurd na voltooiing maatregel', 200);
     $t->ok('goedgekeurd na voltooiing maatregel ok', ($r['json']['ok'] ?? null) === true);
@@ -1171,6 +1421,20 @@ function runTests(string $baseUrl): int {
     $t->status($r, 'CDD-failures ophalen', 200);
     $t->ok('CDD-failure UBO_CANNOT_BE_ESTABLISHED aanwezig', count($r['json']['data'] ?? []) === 1);
     $t->eq('onderzoeksstappen bewaard', count($r['json']['data'][0]['investigationSteps'] ?? []), 2);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $cddAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_cdd_failures') continue;
+        $cddAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => json_decode((string)($auditRow['new_value_json'] ?? ''), true),
+        ];
+        break;
+    }
+    $t->ok('CDD-audit-snapshot bestaat', is_array($cddAudit));
+    $t->eq('oude CDD-foutenlijst is leeg', $cddAudit['old'] ?? null, []);
+    $auditedInvestigationSteps = json_decode((string)($cddAudit['new'][0]['investigation_steps'] ?? ''), true);
+    $t->eq('CDD-audit bewaart onderzoeksstappen', count($auditedInvestigationSteps ?? []), 2);
 
     // 8) Screening findings: PEP-match activeert automatisch PEP_ENHANCED_CDD.
     $pepFinding = [
@@ -1195,10 +1459,58 @@ function runTests(string $baseUrl): int {
         $t->ok('PEP finding foutmelding', false, substr($r['raw'], 0, 300));
     }
     $t->ok('PEP finding opslaan ok', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $screeningAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_screening_findings') continue;
+        $newValues = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (!is_array($newValues) || !isset($newValues['findings'])) continue;
+        $screeningAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => $newValues,
+        ];
+        break;
+    }
+    $t->ok('screening-audit-snapshot bestaat', is_array($screeningAudit));
+    $t->ok('oude screeninglijst bevat eerdere bevestigde PEP', is_array($screeningAudit['old']['findings'] ?? null)
+        && count($screeningAudit['old']['findings']) === 1
+        && ($screeningAudit['old']['findings'][0]['type'] ?? '') === 'PEP_MATCH');
+    $t->eq('screening-audit bewaart PEP-finding', $screeningAudit['new']['findings'][0]['type'] ?? null, 'PEP_MATCH');
+    $t->eq('screening-audit behoudt afgeronde afgeleide maatregel', $screeningAudit['new']['mandatory_measures'][0]['status'] ?? null, 'COMPLETED');
 
     $r = $admin->request('GET', '/api/wwft.php?action=mandatory_measures&dossier_id=' . $wwftId);
     $t->status($r, 'maatregelen na PEP finding', 200);
     $t->ok('PEP_ENHANCED_CDD automatisch geactiveerd', count(array_filter($r['json']['data'] ?? [], fn($m) => $m['measureId'] === 'PEP_ENHANCED_CDD')) === 1);
+
+    $syntheticSuspicion = [
+        'suspicionId' => 'STR_TEST_METADATA_ONLY',
+        'type' => 'ML_SUSPICION',
+        'description' => '',
+        'detectedAt' => date('Y-m-d H:i:s'),
+        'detectedBy' => 1,
+        'status' => 'REPORTED',
+        'strReportedAt' => date('Y-m-d H:i:s'),
+        'strReference' => 'TEST-ONLY-REF',
+        'legalBasis' => 'AMLR Art. 69',
+    ];
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'suspicions',
+        'dossier_id' => $wwftId,
+        'suspicions' => [$syntheticSuspicion],
+    ]);
+    $t->status($r, 'synthetische meldmetadata opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $suspicionAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_suspicions') continue;
+        $newValues = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (!is_array($newValues) || !isset($newValues[0]['suspicion_id'])) continue;
+        $suspicionAudit = $newValues[0];
+        break;
+    }
+    $t->ok('verdenkingsaudit-snapshot bestaat', is_array($suspicionAudit));
+    $t->eq('verdenkingsaudit bewaart meldreferentie', $suspicionAudit['str_reference'] ?? null, 'TEST-ONLY-REF');
+    $t->ok('verdenkingsaudit slaat geen beschrijving op', !array_key_exists('description', $suspicionAudit ?? []));
 
     // 9) UBO-structuur: opslaan en ophalen.
     $uboStructure = [
@@ -1233,6 +1545,156 @@ function runTests(string $baseUrl): int {
     $t->status($r, 'UBO-structuur ophalen', 200);
     $t->ok('UBO-structuur bevat 2 nodes', count($r['json']['data']['nodes_json'] ?? []) === 2);
     $t->ok('UBO Jan Jansen geïdentificeerd', in_array('Jan Jansen', array_column($r['json']['data']['nodes_json'] ?? [], 'name'), true));
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $initialUboAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_ubo_structure') continue;
+        $initialUboAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => json_decode((string)($auditRow['new_value_json'] ?? ''), true),
+        ];
+        break;
+    }
+    $t->ok('initieel UBO-audit-snapshot bestaat', is_array($initialUboAudit));
+    $t->ok('initiële UBO-audit heeft expliciet geen voorganger', is_array($initialUboAudit) && array_key_exists('old', $initialUboAudit) && $initialUboAudit['old'] === null);
+    $t->eq('initiële UBO-audit bevat volledige nodegraaf', count($initialUboAudit['new']['nodes'] ?? []), 2);
+
+    $uboStructure['nodes'][1]['nationality'] = 'BE';
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'ubo_structure',
+        'dossier_id' => $wwftId,
+        'client_id' => $wwftClientId,
+        'nodes' => $uboStructure['nodes'],
+        'edges' => $uboStructure['edges'],
+        'rootNodeId' => $uboStructure['rootNodeId'],
+        'assessment' => [
+            'uboIdentified' => true,
+            'gaps' => [],
+            'complexStructure' => false,
+            'determinationStatus' => 'SENIOR_OFFICIAL_DESIGNATED',
+            'legalBasis' => ['AMLR Art. 51-60', 'AMLR Art. 57'],
+        ],
+    ]);
+    $t->status($r, 'UBO-node wijzigen en nieuwe graaf opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $wwftId);
+    $uboUpdateAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_ubo_structure') continue;
+        $newValues = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (($newValues['nodes'][1]['nationality'] ?? '') !== 'BE') continue;
+        $uboUpdateAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => $newValues,
+        ];
+        break;
+    }
+    $t->ok('UBO-vervangingssnapshot bestaat', is_array($uboUpdateAudit));
+    $t->eq('oude UBO-nodewaarde vastgelegd', $uboUpdateAudit['old']['nodes'][1]['nationality'] ?? null, 'NL');
+    $t->eq('nieuwe UBO-nodewaarde vastgelegd', $uboUpdateAudit['new']['nodes'][1]['nationality'] ?? null, 'BE');
+
+    // Eenmanszaken hebben geen UBO-structuur: beide rechtsvormroutes moeten een
+    // bestaande graaf laten oplossen voordat de rechtsvorm kan wijzigen.
+    $soleClientName = "WWFT Eenmanszaak $stamp";
+    $soleClientNumber = 'EZ-' . substr($stamp, -12);
+    $r = $admin->request('POST', '/api/clients.php', [
+        'name' => $soleClientName,
+        'client_number' => $soleClientNumber,
+        'birthdate' => '1985-03-14',
+        'legal_form' => 'bv',
+        'force' => true,
+    ]);
+    $t->ok('UBO-policy testclient aanmaken', ($r['json']['ok'] ?? null) === true);
+    $soleClientId = (int)($r['json']['data']['id'] ?? 0);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'create',
+        'client_id' => $soleClientId,
+        'legal_form' => 'bv',
+    ]);
+    $t->status($r, 'UBO-policy testdossier aanmaken', 200);
+    $soleDossierId = (int)($r['json']['data']['id'] ?? 0);
+    $legacyUbo = [
+        'nodes' => [
+            ['id' => 'E2E BV', 'type' => 'ENTITY', 'name' => 'E2E BV', 'isUbo' => false],
+            ['id' => 'E2E eigenaar', 'type' => 'PERSON', 'name' => 'E2E eigenaar', 'isUbo' => true],
+        ],
+        'edges' => [
+            ['from' => 'E2E BV', 'to' => 'E2E eigenaar', 'ownershipPct' => 100, 'controlPct' => 0, 'controlType' => 'SHARES'],
+        ],
+        'rootNodeId' => 'E2E BV',
+        'assessment' => [
+            'uboIdentified' => true,
+            'gaps' => [],
+            'complexStructure' => false,
+            'determinationStatus' => 'SENIOR_OFFICIAL_DESIGNATED',
+            'legalBasis' => ['AMLR Art. 51-60'],
+        ],
+    ];
+    $r = $admin->request('POST', '/api/wwft.php', array_merge($legacyUbo, [
+        'action' => 'ubo_structure',
+        'dossier_id' => $soleDossierId,
+        'client_id' => $soleClientId,
+    ]));
+    $t->status($r, 'UBO-structuur opslaan voor rechtspersoon', 200);
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $soleDossierId, ['legal_form' => 'eenmanszaak']);
+    $t->status($r, 'dossierrechtsvorm naar eenmanszaak met UBO-graaf blokkeren', 409);
+    $r = $admin->request('PUT', '/api/clients.php?id=' . $soleClientId, [
+        'name' => $soleClientName,
+        'client_number' => $soleClientNumber,
+        'birthdate' => '1985-03-14',
+        'legal_form' => 'eenmanszaak',
+    ]);
+    $t->status($r, 'klantrechtsvorm naar eenmanszaak met UBO-graaf blokkeren', 409);
+
+    $emptyUbo = [
+        'nodes' => [],
+        'edges' => [],
+        'rootNodeId' => '',
+        'assessment' => [
+            'uboIdentified' => false,
+            'gaps' => [],
+            'complexStructure' => false,
+            'determinationStatus' => 'NOT_INVESTIGATED',
+            'legalBasis' => [],
+        ],
+    ];
+    $r = $admin->request('POST', '/api/wwft.php', array_merge($emptyUbo, [
+        'action' => 'ubo_structure',
+        'dossier_id' => $soleDossierId,
+        'client_id' => $soleClientId,
+    ]));
+    $t->status($r, 'bestaande UBO-graaf expliciet en auditbaar leegmaken', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $soleDossierId);
+    $clearedUboAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_ubo_structure') continue;
+        $newValue = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (($newValue['nodes'] ?? null) !== []) continue;
+        $clearedUboAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => $newValue,
+        ];
+        break;
+    }
+    $t->ok('lege UBO-graaf bewaart oude gegevens in audit-snapshot', is_array($clearedUboAudit)
+        && count($clearedUboAudit['old']['nodes'] ?? []) === 2
+        && ($clearedUboAudit['new']['nodes'] ?? null) === []);
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $soleDossierId, ['legal_form' => 'eenmanszaak']);
+    $t->status($r, 'dossierrechtsvorm na leegmaken wijzigen', 200);
+    $r = $admin->request('PUT', '/api/clients.php?id=' . $soleClientId, [
+        'name' => $soleClientName,
+        'client_number' => $soleClientNumber,
+        'birthdate' => '1985-03-14',
+        'legal_form' => 'eenmanszaak',
+    ]);
+    $t->status($r, 'klantrechtsvorm na leegmaken wijzigen', 200);
+    $r = $admin->request('POST', '/api/wwft.php', array_merge($legacyUbo, [
+        'action' => 'ubo_structure',
+        'dossier_id' => $soleDossierId,
+        'client_id' => $soleClientId,
+    ]));
+    $t->status($r, 'nieuwe UBO-structuur voor eenmanszaak blokkeren', 409);
 
     // 10) RegulatoryContext wordt bij opslaan geregistreerd (wordt getriggerd door detail-save in UI,
     //     hier testen we de GET/POST direct).
@@ -1558,6 +2020,21 @@ function runTests(string $baseUrl): int {
     $r = $admin->request('GET', '/api/wwft.php?action=regulatory_context&dossier_id=' . $d7);
     $t->eq('framework AMLR vanaf 2027-07-10', $r['json']['data']['framework'] ?? null, 'AMLR');
     $t->eq('regime-kolom volgt afgeleid framework', $r['json']['data']['regime'] ?? null, 'AMLR');
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $d7);
+    $regulatoryAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_dossiers') continue;
+        $newValues = json_decode((string)($auditRow['new_value_json'] ?? ''), true);
+        if (($newValues['regime'] ?? '') !== 'AMLR') continue;
+        $regulatoryAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => $newValues,
+        ];
+        break;
+    }
+    $t->ok('regimewissel audit-snapshot bestaat', is_array($regulatoryAudit));
+    $t->eq('oude regime in audit-snapshot', $regulatoryAudit['old']['regime'] ?? null, 'WWFT');
+    $t->eq('server-afgeleid nieuwe regime in audit-snapshot', $regulatoryAudit['new']['regime'] ?? null, 'AMLR');
 
     // 14. Detail + workflow-snapshot laden voor een vers dossier zonder Fase-4-data
     $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $d7);
@@ -1726,6 +2203,19 @@ function runTests(string $baseUrl): int {
     $t->eq('risk factor camelCase legalBasis', $rows[0]['legalBasis'] ?? null, 'AMLR Art. 42');
     $t->ok('risk factor heeft geen snake_case leakage', !array_key_exists('factor_id', $rows[0] ?? []));
     $t->eq('assessedBy valt terug op de ingelogde gebruiker', $rows[0]['assessedBy'] ?? null, 1);
+    $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $ri);
+    $factorAudit = null;
+    foreach (($r['json']['data'] ?? []) as $auditRow) {
+        if (($auditRow['entity'] ?? '') !== 'wwft_risk_factors') continue;
+        $factorAudit = [
+            'old' => json_decode((string)($auditRow['old_value_json'] ?? ''), true),
+            'new' => json_decode((string)($auditRow['new_value_json'] ?? ''), true),
+        ];
+        break;
+    }
+    $t->ok('riskfactor-audit-snapshot bestaat', is_array($factorAudit));
+    $t->eq('oude risicofactorlijst vastgelegd', $factorAudit['old'] ?? null, []);
+    $t->eq('nieuwe risicofactorlijst volledig vastgelegd', count($factorAudit['new'] ?? []), 1);
 
     // Het endpoint is een volledige vervanger: leegmaken mag geen rest laten.
     $r = $admin->request('POST', '/api/wwft.php', [

@@ -63,6 +63,30 @@ describe('KcWwftOverview klantfilter', () => {
     expect(clientOptions(el)).toEqual(['Bouwbedrijf VOF', 'Jan Jansen', 'Bakkerij B.V.']);
   });
 
+  it('houdt de dossierlijst in een toegankelijke scrollcontainer zonder hard-deleteacties', async () => {
+    const el = await makeOverview();
+    el.dossiers = [{
+      id: 4,
+      client_id: 1,
+      client_name: 'Bouwbedrijf VOF',
+      dossier_status: 'nieuw',
+      risk_class: 'standaard',
+      steps_done: 0,
+      steps_total: 8,
+      updated_at: '2026-09-29 09:00:00',
+    } as WwftDossier];
+    await settle(el);
+    const tableWrap = el.querySelector('.wwft-table-wrap');
+
+    expect(tableWrap?.getAttribute('tabindex')).toBe('0');
+    expect(tableWrap?.querySelectorAll('thead th')).toHaveLength(7);
+    expect(el.querySelector('.wwft-head-actions')).not.toBeNull();
+    expect(tableWrap?.querySelector('table.wwft-table')).not.toBeNull();
+    expect(el.querySelector('tbody input[type="checkbox"]')).toBeNull();
+    expect(el.querySelector('.w-btn-danger')).toBeNull();
+    expect(el.querySelector('tbody button')?.textContent).toContain('Bekijk');
+  });
+
   it('filtert op ondernemingen', async () => {
     const el = await makeOverview();
     const filter = el.querySelector('.wwft-filter-select')! as HTMLSelectElement;

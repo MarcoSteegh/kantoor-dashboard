@@ -1,7 +1,7 @@
 # Canonieke Architectuur - Wwft/AMLR-module
 
-**Versie:** 1.3  
-**Datum:** 2026-09-29  
+**Versie:** 1.4
+**Datum:** 2026-10-03
 **Fase:** 5B - Canonicalisatie afgerond, op één naamkeuze na
 
 Dit document beschrijft welke implementatie per domein leidend is, zodat er geen twee
@@ -23,12 +23,12 @@ genoteerd als *Open* en betreft een bewuste naamkeuze, geen achterstand.
 | **Risicofactoren** | `RiskFactorRegistry` (definities) + `wwft_risk_factors` tabel (records per dossier) | `wwft_risk_factors` (canoniek); `wwft_dossiers.risk_factors` (verouderd JSON-veld met alleen codes, voor achterwaartse compatibiliteit) | `POST risk_factors` is een volledige vervanger (DELETE + INSERT in één transactie) en schrijft de records; `GET risk_factors` levert camelCase volgens `WwftRiskFactorRecord`; `assessedBy` valt terug op de ingelogde gebruiker | De UI houdt een `string[]` van codes voor `suggestRiskClass()`; bij opslaan verrijkt `_factorRecords()` elke code met de registry-metadata (factorId/category/impact/legalBasis) en schrijft die naar de canonieke tabel, plus de codes in het verouderde JSON-veld |
 | **Risicobeoordeling** | `RiskAssessmentEngine.assess()` | Geen persistente staat (berekend op basis van de factoren) | Geen directe handhaving; het resultaat bepaalt `risk_class` en `mandatory_measures` | `_suggested()` roept `suggestRiskClass()` aan; de UI toont een voorstel; overschrijven is mogelijk |
 | **Herziening** | `ReviewEngine.calculateNextReviewDate()` | `wwft_dossiers.next_review_date` | `review_due` in de snapshot = `next_review_date <= today`; geen handhaving van het interval | `_calcNextReview()` roept `reviewEngine.calculateNextReviewDate()` aan; alleen-lezen in het dossier |
-| **Verplichte maatregelen** | `wwftDerivedMeasures()` (`api/wwft.php`) voor de server-afleiding; `MandatoryMeasureRegistry` voor de sjablonen | `wwft_mandatory_measures` | PUT `goedgekeurd` controleert `blocks_completion=1` AND `status NOT IN ('COMPLETED','WAIVED','NOT_APPLICABLE')`; de snapshot doet hetzelfde via `wwftApprovalBlockers()` | Toont de maatregelen; `_measureToggle()` wijzigt de status. De UI leidt zelf geen maatregelen meer af |
-| **Screening** | `wwftDerivedMeasures()` (`api/wwft.php`) | `wwft_screening_findings` | Bij opslaan leidt de server de verplichte maatregelen af uit de bevindingen. Alleen een **bevestigde** PEP-match levert `PEP_ENHANCED_CDD`; een potentiële sanctiematch of een adverse-media-melding levert niets op | Toont de bevindingen; geen tweede regelmotor in de UI |
+| **Verplichte maatregelen** | `wwftDerivedMeasures()` + `wwftRequiredSeniorMeasures()` (`api/wwft.php`) voor serverbeleid; `MandatoryMeasureRegistry` voor sjablonen | `wwft_mandatory_measures`; `wwft_senior_approvals` (migratie 049) | PUT `goedgekeurd` en workflow-snapshot delen `wwftApprovalBlockers()`. Blokkerende maatregelen moeten afgerond zijn; seniorbesluiten zijn gekoppeld aan een hash van de canonieke vereisten en worden alleen door de `senior_goedkeurder`-rol afgegeven. Lijstvervanging kan PEP-verplichtingen niet afzwakken | Seniorbesluit en toelichting zijn zichtbaar bij de maatregel; alleen de aparte rol ziet de goedkeuractie |
+| **Screening** | `wwftDerivedMeasures()` (`api/wwft.php`) | `wwft_screening_findings` | De server leidt maatregelen af uit bevindingen. Alleen een **bevestigde** PEP-match levert `PEP_ENHANCED_CDD`; clientvervanging kan die canonieke maatregel niet verwijderen of afzwakken. Een potentiële sanctiematch of adverse media levert geen maatregel op | Geen tweede regelmotor in de UI |
 | **CDD-fout** | `validateCddFailure()` (`api/wwft.php`) | `wwft_cdd_failures` | De server valideert dat `UBO_CANNOT_BE_ESTABLISHED` gedocumenteerde `investigationSteps` heeft **en** dat elke stap een `result` in `SUCCESS`/`FAILED`/`PARTIAL` draagt; `SENIOR_OFFICIAL_DESIGNATED` met `terminateRelation` is een tegenspraak (art. 57 is een uitweg, geen beëindiging). `detected_at`/`detected_by` vallen terug op het registratietijdstip en de ingelogde gebruiker | `_cddAddFailure()` / `_cddSave()`; GET levert camelCase met `investigationSteps` als array |
-| **UBO** | `UboGraphEngine` + `UboDeterminationStatus` (domein) | `wwft_ubo_structure`, `wwft_ubo_nodes`, `wwft_ubo_edges` | De snapshot controleert `open_cdd_failures` (UBO_CANNOT_BE_ESTABLISHED); geen directe handhaving van de determinatie | `_uboView()` gebruikt `UboGraphEngine.import().export()`; `_uboSave()` bewaart de assessment |
-| **Audit** | `wwftAudit()` (PHP) → `wwft_audit_trail` | `wwft_audit_trail` | Alle mutaties (create/update/delete + sub-entiteitsacties) roepen `wwftAudit()` aan | GET `audit_trail` toont het verschil; geen eigen auditservice in de UI |
-| **Export** | `assets/wwft-export.ts` (PDF via `pdf-lib`, DOCX via `docx`) | Geen (de browser rendert de opgeslagen dossierdata) | Geen: de server levert de dossierdata, de browser rendert het document | Detailpagina; datafetches per onderdeel, `_exportData()` bundelt ze, daarna download met de dossiernaam in de bestandsnaam |
+| **UBO** | `UboGraphEngine` + `UboDeterminationStatus` (domein) | `wwft_ubo_structure`, `wwft_ubo_nodes`, `wwft_ubo_edges` | Snapshot controleert open CDD-fouten; API blokkeert UBO-claims voor effectieve rechtsvorm `eenmanszaak` en blokkeert omzetting zolang claims bestaan | UBO-invoer verborgen voor eenmanszaak; een bestaande legacy-graaf kan via een expliciete, auditbare actie worden leeggemaakt |
+| **Audit** | `wwftAudit()` (PHP) → `wwft_audit_trail` | `wwft_audit_trail` | Dossier-, stap- en subentiteitsmutaties schrijven old/new-snapshots; migratie 050-triggers weigeren gewone `UPDATE`/`DELETE`; seniorbesluiten schrijven actor, tijd, reden en vereistenhash | Gepagineerde auditfeed in detail; export haalt alle pagina's op. DDL-/TRIGGER-bevoegde principals kunnen triggers verwijderen; subentiteitsbronrijen worden nog vervangen |
+| **Export** | `assets/wwft-export.ts` (PDF via `pdf-lib`, DOCX via `docx`) | Geen (client-side rendering van opgeslagen dossierdata) | Geen: de server levert dossierdata, de browser rendert het document | `_exportData()` bundelt team/regime, stap- en identiteitsgegevens, UBO-details, screening/CDD, maatregelen, veilige verdenkingsmetadata en volledige audittrail; stapbronnen zijn tekstuele verwijzingen, geen uploads; meldingsbeschrijving blijft uitgesloten |
 | **Herkomst en verificatie** | `SYNC ≠ VERIFIED`-model in `wwft-overview.ts` | `clients` tabel (Simplicate-data); `wwft_dossiers.kvk_number`, `legal_form` | `_create()` blokkeert tot `_simplicateVerified === true` | Verplichte checkbox "Ik verifieer..." om een dossier aan te maken |
 
 ---
@@ -103,7 +103,7 @@ assets/wwft-ruleset-engine.ts     → RulesetEngine (canonieke RegulatoryContext
 assets/wwft-domain.ts             → Canonieke TypeScript-types (interfaces, enums)
 assets/components/wwft-detail.ts  → UI detail (gebruikt engines, registries, wrappers)
 assets/components/wwft-overview.ts → UI overzicht (Simplicate SYNC/VERIFIED)
-scripts/api-integration.php       → HTTP-integratietests (375 checks, echte MySQL)
+scripts/api-integration.php       → HTTP-integratietests (466 checks, echte MySQL)
 scripts/validate_api_contract.py  → openapi.yaml ↔ PHP, per pad, methode en actie
 tests/wwft.test.ts                → API-wrapper- en canonicaliseringscontracten
 tests/wwft-detail.test.ts         → Detailcomponent, risicofactoropslag, dossierteam
@@ -113,7 +113,7 @@ tests/wwft-export.test.ts         → PDF/DOCX-export, ook verouderde dossiers
 tests/wwft-overview.test.ts       → Overzicht en dossiercreatie
 ```
 
-De suite telt 664 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat geen
+De suite telt 673 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat geen
 `MandatoryMeasureFactory` meer; de maatregelen komen uitsluitend uit
 `MandatoryMeasureRegistry`.
 
@@ -132,7 +132,11 @@ De suite telt 664 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat 
 | `044_wwft_audit_trail.sql` | `wwft_audit_trail` |
 | `045_wwft_regulatory_context.sql` | Regimekolommen op `wwft_dossiers` (geen eigen tabel) |
 | `046_wwft_dossier_team.sql` | `handler_id` / `reviewer_id` op het dossier |
+| `047_wwft_dossier_delete_restrict.sql` | Blokkeert cascadeverwijdering van WWFT-dossiers via klanten |
+| `048_wwft_retention_anchors.sql` | Relatie-einde en relatieweigering als retentieankers (geen automatische purge) |
+| `049_wwft_senior_approvals.sql` | Apart, versiegebonden seniorbesluit met actor, tijd en toelichting |
+| `050_wwft_audit_append_only.sql` | Triggers die directe `UPDATE`/`DELETE` van WWFT-auditregels weigeren |
 
-Er zijn 45 migratiebestanden (`001`–`046`; het gat bij `018` is vervallen: dat bestand maakte `task_comments` en is in 1.13.0 geschrapt, zie migratie `033`). Een verse
-installatie is `schema.sql` (zet `db_version = 1`) plus de resterende 44 migraties,
-en eindigt op `db_version = 46`.
+Er zijn 49 migratiebestanden (`001`–`050`; migratie `018` is in 1.13.0 verwijderd nadat
+de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie is `schema.sql`
+(zet `db_version = 1`) plus de resterende 48 migraties, en eindigt op `db_version = 50`.

@@ -2,18 +2,45 @@
 
 Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2026.
 
-## 📊 Huidige score: 8.5/10
+## 📊 Scorebeeld CTO-review Q3 2026: 8.5/10
+
+Deze score is de oorspronkelijke Q3-review en is niet opnieuw beoordeeld op basis
+van de onderstaande werkboomwijzigingen.
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 664 Vitest-unit-tests + 375 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 673 Vitest-unit-tests + 453 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python, method-scoped), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 664 Vitest + 63 Playwright E2E + 375 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** (84.1/71.4/86.5/85.8) geforceerd in CI |
+| Testdekking | 🟢 9/10 | 673 Vitest + 64 Playwright E2E + 453 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** (83.09/70.33/86.19/85.83) geforceerd in CI |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
+
+## Werkboomstatus 2026-10-02 (niet uitgebracht)
+
+De applicatieversie blijft `1.14.1` in `api/version.php`, `package.json` en de
+lockfile; de volgende wijzigingen zijn nog niet als release vastgesteld.
+
+- Migraties 047–050 blokkeren hard-delete via klant/dossier, slaan relatie-einde
+  en relatieweigering expliciet op, voegen versiegebonden seniorbesluiten toe en
+  blokkeren directe audittrail-UPDATE/DELETE met database-triggers.
+- Identiteitsverificatie, UBO-gegevens en relatie-evidence zijn in de detail-UI
+  vast te leggen. Old/new-audit-snapshots zijn aanwezig en de gepagineerde trail
+  is zichtbaar en wordt volledig in PDF/DOCX opgenomen.
+- Dossier plus acht stappen wordt atomair aangemaakt. Migratie 050 blokkeert
+  audittrail-`UPDATE`/`DELETE` zolang triggers actief zijn; DDL/`TRIGGER`-rechten
+  kunnen ze wijzigen, dus privilege-separatie blijft open.
+- API weigert UBO-claims bij eenmanszaak en rechtsvormconversies zolang er
+  UBO-claims bestaan; legacy-data wordt alleen expliciet, met audit-snapshot, geleegd.
+- `senior_goedkeurder` is een afzonderlijke MFA-rol; de server handhaaft de gate
+  en houdt bevestigde PEP-maatregelen canoniek bij vervanging.
+- Er is geen automatische vijfjaarstermijn/purge. Occasionele transacties en
+  transactieweigeringen blijven extern; overige open compliancepunten staan in
+  [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md).
+- Laatste volledige Playwright-run: 63 direct geslaagd en één flaky
+  `crud-tasks.spec.ts`-taakbewerk-test die na retry slaagde; totaal 64 tests.
 
 ## ✅ Gereed
 
@@ -140,28 +167,26 @@ Prioriteit: 🔴 hoog / 🟡 midden / 🟢 laag — op basis van CTO-review Q3 2
 
 ## 🟡 Toekomstige verbeteringen
 
-### Fase 5 — Integratie WWFT/AMLR met bestaande UI & functionaliteit
-- Scope: **integratie van de afgeronde engine-laag met de bestaande dossier-UI en bestaande WWFT-functionaliteit** — NIET een herontwerp van het juridische model (dat is juridisch gevrijwaard in Fase 4). Open punten:
-  - `wwft-detail.ts` koppelt de risicofactoren, verplichte maatregelen, screening-bevindingen, CDD-faalfouten, verdenkingen, UBO-structuur en regulatory context aan de nieuwe API-actions en wrappers (`assets/wwft.ts`); het UI-afrondingsscherm toont de blokkerende maatregelen met hun `requiredActions` (senior approval, herkomst/bestemmingswijze van middelen, monitoring) vóórdat "Goedkeuren" mogelijk is.
-  - Bestaande WWFT-tabellen/stappen koppelen aan de nieuwe engine-output (retrofit van bestaande dossierversies via `WorkflowVersion`/regulatory context per dossier).
-  - De automatische activering koppelen: bij een bevestigde PEP-/sanctiematch automatisch de bijbehorende `PEP_ENHANCED_CDD`/`SANCTIONS_COMPLIANCE`-maatregel aanmaken (nu handmatig via de API), met audittrail.
-  - E2E-dekking (Playwright) voor één volledige doorloop van aanmaken → risicobeoordeling → maatregelen → goedkeuren (wordt pas zinvol zodra de UI-integratie bestaat).
+### Open WWFT/AMLR-vervolg
+- De dossier-UI en API-actions zijn geïntegreerd; bevestigde PEP-bevindingen activeren nu server-side `PEP_ENHANCED_CDD`, en de aparte seniorbesluitactie is beschikbaar. De client kan deze serverregel niet verwijderen of afzwakken.
+- Nog te valideren in de browser: een volledige Playwright-doorloop van aanmaken → onderzoek → seniorbesluit → goedkeuren.
+- Open resterende compliancepunten, waaronder bewaartermijn/purge, externe transactiedatums, UBO-registerraadpleging/discrepantiemelding en cliëntinformatievastlegging, staan in de bijgewerkte compliance-gapnotitie hieronder.
 
 ### Restwerk WWFT-canonicalisatie
 Uitgevoerd in 1.14.1 en vastgelegd in `CANONIEKE_ARCHITECTUUR.md`. Wat overblijft is een keuze, geen achterstand:
 - De domeintypes in `assets/wwft-domain.ts` (`RiskProfileAssessment`, het dossier-snapshot, het assessment-record) noemen het resultaatveld nog `hardTriggers`, terwijl de engine-parameter al `mandatoryMeasureTriggers` heet. Bij een schema-wijziging mee migreren, of expliciet als domeinnaam accepteren en documenteren.
 - `SanctionsScreeningRegistry` en `WorkflowEngine` blijven bewust als domeinmodel staan; hun UI/API-integratie volgt in een latere fase.
 
-### Compliance WWFT-dossiervastlegging (gap-analyse 29-09-2026)
-Volledige analyse met bronnen en `file:line`-bewijs: [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md). Conclusie: de dossierstructuur en het goedkeuringsgate zijn inhoudelijk sterk, maar de vastlegging is nog niet toetsbaar. Nieuw werk in vier fasen:
-- **Fase 1 — bewaarplicht (blokkerend).** Er bestaat géén retentie- of bewaartermijnlogica voor een van de `wwft_*`-tabellen, terwijl `CLEANUP_RETENTION = 90` dagen wél `audit_log` opschoont en `wwft_audit_trail` juist nooit. Daarbovenop vernietigt `ON DELETE CASCADE` vanaf `wwft_dossiers.client_id` het hele dossier bij `DELETE /api/clients.php` — zonder auditregel en zonder `requireAdmin()`. Nodig: retentie-anker per dossier (einde relatie; vanaf 2027 de weigeringsdatum), blokkeren of archiveren i.p.v. vernielen bij klantverwijdering, `DELETE /api/audit.php` begrenzen, en `CLEANUP_RETENTION` scheiden van de Wwft-bewaarplicht.
-- **Fase 2 — reconstrueerbaarheid (blokkerend voor toezicht).** Alle vijf sub-entiteiten en de UBO-graaf worden bij elke save volledig verwijderd en opnieuw ingevoerd (`api/wwft.php:392, 430, 480, 572, 622, 681, 683`), waardoor de eerdere inhoud verdwijnt — dat botst ook direct met AMLR art. 77 ("records mogen niet worden bewerkt"). `old_value_json` wordt nergens gevuld behalve op het delete-pad, de vijf sub-entiteiten loggen alleen een `{count}`, en `risk_factors` logt helemaal niets in de WWFT-trail. Nodig: voor-waarden vastleggen, soft-delete/versiebeheer, volledige payloads i.p.v. tellingen, en stapnotities/`reference_detail`/`data`/`handler_id`/`reviewer_id` in de trail.
-- **Fase 3 — de wettelijke minimumnorm (Wwft art. 33 lid 2).** Ontbreekt: de *wijze van identiteitsverificatie* (aard, nummer, datum en plaats van uitgifte), de UBO-verificatiegegevens (de kolommen `address_json`/`nationality`/`fin`/`date_of_birth`/`data_quality`/`evidence_json` bestaan al maar hebben geen invulveld), de vastlegging van de UBO-registerraadpleging en de terugmeldplicht (art. 10a/10c), en de informatieplicht richting cliënt (art. 34a). Ook: `requires_senior_approval` wordt opgeslagen maar nergens afgedwongen, en `GET action=audit_trail` plus de verdenkingen ontbreken in de PDF/DOCX-export.
-- **Fase 4 — governance en 2027.** Kantoorrisicoanalyse, compliancefunctie, opleiding en klokkenluiders vastleggen; risicogebaseerde herzieningstermijn (1 jaar hoog risico / 5 jaar overig, AMLR art. 26 lid 2); `applicable_articles_json` server-side afleiden i.p.v. client-echo; dossieraanmaak transactioneel maken (`api/wwft.php:358-375`). Open interpretatiepunten (reikwijdte Wwft vs. zuiver juridisch werk, CRM als dossiermedium) staan in §8 van het compliance-document en horen bij de compliancefunctionaris.
+### Compliance WWFT-dossiervastlegging (herzien 2026-10-01)
+De bronanalyse en de actuele implementatiestatus staan in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md). Dit blijft een technische gap-analyse, geen juridisch advies of complianceverklaring.
+- **Bewaren/verwijderen:** relatie-einde en relatieweigering zijn expliciete ankers (migratie 048), en hard-delete via klant- of dossierroute wordt geblokkeerd (migratie 047/API-guards). Er is nog geen centrale vijfjaarspolicy, vervaldatum, purge of bron voor occasionele transacties; dit onderdeel blijft open.
+- **Reconstructie:** old/new-snapshots bestaan voor dossier/stappen en subentiteiten, en de audittrail is zichtbaar/exporteerbaar. Migratie 050-triggers blokkeren directe audittrail-UPDATE/DELETE. Subentiteitsvervanging blijft bestaan; accounts met DDL/TRIGGER-rechten kunnen de triggers verwijderen, dus volledige AMLR-onveranderlijkheid is niet aangetoond.
+- **Vastlegging:** stap 1 heeft identiteitsverificatievelden en UBO-nodes/relaties hebben aanvullende velden/evidence-notities. UBO-registerraadpleging, discrepantiemelding, cliëntinformatie en volledige juridische-entiteitsgegevens ontbreken nog.
+- **Governance/toegankelijkheid:** een aparte MFA-rol en server-side senior approval zijn toegevoegd voor maatregelen die dit vereisen; kantoorbeleid, opleiding, compliancefunctie, minimale stapvereisten en risicogebaseerde actualisatie blijven open. Export bevat audittrail en alleen veilige verdenkingsmetadata.
 
 ### Integriteit audit-trail op databaseniveau (WWFT)
-- Bewuste openstaande keuze: `wwft_audit_trail` is alleen **applicatie-level** onveranderlijk (de code doet uitsluitend INSERT's; er is geen UPDATE/DELETE-pad). De database zelf beschermt **niet** tegen `UPDATE`/`DELETE` van auditregels, wijziging van historische juridische beslissingen of `old_status`/`new_status`, noch tegen achteraf wijzigen van de actor — de app-db-user heeft `SELECT/INSERT/UPDATE/DELETE` op alle tabellen en migratie 044 definieert géén triggers of grants.
-- Dit is bewust niet in Fase 4 opgelost; aanbevolen vervolg (beheerder-niveau, eigen migratie): `BEFORE UPDATE`/`BEFORE DELETE`-triggers op `wwft_audit_trail` die met `SIGNAL SQLSTATE '45000'` weigeren, plus — indien gewenst — een strikter grant-model (app-user zonder UPDATE/DELETE op de audittabel) zodra het keuringsproces dat vereist.
+- Migratie 050 voegt `BEFORE UPDATE`- en `BEFORE DELETE`-triggers op `wwft_audit_trail` toe. De integratiesuite test beide directe DML-pogingen met dezelfde app-databaseverbinding; beide worden geweigerd zolang de triggers actief zijn.
+- Resterende grens: een principal met DDL/`TRIGGER`-rechten kan de triggers verwijderen of vervangen; er is geen gescheiden migratie-/runtime-account en de oorspronkelijke subentiteitsrijen worden nog vervangen. Beperk DDL/TRIGGER-toegang en behandel art. 77 als niet volledig aangetoond.
 
 ### Deploy & infrastructuur
 - ✅ **Automatisch deployen bij merges naar `main`** gerealiseerd via een self-hosted runner (zie Fase 9); SSH-route voor een publiek bereikbare server blijft als alternatief gedocumenteerd in README.

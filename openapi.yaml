@@ -529,13 +529,20 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [create, risk_factors, mandatory_measures, screening_findings, cdd_failures, suspicions, ubo_structure, regulatory_context, office_compliance]
+                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, regulatory_context, office_compliance]
                 client_id:
                   type: integer
                   description: Verplicht bij actie create
                 dossier_id:
                   type: integer
                   description: Verplicht bij acties risk_factors t/m regulatory_context
+                measure_id:
+                  type: string
+                  description: Verplicht bij actie senior_approval
+                approval_note:
+                  type: string
+                  maxLength: 2000
+                  description: Verplichte toelichting bij actie senior_approval
                 kvk_number:
                   type: string
                   nullable: true
@@ -637,6 +644,16 @@ paths:
                   type: string
                   format: date
                   nullable: true
+                relationship_ended_at:
+                  type: string
+                  format: date
+                  nullable: true
+                  description: Expliciete einddatum zakelijke relatie; niet afleiden uit dossierstatus
+                relationship_refused_at:
+                  type: string
+                  format: date
+                  nullable: true
+                  description: Expliciete datum waarop zakelijke relatie is geweigerd
                 handler_id:
                   type: integer
                   nullable: true
@@ -667,15 +684,19 @@ paths:
 
     delete:
       tags: [WWFT]
-      summary: WWFT/AMLR-dossier verwijderen (beheerder)
+      summary: WWFT/AMLR-dossier hard verwijderen (tijdelijk uitgeschakeld)
       parameters:
         - name: id
           in: query
           required: true
           schema: { type: integer }
       responses:
-        "200":
-          $ref: "#/components/responses/ApiOk"
+        "409":
+          description: Hard verwijderen is uitgeschakeld om dossiergegevens te beschermen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 
   # ─── Clients ───────────────────────────────────
   /api/clients.php:
@@ -773,7 +794,7 @@ paths:
 
     delete:
       tags: [Klanten]
-      summary: Klant verwijderen (contacts worden cascade verwijderd)
+      summary: Klant verwijderen (geblokkeerd zolang een WWFT/AMLR-dossier gekoppeld is)
       parameters:
         - name: id
           in: query
@@ -782,6 +803,12 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ApiOk"
+        "409":
+          description: De klant heeft een gekoppeld WWFT/AMLR-dossier en kan niet hard worden verwijderd
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 
   # ─── Users ─────────────────────────────────────
   /api/users.php:
@@ -822,7 +849,7 @@ paths:
                   minLength: 8
                 role:
                   type: string
-                  enum: [medewerker, beheerder]
+                  enum: [medewerker, beheerder, senior_goedkeurder]
                 extension:
                   type: string
                   maxLength: 20
@@ -859,7 +886,7 @@ paths:
                   maxLength: 100
                 role:
                   type: string
-                  enum: [medewerker, beheerder]
+                  enum: [medewerker, beheerder, senior_goedkeurder]
                 extension:
                   type: string
                   maxLength: 20
@@ -1800,6 +1827,8 @@ components:
         conclusion: { type: string, nullable: true }
         decision: { type: string, nullable: true }
         next_review_date: { type: string, format: date, nullable: true }
+        relationship_ended_at: { type: string, format: date, nullable: true }
+        relationship_refused_at: { type: string, format: date, nullable: true }
         created_at: { type: string }
         updated_at: { type: string }
         steps_total: { type: integer, example: 8 }
@@ -1827,6 +1856,8 @@ components:
         conclusion: { type: string, nullable: true }
         decision: { type: string, nullable: true }
         next_review_date: { type: string, format: date, nullable: true }
+        relationship_ended_at: { type: string, format: date, nullable: true }
+        relationship_refused_at: { type: string, format: date, nullable: true }
         created_at: { type: string }
         updated_at: { type: string }
         regime:
@@ -2032,7 +2063,7 @@ components:
           example: Marco
         role:
           type: string
-          enum: [medewerker, beheerder]
+          enum: [medewerker, beheerder, senior_goedkeurder]
         csrf_token:
           type: string
           example: "abc123def456"
@@ -2049,7 +2080,7 @@ components:
           example: Marco
         role:
           type: string
-          enum: [medewerker, beheerder]
+          enum: [medewerker, beheerder, senior_goedkeurder]
         extension:
           type: string
           nullable: true

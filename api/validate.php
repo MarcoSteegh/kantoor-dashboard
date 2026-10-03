@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 const VALID_STATUSES = ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'];
 const VALID_PRIORITIES = ['Hoog', 'Normaal', 'Laag'];
-const VALID_ROLES = ['medewerker', 'beheerder'];
+const VALID_ROLES = ['medewerker', 'beheerder', 'senior_goedkeurder'];
 const VALID_DOSSIER_TYPES = ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbelasting', 'Erfbelasting', 'Financiële planning', 'IB', 'Jaarrekening', 'Loonheffing', 'Overig', 'Schenkbelasting', 'VPB'];
 const VALID_PLANNING_TYPES = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
 const VALID_PLANNING_STATUSES = ['open','bezig','concept','wacht','gereed'];

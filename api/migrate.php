@@ -49,6 +49,7 @@ function isAlreadySatisfied(PDOException $e): bool {
         1061, // Duplicate key name
         1091, // Can't DROP; column/key does not exist
         1826, // Duplicate foreign key constraint name
+        1359, // Trigger already exists
     ], true)) {
         return true;
     }

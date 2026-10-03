@@ -7,7 +7,6 @@ import {
   fetchWwftClients,
   fetchWwftSimplicateInfo,
   createWwftDossier,
-  deleteWwftDossier,
   notifyWwftChanged,
   WWFT_STATUS_LABELS,
   WWFT_RISK_LABELS,
@@ -22,8 +21,6 @@ export class KcWwftOverview extends LitElement {
     openId: { type: Number },
     loading: { type: Boolean },
     clientFilter: { type: String },
-    selectedDossierIds: { state: true },
-    selectAll: { state: true },
   };
 
   declare dossiers: WwftDossier[];
@@ -32,8 +29,6 @@ export class KcWwftOverview extends LitElement {
   declare openId: number | null;
   declare loading: boolean;
   declare clientFilter: 'all' | 'organization' | 'person';
-  declare selectedDossierIds: number[];
-  declare selectAll: boolean;
 
   private _simplicatePromise: Promise<void> | null = null;
   private _simplicateKvk: string | null = null;
@@ -48,8 +43,6 @@ export class KcWwftOverview extends LitElement {
     this.openId = null;
     this.loading = false;
     this.clientFilter = (localStorage.getItem('wwft-client-filter') as 'all' | 'organization' | 'person') ?? 'all';
-    this.selectedDossierIds = [];
-    this.selectAll = false;
   }
 
   createRenderRoot() {
@@ -118,10 +111,7 @@ export class KcWwftOverview extends LitElement {
     return this.clients.filter((c) => (c.type ?? '') === this.clientFilter);
   }
 
-  /**
-   * Dossiers die daadwerkelijk in beeld zijn. Bulk-selectie werkt op dossiers,
-   * niet op klanten: het klanttype-filter bepaalt welke dossiers zichtbaar zijn.
-   */
+  /** Dossiers die binnen het gekozen klanttypefilter vallen. */
   private get _visibleDossiers(): WwftDossier[] {
     if (this.clientFilter === 'all') return this.dossiers;
     const allowed = new Set(this._filteredClients.map((c) => c.id));
@@ -178,54 +168,6 @@ export class KcWwftOverview extends LitElement {
     void this._load();
   }
 
-  private async _onDelete(dossier: WwftDossier): Promise<void> {
-    if (!window.confirm(`WWFT/AMLR-dossier van ${dossier.client_name} definitief verwijderen?`)) {
-      return;
-    }
-    try {
-      await deleteWwftDossier(dossier.id);
-      notifyWwftChanged();
-      showNotice('Dossier verwijderd.', 'success');
-    } catch (e) {
-      showNotice(e instanceof Error ? e.message : 'Verwijderen mislukt.', 'error');
-    }
-  }
-
-  private _toggleSelect(dossierId: number): void {
-    const ids = [...this.selectedDossierIds];
-    const idx = ids.indexOf(dossierId);
-    if (idx >= 0) ids.splice(idx, 1);
-    else ids.push(dossierId);
-    this.selectedDossierIds = ids;
-    this.selectAll =
-      this._visibleDossiers.length > 0 &&
-      this.selectedDossierIds.length === this._visibleDossiers.length;
-  }
-
-  private _toggleSelectAll(): void {
-    this.selectedDossierIds = this.selectAll
-      ? []
-      : this._visibleDossiers.map((d) => d.id);
-    this.selectAll = !this.selectAll;
-  }
-
-  private async _bulkDelete(): Promise<void> {
-    const ids = [...this.selectedDossierIds];
-    if (ids.length === 0) return;
-    if (!window.confirm(`${ids.length} dossiers definitief verwijderen?`)) return;
-    try {
-      for (const id of ids) {
-        await deleteWwftDossier(id);
-      }
-      this.selectedDossierIds = [];
-      this.selectAll = false;
-      notifyWwftChanged();
-      showNotice(`${ids.length} dossier(s) verwijderd.`, 'success');
-    } catch (e) {
-      showNotice(e instanceof Error ? e.message : 'Bulk verwijderen mislukt.', 'error');
-    }
-  }
-
   /**
    * Zet de cursor op de klantkeuze voor een nieuw dossier. Wordt aangeroepen
    * door de globale sneltoets Ctrl/Cmd+N.
@@ -249,7 +191,7 @@ export class KcWwftOverview extends LitElement {
         <div class="wwft-overview">
           <div class="wwft-head">
             <h3>Cliëntenonderzoeken</h3>
-            <div class="toolbar-actions">
+            <div class="wwft-head-actions">
               <select
                 class="wwft-filter-select"
                 aria-label="Filter klanttype"
@@ -261,18 +203,20 @@ export class KcWwftOverview extends LitElement {
                 <option value="organization">Ondernemingen</option>
                 <option value="person">Personen</option>
               </select>
-              <select
-                class="wwft-new-client"
-                aria-label="Kies klant voor nieuw dossier"
-                .value=${String(this.newClientId)}
-                @change=${this._onNewClientChange}
-              >
-                <option value="">Kies klant...</option>
-                ${this._filteredClients.map(
-                  (c) => html`<option value=${c.id}>${c.name}</option>`,
-                )}
-              </select>
-<button class="btn btn-primary" @click=${this._create}>+ Nieuw dossier</button>
+              <div class="wwft-new-dossier">
+                <select
+                  class="wwft-new-client"
+                  aria-label="Kies klant voor nieuw dossier"
+                  .value=${String(this.newClientId)}
+                  @change=${this._onNewClientChange}
+                >
+                  <option value="">Kies klant...</option>
+                  ${this._filteredClients.map(
+                    (c) => html`<option value=${c.id}>${c.name}</option>`,
+                  )}
+                </select>
+                <button class="btn btn-primary" @click=${this._create}>+ Nieuw dossier</button>
+              </div>
             </div>
           </div>
           ${
@@ -308,21 +252,17 @@ export class KcWwftOverview extends LitElement {
           <p class="field-hint wwft-intro">
             Wettelijke cliëntcontrole volgens de WWFT en, vanaf 10 juli 2027, de AMLR. Per bestaande klant één dossier met de 8 verplichte stappen. Start een dossier door een klant te kiezen.
           </p>
+          <p class="wwft-retention-note">
+            Hard verwijderen van WWFT/AMLR-dossiers is tijdelijk uitgeschakeld om gegevensverlies te voorkomen.
+          </p>
 
           ${this.loading
             ? html`<p class="empty-state">Bezig met laden...</p>`
             : html`
-<table class="audit-table">
+              <div class="wwft-table-wrap" tabindex="0" aria-label="Dossierlijst; horizontaal scrollbaar">
+                <table class="audit-table wwft-table">
                   <thead>
                     <tr>
-                      <th style="width:40px">
-                        <input
-                          type="checkbox"
-                          ?checked=${this.selectAll}
-                          @change=${this._toggleSelectAll}
-                          aria-label="Alles selecteren"
-                        />
-                      </th>
                       <th>Klant</th>
                       <th>KvK</th>
                       <th>Status</th>
@@ -339,16 +279,8 @@ export class KcWwftOverview extends LitElement {
                       const done = d.steps_done ?? 0;
                       const total = d.steps_total ?? 8;
                       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-                      const isSelected = this.selectedDossierIds.includes(d.id);
                       return html`
-                        <tr ?class=${isSelected ? 'selected' : ''}>
-                          <td>
-                            <input
-                              type="checkbox"
-                              ?checked=${isSelected}
-                              @change=${() => this._toggleSelect(d.id)}
-                            />
-                          </td>
+                        <tr>
                           <td>
                             <a
                               href="#"
@@ -383,11 +315,6 @@ export class KcWwftOverview extends LitElement {
                               @click=${() => this._onOpen(d.id)}
                               >Bekijk</button
                             >
-                            <button
-                              class="btn-sm w-btn-danger"
-                              @click=${() => this._onDelete(d)}
-                              >Verwijder</button
-                            >
                           </td>
                         </tr>
                       `;
@@ -406,19 +333,7 @@ export class KcWwftOverview extends LitElement {
                     }
                   </tbody>
                 </table>
-                ${this.selectedDossierIds.length > 0
-                  ? html`
-                      <div class="bulk-actions-bar">
-                        <span>${this.selectedDossierIds.length} dossiers geselecteerd</span>
-                        <button class="btn-sm w-btn-danger" @click=${this._bulkDelete}>
-                          Verwijderen
-                        </button>
-                        <button class="btn-sm" @click=${() => { this.selectedDossierIds = []; this.selectAll = false; }}>
-                          Deselecteren
-                        </button>
-                      </div>
-                    `
-                  : ''}
+              </div>
               `}
           <p class="field-hint" style="margin-top:12px">
             Laatst bijgewerkt:

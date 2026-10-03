@@ -2,19 +2,102 @@ import { PDFDocument, rgb, StandardFonts, PDFPage } from 'pdf-lib';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType, AlignmentType } from 'docx';
 import { formatDateNL, formatDateTimeNL } from './utils.js';
 import { WWFT_STATUS_LABELS, WWFT_RISK_LABELS, WWFT_UBO_STATUS_LABELS } from './wwft.js';
-import type { WwftDossierDetail, WwftStep } from './wwft.js';
+import type { WwftAuditTrailEntry, WwftDossierDetail, WwftStep } from './wwft.js';
 
 export interface WwftExportData {
   dossier: WwftDossierDetail;
   steps: WwftStep[];
+  team?: { handlerName?: string; reviewerName?: string };
   uboStructure?: {
-    nodes: Array<{ id: string; type: string; name: string; isUbo?: boolean; ownershipPct?: number; controlPct?: number; controlType?: string; nationality?: string | null }>;
-    edges: Array<{ from: string; to: string; ownershipPct: number; controlPct: number; controlType: string }>;
+    nodes: Array<{
+      id: string;
+      type: string;
+      name: string;
+      isUbo?: boolean;
+      ownershipPct?: number;
+      controlPct?: number;
+      controlType?: string;
+      nationality?: string | null;
+      fin?: string | null;
+      dateOfBirth?: string | null;
+      dataQuality?: string;
+      legalBasis?: string | null;
+      address?: object | null;
+      identifiers?: Array<{ type: string; value: string; issuingAuthority?: string }>;
+    }>;
+    edges: Array<{
+      from: string;
+      to: string;
+      ownershipPct: number;
+      controlPct: number;
+      controlType: string;
+      evidence?: { note?: string } | null;
+      legalBasis?: string | null;
+    }>;
     determinationStatus?: string;
   } | null;
-  screeningFindings?: Array<{ type: string; details: string; status?: string; regulatorySource?: string }> | null;
-  cddFailures?: Array<{ type: string; details?: string; status?: string; investigationSteps?: Array<{ description: string; performedAt?: string; performedBy?: number }> }> | null;
-  mandatoryMeasures?: Array<{ measureId: string; label: string; status: string; blocksCompletion: boolean }> | null;
+  screeningFindings?: Array<{
+    type: string;
+    details: string;
+    status?: string;
+    source?: string;
+    screenedAt?: string;
+    screenedBy?: number;
+    referenceId?: string | null;
+    reviewedAt?: string;
+    reviewedBy?: number;
+    resolution?: string;
+    regulatorySource?: string;
+    legalBasis?: string;
+  }> | null;
+  cddFailures?: Array<{
+    failureId?: string;
+    type: string;
+    details?: string;
+    detectedAt?: string;
+    detectedBy?: number;
+    status?: string;
+    investigationSteps?: Array<{ description: string; performedAt?: string; performedBy?: number; result?: string }>;
+    consequence?: string;
+    resolvedAt?: string;
+    resolvedBy?: number;
+    resolution?: string;
+  }> | null;
+  mandatoryMeasures?: Array<{
+    measureId: string;
+    label: string;
+    description?: string;
+    legalBasis?: string;
+    status: string;
+    blocksCompletion: boolean;
+    requiresSeniorApproval?: boolean;
+    requiredActions?: string[];
+    completedAt?: string | null;
+    completedBy?: number | null;
+    evidenceDocId?: number | null;
+    seniorApproval?: { approvedBy: number; approvedAt: string; note: string } | null;
+  }> | null;
+  suspicions?: Array<{
+    suspicionId?: string;
+    type: string;
+    status?: string;
+    strReportedAt?: string;
+    strReference?: string;
+    legalBasis?: string;
+  }> | null;
+  auditTrail?: WwftAuditTrailEntry[] | null;
+}
+
+function formatSnapshot(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'string') {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2) ?? value;
+    } catch {
+      return value;
+    }
+  }
+  return JSON.stringify(value, null, 2) ?? String(value);
 }
 
 /**
@@ -27,7 +110,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   const pageSize: [number, number] = [595.28, 841.89]; // A4
   const margin = 40;
 
-  const { dossier, steps, uboStructure, screeningFindings, cddFailures, mandatoryMeasures } = data;
+  const { dossier, steps, team, uboStructure, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
 
   let currentPage: PDFPage = pdfDoc.addPage(pageSize);
   let y = pageSize[1] - margin;
@@ -39,9 +122,24 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   };
 
   const writeText = (text: string, fontSize = 10, fontToUse = font, color = rgb(0, 0, 0), x = margin): void => {
-    if (y < margin + 20) addPage();
-    currentPage.drawText(text, { x, y, size: fontSize, font: fontToUse, color });
-    y -= fontSize + 4;
+    const maxCharacters = Math.max(24, Math.floor(980 / fontSize));
+    const lines = text.split(/\r?\n/).flatMap((sourceLine) => {
+      const wrapped: string[] = [];
+      let remaining = sourceLine;
+      while (remaining.length > maxCharacters) {
+        let breakAt = remaining.lastIndexOf(' ', maxCharacters);
+        if (breakAt < Math.floor(maxCharacters / 2)) breakAt = maxCharacters;
+        wrapped.push(remaining.slice(0, breakAt));
+        remaining = remaining.slice(breakAt).trimStart();
+      }
+      wrapped.push(remaining);
+      return wrapped;
+    });
+    for (const line of lines) {
+      if (y < margin + 20) addPage();
+      currentPage.drawText(line, { x, y, size: fontSize, font: fontToUse, color });
+      y -= fontSize + 4;
+    }
   };
 
   const writeHeading = (text: string, level = 1): void => {
@@ -59,6 +157,9 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   writeText(`Dossier: ${dossier.client_name} (${dossier.client_number ?? '-'})`, 12);
   writeText(`Status: ${WWFT_STATUS_LABELS[dossier.dossier_status]?.label ?? dossier.dossier_status}`, 10);
   writeText(`Risicoklasse: ${WWFT_RISK_LABELS[dossier.risk_class]?.label ?? dossier.risk_class}`, 10);
+  writeText(`Regime: ${dossier.regime ?? 'WWFT'} (${dossier.applicable_ruleset_version ?? 'regels versie niet vastgelegd'})`, 10);
+  if (team?.handlerName) writeText(`Behandelaar: ${team.handlerName} (#${dossier.handler_id ?? '-'})`, 10);
+  if (team?.reviewerName) writeText(`Reviewer: ${team.reviewerName} (#${dossier.reviewer_id ?? '-'})`, 10);
   writeText(`Aangemaakt: ${formatDateTimeNL(dossier.created_at)}`, 10);
   writeText(`Laatst bijgewerkt: ${formatDateTimeNL(dossier.updated_at)}`, 10);
   y -= 10;
@@ -68,6 +169,8 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   writeKeyValue('KvK-nummer', dossier.kvk_number ?? 'niet ingevuld');
   writeKeyValue('Rechtsvorm', dossier.legal_form ?? 'niet ingevuld');
   writeKeyValue('Doel en aard', dossier.purpose ?? 'niet ingevuld');
+  writeKeyValue('Einde zakelijke relatie', dossier.relationship_ended_at ?? 'niet vastgelegd');
+  writeKeyValue('Weigering zakelijke relatie', dossier.relationship_refused_at ?? 'niet vastgelegd');
   y -= 6;
 
   // --- Stappen ---
@@ -78,6 +181,20 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
     if (step.reference_folder) writeText(`  Map: ${step.reference_folder}`, 9);
     if (step.reference_detail) writeText(`  Bronverwijzing: ${step.reference_detail}`, 9);
     if (step.notes) writeText(`  Opmerkingen: ${step.notes}`, 9);
+    if (step.data?.extra) writeText(`  Extra gegevens: ${String(step.data.extra)}`, 9);
+    const verification = step.data?.identityVerification;
+    if (verification && typeof verification === 'object' && !Array.isArray(verification)) {
+      const identity = verification as Record<string, unknown>;
+      for (const [label, value] of [
+        ['Wijze verificatie', identity.method],
+        ['Aard document', identity.documentType],
+        ['Documentnummer', identity.documentNumber],
+        ['Datum uitgifte', identity.issueDate],
+        ['Plaats uitgifte', identity.issuePlace],
+      ] as const) {
+        if (value) writeText(`  ${label}: ${String(value)}`, 9);
+      }
+    }
   }
   y -= 6;
 
@@ -104,12 +221,23 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
       if (n.isUbo) parts.push('UBO');
       if (n.ownershipPct) parts.push(`Eigendom ${n.ownershipPct}%`);
       if (n.controlPct) parts.push(`Controle ${n.controlPct}%`);
+      if (n.dateOfBirth) parts.push(`Geboortedatum ${n.dateOfBirth}`);
+      if (n.nationality) parts.push(`Nationaliteit ${n.nationality}`);
+      if (n.fin) parts.push(`FIN ${n.fin}`);
+      if (n.dataQuality) parts.push(`Datakwaliteit ${n.dataQuality}`);
       writeText(`- ${parts.join(' - ')}`, 9);
+      if (n.legalBasis) writeText(`  Juridische basis: ${n.legalBasis}`, 8);
+      if (n.address) writeText(`  Adres: ${formatSnapshot(n.address)}`, 8);
+      for (const identifier of n.identifiers ?? []) {
+        writeText(`  Identificator: ${identifier.type} ${identifier.value}${identifier.issuingAuthority ? ` (${identifier.issuingAuthority})` : ''}`, 8);
+      }
     }
     for (const e of uboStructure.edges) {
       const from = uboStructure.nodes.find(n => n.id === e.from)?.name ?? e.from;
       const to = uboStructure.nodes.find(n => n.id === e.to)?.name ?? e.to;
       writeText(`  ${from} -> ${to} (Eigendom ${e.ownershipPct}%, Controle ${e.controlPct}%)`, 9);
+      if (e.evidence?.note) writeText(`    Bewijsnotitie: ${e.evidence.note}`, 8);
+      if (e.legalBasis) writeText(`    Juridische basis: ${e.legalBasis}`, 8);
     }
     y -= 6;
   }
@@ -119,6 +247,11 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
     writeHeading('Screening-bevindingen', 2);
     for (const f of screeningFindings) {
       writeText(`- ${f.type}: ${f.details} [${f.status ?? '-'}] (${f.regulatorySource ?? '-'})`, 9);
+      if (f.screenedAt) writeText(`  Gescreend: ${formatDateTimeNL(f.screenedAt)}${f.screenedBy ? ` door gebruiker #${f.screenedBy}` : ''}`, 8);
+      if (f.source) writeText(`  Bron: ${f.source}${f.referenceId ? ` · Referentie: ${f.referenceId}` : ''}`, 8);
+      if (f.reviewedAt) writeText(`  Beoordeeld: ${formatDateTimeNL(f.reviewedAt)}${f.reviewedBy ? ` door gebruiker #${f.reviewedBy}` : ''}`, 8);
+      if (f.resolution) writeText(`  Dispositie: ${f.resolution}`, 8);
+      if (f.legalBasis) writeText(`  Juridische basis: ${f.legalBasis}`, 8);
     }
     y -= 6;
   }
@@ -127,8 +260,11 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   if (cddFailures && cddFailures.length > 0) {
     writeHeading('CDD-failures', 2);
     for (const f of cddFailures) {
-      writeText(`- ${f.type}: ${f.details ?? ''} [${f.status ?? 'OPEN'}]`, 9);
-      for (const s of f.investigationSteps ?? []) writeText(`  - ${s.description} (${s.performedAt?.slice(0, 10) ?? '?'})`, 8);
+      writeText(`- ${f.type}: ${f.details ?? ''} [${f.status ?? 'OPEN'}]${f.failureId ? ` (${f.failureId})` : ''}`, 9);
+      if (f.detectedAt) writeText(`  Vastgesteld: ${formatDateTimeNL(f.detectedAt)}${f.detectedBy ? ` door gebruiker #${f.detectedBy}` : ''}`, 8);
+      for (const step of f.investigationSteps ?? []) writeText(`  - ${step.description} (${step.performedAt?.slice(0, 10) ?? '?'}; ${step.result ?? 'resultaat niet vastgelegd'})`, 8);
+      if (f.consequence) writeText(`  Gevolg: ${f.consequence}`, 8);
+      if (f.resolution) writeText(`  Oplossing: ${f.resolution}${f.resolvedAt ? ` (${formatDateTimeNL(f.resolvedAt)})` : ''}${f.resolvedBy ? ` door gebruiker #${f.resolvedBy}` : ''}`, 8);
     }
     y -= 6;
   }
@@ -139,7 +275,39 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
     for (const m of mandatoryMeasures) {
       const flags: string[] = [];
       if (m.blocksCompletion) flags.push('blokkeert goedkeuring');
+      if (m.requiresSeniorApproval) flags.push('senior-goedkeuring vereist');
       writeText(`- ${m.label} [${m.status}] ${flags.join(', ')}`, 9);
+      if (m.legalBasis) writeText(`  Juridische basis: ${m.legalBasis}`, 8);
+      if (m.description) writeText(`  Maatregel: ${m.description}`, 8);
+      if (m.requiredActions?.length) writeText(`  Vereiste acties: ${m.requiredActions.join(', ')}`, 8);
+      if (m.completedAt) writeText(`  Afgerond: ${formatDateTimeNL(m.completedAt)}${m.completedBy ? ` door gebruiker #${m.completedBy}` : ''}`, 8);
+      if (m.evidenceDocId) writeText(`  Bewijsdocument ID: ${m.evidenceDocId}`, 8);
+      if (m.seniorApproval) {
+        writeText(`  Seniorbesluit: goedgekeurd door gebruiker #${m.seniorApproval.approvedBy} op ${formatDateTimeNL(m.seniorApproval.approvedAt)}`, 8);
+        writeText(`  Toelichting: ${m.seniorApproval.note}`, 8);
+      }
+    }
+    y -= 6;
+  }
+
+  if (suspicions && suspicions.length > 0) {
+    writeHeading('Verdenkingsregistraties (metadata)', 2);
+    for (const suspicion of suspicions) {
+      writeText(`- ${suspicion.type} [${suspicion.status ?? 'niet vastgelegd'}]`, 9, boldFont);
+      if (suspicion.strReportedAt) writeText(`  Meldmoment: ${formatDateTimeNL(suspicion.strReportedAt)}`, 8);
+      if (suspicion.strReference) writeText(`  Referentie: ${suspicion.strReference}`, 8);
+      if (suspicion.legalBasis) writeText(`  Juridische basis: ${suspicion.legalBasis}`, 8);
+    }
+    y -= 6;
+  }
+
+  if (auditTrail && auditTrail.length > 0) {
+    writeHeading(`Audittrail (${auditTrail.length} gebeurtenissen)`, 2);
+    for (const entry of auditTrail) {
+      writeText(`${formatDateTimeNL(entry.timestamp)} · ${entry.action} · ${entry.entity} #${entry.entity_id} · gebruiker #${entry.user_id}`, 8, boldFont);
+      if (entry.field) writeText(`  Veld: ${entry.field}`, 8);
+      if (entry.old_value_json !== null) writeText(`  Oud: ${formatSnapshot(entry.old_value_json)}`, 7);
+      if (entry.new_value_json !== null) writeText(`  Nieuw: ${formatSnapshot(entry.new_value_json)}`, 7);
     }
     y -= 6;
   }
@@ -157,7 +325,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
  * Genereert een Word-document (.docx) van het WWFT/AMLR-dossier.
  */
 export async function generateDocx(data: WwftExportData): Promise<Blob> {
-  const { dossier, steps, uboStructure, screeningFindings, cddFailures, mandatoryMeasures } = data;
+  const { dossier, steps, team, uboStructure, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
   const rows: Array<Paragraph | Table> = [];
 
   const addHeading = (text: string, level: 1 | 2 | 3 = 2): void => {
@@ -191,6 +359,9 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
   }));
   addKeyValue('Status', WWFT_STATUS_LABELS[dossier.dossier_status]?.label ?? dossier.dossier_status);
   addKeyValue('Risicoklasse', WWFT_RISK_LABELS[dossier.risk_class]?.label ?? dossier.risk_class);
+  addKeyValue('Regime', `${dossier.regime ?? 'WWFT'} (${dossier.applicable_ruleset_version ?? 'regels versie niet vastgelegd'})`);
+  if (team?.handlerName) addKeyValue('Behandelaar', `${team.handlerName} (#${dossier.handler_id ?? '-'})`);
+  if (team?.reviewerName) addKeyValue('Reviewer', `${team.reviewerName} (#${dossier.reviewer_id ?? '-'})`);
   addKeyValue('Aangemaakt', formatDateTimeNL(dossier.created_at));
   addKeyValue('Laatst bijgewerkt', formatDateTimeNL(dossier.updated_at));
 
@@ -198,13 +369,15 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
   addKeyValue('KvK-nummer', dossier.kvk_number ?? 'niet ingevuld');
   addKeyValue('Rechtsvorm', dossier.legal_form ?? 'niet ingevuld');
   addKeyValue('Doel en aard', dossier.purpose ?? 'niet ingevuld');
+  addKeyValue('Einde zakelijke relatie', dossier.relationship_ended_at ?? 'niet vastgelegd');
+  addKeyValue('Weigering zakelijke relatie', dossier.relationship_refused_at ?? 'niet vastgelegd');
 
   addHeading('Stappen');
   rows.push(new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
       new TableRow({
-        children: ['Stap', 'Status', 'Map', 'Bronverwijzing', 'Opmerkingen'].map(
+  children: ['Stap', 'Status', 'Map', 'Bronverwijzing', 'Opmerkingen', 'Gegevens'].map(
           h => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 20 })] })] }),
         ),
       }),
@@ -215,6 +388,7 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
           new TableCell({ children: [new Paragraph(step.reference_folder ?? '')] }),
           new TableCell({ children: [new Paragraph(step.reference_detail ?? '')] }),
           new TableCell({ children: [new Paragraph(step.notes ?? '')] }),
+          new TableCell({ children: [new Paragraph(formatSnapshot(step.data))] }),
         ],
       })),
     ],
@@ -244,30 +418,91 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
       if (n.isUbo) parts.push('UBO');
       if (n.ownershipPct) parts.push(`Eigendom ${n.ownershipPct}%`);
       if (n.controlPct) parts.push(`Controle ${n.controlPct}%`);
+      if (n.dateOfBirth) parts.push(`Geboortedatum ${n.dateOfBirth}`);
+      if (n.nationality) parts.push(`Nationaliteit ${n.nationality}`);
+      if (n.fin) parts.push(`FIN ${n.fin}`);
+      if (n.dataQuality) parts.push(`Datakwaliteit ${n.dataQuality}`);
       rows.push(new Paragraph({ text: `- ${parts.join(' - ')}`, spacing: { after: 60 } }));
+      if (n.legalBasis) rows.push(new Paragraph({ text: `  Juridische basis: ${n.legalBasis}`, spacing: { after: 60 } }));
+      if (n.address) rows.push(new Paragraph({ text: `  Adres: ${formatSnapshot(n.address)}`, spacing: { after: 60 } }));
+      for (const identifier of n.identifiers ?? []) {
+        rows.push(new Paragraph({
+          text: `  Identificator: ${identifier.type} ${identifier.value}${identifier.issuingAuthority ? ` (${identifier.issuingAuthority})` : ''}`,
+          spacing: { after: 60 },
+        }));
+      }
     }
     for (const e of uboStructure.edges) {
       const from = uboStructure.nodes.find(n => n.id === e.from)?.name ?? e.from;
       const to = uboStructure.nodes.find(n => n.id === e.to)?.name ?? e.to;
       rows.push(new Paragraph({ text: `  ${from} -> ${to} (Eigendom ${e.ownershipPct}%, Controle ${e.controlPct}%)`, spacing: { after: 60 } }));
+      if (e.evidence?.note) rows.push(new Paragraph({ text: `    Bewijsnotitie: ${e.evidence.note}`, spacing: { after: 60 } }));
+      if (e.legalBasis) rows.push(new Paragraph({ text: `    Juridische basis: ${e.legalBasis}`, spacing: { after: 60 } }));
     }
   }
 
+  if (screeningFindings?.length) addHeading('Screening-bevindingen');
   for (const f of screeningFindings ?? []) {
     rows.push(new Paragraph({ text: `- ${f.type}: ${f.details} [${f.status ?? '-'}] (${f.regulatorySource ?? '-'})`, spacing: { after: 80 } }));
+    if (f.screenedAt) rows.push(new Paragraph({ text: `  Gescreend: ${formatDateTimeNL(f.screenedAt)}${f.screenedBy ? ` door gebruiker #${f.screenedBy}` : ''}`, spacing: { after: 60 } }));
+    if (f.source) rows.push(new Paragraph({ text: `  Bron: ${f.source}${f.referenceId ? ` · Referentie: ${f.referenceId}` : ''}`, spacing: { after: 60 } }));
+    if (f.reviewedAt) rows.push(new Paragraph({ text: `  Beoordeeld: ${formatDateTimeNL(f.reviewedAt)}${f.reviewedBy ? ` door gebruiker #${f.reviewedBy}` : ''}`, spacing: { after: 60 } }));
+    if (f.resolution) rows.push(new Paragraph({ text: `  Dispositie: ${f.resolution}`, spacing: { after: 60 } }));
+    if (f.legalBasis) rows.push(new Paragraph({ text: `  Juridische basis: ${f.legalBasis}`, spacing: { after: 60 } }));
   }
 
+  if (cddFailures?.length) addHeading('CDD-failures');
   for (const f of cddFailures ?? []) {
-    rows.push(new Paragraph({ text: `- ${f.type}: ${f.details ?? ''} [${f.status ?? 'OPEN'}]`, spacing: { after: 80 } }));
+    rows.push(new Paragraph({ text: `- ${f.type}: ${f.details ?? ''} [${f.status ?? 'OPEN'}]${f.failureId ? ` (${f.failureId})` : ''}`, spacing: { after: 80 } }));
+    if (f.detectedAt) rows.push(new Paragraph({ text: `  Vastgesteld: ${formatDateTimeNL(f.detectedAt)}${f.detectedBy ? ` door gebruiker #${f.detectedBy}` : ''}`, spacing: { after: 60 } }));
     for (const s of f.investigationSteps ?? []) {
-      rows.push(new Paragraph({ text: `  - ${s.description} (${s.performedAt?.slice(0, 10) ?? '?'})`, spacing: { after: 60 } }));
+      rows.push(new Paragraph({ text: `  - ${s.description} (${s.performedAt?.slice(0, 10) ?? '?'}; ${s.result ?? 'resultaat niet vastgelegd'})`, spacing: { after: 60 } }));
     }
+    if (f.consequence) rows.push(new Paragraph({ text: `  Gevolg: ${f.consequence}`, spacing: { after: 60 } }));
+    if (f.resolution) rows.push(new Paragraph({ text: `  Oplossing: ${f.resolution}${f.resolvedAt ? ` (${formatDateTimeNL(f.resolvedAt)})` : ''}${f.resolvedBy ? ` door gebruiker #${f.resolvedBy}` : ''}`, spacing: { after: 60 } }));
   }
 
   for (const m of mandatoryMeasures ?? []) {
     const flags: string[] = [];
     if (m.blocksCompletion) flags.push('blokkeert goedkeuring');
+    if (m.requiresSeniorApproval) flags.push('senior-goedkeuring vereist');
     rows.push(new Paragraph({ text: `- ${m.label} [${m.status}] ${flags.join(', ')}`, spacing: { after: 80 } }));
+    if (m.legalBasis) rows.push(new Paragraph({ text: `  Juridische basis: ${m.legalBasis}`, spacing: { after: 60 } }));
+    if (m.description) rows.push(new Paragraph({ text: `  Maatregel: ${m.description}`, spacing: { after: 60 } }));
+    if (m.requiredActions?.length) rows.push(new Paragraph({ text: `  Vereiste acties: ${m.requiredActions.join(', ')}`, spacing: { after: 60 } }));
+    if (m.completedAt) rows.push(new Paragraph({ text: `  Afgerond: ${formatDateTimeNL(m.completedAt)}${m.completedBy ? ` door gebruiker #${m.completedBy}` : ''}`, spacing: { after: 60 } }));
+    if (m.evidenceDocId) rows.push(new Paragraph({ text: `  Bewijsdocument ID: ${m.evidenceDocId}`, spacing: { after: 60 } }));
+    if (m.seniorApproval) {
+      rows.push(new Paragraph({ text: `  Seniorbesluit: goedgekeurd door gebruiker #${m.seniorApproval.approvedBy} op ${formatDateTimeNL(m.seniorApproval.approvedAt)}`, spacing: { after: 60 } }));
+      rows.push(new Paragraph({ text: `  Toelichting: ${m.seniorApproval.note}`, spacing: { after: 60 } }));
+    }
+  }
+
+  if (suspicions && suspicions.length > 0) {
+    addHeading('Verdenkingsregistraties (metadata)');
+    for (const suspicion of suspicions) {
+      rows.push(new Paragraph({ text: `- ${suspicion.type} [${suspicion.status ?? 'niet vastgelegd'}]`, spacing: { after: 80 } }));
+      if (suspicion.strReportedAt) rows.push(new Paragraph({ text: `  Meldmoment: ${formatDateTimeNL(suspicion.strReportedAt)}`, spacing: { after: 60 } }));
+      if (suspicion.strReference) rows.push(new Paragraph({ text: `  Referentie: ${suspicion.strReference}`, spacing: { after: 60 } }));
+      if (suspicion.legalBasis) rows.push(new Paragraph({ text: `  Juridische basis: ${suspicion.legalBasis}`, spacing: { after: 60 } }));
+    }
+  }
+
+  if (auditTrail && auditTrail.length > 0) {
+    addHeading(`Audittrail (${auditTrail.length} gebeurtenissen)`);
+    for (const entry of auditTrail) {
+      rows.push(new Paragraph({
+        children: [new TextRun({ text: `${formatDateTimeNL(entry.timestamp)} · ${entry.action} · ${entry.entity} #${entry.entity_id} · gebruiker #${entry.user_id}`, bold: true, size: 20 })],
+        spacing: { after: 60 },
+      }));
+      if (entry.field) rows.push(new Paragraph({ text: `Veld: ${entry.field}`, spacing: { after: 40 } }));
+      for (const [label, value] of [['Oud', entry.old_value_json], ['Nieuw', entry.new_value_json]] as const) {
+        if (value === null) continue;
+        for (const line of formatSnapshot(value).split('\n')) {
+          rows.push(new Paragraph({ text: `${label}: ${line}`, spacing: { after: 30 } }));
+        }
+      }
+    }
   }
 
   addHeading('Conclusie & Besluit');
