@@ -110,7 +110,6 @@ export interface MandatoryMeasure {
   completed: boolean;
   completedAt?: string;
   completedBy?: number;
-  evidence?: DocumentReference;
   status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'WAIVED' | 'NOT_APPLICABLE';
 }
 
@@ -182,7 +181,6 @@ export interface InvestigationStep {
   performedAt: string;
   performedBy: number;
   result: 'SUCCESS' | 'FAILED' | 'PARTIAL';
-  evidence?: DocumentReference;
 }
 
 // ============================================
@@ -340,7 +338,6 @@ export interface Representation {
   authority: 'FULL' | 'LIMITED' | 'SPECIFIC';
   onBehalfOf: 'CLIENT' | 'UBO' | 'OTHER';
   intermediaries: Representation[];
-  powerOfAttorney?: DocumentReference;
 }
 
 export interface PersonIdentity {
@@ -402,7 +399,7 @@ export interface UboEdge {
   ownershipPct: number;
   controlPct: number;
   controlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
-  evidence?: DocumentReference;
+  evidence?: { note?: string };
   legalBasis?: string;
 }
 
@@ -462,18 +459,7 @@ export interface CddMeasure {
   completed: boolean;
   completedAt?: string;
   completedBy?: number;
-  evidence?: DocumentReference;
   expiryDate?: string;
-}
-
-export interface DocumentReference {
-  documentId: string;
-  type: string;
-  title: string;
-  url?: string;
-  hash?: string;
-  uploadedAt: string;
-  uploadedBy: number;
 }
 
 // ============================================
@@ -498,7 +484,6 @@ interface Condition {
   deadline: string;
   responsible: number;
   status: 'OPEN' | 'MET' | 'EXPIRED';
-  evidence?: DocumentReference;
 }
 
 interface DecisionRecord {
@@ -548,7 +533,6 @@ export interface CddDossier {
     authority: 'FULL' | 'LIMITED' | 'SPECIFIC';
     onBehalfOf: 'CLIENT' | 'UBO' | 'OTHER';
     intermediaries: unknown[];
-    powerOfAttorney?: { documentId: string; type: string; title: string; url?: string; hash?: string; uploadedAt: string; uploadedBy: number };
   };
   uboStructure?: {
     clientId: number;

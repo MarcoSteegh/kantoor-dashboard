@@ -1039,6 +1039,49 @@ function runTests(string $baseUrl): int {
     }
     $admin->request('DELETE', '/api/clients.php?id=' . $atomicClientId);
 
+    // F3: faalt het schrijven van de WWFT-audittrail, dan moet de mutatie
+    // volledig terugdraaien in plaats van stil door te gaan zonder juridisch
+    // spoor. De dossieraanmaak gebeurt daarom vóór het installeren van de
+    // fouttrigger, zodat alleen de stapmutatie + auditinsert falen.
+    $r = $admin->request('POST', '/api/clients.php', [
+        'name' => "WWFT Audit Rollback $stamp",
+        'client_number' => 'WU-' . $stamp,
+        'birthdate' => '1985-03-14',
+    ]);
+    $auditClientId = (int)($r['json']['data']['id'] ?? 0);
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'create', 'client_id' => $auditClientId]);
+    $auditDossierId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('audit-rollback-dossier aangemaakt', $auditDossierId > 0);
+    $auditFailureTrigger = 'it_fail_wwft_audit_' . $stamp;
+    $auditTriggerInstalled = false;
+    try {
+        $integrationPdo->exec("CREATE TRIGGER `$auditFailureTrigger` BEFORE INSERT ON wwft_audit_trail FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'integration-forced-audit-failure'");
+        $auditTriggerInstalled = true;
+    } catch (PDOException) {
+        $auditTriggerInstalled = false;
+    }
+    $t->ok('tijdelijke audit-fouttrigger geïnstalleerd', $auditTriggerInstalled);
+    if ($auditTriggerInstalled) {
+        try {
+            $r = $admin->request('PUT', '/api/wwft.php?id=' . $auditDossierId, [
+                'steps' => [['step_number' => 1, 'status' => 'gereed', 'notes' => 'mag niet bewaard blijven']],
+            ]);
+            $t->ok('auditfout laat stapmutatie mislukken', ($r['json']['ok'] ?? true) === false);
+
+            $auditStepStmt = $integrationPdo->prepare('SELECT status, notes FROM wwft_steps WHERE dossier_id = ? AND step_number = 1');
+            $auditStepStmt->execute([$auditDossierId]);
+            $auditStepRow = $auditStepStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $t->eq('auditfout draait stapstatus terug', $auditStepRow['status'] ?? null, 'open');
+            $t->ok('auditfout laat geen stapnotitie achter', ($auditStepRow['notes'] ?? null) === null);
+
+            $auditCountStmt = $integrationPdo->prepare('SELECT COUNT(*) FROM wwft_audit_trail WHERE dossier_id = ?');
+            $auditCountStmt->execute([$auditDossierId]);
+            $t->eq('auditfout schrijft geen extra auditrij', (int)$auditCountStmt->fetchColumn(), 1);
+        } finally {
+            $integrationPdo->exec("DROP TRIGGER IF EXISTS `$auditFailureTrigger`");
+        }
+    }
+
     $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $wwftId);
     $t->eq('nieuw WWFT-dossier bevat direct alle stappen', count($r['json']['data']['steps'] ?? []), 8);
 
@@ -1188,8 +1231,13 @@ function runTests(string $baseUrl): int {
     $t->matches('blokkade melding stappen', (string)($r['json']['error'] ?? ''), '/stappen .*gereed/i');
 
     $doneSteps = [];
-    for ($n = 1; $n <= 8; $n++) $doneSteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'T' . $n];
-    $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, ['steps' => $doneSteps]);
+    for ($n = 1; $n <= 8; $n++) $doneSteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'T' . $n, 'notes' => "Stap $n afgerond (integratietest)."];
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, [
+        'steps' => $doneSteps,
+        'purpose' => 'Integratietest: doel en aard van de zakelijke relatie.',
+        'conclusion' => 'Integratietest: conclusie van het cliëntonderzoek.',
+        'decision' => 'Integratietest: besluit over het aangaan van de relatie.',
+    ]);
     $t->status($r, 'alle stappen gereed zetten', 200);
     $t->ok('stappen gereed zetten ok', ($r['json']['ok'] ?? null) === true);
 
@@ -1346,6 +1394,115 @@ function runTests(string $baseUrl): int {
         static fn($row) => ($row['entity'] ?? '') === 'wwft_senior_approvals'
             && ($row['action'] ?? '') === 'approve'
     )) === 1);
+
+    // 6) F6 — segregatie van taken: de behandelaar mag het seniorbesluit niet
+    // zelf nemen, en die scheiding mag niet via een teamwijziging omzeild worden.
+    $f6Client = $admin->request('POST', '/api/clients.php', [
+        'name' => "WWFT F6 Klant $stamp",
+        'client_number' => 'F6-' . substr($stamp, -10),
+        'birthdate' => '1988-01-01',
+        'force' => true,
+    ]);
+    $f6ClientId = (int)($f6Client['json']['data']['id'] ?? 0);
+    $t->ok('F6 klant aangemaakt', $f6ClientId > 0);
+    $f6Create = $admin->request('POST', '/api/wwft.php', ['action' => 'create', 'client_id' => $f6ClientId]);
+    $f6DossierId = (int)($f6Create['json']['data']['id'] ?? 0);
+    $t->ok('F6 dossier aangemaakt', $f6DossierId > 0);
+    $f6MeasureId = 'F6_PEP_' . $stamp;
+    $f6Measure = [
+        'measureId' => $f6MeasureId, 'type' => 'PEP_MEASURES', 'legalBasis' => 'AMLR Art. 42',
+        'label' => 'F6 PEP', 'description' => 'F6', 'blocksCompletion' => true,
+        'prohibitsRelationship' => false, 'requiresSeniorApproval' => true,
+        'appliesToProfiles' => ['STANDARD'], 'requiredActions' => ['SENIOR_APPROVAL'],
+        'completed' => false, 'status' => 'PENDING',
+    ];
+
+    // 6a) behandelaar == goedkeurder → 409
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $f6DossierId, ['handler_id' => $seniorUserId]);
+    $t->ok('F6 behandelaar ingesteld op senior-goedkeurder', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'mandatory_measures', 'dossier_id' => $f6DossierId, 'measures' => [$f6Measure],
+    ]);
+    $t->ok('F6 senior-maatregel opgeslagen', ($r['json']['ok'] ?? null) === true);
+    $r = $senior->request('POST', '/api/wwft.php', [
+        'action' => 'senior_approval', 'dossier_id' => $f6DossierId,
+        'measure_id' => $f6MeasureId, 'approval_note' => 'Poging tot zelf-goedkeuring.',
+    ]);
+    $t->status($r, 'F6 behandelaar kan eigen dossier niet senior-goedkeuren', 409);
+    $t->matches('F6 schending meldt segregatie', (string)($r['json']['error'] ?? ''), '/behandelaar/i');
+
+    // 6b) bypass via teamwijziging geblokkeerd: laat de senior eerst onafhankelijk
+    // goedkeuren en probeer daarna de senior als behandelaar in te stellen.
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $f6DossierId, ['handler_id' => $wwftWorkerId]);
+    $t->ok('F6 behandelaar op medewerker gezet', ($r['json']['ok'] ?? null) === true);
+    $r = $senior->request('POST', '/api/wwft.php', [
+        'action' => 'senior_approval', 'dossier_id' => $f6DossierId,
+        'measure_id' => $f6MeasureId, 'approval_note' => 'Onafhankelijke goedkeuring.',
+    ]);
+    $t->status($r, 'F6 onafhankelijke senior-goedkeuring', 200);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $f6DossierId, ['handler_id' => $seniorUserId]);
+    $t->eq('F6 goedkeurder kan geen behandelaar worden', $r['httpCode'], 400);
+    $t->matches('F6 bypass-melding segregatie', (string)($r['json']['error'] ?? ''), '/senior-goedkeurder/i');
+
+    // 7) F5 - autorisatiepoorten. Beleid (bewust, zie F5-besluit): elke ingelogde
+    // medewerker mag WWFT-dossiers lezen, wijzigen en aanmaken. Alleen de
+    // senior-goedkeurder beslist, alleen de beheerder beheert kantoorcompliance
+    // en mag (soft) verwijderen. Deze tests borgen dat die poorten niet stil
+    // verdwijnen bij toekomstige wijzigingen.
+    $t->section('Autorisatie WWFT (F5)');
+
+    // GET zonder sessie bereikt requireAuth() -> 401. Muterende requests zonder
+    // sessie worden door de CSRF-check vóór de auth-check afgewezen -> 403
+    // (bestaand patroon, zie de Alert-test/Usage/Fouten-secties).
+    $t->status($anon->request('GET', '/api/wwft.php'), 'F5 GET zonder sessie -> 401', 401);
+    $t->status($anon->request('POST', '/api/wwft.php', ['action' => 'create', 'client_id' => $f6ClientId], false), 'F5 POST zonder sessie -> 403 (CSRF eerst)', 403);
+    $t->status($anon->request('PUT', '/api/wwft.php?id=' . $wwftId, ['purpose' => 'F5'], false), 'F5 PUT zonder sessie -> 403 (CSRF eerst)', 403);
+    $t->status($anon->request('DELETE', '/api/wwft.php?id=' . $wwftId, null, false), 'F5 DELETE zonder sessie -> 403 (CSRF eerst)', 403);
+
+    // Aparte medewerker (rol 'medewerker') voor de rolgrenzen.
+    $f5WorkerName = 'F5medewerker' . $stamp;
+    $admin->request('POST', '/api/users.php', ['name' => $f5WorkerName, 'password' => 'Wachtwoord123!', 'role' => 'medewerker']);
+    $f5Worker = new ApiClient($baseUrl);
+    $f5Login = $f5Worker->login($f5WorkerName, 'Wachtwoord123!');
+    $t->ok('F5 medewerker kan inloggen', ($f5Login['json']['ok'] ?? null) === true);
+
+    // Medewerker mag WWFT lezen, aanmaken en wijzigen (geaccepteerd beleid).
+    $t->status($f5Worker->request('GET', '/api/wwft.php'), 'F5 medewerker mag dossiers lezen', 200);
+    $t->status($f5Worker->request('GET', '/api/wwft.php?action=detail&id=' . $wwftId), 'F5 medewerker mag dossierdetail lezen', 200);
+    $f5Client = $admin->request('POST', '/api/clients.php', [
+        'name' => "WWFT F5 Klant $stamp",
+        'client_number' => 'F5-' . substr($stamp, -10),
+    ]);
+    $f5ClientId = (int)($f5Client['json']['data']['id'] ?? 0);
+    $t->ok('F5 klant aangemaakt', $f5ClientId > 0);
+    $f5Create = $f5Worker->request('POST', '/api/wwft.php', ['action' => 'create', 'client_id' => $f5ClientId]);
+    $t->status($f5Create, 'F5 medewerker mag dossier aanmaken', 200);
+    $f5DossierId = (int)($f5Create['json']['data']['id'] ?? 0);
+    $t->ok('F5 medewerker-dossier aangemaakt', $f5DossierId > 0);
+    $f5Update = $f5Worker->request('PUT', '/api/wwft.php?id=' . $f5DossierId, ['purpose' => 'F5 wijziging door medewerker']);
+    $t->status($f5Update, 'F5 medewerker mag dossier wijzigen', 200);
+
+    // Medewerker mag geen senior-goedkeuring geven.
+    $r = $f5Worker->request('POST', '/api/wwft.php', [
+        'action' => 'senior_approval',
+        'dossier_id' => $wwftId,
+        'measure_id' => 'F5_PEP',
+    ]);
+    $t->status($r, 'F5 medewerker mag geen senior-goedkeuring geven -> 403', 403);
+
+    // Medewerker mag geen kantoorcompliance instellen.
+    $r = $f5Worker->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => true,
+    ]);
+    $t->status($r, 'F5 medewerker mag kantoorcompliance niet instellen -> 403', 403);
+
+    // Medewerker mag een dossier niet verwijderen.
+    $r = $f5Worker->request('DELETE', '/api/wwft.php?id=' . $wwftId);
+    $t->status($r, 'F5 medewerker mag dossier niet verwijderen -> 403', 403);
+
+    $f5WorkerId = fetchUserIdByName($admin, $f5WorkerName);
+    if ($f5WorkerId > 0) $admin->request('DELETE', '/api/users.php?id=' . $f5WorkerId);
 
     // Clientwijzigingen mogen de server-afgeleide PEP-verplichtingen niet afzwakken.
     $pepMeasure['requiresSeniorApproval'] = false;
@@ -1762,13 +1919,32 @@ function runTests(string $baseUrl): int {
             $steps = [];
             for ($n = 1; $n <= $readySteps; $n++) {
                 // reference_folder is de TIKL-dossiermap en wordt server-side
-                // gevalideerd tegen T1..T8 of 'anders'.
-                $steps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'T' . $n];
+                // gevalideerd tegen T1..T8 of 'anders'. Een map alleen telt niet
+                // als vastlegging: de server eist notes óf reference_detail per
+                // afgeronde stap, dus de fixture levert een notitie mee.
+                $steps[] = [
+                    'step_number' => $n,
+                    'status' => 'gereed',
+                    'reference_folder' => 'T' . $n,
+                    'notes' => "Stap $n onderzocht en vastgelegd (negatieve testfixture).",
+                ];
             }
             $s = $admin->request('PUT', '/api/wwft.php?id=' . $dossierId, ['steps' => $steps]);
             if (($s['json']['ok'] ?? null) !== true) {
                 $t->ok("stappen gereed zetten op dossier $seq", false, substr($s['raw'], 0, 300));
             }
+        }
+        // Kern van het cliëntonderzoek vastleggen, zodat de goedkeuringsgate
+        // voor $freshDossier(8) alleen door de te testen invariant wordt
+        // geblokkeerd en niet door ontbrekende dossierinhoud.
+        $c = $admin->request('PUT', '/api/wwft.php?id=' . $dossierId, [
+            'purpose' => 'Advies en dienstverlening voor de negatieve testfixture.',
+            'conclusion' => 'Geen verhoogd risico vastgesteld in de negatieve testfixture.',
+            'decision' => 'Relatie mag worden aangegaan volgens de negatieve testfixture.',
+            'kvk_number' => '12345678',
+        ]);
+        if (($c['json']['ok'] ?? null) !== true) {
+            $t->ok("dossierinhoud vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
         }
         return [$clientId, $dossierId];
     };
@@ -2041,6 +2217,94 @@ function runTests(string $baseUrl): int {
     $t->ok('detail laadt zonder error', ($r['json']['ok'] ?? null) === true);
     $t->ok('snapshot aanwezig', is_array($r['json']['data']['workflow'] ?? null));
 
+    // ========== F4: ACTORVELDEN SERVER-SIDE ==========
+    // Wie een actie uitvoert mag nooit door de client bepaald worden. Voor elk
+    // endpoint sturen we een spook-gebruikers-id mee en bewijzen we dat de
+    // server de ingelogde gebruiker (admin = 1) vastlegt.
+    $t->section('Actorvelden server-side (F4)');
+    [, $fa] = $freshDossier(0);
+    $spoof = 987654;
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'risk_factors',
+        'dossier_id' => $fa,
+        'factors' => [[
+            'factorId' => 'RF_F4_' . $stamp, 'category' => 'TEST', 'code' => 'f4',
+            'label' => 'F4', 'impact' => 'NEUTRAL', 'source' => 'USER',
+            'assessedBy' => $spoof, 'version' => '1.0',
+        ]],
+    ]);
+    $t->ok('F4 risk_factors opslaan', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=risk_factors&dossier_id=' . $fa);
+    $t->eq('F4 risk_factors negeert client-assessedBy', $r['json']['data'][0]['assessedBy'] ?? null, 1);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'mandatory_measures',
+        'dossier_id' => $fa,
+        'measures' => [[
+            'measureId' => 'F4_MEASURE_' . $stamp, 'type' => 'TEST', 'legalBasis' => 'TEST',
+            'label' => 'F4', 'description' => 'F4', 'blocksCompletion' => false,
+            'prohibitsRelationship' => false, 'requiresSeniorApproval' => false,
+            'appliesToProfiles' => ['STANDARD'], 'requiredActions' => [],
+            'completed' => true, 'status' => 'COMPLETED', 'completedBy' => $spoof,
+        ]],
+    ]);
+    $t->ok('F4 mandatory_measures opslaan', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=mandatory_measures&dossier_id=' . $fa);
+    $f4Measure = null;
+    foreach (($r['json']['data'] ?? []) as $m) {
+        if (($m['measureId'] ?? '') === 'F4_MEASURE_' . $stamp) { $f4Measure = $m; break; }
+    }
+    $t->eq('F4 mandatory_measures negeert client-completedBy', $f4Measure['completedBy'] ?? null, 1);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'screening_findings',
+        'dossier_id' => $fa,
+        'findings' => [[
+            'findingId' => 'F4_FINDING_' . $stamp, 'type' => 'ADVERSE_MEDIA',
+            'screenedAt' => date('c'), 'screenedBy' => $spoof, 'status' => 'REVIEW_REQUIRED',
+            'details' => 'F4', 'source' => 'Test', 'regulatorySource' => 'INTERNAL_POLICY',
+            'reviewedAt' => date('c'), 'reviewedBy' => $spoof,
+        ]],
+    ]);
+    $t->ok('F4 screening_findings opslaan', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=screening_findings&dossier_id=' . $fa);
+    $f4Finding = $r['json']['data'][0] ?? [];
+    $t->eq('F4 screening_findings negeert client-screenedBy', (string)($f4Finding['screened_by'] ?? ''), '1');
+    $t->eq('F4 screening_findings negeert client-reviewedBy', (int)($f4Finding['reviewed_by'] ?? 0), 1);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'cdd_failures',
+        'dossier_id' => $fa,
+        'failures' => [[
+            'failureId' => 'F4_CDD_' . $stamp, 'type' => 'UBO_CANNOT_BE_ESTABLISHED',
+            'details' => 'F4', 'detectedAt' => date('c'), 'detectedBy' => $spoof,
+            'status' => 'RESOLVED', 'consequence' => 'REQUEST_ADDITIONAL_INFO',
+            'investigationSteps' => [
+                ['description' => 'F4 stap', 'performedAt' => date('c'), 'performedBy' => 1, 'result' => 'SUCCESS'],
+            ],
+            'resolvedAt' => date('c'), 'resolvedBy' => $spoof, 'resolution' => 'opgelost',
+        ]],
+    ]);
+    $t->ok('F4 cdd_failures opslaan', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=cdd_failures&dossier_id=' . $fa);
+    $f4Cdd = $r['json']['data'][0] ?? [];
+    $t->eq('F4 cdd_failures negeert client-detectedBy', $f4Cdd['detectedBy'] ?? null, 1);
+    $t->eq('F4 cdd_failures negeert client-resolvedBy', $f4Cdd['resolvedBy'] ?? null, 1);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'suspicions',
+        'dossier_id' => $fa,
+        'suspicions' => [[
+            'suspicionId' => 'F4_STR_' . $stamp, 'type' => 'ML_SUSPICION', 'description' => '',
+            'detectedAt' => date('c'), 'detectedBy' => $spoof, 'status' => 'REPORTED',
+            'strReportedAt' => date('c'), 'strReference' => 'F4-REF', 'legalBasis' => 'AMLR Art. 69',
+        ]],
+    ]);
+    $t->ok('F4 suspicions opslaan', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=suspicions&dossier_id=' . $fa);
+    $t->eq('F4 suspicions negeert client-detectedBy', (int)($r['json']['data'][0]['detected_by'] ?? 0), 1);
+
     // ========== SNAPSHOT VS SAVE INVARIANT TEST ==========
     // Bewijs dat snapshot.approval_ready exact overeenkomt met PUT-acceptatie voor 'goedgekeurd'.
     // Ook hier geldt: elk invariant krijgt een eigen dossier, anders bewijst de
@@ -2224,6 +2488,124 @@ function runTests(string $baseUrl): int {
     $t->eq('POST lege factors = 200', $r['httpCode'], 200);
     $r = $admin->request('GET', '/api/wwft.php?action=risk_factors&dossier_id=' . $ri);
     $t->eq('canonical tabel is leeg na vervangen', count($r['json']['data'] ?? []), 0);
+
+    // ---------- Inhouds-gate: een dossier mag niet leeg goedgekeurd worden ----------
+    // Regressie op de bevinding dat een dossier van aanmaak tot 'goedgekeurd'
+    // kon lopen met een lege conclusie, zonder doel van de relatie en zonder
+    // enige stapnotitie. De fixture levert de dossierinhoud; hieronder wordt
+    // alleen de stapvastlegging en het KvK-nummer zelf beproefd.
+    $t->section('Inhouds-gate goedgekeurd');
+
+    // 1. Acht stappen 'gereed' zonder notitie en zonder dossierverwijwijzing.
+    [, $cg1] = $freshDossier(0);
+    $emptySteps = [];
+    for ($n = 1; $n <= 8; $n++) {
+        // Alleen een map: die wordt door de UI voorgeselecteerd en telt niet als vastlegging.
+        $emptySteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'T' . $n];
+    }
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg1, [
+        'steps' => $emptySteps,
+        'dossier_status' => 'goedgekeurd',
+    ]);
+    $t->ok('stappen zonder vastlegging worden geweigerd', ($r['json']['ok'] ?? null) !== true);
+    $t->matches(
+        'foutmelding benoemt de stappen zonder vastlegging',
+        (string)($r['json']['error'] ?? ''),
+        '/stappen zonder vastlegging/i'
+    );
+
+    // De geweigerde mutatie mag niets hebben weggeschreven: de hele PUT zit in
+    // één transactie, dus ook de stapstatus moet ongewijzigd zijn.
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $cg1);
+    $cg1Data = $r['json']['data'] ?? [];
+    $t->eq('geweigerde stapmutatie rolt volledig terug (status)', $cg1Data['dossier_status'] ?? null, 'nieuw');
+    $stillOpen = 0;
+    foreach (($cg1Data['steps'] ?? []) as $cg1Step) {
+        if (($cg1Step['status'] ?? '') === 'gereed') $stillOpen++;
+    }
+    $t->eq('geweigerde stapmutatie rolt volledig terug (stappen open)', $stillOpen, 0);
+
+    // 2. Na de teruggedraaide mutatie meldt de snapshot nog alle stappen als open.
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $cg1);
+    $wf = $r['json']['data']['workflow'] ?? null;
+    $t->eq('snapshot mist na terugrol alle 8 stappen', count($wf['missing_steps'] ?? []), 8);
+    $t->eq('snapshot approval_ready = false na terugrol', $wf['approval_ready'] ?? null, false);
+
+    // 3. Zelfde dossier, nu met dossierverwijzing per stap: dat volstaat.
+
+    $detailedSteps = [];
+    for ($n = 1; $n <= 8; $n++) {
+        $detailedSteps[] = [
+            'step_number' => $n,
+            'status' => 'gereed',
+            'reference_folder' => 'T' . $n,
+            'reference_detail' => "Dossierstuk $n in map T$n",
+        ];
+    }
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg1, ['steps' => $detailedSteps]);
+    $t->eq('stappen met dossierverwijzing worden geaccepteerd', $r['httpCode'], 200);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $cg1);
+    $wf = $r['json']['data']['workflow'] ?? null;
+    $t->eq('snapshot approval_ready = true met inhoud', $wf['approval_ready'] ?? null, true);
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg1, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('volledig dossier = 200 bij goedgekeurd', $r['httpCode'], 200);
+
+    // 4. Ontbrekende dossierinhoud blokkeert goedkeuring, ook zonder open stappen.
+    [, $cg2] = $freshDossier(0);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg2, [
+        'purpose' => '',
+        'conclusion' => '',
+        'decision' => '',
+    ]);
+    $t->eq('dossierinhoud leegmaken lukt', $r['httpCode'], 200);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg2, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('goedgekeurd zonder dossierinhoud = 400', $r['httpCode'], 400);
+    $emptyGateError = (string)($r['json']['error'] ?? '');
+    $t->matches('foutmelding noemt het doel van de relatie', $emptyGateError, '/doel en de aard/i');
+    $t->matches('foutmelding noemt de conclusie', $emptyGateError, '/conclusie/i');
+    $t->matches('foutmelding noemt het besluit', $emptyGateError, '/besluit/i');
+
+    // 5. KvK-nummer is vereist zodra de cliënt als entiteit is vastgelegd.
+    [, $cg3] = $freshDossier(8);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg3, ['legal_form' => 'bv', 'kvk_number' => '']);
+    $t->eq('rechtsvorm zonder KvK-nummer opslaan lukt', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $cg3);
+    $wf = $r['json']['data']['workflow'] ?? null;
+    $t->matches(
+        'snapshot blokkeert op het ontbrekende KvK-nummer',
+        json_encode($wf['approval_blocked_reasons'] ?? [], JSON_UNESCAPED_UNICODE),
+        '/KvK-nummer/i'
+    );
+    $t->eq('snapshot approval_ready = false zonder KvK-nummer', $wf['approval_ready'] ?? null, false);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg3, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('goedgekeurd zonder KvK-nummer = 400', $r['httpCode'], 400);
+    $t->matches('foutmelding noemt het KvK-nummer', (string)($r['json']['error'] ?? ''), '/KvK-nummer/i');
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg3, ['kvk_number' => '12345678']);
+    $t->eq('KvK-nummer aanvullen lukt', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $cg3);
+    $wf = $r['json']['data']['workflow'] ?? null;
+    $t->eq('snapshot approval_ready = true na KvK-nummer', $wf['approval_ready'] ?? null, true);
+
+    // 6. Notities blijven ook na een dossierwijziging verplicht per stap.
+    [, $cg4] = $freshDossier(8);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg4, [
+        'steps' => array_map(
+            static fn(int $n): array => ['step_number' => $n, 'status' => 'gereed', 'notes' => ''],
+            range(1, 8)
+        ),
+    ]);
+    $t->eq('stapnotities leegmaken lukt', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $cg4);
+    $wf = $r['json']['data']['workflow'] ?? null;
+    $t->matches(
+        'snapshot blokkeert op lege stapnotities',
+        json_encode($wf['approval_blocked_reasons'] ?? [], JSON_UNESCAPED_UNICODE),
+        '/stappen zonder vastlegging/i'
+    );
+    $t->eq('snapshot approval_ready = false bij lege stapnotities', $wf['approval_ready'] ?? null, false);
 
     // ---------- Uitloggen ----------
 

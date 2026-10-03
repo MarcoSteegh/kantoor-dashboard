@@ -304,7 +304,7 @@ handleApiRequest(function($method, $query, $body) {
             $dossierId = (int)($query['dossier_id'] ?? 0);
             $limit = min((int)($query['limit'] ?? 50), 100);
             $offset = max((int)($query['offset'] ?? 0), 0);
-            $stmt = $pdo->prepare("SELECT * FROM wwft_audit_trail WHERE dossier_id = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?");
+            $stmt = $pdo->prepare("SELECT * FROM wwft_audit_trail WHERE dossier_id = ? ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?");
             $stmt->execute([$dossierId, $limit, $offset]);
             return ok($stmt->fetchAll());
         }
@@ -367,6 +367,17 @@ handleApiRequest(function($method, $query, $body) {
                     return error('Voor deze maatregel is geen senior-goedkeuring vereist.');
                 }
 
+                // Segregatie van taken: de behandelaar van het dossier mag het
+                // seniorbesluit niet zelf nemen.
+                $handlerStmt = $pdo->prepare("SELECT handler_id FROM wwft_dossiers WHERE id = ?");
+                $handlerStmt->execute([$dossierId]);
+                $dossierHandlerId = $handlerStmt->fetchColumn();
+                if ($dossierHandlerId !== false && $dossierHandlerId !== null
+                    && (int)$dossierHandlerId === (int)$approver['id']) {
+                    $pdo->rollBack();
+                    return error('De behandelaar van het dossier mag de senior-goedkeuring niet zelf afgeven.', 409);
+                }
+
                 $requirementsHash = wwftMeasureRequirementsHash($measure);
                 $approvalKey = wwftMeasureApprovalKey($measureId, $requirementsHash);
                 if (isset(wwftSeniorApprovalMap($pdo, $dossierId)[$approvalKey])) {
@@ -388,8 +399,8 @@ handleApiRequest(function($method, $query, $body) {
                         'approval_note' => $note,
                     ],
                 ], (int)$approver['id']);
-                $pdo->commit();
                 logAudit($pdo, 'wwft_senior_approval', 'wwft_mandatory_measure', $approvalId, "Senior-goedkeuring vastgelegd voor maatregel $measureId", (int)$approver['id']);
+                $pdo->commit();
                 return ok(['approvalId' => $approvalId, 'approvedAt' => $approvedAt]);
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -454,12 +465,12 @@ handleApiRequest(function($method, $query, $body) {
                 wwftAudit($pdo, $id, 'create', 'wwft', (string)$id, [
                     'new' => ['client_id' => $clientId, 'regime' => 'WWFT', 'ruleset_version' => 'WWFT-2023'],
                 ], (int)$user['id'], ['source' => 'USER']);
+                logAudit($pdo, 'create', 'wwft', $id, "WWFT/AMLR-dossier aangemaakt voor $name (client $clientId)", (int)$user['id']);
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
                 throw $e;
             }
-            logAudit($pdo, 'create', 'wwft', $id, "WWFT/AMLR-dossier aangemaakt voor $name (client $clientId)", (int)$user['id']);
             return ok(['id' => $id]);
         }
 
@@ -490,7 +501,9 @@ handleApiRequest(function($method, $query, $body) {
                         $factor['impact'] ?? '',
                         json_encode($factor['value'] ?? null),
                         $factor['source'] ?? 'USER',
-                        (int)($factor['assessedBy'] ?? $user['id']),
+                        // assessed_by wordt niet uit de client vertrouwd: de
+                        // uitvoerende gebruiker staat altijd vast.
+                        (int)$user['id'],
                         $factor['legalBasis'] ?? null,
                         $factor['version'] ?? '1.0',
                     ]);
@@ -498,12 +511,12 @@ handleApiRequest(function($method, $query, $body) {
                 $newStmt = $pdo->prepare("SELECT * FROM wwft_risk_factors WHERE dossier_id = ? ORDER BY id");
                 $newStmt->execute([$dossierId]);
                 $newFactors = $newStmt->fetchAll();
-                $pdo->commit();
                 logAudit($pdo, 'update', 'wwft_risk_factors', $dossierId, "Risicofactoren bijgewerkt", (int)$user['id']);
                 wwftAudit($pdo, $dossierId, 'update', 'wwft_risk_factors', "dossier:$dossierId", [
                     'old' => $oldFactors,
                     'new' => $newFactors,
                 ], (int)$user['id']);
+                $pdo->commit();
                 return ok(['count' => count($body['factors'])]);
             } catch (\Throwable $e) {
                 $pdo->rollBack();
@@ -555,6 +568,14 @@ handleApiRequest(function($method, $query, $body) {
                 // "Incorrect integer value". MariaDB op XAMPP accepteert dat
                 // stilzwijgend, waardoor dit alleen in CI misging.
                 foreach ($measures as $measure) {
+                    // completed_by is een actorveld: de client mag het niet
+                    // bepalen. Bij een reeds afgeronde maatregel blijft de
+                    // oorspronkelijke afronder staan; pas bij een nieuwe
+                    // afronding wordt de ingelogde gebruiker vastgelegd.
+                    $storedCompletedBy = $storedMeasuresById[(string)($measure['measureId'] ?? '')]['completedBy'] ?? null;
+                    $completedBy = !empty($measure['completed'])
+                        ? (int)($storedCompletedBy ?? $user['id'])
+                        : null;
                     $stmt->execute([
                         $dossierId,
                         $measure['measureId'] ?? null,
@@ -570,19 +591,19 @@ handleApiRequest(function($method, $query, $body) {
                         !empty($measure['completed']) ? 1 : 0,
                         $measure['status'] ?? 'PENDING',
                         wwftNormalizeDateTime($measure['completedAt'] ?? null),
-                        $measure['completedBy'] ?? null,
+                        $completedBy,
                         $measure['evidenceDocId'] ?? null,
                     ]);
                 }
                 $newStmt = $pdo->prepare("SELECT * FROM wwft_mandatory_measures WHERE dossier_id = ? ORDER BY id");
                 $newStmt->execute([$dossierId]);
                 $newMeasures = $newStmt->fetchAll();
-                $pdo->commit();
                 logAudit($pdo, 'update', 'wwft_mandatory_measures', $dossierId, "Verplichte maatregelen bijgewerkt", (int)$user['id']);
                 wwftAudit($pdo, $dossierId, 'update', 'wwft_mandatory_measures', "dossier:$dossierId", [
                     'old' => $oldMeasures,
                     'new' => $newMeasures,
                 ], (int)$user['id']);
+                $pdo->commit();
                 return ok(['count' => count($measures)]);
             } catch (\Throwable $e) {
                 $pdo->rollBack();
@@ -600,6 +621,16 @@ handleApiRequest(function($method, $query, $body) {
                 $oldFindingStmt = $pdo->prepare("SELECT * FROM wwft_screening_findings WHERE dossier_id = ? ORDER BY id");
                 $oldFindingStmt->execute([$dossierId]);
                 $oldFindings = $oldFindingStmt->fetchAll();
+                // Actorvelden zijn niet client-gedreven. Voor bestaande
+                // bevindingen behouden we de oorspronkelijke screener/reviewer;
+                // alleen nieuwe bevindingen krijgen de ingelogde gebruiker.
+                $storedFindingActors = [];
+                foreach ($oldFindings as $oldFinding) {
+                    $storedFindingActors[(string)$oldFinding['finding_id']] = [
+                        'screenedBy' => $oldFinding['screened_by'],
+                        'reviewedBy' => $oldFinding['reviewed_by'] !== null ? (int)$oldFinding['reviewed_by'] : null,
+                    ];
+                }
                 $oldMeasureStmt = $pdo->prepare("SELECT * FROM wwft_mandatory_measures WHERE dossier_id = ? ORDER BY id");
                 $oldMeasureStmt->execute([$dossierId]);
                 $oldMeasures = $oldMeasureStmt->fetchAll();
@@ -610,18 +641,27 @@ handleApiRequest(function($method, $query, $body) {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 foreach ($body['findings'] as $finding) {
+                    // screened_by/reviewed_by zijn actorvelden en nooit
+                    // client-gedreven; zie $storedFindingActors.
+                    $findingKey = (string)($finding['findingId'] ?? '');
+                    $storedActors = $storedFindingActors[$findingKey] ?? null;
+                    $screenedBy = $storedActors['screenedBy'] ?? (string)$user['id'];
+                    $reviewedAt = wwftNormalizeDateTime($finding['reviewedAt'] ?? null);
+                    $reviewedBy = $reviewedAt === null
+                        ? null
+                        : (int)($storedActors['reviewedBy'] ?? $user['id']);
                     $stmt->execute([
                         $dossierId,
                         $finding['findingId'] ?? null,
                         $finding['type'] ?? '',
                         wwftNormalizeDateTime($finding['screenedAt'] ?? null),
-                        $finding['screenedBy'] ?? '',
+                        $screenedBy,
                         $finding['status'] ?? '',
                         $finding['details'] ?? '',
                         $finding['source'] ?? '',
                         $finding['referenceId'] ?? null,
-                        wwftNormalizeDateTime($finding['reviewedAt'] ?? null),
-                        $finding['reviewedBy'] ?? null,
+                        $reviewedAt,
+                        $reviewedBy,
                         $finding['resolution'] ?? null,
                         json_encode($finding['linkedMandatoryMeasures'] ?? []),
                         $finding['regulatorySource'] ?? 'INTERNAL_POLICY',
@@ -675,12 +715,12 @@ handleApiRequest(function($method, $query, $body) {
                 $newMeasureStmt = $pdo->prepare("SELECT * FROM wwft_mandatory_measures WHERE dossier_id = ? ORDER BY id");
                 $newMeasureStmt->execute([$dossierId]);
                 $newMeasures = $newMeasureStmt->fetchAll();
-                $pdo->commit();
                 logAudit($pdo, 'update', 'wwft_screening_findings', $dossierId, "Screening-bevindingen bijgewerkt", (int)$user['id']);
                 wwftAudit($pdo, $dossierId, 'update', 'wwft_screening_findings', "dossier:$dossierId", [
                     'old' => ['findings' => $oldFindings, 'mandatory_measures' => $oldMeasures],
                     'new' => ['findings' => $newFindings, 'mandatory_measures' => $newMeasures],
                 ], (int)$user['id']);
+                $pdo->commit();
                 return ok(['count' => count($body['findings'])]);
             } catch (\Throwable $e) {
                 $pdo->rollBack();
@@ -705,6 +745,17 @@ handleApiRequest(function($method, $query, $body) {
                 $oldStmt = $pdo->prepare("SELECT * FROM wwft_cdd_failures WHERE dossier_id = ? ORDER BY id");
                 $oldStmt->execute([$dossierId]);
                 $oldFailures = $oldStmt->fetchAll();
+                // Actorvelden (detected_by/resolved_by) zijn niet client-
+                // gedreven. Bestaande failures behouden hun oorspronkelijke
+                // actor; alleen nieuwe registraties krijgen de ingelogde
+                // gebruiker.
+                $storedFailureActors = [];
+                foreach ($oldFailures as $oldFailure) {
+                    $storedFailureActors[(string)$oldFailure['failure_id']] = [
+                        'detectedBy' => (int)$oldFailure['detected_by'],
+                        'resolvedBy' => $oldFailure['resolved_by'] !== null ? (int)$oldFailure['resolved_by'] : null,
+                    ];
+                }
                 $stmt = $pdo->prepare("DELETE FROM wwft_cdd_failures WHERE dossier_id = ?");
                 $stmt->execute([$dossierId]);
                 $stmt = $pdo->prepare("
@@ -712,15 +763,16 @@ handleApiRequest(function($method, $query, $body) {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 foreach ($body['failures'] as $failure) {
-                    // detected_at/detected_by zijn NOT NULL. De detectietijd is
-                    // een feitelijk gegeven: als de client hem niet meestuurt is
-                    // dat het registratiemoment. detected_by valt terug op de
-                    // ingelogde gebruiker, zodat de herkomst altijd vaststaat.
+                    // detected_at is een feitelijk gegeven. detected_by en
+                    // resolved_by zijn actorvelden en worden nooit uit de
+                    // client vertrouwd; zie $storedFailureActors.
                     $detectedAt = wwftNormalizeDateTime($failure['detectedAt'] ?? null) ?? date('Y-m-d H:i:s');
-                    $detectedBy = (int)($failure['detectedBy'] ?? 0);
-                    if ($detectedBy <= 0) {
-                        $detectedBy = (int)$user['id'];
-                    }
+                    $storedActors = $storedFailureActors[(string)($failure['failureId'] ?? '')] ?? null;
+                    $detectedBy = (int)($storedActors['detectedBy'] ?? $user['id']);
+                    $resolvedAt = wwftNormalizeDateTime($failure['resolvedAt'] ?? null);
+                    $resolvedBy = $resolvedAt === null
+                        ? null
+                        : (int)($storedActors['resolvedBy'] ?? $user['id']);
                     $stmt->execute([
                         $dossierId,
                         $failure['failureId'] ?? null,
@@ -731,20 +783,20 @@ handleApiRequest(function($method, $query, $body) {
                         $failure['status'] ?? 'OPEN',
                         json_encode($failure['investigationSteps'] ?? []),
                         $failure['consequence'] ?? 'REQUEST_ADDITIONAL_INFO',
-                        wwftNormalizeDateTime($failure['resolvedAt'] ?? null),
-                        $failure['resolvedBy'] ?? null,
+                        $resolvedAt,
+                        $resolvedBy,
                         $failure['resolution'] ?? null,
                     ]);
                 }
                 $newStmt = $pdo->prepare("SELECT * FROM wwft_cdd_failures WHERE dossier_id = ? ORDER BY id");
                 $newStmt->execute([$dossierId]);
                 $newFailures = $newStmt->fetchAll();
-                $pdo->commit();
                 logAudit($pdo, 'update', 'wwft_cdd_failures', $dossierId, "CDD-faalfouten bijgewerkt", (int)$user['id']);
                 wwftAudit($pdo, $dossierId, 'update', 'wwft_cdd_failures', "dossier:$dossierId", [
                     'old' => $oldFailures,
                     'new' => $newFailures,
                 ], (int)$user['id']);
+                $pdo->commit();
                 return ok(['count' => count($body['failures'])]);
             } catch (\Throwable $e) {
                 $pdo->rollBack();
@@ -763,6 +815,13 @@ handleApiRequest(function($method, $query, $body) {
                 $oldStmt = $pdo->prepare("SELECT $suspicionSnapshotColumns FROM wwft_suspicions WHERE dossier_id = ? ORDER BY id");
                 $oldStmt->execute([$dossierId]);
                 $oldSuspicions = $oldStmt->fetchAll();
+                // detected_by is een actorveld: bestaande meldingen behouden
+                // hun oorspronkelijke detector, nieuwe krijgen de ingelogde
+                // gebruiker. De client kan hier niets aan veranderen.
+                $storedSuspicionDetectors = [];
+                foreach ($oldSuspicions as $oldSuspicion) {
+                    $storedSuspicionDetectors[(string)$oldSuspicion['suspicion_id']] = (int)$oldSuspicion['detected_by'];
+                }
                 $stmt = $pdo->prepare("DELETE FROM wwft_suspicions WHERE dossier_id = ?");
                 $stmt->execute([$dossierId]);
                 $stmt = $pdo->prepare("
@@ -770,13 +829,11 @@ handleApiRequest(function($method, $query, $body) {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 foreach ($body['suspicions'] as $suspicion) {
-                    // Zelfde afdaling als bij CDD-failures: NOT NULL-kolommen
-                    // mogen niet op null terechtkomen.
+                    // detected_at is feitelijk; detected_by is een actorveld en
+                    // wordt nooit uit de client vertrouwd; zie
+                    // $storedSuspicionDetectors.
                     $detectedAt = wwftNormalizeDateTime($suspicion['detectedAt'] ?? null) ?? date('Y-m-d H:i:s');
-                    $detectedBy = (int)($suspicion['detectedBy'] ?? 0);
-                    if ($detectedBy <= 0) {
-                        $detectedBy = (int)$user['id'];
-                    }
+                    $detectedBy = (int)($storedSuspicionDetectors[(string)($suspicion['suspicionId'] ?? '')] ?? $user['id']);
                     $stmt->execute([
                         $dossierId,
                         $suspicion['suspicionId'] ?? null,
@@ -793,12 +850,12 @@ handleApiRequest(function($method, $query, $body) {
                 $newStmt = $pdo->prepare("SELECT $suspicionSnapshotColumns FROM wwft_suspicions WHERE dossier_id = ? ORDER BY id");
                 $newStmt->execute([$dossierId]);
                 $newSuspicions = $newStmt->fetchAll();
-                $pdo->commit();
                 logAudit($pdo, 'update', 'wwft_suspicions', $dossierId, "Verdachtes bijgewerkt", (int)$user['id']);
                 wwftAudit($pdo, $dossierId, 'update', 'wwft_suspicions', "dossier:$dossierId", [
                     'old' => $oldSuspicions,
                     'new' => $newSuspicions,
                 ], (int)$user['id']);
+                $pdo->commit();
                 return ok(['count' => count($body['suspicions'])]);
             } catch (\Throwable $e) {
                 $pdo->rollBack();
@@ -913,7 +970,6 @@ handleApiRequest(function($method, $query, $body) {
                         $edge['legalBasis'] ?? null,
                     ]);
                 }
-                $pdo->commit();
                 logAudit($pdo, 'update', 'wwft_ubo_structure', $dossierId, "UBO-structuur bijgewerkt", (int)$user['id']);
                 wwftAudit($pdo, $dossierId, 'update', 'wwft_ubo_structure', "dossier:$dossierId", [
                     'old' => $oldStructure,
@@ -925,6 +981,7 @@ handleApiRequest(function($method, $query, $body) {
                         'assessment' => $assessment,
                     ],
                 ], (int)$user['id']);
+                $pdo->commit();
                 return ok(['structure_id' => $structureId]);
             } catch (\Throwable $e) {
                 $pdo->rollBack();
@@ -968,27 +1025,34 @@ handleApiRequest(function($method, $query, $body) {
             }
             $context['regulatoryContext']['framework'] = $framework;
 
-            $stmt->execute([
-                $framework,
-                $assessmentDate,
-                $context['applicableRulesetVersion'] ?? null,
-                $context['transitionRuleVersion'] ?? null,
-                json_encode($context['applicableArticles'] ?? []),
-                json_encode($context['regulatoryContext']),
-                $dossierId,
-            ]);
-            logAudit($pdo, 'update', 'wwft_dossiers', $dossierId, "Regulatory context bijgewerkt", (int)$user['id']);
-            wwftAudit($pdo, $dossierId, 'update', 'wwft_dossiers', "dossier:$dossierId", [
-                'old' => $oldRegulatoryContext,
-                'new' => [
-                    'regime' => $framework,
-                    'regime_effective_date' => $assessmentDate,
-                    'applicable_ruleset_version' => $context['applicableRulesetVersion'] ?? null,
-                    'transition_rule_version' => $context['transitionRuleVersion'] ?? null,
-                    'applicable_articles' => $context['applicableArticles'] ?? [],
-                    'regulatory_context' => $context['regulatoryContext'],
-                ],
-            ], (int)$user['id'], ['source' => 'REGULATORY', 'regime' => $framework]);
+            $pdo->beginTransaction();
+            try {
+                $stmt->execute([
+                    $framework,
+                    $assessmentDate,
+                    $context['applicableRulesetVersion'] ?? null,
+                    $context['transitionRuleVersion'] ?? null,
+                    json_encode($context['applicableArticles'] ?? []),
+                    json_encode($context['regulatoryContext']),
+                    $dossierId,
+                ]);
+                logAudit($pdo, 'update', 'wwft_dossiers', $dossierId, "Regulatory context bijgewerkt", (int)$user['id']);
+                wwftAudit($pdo, $dossierId, 'update', 'wwft_dossiers', "dossier:$dossierId", [
+                    'old' => $oldRegulatoryContext,
+                    'new' => [
+                        'regime' => $framework,
+                        'regime_effective_date' => $assessmentDate,
+                        'applicable_ruleset_version' => $context['applicableRulesetVersion'] ?? null,
+                        'transition_rule_version' => $context['transitionRuleVersion'] ?? null,
+                        'applicable_articles' => $context['applicableArticles'] ?? [],
+                        'regulatory_context' => $context['regulatoryContext'],
+                    ],
+                ], (int)$user['id'], ['source' => 'REGULATORY', 'regime' => $framework]);
+                $pdo->commit();
+            } catch (\Throwable $e) {
+                $pdo->rollBack();
+                return error($e->getMessage());
+            }
             return ok();
         }
 
@@ -1103,6 +1167,16 @@ handleApiRequest(function($method, $query, $body) {
             }
             if ($reviewerId !== null && $reviewerId === $handlerId) {
                 return error('Reviewer mag niet dezelfde persoon zijn als de behandelaar.');
+            }
+            // Segregatie van taken: wie al senior-goedkeuring gaf op dit dossier
+            // mag niet alsnog als behandelaar worden ingesteld. Alleen relevant
+            // wanneer de behandelaar daadwerkelijk wordt gezet.
+            if (array_key_exists('handler_id', $body)) {
+                $approverStmt = $pdo->prepare("SELECT COUNT(*) FROM wwft_senior_approvals WHERE dossier_id = ? AND approved_by = ?");
+                $approverStmt->execute([$id, $handlerId]);
+                if ((int)$approverStmt->fetchColumn() > 0) {
+                    return error('De behandelaar mag niet dezelfde persoon zijn als een senior-goedkeurder van dit dossier.');
+                }
             }
         }
         if (array_key_exists('risk_factors', $body)) {
@@ -1237,6 +1311,24 @@ handleApiRequest(function($method, $query, $body) {
                 }
             }
 
+            logAudit($pdo, 'update', 'wwft', $id, "WWFT/AMLR-dossier #$id gewijzigd (client $clientId)", (int)$user['id']);
+            $changed = [];
+            foreach (['dossier_status', 'risk_class', 'risk_override', 'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision', 'next_review_date', 'relationship_ended_at', 'relationship_refused_at'] as $f) {
+                if (array_key_exists($f, $body)) {
+                    $changed[$f] = $body[$f] === '' ? null : $body[$f];
+                }
+            }
+            if (isset($body['risk_factors'])) {
+                $changed['risk_factors'] = is_array($body['risk_factors']) ? $body['risk_factors'] : [];
+            }
+            if (isset($body['steps'])) {
+                $auditOld['steps'] = $auditOldSteps;
+                $auditNew['steps'] = $auditNewSteps;
+            }
+            wwftAudit($pdo, $id, 'update', 'wwft', (string)$id, [
+                'old' => $auditOld,
+                'new' => array_merge($auditNew, ['from_status' => $prevStatus]),
+            ], (int)$user['id'], ['regime' => $regime]);
             $pdo->commit();
         } catch (\Throwable $e) {
             $pdo->rollBack();
@@ -1245,25 +1337,6 @@ handleApiRequest(function($method, $query, $body) {
             }
             throw $e;
         }
-
-        logAudit($pdo, 'update', 'wwft', $id, "WWFT/AMLR-dossier #$id gewijzigd (client $clientId)", (int)$user['id']);
-        $changed = [];
-        foreach (['dossier_status', 'risk_class', 'risk_override', 'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision', 'next_review_date', 'relationship_ended_at', 'relationship_refused_at'] as $f) {
-            if (array_key_exists($f, $body)) {
-                $changed[$f] = $body[$f] === '' ? null : $body[$f];
-            }
-        }
-        if (isset($body['risk_factors'])) {
-            $changed['risk_factors'] = is_array($body['risk_factors']) ? $body['risk_factors'] : [];
-        }
-        if (isset($body['steps'])) {
-            $auditOld['steps'] = $auditOldSteps;
-            $auditNew['steps'] = $auditNewSteps;
-        }
-        wwftAudit($pdo, $id, 'update', 'wwft', (string)$id, [
-            'old' => $auditOld,
-            'new' => array_merge($auditNew, ['from_status' => $prevStatus]),
-        ], (int)$user['id'], ['regime' => $regime]);
         return ok();
     }
 
@@ -1338,38 +1411,37 @@ function wwftAudit(
     int $userId,
     array $opts = []
 ): void {
-    try {
-        $regime = $opts['regime'] ?? 'WWFT';
-        $stmt = $pdo->prepare("SELECT regime FROM wwft_dossiers WHERE id = ?");
-        $stmt->execute([$dossierId]);
-        $dbRegime = $stmt->fetchColumn();
-        if ($dbRegime !== false) {
-            $regime = (string)$dbRegime;
-        }
-        $stmt = $pdo->prepare("
-            INSERT INTO wwft_audit_trail
-                (dossier_id, user_id, action, entity, entity_id, field, old_value_json, new_value_json, source, regime, workflow_version, calculation_version, ip_address, user_agent)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->execute([
-            $dossierId,
-            $userId,
-            mb_substr($action, 0, 100),
-            mb_substr($entity, 0, 50),
-            mb_substr((string)$entityId, 0, 100),
-            isset($opts['field']) ? mb_substr((string)$opts['field'], 0, 100) : null,
-            isset($details['old']) ? json_encode($details['old']) : null,
-            isset($details['new']) ? json_encode($details['new']) : null,
-            $opts['source'] ?? 'USER',
-            $regime,
-            $opts['workflow_version'] ?? 'v1.0',
-            $opts['calculation_version'] ?? null,
-            getClientIp() ?: null,
-            mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 65535),
-        ]);
-    } catch (\Throwable $e) {
-        // Audit-traject mag de bewerking nooit laten mislukken.
+    // Deze functie hoort binnen de transactie van de mutatie te worden
+    // aangeroepen. Een fout hier gooien we door, zodat de mutatie terugdraait
+    // in plaats van een wijziging zonder juridisch spoor achter te laten.
+    $regime = $opts['regime'] ?? 'WWFT';
+    $stmt = $pdo->prepare("SELECT regime FROM wwft_dossiers WHERE id = ?");
+    $stmt->execute([$dossierId]);
+    $dbRegime = $stmt->fetchColumn();
+    if ($dbRegime !== false) {
+        $regime = (string)$dbRegime;
     }
+    $stmt = $pdo->prepare("
+        INSERT INTO wwft_audit_trail
+            (dossier_id, user_id, action, entity, entity_id, field, old_value_json, new_value_json, source, regime, workflow_version, calculation_version, ip_address, user_agent)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    $stmt->execute([
+        $dossierId,
+        $userId,
+        mb_substr($action, 0, 100),
+        mb_substr($entity, 0, 50),
+        mb_substr((string)$entityId, 0, 100),
+        isset($opts['field']) ? mb_substr((string)$opts['field'], 0, 100) : null,
+        isset($details['old']) ? json_encode($details['old']) : null,
+        isset($details['new']) ? json_encode($details['new']) : null,
+        $opts['source'] ?? 'USER',
+        $regime,
+        $opts['workflow_version'] ?? 'v1.0',
+        $opts['calculation_version'] ?? null,
+        getClientIp() ?: null,
+        mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 65535),
+    ]);
 }
 
 /**
@@ -1688,6 +1760,68 @@ function wwftValidateStatusTransition(string $from, string $to): ?string
 /**
  * Eén bron van waarheid voor de goedkeuringsgate.
  *
+ * Inhoudsvereisten voor goedkeuring: een dossier kan pas goedgekeurd worden
+ * als de kern van het cliëntonderzoek daadwerkelijk is vastgelegd. Zonder deze
+ * check kon een dossier van aanmaak tot 'goedgekeurd' lopen met een lege
+ * conclusie, zonder doel van de relatie en zonder enige stapnotitie.
+ *
+ * Vereist op dossierniveau (art. 33 Wwft): doel en aard van de relatie, de
+ * conclusie van het onderzoek en het besluit. Het KvK-nummer is alleen vereist
+ * wanneer de cliënt als geregistreerde entiteit is vastgelegd; een dossier
+ * zonder rechtsvom heeft geen registratienummer om te vullen.
+ *
+ * Vereist per afgeronde stap: een notitie of een dossierverwijzing. De map
+ * (reference_folder) wordt door de UI voorgeselecteerd en telt daarom niet als
+ * vastlegging.
+ *
+ * @return list<string>
+ */
+function wwftMissingApprovalContent(PDO $pdo, int $dossierId): array
+{
+    $reasons = [];
+
+    $stmt = $pdo->prepare("SELECT purpose, conclusion, decision, kvk_number FROM wwft_dossiers WHERE id = ?");
+    $stmt->execute([$dossierId]);
+    $dossier = $stmt->fetch() ?: [];
+
+    $required = [
+        'purpose' => 'Vul het doel en de aard van de zakelijke relatie in.',
+        'conclusion' => 'Leg de conclusie van het cliëntonderzoek vast.',
+        'decision' => 'Leg het besluit vast.',
+    ];
+    foreach ($required as $field => $message) {
+        if (trim((string)($dossier[$field] ?? '')) === '') {
+            $reasons[] = $message;
+        }
+    }
+
+    $legalForm = wwftEffectiveDossierLegalForm($pdo, $dossierId);
+    if ($legalForm !== '' && trim((string)($dossier['kvk_number'] ?? '')) === '') {
+        $reasons[] = 'Vul het KvK-nummer in van de cliënt (' . $legalForm . ').';
+    }
+
+    $stepStmt = $pdo->prepare("
+        SELECT step_number
+        FROM wwft_steps
+        WHERE dossier_id = ? AND status = 'gereed'
+          AND COALESCE(TRIM(notes), '') = ''
+          AND COALESCE(TRIM(reference_detail), '') = ''
+        ORDER BY step_number
+    ");
+    $stepStmt->execute([$dossierId]);
+    $emptySteps = array_map(
+        static fn(array $row): int => (int)$row['step_number'],
+        $stepStmt->fetchAll()
+    );
+    if ($emptySteps) {
+        $reasons[] = 'Stappen zonder vastlegging (geen notitie en geen dossierverwijzing): '
+            . implode(', ', $emptySteps) . '. Leg per stap vast wat is onderzocht en waar het is vastgelegd.';
+    }
+
+    return $reasons;
+}
+
+/**
  * Geeft de lijst met redenen terug waarom een dossier niet goedgekeurd kan
  * worden; een lege lijst betekent dat goedkeuring mogelijk is. Deze ene
  * functie wordt zowel door de GET-snapshot (advies aan de UI) als door de
@@ -1710,6 +1844,9 @@ function wwftApprovalBlockers(
 
     if (count($missingSteps) > 0) {
         $reasons[] = 'Alle ' . WWFT_MAX_STEP . ' stappen dienen gereed te zijn (nog open: ' . implode(', ', $missingSteps) . ').';
+    }
+    foreach (wwftMissingApprovalContent($pdo, $dossierId) as $contentReason) {
+        $reasons[] = $contentReason;
     }
     if ($blockingMeasures > 0) {
         $reasons[] = 'Niet alle verplichte maatregelen zijn afgerond (' . $blockingMeasures . ' blokkerend).';
