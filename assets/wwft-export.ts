@@ -76,7 +76,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
     const statusLabel = step.status === 'gereed' ? 'Gereed' : step.status === 'in_progress' ? 'In onderzoek' : 'Open';
     writeText(`Stap ${step.step_number} - ${statusLabel}`, 10, boldFont);
     if (step.reference_folder) writeText(`  Map: ${step.reference_folder}`, 9);
-    if (step.reference_detail) writeText(`  Bestand: ${step.reference_detail}`, 9);
+    if (step.reference_detail) writeText(`  Bronverwijzing: ${step.reference_detail}`, 9);
     if (step.notes) writeText(`  Opmerkingen: ${step.notes}`, 9);
   }
   y -= 6;
@@ -204,7 +204,7 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
       new TableRow({
-        children: ['Stap', 'Status', 'Map', 'Bestand', 'Opmerkingen'].map(
+        children: ['Stap', 'Status', 'Map', 'Bronverwijzing', 'Opmerkingen'].map(
           h => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 20 })] })] }),
         ),
       }),

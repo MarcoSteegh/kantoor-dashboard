@@ -206,6 +206,9 @@ describe('KcWwftDetail', () => {
 
   it('slaat dossiervelden en 8 stappen op, met standaard verwijzingsmappen', async () => {
     const el = await makeDetail(detail());
+    expect(el.textContent).toContain('Bronverwijzing of nadere aanduiding');
+    const renderRoot = (el as unknown as { renderRoot: ParentNode }).renderRoot;
+    expect(renderRoot.querySelector('input[type="file"]')).toBeNull();
     const apiState = el as unknown as {
       _setStep: (n: number, patch?: Partial<WwftStep>) => void;
       _save: (e: Event) => Promise<void>;

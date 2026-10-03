@@ -702,11 +702,11 @@ export class KcWwftDetail extends LitElement {
                     </select>
                   </div>
                   <div class="form-group">
-                    <label>Bestand of nadere aanduiding</label>
+                    <label>Bronverwijzing of nadere aanduiding</label>
                     <input
                       type="text"
                       maxlength="255"
-                      placeholder="Bijv. KvK-uittreksel_2026.pdf"
+                      placeholder="Bijv. permanent dossier/T2/Organogram 2026"
                       .value=${step.reference_detail ?? ''}
                       @input=${(e: Event) =>
                         this._setStep(def.number, {
