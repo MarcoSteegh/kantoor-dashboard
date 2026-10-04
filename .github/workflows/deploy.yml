@@ -7,7 +7,10 @@ name: Deploy
 # de webroot schrijven.
 #
 # Werking:
-#   1. push naar main (of handmatig via workflow_dispatch) start deze workflow.
+#   1. handmatige start via workflow_dispatch (Actions → Deploy → Run workflow).
+#      Automatisch deployen bij elke push is bewust uitgeschakeld: er is geen
+#      self-hosted runner en er worden nauwelijks merges gedaan. De CI-gate
+#      blijft wel verplicht voor deploys, ook bij een handmatige start.
 #   2. De 'gate'-job wacht op de CI-workflow (test.yml) op dezelfde commit en
 #      eist een groen resultaat voordat er gedeployed wordt.
 #   3. De 'build'-job maakt op een hosted runner het productie-archief
@@ -30,8 +33,6 @@ name: Deploy
 #   - Geen concurrente deploys: 'concurrency'-groep per ref.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
