@@ -73,9 +73,6 @@ jobs:
     services:
       mysql:
         image: mysql:8.0
-        # Migratie 050 maakt audittriggers aan. MySQL 8 heeft binaire logging
-        # standaard aan en weigert CREATE TRIGGER zonder SUPER tenzij
-        # log_bin_trust_function_creators aan staat; de testuser heeft geen SUPER.
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: kantoor_dashboard
@@ -84,7 +81,6 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --log-bin-trust-function-creators=1
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=10s
           --health-timeout=5s
@@ -103,6 +99,23 @@ jobs:
           key: phpstan-${{ hashFiles('composer.json') }}
       - run: composer install --no-interaction --no-progress
       - run: composer audit --no-interaction
+
+      # MySQL 8 heeft binaire logging standaard aan en weigert CREATE TRIGGER
+      # zonder SUPER. Migratie 050 maakt append-only audittriggers aan en de
+      # testuser heeft geen SUPER, dus we zetten de variabele met root aan.
+      # Dit kan niet via `options:` op de service: GitHub Actions geeft die
+      # flags aan `docker create` (exit 125 op onbekende docker-opties).
+      - name: MySQL triggerrechten voor testuser
+        run: |
+          php -r '
+            $pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "root", [
+              PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            $pdo->exec("SET GLOBAL log_bin_trust_function_creators = 1");
+            echo "log_bin_trust_function_creators = ",
+              $pdo->query("SELECT @@log_bin_trust_function_creators")->fetchColumn(),
+              PHP_EOL;
+          '
 
       - name: Bootstrap test database
         env:
