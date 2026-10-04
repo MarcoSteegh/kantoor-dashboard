@@ -5,9 +5,10 @@
   "main": "index.js",
   "scripts": {
     "dev": "vite",
+    "preddev": "node scripts/ensure-dev-index.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy:local": "npm run build && xcopy /E /Y dist\\* C:\\xampp\\htdocs\\kantoor-dashboard\\",
+    "deploy:local": "npm run build && xcopy /E /Y dist\\* C:\\xampp\\htdocs\\kantoor-dashboard\\ && node scripts/report-deploy-state.mjs",
     "deploy:lan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-lan.ps1",
     "test": "vitest run",
     "test:watch": "vitest",
