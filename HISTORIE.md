@@ -5,7 +5,7 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-10-02)
+## Werkboomstatus (2026-10-04)
 
 De applicatieversie in `api/version.php`, `package.json` en de root-entry van
 `package-lock.json` is consistent **1.14.1**. De WWFT-uitbreidingen hieronder
@@ -25,10 +25,33 @@ de releaseversie wordt daarom niet vooruitgezet.
   canoniek af en voorkomt dat clientvervanging ze verwijdert of afzwakt.
 - PDF/DOCX bevat uitgebreidere dossier- en auditgegevens; verdenkingen worden
   alleen als metadata geëxporteerd, zonder meldingsbeschrijving.
-- Laatste verificatie: 673 Vitest-tests, 453 HTTP-integratiechecks en
-  83,09%/70,33%/86,19%/85,83% coverage (statements/branches/functies/regels).
-  Playwright: 64 tests totaal; laatste volledige run 63 direct geslaagd en één
-  flaky taakbewerk-test die na retry slaagde.
+- Auditcorrecties van 3 oktober 2026 (F1–F8), alle met regressietests:
+  - **F1** inhouds-gate: een dossier zonder volledige stappen, openstaande
+    verplichte maatregelen, openstaande CDD-fouten of een openstaande reviewdatum
+    kan niet senior-goedgekeurd of afgerond worden.
+  - **F3** `logAudit()` en `wwftAudit()` draaien binnen de mutatietransactie; een
+    auditfout rolt de mutatie terug. Het regime wordt per mutatie meegestuurd, zodat
+    herclassificatie naar AMLR geen eerdere regels herlabelt.
+  - **F4** actorvelden (`assessed_by`, `completed_by`, `screened_by`, `detected_by`,
+    senior-goedkeurder) worden server-side uit de sessie afgeleid; een clientwaarde
+    wordt genegeerd.
+  - **F5** expliciete WWFT-autorisatie: elke ingelogde medewerker mag dossiers
+    lezen, aanmaken en wijzigen; senior-goedkeuren alleen voor `senior_goedkeurder`;
+    kantoorcompliance, bewaartermijn-overzicht en `DELETE` alleen voor `beheerder`.
+  - **F6** scheiding van functies: de senior-goedkeurder mag nooit de behandelaar
+    zijn, ook niet na een latere teamwijziging.
+  - **F2** volledige server-side invoervalidatie van verdenkingen vóór elke
+    DB-mutatie (unieke id, enums, lengtes, geen objecten, geen dubbele id's).
+  - **F7** bewaartermijn als kantoorbrede instelling (`retentionYears`, standaard 5,
+    rol `beheerder`) met per dossier een berekende `retention_until` uit
+    `relationship_ended_at`/`relationship_refused_at`, zichtbaar in het snapshot,
+    het dossierdetail en het read-only overzicht `GET action=retention_overview`;
+    er wordt niets verwijderd of geanonimiseerd.
+  - **F8** `assets/wwft-domain.ts` opgeschoond: geen `DocumentReference-` of
+    `powerOfAttorney`-velden meer, `UboEdge.evidence` is `{ note?: string }`.
+- Laatste verificatie: 679 Vitest-tests en 601 HTTP-integratiechecks.
+  Playwright: 64 tests totaal; laatste volledige run 64 geslaagd.
+  PHPStan, eslint, typecheck en het API-contract zijn groen.
   Dit is technische verificatie, geen complianceverklaring.
 
 ## Huidige architectuur
@@ -136,13 +159,13 @@ Een verse installatie staat op `db_version = 50`: `schema.sql` zet versie 1, daa
 | `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `scripts/migrate.php` | CLI-migratierunner: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes (pipeline + lokaal) |
-| `scripts/api-integration.php` | HTTP-integratietests (466 checks) tegen echte MySQL, incl. WWFT-retentie, audit en senior approvals |
+| `scripts/api-integration.php` | HTTP-integratietests (601 checks) tegen echte MySQL, incl. WWFT-retentie, verdenkinginvoer, audit, actorvelden en senior approvals |
 | `scripts/api-integration-setup.php` | Idempotente test-DB-opbouw voor CI en lokaal |
 | `.github/workflows/test.yml` | CI: frontend (lint/typecheck/contract/unit/build), PHPStan, backup-scripts, API-integratietests |
 | `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 673 Vitest unit tests + 64 Playwright E2E tests |
+| `tests/` | 679 Vitest unit tests + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |

@@ -9,11 +9,11 @@ van de onderstaande werkboomwijzigingen.
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 673 Vitest-unit-tests + 453 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 679 Vitest-unit-tests + 601 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python, method-scoped), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 673 Vitest + 64 Playwright E2E + 453 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** (83.09/70.33/86.19/85.83) geforceerd in CI |
+| Testdekking | 🟢 9/10 | 679 Vitest + 64 Playwright E2E + 601 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** geforceerd in CI, laatste meting 4-10-2026: 83.14/70.26/86.24/85.96 |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -36,11 +36,14 @@ lockfile; de volgende wijzigingen zijn nog niet als release vastgesteld.
   UBO-claims bestaan; legacy-data wordt alleen expliciet, met audit-snapshot, geleegd.
 - `senior_goedkeurder` is een afzonderlijke MFA-rol; de server handhaaft de gate
   en houdt bevestigde PEP-maatregelen canoniek bij vervanging.
-- Er is geen automatische vijfjaarstermijn/purge. Occasionele transacties en
+- Er is geen automatische vijfjaarstermijn/purge. De bewaartermijn is wel
+  instelbaar (`retentionYears`, standaard 5 jaar, rol `beheerder`) en de server
+  berekent per dossier een vervaldatum uit relatie-einde of -weigering, zichtbaar
+  in het dossierdetail en in een read-only overzicht; een wisbeweging bestaat
+  niet. Occasionele transacties en
   transactieweigeringen blijven extern; overige open compliancepunten staan in
   [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md).
-- Laatste volledige Playwright-run: 63 direct geslaagd en één flaky
-  `crud-tasks.spec.ts`-taakbewerk-test die na retry slaagde; totaal 64 tests.
+- Laatste volledige Playwright-run: 64 tests, alle geslaagd.
 
 ## ✅ Gereed
 
@@ -169,8 +172,9 @@ lockfile; de volgende wijzigingen zijn nog niet als release vastgesteld.
 
 ### Open WWFT/AMLR-vervolg
 - De dossier-UI en API-actions zijn geïntegreerd; bevestigde PEP-bevindingen activeren nu server-side `PEP_ENHANCED_CDD`, en de aparte seniorbesluitactie is beschikbaar. De client kan deze serverregel niet verwijderen of afzwakken.
+- De bewaartermijn is ingevoerd als instelling (`retentionYears`, standaard 5 jaar, rol `beheerder`) met per dossier een berekende `retention_until` uit `relationship_ended_at` of `relationship_refused_at`, zichtbaar in het dossierdetail en in het read-only overzicht `GET action=retention_overview`. Er wordt bewust niets verwijderd of geanonimiseerd.
 - Nog te valideren in de browser: een volledige Playwright-doorloop van aanmaken → onderzoek → seniorbesluit → goedkeuren.
-- Open resterende compliancepunten, waaronder bewaartermijn/purge, externe transactiedatums, UBO-registerraadpleging/discrepantiemelding en cliëntinformatievastlegging, staan in de bijgewerkte compliance-gapnotitie hieronder.
+- Open resterende compliancepunten, waaronder de wis-/purgebeweging na afloop van de bewaartermijn, externe transactiedatums, UBO-registerraadpleging/discrepantiemelding en cliëntinformatievastlegging, staan in de bijgewerkte compliance-gapnotitie hieronder.
 
 ### Restwerk WWFT-canonicalisatie
 Uitgevoerd in 1.14.1 en vastgelegd in `CANONIEKE_ARCHITECTUUR.md`. Wat overblijft is een keuze, geen achterstand:
@@ -179,10 +183,10 @@ Uitgevoerd in 1.14.1 en vastgelegd in `CANONIEKE_ARCHITECTUUR.md`. Wat overblijf
 
 ### Compliance WWFT-dossiervastlegging (herzien 2026-10-01)
 De bronanalyse en de actuele implementatiestatus staan in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md). Dit blijft een technische gap-analyse, geen juridisch advies of complianceverklaring.
-- **Bewaren/verwijderen:** relatie-einde en relatieweigering zijn expliciete ankers (migratie 048), en hard-delete via klant- of dossierroute wordt geblokkeerd (migratie 047/API-guards). Er is nog geen centrale vijfjaarspolicy, vervaldatum, purge of bron voor occasionele transacties; dit onderdeel blijft open.
-- **Reconstructie:** old/new-snapshots bestaan voor dossier/stappen en subentiteiten, en de audittrail is zichtbaar/exporteerbaar. Migratie 050-triggers blokkeren directe audittrail-UPDATE/DELETE. Subentiteitsvervanging blijft bestaan; accounts met DDL/TRIGGER-rechten kunnen de triggers verwijderen, dus volledige AMLR-onveranderlijkheid is niet aangetoond.
-- **Vastlegging:** stap 1 heeft identiteitsverificatievelden en UBO-nodes/relaties hebben aanvullende velden/evidence-notities. UBO-registerraadpleging, discrepantiemelding, cliëntinformatie en volledige juridische-entiteitsgegevens ontbreken nog.
-- **Governance/toegankelijkheid:** een aparte MFA-rol en server-side senior approval zijn toegevoegd voor maatregelen die dit vereisen; kantoorbeleid, opleiding, compliancefunctie, minimale stapvereisten en risicogebaseerde actualisatie blijven open. Export bevat audittrail en alleen veilige verdenkingsmetadata.
+- **Bewaren/verwijderen:** relatie-einde en relatieweigering zijn expliciete ankers (migratie 048), en hard-delete via klant- of dossierroute wordt geblokkeerd (migratie 047/API-guards). De vijfjaarspolicy is nu een centrale instelling (`retentionYears`, rol `beheerder`) met een per dossier berekende `retention_until` en een read-only overzicht; **open blijft** de daadwerkelijke wis-/purgebeweging en een bron voor occasionele transacties.
+- **Reconstructie:** old/new-snapshots bestaan voor dossier/stappen en subentiteiten, en de audittrail is zichtbaar/exporteerbaar. De audit wordt binnen dezelfde transactie als de mutatie geschreven, dus een auditfout draait de mutatie terug. Migratie 050-triggers blokkeren directe audittrail-UPDATE/DELETE. Subentiteitsvervanging blijft bestaan; accounts met DDL/TRIGGER-rechten kunnen de triggers verwijderen, dus volledige AMLR-onveranderlijkheid is niet aangetoond.
+- **Vastlegging:** stap 1 heeft identiteitsverificatievelden en UBO-nodes/relaties hebben aanvullende velden/evidence-notities. Verdenkinginvoer wordt server-side volledig gevalideerd voordat er iets wordt opgeslagen. UBO-registerraadpleging, discrepantiemelding, cliëntinformatie en volledige juridische-entiteitsgegevens ontbreken nog.
+- **Governance/toegankelijkheid:** een aparte MFA-rol en server-side senior approval zijn toegevoegd voor maatregelen die dit vereisen, met scheiding van functies (goedkeurder ≠ behandelaar). De WWFT-autorisatie is expliciet vastgelegd en met regressietests gedekt: elke ingelogde medewerker mag dossiers lezen, aanmaken en wijzigen; senior-goedkeuren, kantoorcompliance, bewaartermijn-overzicht en `DELETE` zijn rolgebonden. Kantoorbeleid, opleiding, compliancefunctie, minimale stapvereisten en risicogebaseerde actualisatie blijven open. Export bevat audittrail en alleen veilige verdenkingsmetadata.
 
 ### Integriteit audit-trail op databaseniveau (WWFT)
 - Migratie 050 voegt `BEFORE UPDATE`- en `BEFORE DELETE`-triggers op `wwft_audit_trail` toe. De integratiesuite test beide directe DML-pogingen met dezelfde app-databaseverbinding; beide worden geweigerd zolang de triggers actief zijn.

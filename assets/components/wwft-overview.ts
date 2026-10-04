@@ -1,4 +1,4 @@
-import { LitElement, html } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { showNotice } from '../render.ts';
 import { formatDateNL, formatDateTimeNL } from '../utils.ts';
 import './wwft-detail.ts';
@@ -6,12 +6,14 @@ import {
   fetchWwftDossiers,
   fetchWwftClients,
   fetchWwftSimplicateInfo,
+  fetchWwftRetentionOverview,
   createWwftDossier,
   notifyWwftChanged,
   WWFT_STATUS_LABELS,
   WWFT_RISK_LABELS,
 } from '../wwft.ts';
-import type { WwftDossier, WwftClient } from '../wwft.ts';
+import type { WwftDossier, WwftClient, WwftRetentionOverview } from '../wwft.ts';
+import { store } from '../store.ts';
 
 export class KcWwftOverview extends LitElement {
   static properties = {
@@ -21,6 +23,9 @@ export class KcWwftOverview extends LitElement {
     openId: { type: Number },
     loading: { type: Boolean },
     clientFilter: { type: String },
+    retentionOpen: { type: Boolean },
+    retentionLoading: { type: Boolean },
+    retentionOverview: { type: Object },
   };
 
   declare dossiers: WwftDossier[];
@@ -29,6 +34,10 @@ export class KcWwftOverview extends LitElement {
   declare openId: number | null;
   declare loading: boolean;
   declare clientFilter: 'all' | 'organization' | 'person';
+  /** Of het bewaartermijn-overzicht (F7) is geopend. Alleen beheerder. */
+  declare retentionOpen: boolean;
+  declare retentionLoading: boolean;
+  declare retentionOverview: WwftRetentionOverview | null;
 
   private _simplicatePromise: Promise<void> | null = null;
   private _simplicateKvk: string | null = null;
@@ -43,6 +52,9 @@ export class KcWwftOverview extends LitElement {
     this.openId = null;
     this.loading = false;
     this.clientFilter = (localStorage.getItem('wwft-client-filter') as 'all' | 'organization' | 'person') ?? 'all';
+    this.retentionOpen = false;
+    this.retentionLoading = false;
+    this.retentionOverview = null;
   }
 
   createRenderRoot() {
@@ -71,6 +83,108 @@ export class KcWwftOverview extends LitElement {
       this.loading = false;
     }
   };
+
+  /**
+   * Bewaartermijn-overzicht (F7) ophalen. Read-only: toont welke termijnen
+   * verstreken zijn. De API beperkt dit tot de rol beheerder; de knop is voor
+   * andere rollen niet zichtbaar.
+   */
+  private _onToggleRetention = async (): Promise<void> => {
+    this.retentionOpen = !this.retentionOpen;
+    if (!this.retentionOpen || this.retentionOverview) return;
+    try {
+      this.retentionLoading = true;
+      this.retentionOverview = await fetchWwftRetentionOverview();
+    } catch (e) {
+      showNotice(
+        e instanceof Error ? e.message : 'Bewaartermijn-overzicht laden mislukt.',
+        'error',
+      );
+    } finally {
+      this.retentionLoading = false;
+    }
+  };
+
+  /**
+   * Bewaartermijn-paneel (F7), alleen zichtbaar voor de rol beheerder. Er wordt
+   * niets verwijderd: het overzicht is een signaal om een bewaarbesluit te
+   * nemen, niet een opruimactie.
+   */
+  private _renderRetentionOverview() {
+    if (store.currentUser?.role !== 'beheerder') return nothing;
+    const data = this.retentionOverview;
+    const rows = (data?.dossiers ?? []).filter((row) => row.eligible);
+    return html`
+      <section class="wwft-retention-overview">
+        <h4>Bewaartermijn</h4>
+        <button class="btn-sm" @click=${this._onToggleRetention}>
+          ${this.retentionOpen ? 'Verberg overzicht' : 'Toon overzicht'}
+        </button>
+        ${this.retentionOpen
+          ? html`
+              ${this.retentionLoading
+                ? html`<p class="wwft-retention-meta">Overzicht laden…</p>`
+                : data
+                  ? html`
+                      <p class="wwft-retention-meta">
+                        Bewaartermijn: ${data.policy_years} jaar na het einde van de
+                        relatie. ${data.eligible} van ${data.total} dossiers hebben
+                        een einddatum; ${data.overdue} daarvan hebben een verstreken
+                        termijn. Er wordt niets verwijderd.
+                      </p>
+                      <table class="wwft-retention-table">
+                        <thead>
+                          <tr>
+                            <th>Klant</th>
+                            <th>Status</th>
+                            <th>Einddatum relatie</th>
+                            <th>Termijn verloopt</th>
+                            <th>Resterend</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          ${rows.length === 0
+                            ? html`<tr>
+                                <td colspan="5">
+                                  <p class="empty-state">
+                                    Geen dossiers met een vastgelegde einddatum.
+                                  </p>
+                                </td>
+                              </tr>`
+                            : rows.map((row) => {
+                                const cls = row.overdue
+                                  ? 'is-overdue'
+                                  : (row.days_remaining ?? 9999) <= 30
+                                    ? 'is-due'
+                                    : '';
+                                return html`<tr class=${cls}>
+                                  <td>${row.client_name}</td>
+                                  <td>
+                                    ${WWFT_STATUS_LABELS[
+                                      row.dossier_status as keyof typeof WWFT_STATUS_LABELS
+                                    ]?.label ?? row.dossier_status}
+                                  </td>
+                                  <td>${formatDateNL(row.base_date ?? '')}</td>
+                                  <td>
+                                    ${formatDateNL(row.retention_until ?? '')}
+                                    ${row.overdue ? html`<strong> — verstreken</strong>` : ''}
+                                  </td>
+                                  <td>
+                                    ${row.overdue
+                                      ? '—'
+                                      : `${row.days_remaining ?? 0} ${row.days_remaining === 1 ? 'dag' : 'dagen'}`}
+                                  </td>
+                                </tr>`;
+                              })}
+                        </tbody>
+                      </table>
+                    `
+                  : html`<p class="empty-state">Overzicht niet beschikbaar.</p>`}
+            `
+          : nothing}
+      </section>
+    `;
+  }
 
   private _onNewClientChange(e: Event): void {
     const value = (e.target as HTMLSelectElement).value;
@@ -346,6 +460,7 @@ export class KcWwftOverview extends LitElement {
                 )
               : '—'}
           </p>
+          ${this._renderRetentionOverview()}
         </div>
       `;
     } catch (e) {

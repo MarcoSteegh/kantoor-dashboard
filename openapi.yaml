@@ -458,6 +458,7 @@ paths:
         Beoordeling: risk_factors, mandatory_measures, screening_findings,
         cdd_failures, suspicions, ubo_structure. Governance:
         office_compliance, regulatory_context, audit_trail.
+        Bewaartermijn (read-only, rol beheerder): retention_overview.
       parameters:
         - name: action
           in: query
@@ -468,7 +469,7 @@ paths:
               [list, detail, clients, users, simplicate, risk_factors,
                mandatory_measures, screening_findings, cdd_failures,
                suspicions, ubo_structure, office_compliance, audit_trail,
-               regulatory_context]
+               regulatory_context, retention_overview]
           default: list
         - name: id
           in: query

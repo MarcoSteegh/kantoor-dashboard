@@ -241,6 +241,45 @@ export interface WwftWorkflowSnapshot {
   }>;
   review_due: boolean;
   next_review_date: string | null;
+  /**
+   * Bewaartermijn (F7). De server levert dit mee zodat de UI geen eigen
+   * datum berekent. Er wordt niets verwijderd; `overdue` betekent alleen dat de
+   * termijn verstreken is en dat de compliancefunctionaris een besluit moet
+   * nemen.
+   */
+  retention?: WwftRetention;
+}
+
+export interface WwftRetention {
+  policy_years: number;
+  base_date: string | null;
+  basis: 'relationship_ended_at' | 'relationship_refused_at' | null;
+  retention_until: string | null;
+  eligible: boolean;
+  overdue: boolean;
+  days_remaining: number | null;
+  next_review_date: string | null;
+}
+
+export interface WwftRetentionOverview {
+  policy_years: number;
+  total: number;
+  eligible: number;
+  overdue: number;
+  dossiers: Array<{
+    dossier_id: number;
+    client_name: string;
+    dossier_status: string;
+    risk_class: string;
+    handler_id: number | null;
+    next_review_date: string | null;
+    base_date: string | null;
+    basis: 'relationship_ended_at' | 'relationship_refused_at' | null;
+    retention_until: string | null;
+    eligible: boolean;
+    overdue: boolean;
+    days_remaining: number | null;
+  }>;
 }
 
 export interface WwftClient {
@@ -814,6 +853,42 @@ export async function saveWwftRegulatoryContext(
 /** Openbaar event na het opslaan of verwijderen van een dossier. */
 export function notifyWwftChanged(): void {
   window.dispatchEvent(new CustomEvent('wwft-dossiers-updated'));
+}
+
+/**
+ * Bewaartermijn-overzicht (F7). Alleen voor beheerders beschikbaar; de API
+ * weigert de actie voor andere rollen. Read-only: het overzicht meldt welke
+ * termijnen verstreken zijn, maar verwijdert of anonymiseert niets.
+ */
+export async function fetchWwftRetentionOverview(): Promise<WwftRetentionOverview | null> {
+  const params = new URLSearchParams({ action: 'retention_overview' });
+  const res = await apiRequest<WwftRetentionOverview | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  if (!res.data) return null;
+  const raw = res.data;
+  const dossiers = Array.isArray(raw.dossiers) ? raw.dossiers : [];
+  return {
+    policy_years: Number(raw.policy_years ?? 0),
+    total: Number(raw.total ?? dossiers.length),
+    eligible: Number(raw.eligible ?? 0),
+    overdue: Number(raw.overdue ?? 0),
+    dossiers: dossiers.map((row) => ({
+      dossier_id: Number(row.dossier_id ?? 0),
+      client_name: String(row.client_name ?? ''),
+      dossier_status: String(row.dossier_status ?? ''),
+      risk_class: String(row.risk_class ?? ''),
+      handler_id: row.handler_id == null ? null : Number(row.handler_id),
+      next_review_date: row.next_review_date == null ? null : String(row.next_review_date),
+      base_date: row.base_date == null ? null : String(row.base_date),
+      basis: (row.basis ?? null) as WwftRetentionOverview['dossiers'][number]['basis'],
+      retention_until: row.retention_until == null ? null : String(row.retention_until),
+      eligible: Boolean(row.eligible),
+      overdue: Boolean(row.overdue),
+      days_remaining: row.days_remaining == null ? null : Number(row.days_remaining),
+    })),
+  };
 }
 
 /**

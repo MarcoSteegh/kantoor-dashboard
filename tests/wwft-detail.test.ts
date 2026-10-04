@@ -811,4 +811,94 @@ describe('KcWwftDetail', () => {
       expect(el.textContent).not.toContain('Oude UBO-gegevens gevonden');
     });
   });
+
+  // F7: de bewaartermijn komt uit het snapshot van de server; de UI berekent
+  // zelf geen datum en verwijdert niets.
+  describe('bewaartermijn (F7)', () => {
+    function retention(overrides: Partial<NonNullable<WwftDossierDetail['workflow']>['retention']>) {
+      return {
+        policy_years: 5,
+        base_date: null,
+        basis: null,
+        retention_until: null,
+        eligible: false,
+        overdue: false,
+        days_remaining: null,
+        next_review_date: null,
+        ...overrides,
+      } as NonNullable<WwftDossierDetail['workflow']>['retention'];
+    }
+
+    function workflow(ret: NonNullable<WwftDossierDetail['workflow']>['retention']) {
+      return {
+        allowed_statuses: [],
+        approval_ready: true,
+        approval_blocked_reasons: [],
+        missing_steps: [],
+        blocking_measures: [],
+        open_cdd_failures: [],
+        review_due: false,
+        next_review_date: null,
+        retention: ret,
+      };
+    }
+
+    it('start niet zonder vastgelegde einddatum van de relatie', async () => {
+      const el = await makeDetail(detail({ workflow: workflow(retention({})) }));
+      const note = el.querySelector('.wwft-retention');
+      expect(note?.classList.contains('is-active')).toBe(true);
+      expect(note?.textContent).toContain('nog niet gestart');
+      expect(note?.textContent).toContain('5 jaar');
+    });
+
+    it('meldt een verstreken termijn en benadrukt dat er niets is verwijderd', async () => {
+      const el = await makeDetail(
+        detail({
+          workflow: workflow(
+            retention({
+              base_date: '2015-06-15',
+              basis: 'relationship_ended_at',
+              retention_until: '2020-06-15',
+              eligible: true,
+              overdue: true,
+              days_remaining: -1200,
+            }),
+          ),
+        }),
+      );
+      const note = el.querySelector('.wwft-retention');
+      expect(note?.classList.contains('is-overdue')).toBe(true);
+      expect(note?.textContent).toContain('Bewaartermijn verstreken');
+      expect(note?.textContent).toContain('Er is niets verwijderd of geanonimiseerd');
+      expect(note?.textContent).toContain('beëindigd');
+    });
+
+    it('toont een resterende termijn bij een geweigerde relatie', async () => {
+      const el = await makeDetail(
+        detail({
+          workflow: workflow(
+            retention({
+              base_date: '2026-02-10',
+              basis: 'relationship_refused_at',
+              retention_until: '2031-02-10',
+              eligible: true,
+              overdue: false,
+              days_remaining: 900,
+            }),
+          ),
+        }),
+      );
+      const note = el.querySelector('.wwft-retention');
+      expect(note?.classList.contains('is-due')).toBe(false);
+      expect(note?.textContent).toContain('Bewaartermijn loopt af');
+      expect(note?.textContent).toContain('geweigerd');
+      // De tekst loopt over regels; vergelijk op genormaliseerde witruimte.
+      expect(note?.textContent?.replace(/\s+/g, ' ')).toContain('over 900 dagen');
+    });
+
+    it('blijft stil als de server geen retentiegegevens meelevert', async () => {
+      const el = await makeDetail(detail());
+      expect(el.querySelector('.wwft-retention')).toBeNull();
+    });
+  });
 });

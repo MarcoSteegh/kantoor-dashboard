@@ -44,7 +44,7 @@ het Bureau Financieel Toezicht (BFT), niet de FIU. De FIU-Nederland ontvangt de 
 | Verordening (EU) 2024/1640 (AMLD6) |richtlijn die het AMLR omzet naar nationaal recht | Implementatietraject; nog niet in Nederlandse wet omgezet op moment van opstelling |
 
 De ingangsdatum 10 juli 2027 is geverifieerd bij EUR-Lex ("Date of effect: 10/07/2027").
-De code hanteert dezelfde grensdatum in `api/wwft.php:1164` en
+De code hanteert dezelfde grensdatum in `wwftApplicableFramework()` (`api/wwft.php`) en
 `assets/wwft-ruleset-engine.ts`.
 
 ## 3. Wat de bronnen voorschrijven
@@ -135,7 +135,7 @@ Overzicht van de werkelijke opslag (kolomnamen zijn letterlijk uit de migraties)
 | UBO-structuur | `wwft_ubo_structure` + `_nodes` + `_edges` | `determination_status`, `ubo_identified`, `gaps_json`, `complex_structure`, `legal_basis_json`, `last_assessed_at`, `assessed_by`; per node `identifiers_json`, `address_json`, `nationality`, `fin`, `date_of_birth`, `data_quality`, `legal_basis`; per edge `evidence_json`, `legal_basis` |
 | Audit trail | `wwft_audit_trail` | `dossier_id`, `timestamp`, `user_id`, `action`, `entity`, `entity_id`, `field`, `old_value_json`, `new_value_json`, `source`, `regime`, `workflow_version`, `calculation_version`, `ip_address`, `user_agent` |
 | Seniorbesluiten | `wwft_senior_approvals` | `dossier_id`, `measure_id`, `requirements_hash`, `approved_by`, `approved_at`, `approval_note` |
-| Kantoorcompliance | `office_compliance_settings` | o.a. `require_second_review_for_high` |
+| Kantoorcompliance | `office_compliance_settings` | instelling `compliance` als JSON: `requireSecondReviewForHigh`, `defaultReviewerId` en `retentionYears` (bewaartermijn in jaren, standaard 5, alleen rol `beheerder`) |
 
 Sterke punten, expliciet:
 
@@ -143,9 +143,10 @@ Sterke punten, expliciet:
   transactie), dus geen halve dossiers bij een fout.
 - **CDD-falen op UBO is goed geregeld**: type `UBO_CANNOT_BE_ESTABLISHED` vereist
   niet-lege `investigationSteps` en elke stap moet een `result` in SUCCESS/FAILED/PARTIAL
-  hebben (`api/wwft.php:1129-1143`). Dit sluit aan op **AMLR art. 63 lid 3** en op de BFT-eis
+  hebben (validatie bij `POST action=cdd_failures` in `api/wwft.php`). Dit sluit aan op
+  **AMLR art. 63 lid 3** en op de BFT-eis
   om de onderzochte stappen te bewaren.
-- **Goedkeuringsgate** (`wwftApprovalBlockers`, `api/wwft.php:1362-1393`) blokkeert
+- **Goedkeuringsgate** (`wwftApprovalBlockers()` in `api/wwft.php`) blokkeert
   goedkeuren als niet alle 8 stappen `gereed` zijn, er een blokkerende maatregel openstaat, of
   er een openstaande CDD-fout is. De gate zit ín dezelfde transactie als de mutatie, dus een
   geweigerde goedkeuring laat geen halve write achter.
@@ -189,18 +190,18 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | Dossier reproduceerbaar op verzoek | **gedeeltelijk** | PDF/DOCX bevat nu stappen/identiteitsgegevens, UBO-details, screening/CDD, maatregelen, team/regime, verdenkingsmetadata en alle gepagineerde audit-snapshots. De export bevat geen verdenkingsbeschrijving (bewuste dataminimalisatie) en is nog niet aantoonbaar een volledige kopie van ieder permanent dossierdocument of alle risicofactor-metadata |
 | Audit trail inzichtelijk voor de gebruiker | **gedeeltelijk** | `fetchWwftAuditTrail()` voedt een gepagineerde/lazy geladen auditfeed in dossierdetail; `_exportData()` haalt alle auditpagina's op voor PDF/DOCX. Dit blijft afhankelijk van de beschikbare applicatie-auditrecords |
 | Vervangen bewaart geen historie | **gedeeltelijk** | Subentiteiten en UBO-graaf blijven via delete+insert vervangen. Voor/na-snapshots worden nu in `wwft_audit_trail` geschreven, zodat applicatiewijzigingen reconstrueerbaar zijn; de originele subentiteitsrijen zijn zelf geen immutable versies |
-| **Geschiedenis reconstrueerbaar** | **gedeeltelijk** | Dossier, stappen (incl. `reference_detail`/`data`/team), risicofactoren en subentiteiten schrijven old/new-snapshots. Seniorbesluiten hebben afzonderlijke actor-, tijd-, reden- en requirements-hashregistratie. Migratie 050 blokkeert directe audittrail-UPDATE/DELETE zolang de triggers bestaan; subentiteitsbronrijen blijven vervangbaar |
+| **Geschiedenis reconstrueerbaar** | **gedeeltelijk** | Dossier, stappen (incl. `reference_detail`/`data`/team), risicofactoren en subentiteiten schrijven old/new-snapshots. De audit wordt binnen **dezelfde** transactie als de mutatie geschreven: `logAudit()` en `wwftAudit()` zitten in de mutatietransactie, dus een auditfout draait de mutatie volledig terug in plaats van een wijziging zonder spoor achter te laten (regressietest in `scripts/api-integration.php`). Seniorbesluiten hebben afzonderlijke actor-, tijd-, reden- en requirements-hashregistratie. Migratie 050 blokkeert directe audittrail-UPDATE/DELETE zolang de triggers bestaan; subentiteitsbronrijen blijven vervangbaar |
 | **Ongewijzigdheid records (AMLR art. 77)** | **voldoet niet** | Migratie 050-triggers weigeren gewone UPDATE/DELETE op `wwft_audit_trail`, maar een principal met DDL/TRIGGER-rechten kan ze verwijderen of aanpassen. Daarnaast worden bron-subentiteiten nog vervangen en externe documenten/bronnen zijn niet immutabel gekoppeld. Art. 77 is hiermee niet aangetoond |
-| Vastlegging wie wat deed is betrouwbaar | **voldoet niet** | `assessed_by`, `completed_by` (maatregelen), `screened_by` en `detected_by` worden uit de **request** overgenomen en niet gevalideerd tegen `users`; de kolommen hebben geen foreign key (`api/wwft.php:409, 457, 492`) |
+| Vastlegging wie wat deed is betrouwbaar | **voldoet** | `assessed_by`, `completed_by` (maatregelen), `screened_by`, `detected_by` en de senior-goedkeurder worden server-side uit de sessie afgeleid en niet uit de request overgenomen; een clientwaarde wordt genegeerd (`scripts/api-integration.php`, sectie "Actorvelden server-side (F4)"). De kolommen hebben nog geen foreign key naar `users` |
 
 ### 5.3 Bewaren: vijf jaar
 
 | Eis | Status | Bewijs |
 | --- | --- | --- |
-| **Vijf jaar bewaartermijn voor CDD-gegevens** | **voldoet niet** | Er is geen centrale retentiepolicy, vervaldatum, purge of verwijderworkflow voor WWFT-dossiers. `wwft_audit_trail` wordt niet automatisch opgeschoond; dat is op zichzelf geen volledige bewaartermijnimplementatie |
-| **Aanvangstermijn: einde relatie / transactie** | **gedeeltelijk** | `relationship_ended_at` is een expliciet dossieranker; incidentele transactiedatums worden volgens het kantoorbeleid extern bijgehouden. Er wordt geen einddatum berekend |
-| **Aanvangstermijn: datum van weigering (AMLR art. 77)** | **gedeeltelijk** | `relationship_refused_at` is een expliciet veld en wordt niet uit status afgeleid. Er is geen algemene transactieweigeringsdatum of termijnautomatisering |
-| **Geen ongecontroleerde verwijdering** | **gedeeltelijk** | Migratie 047, API-guards en FK `RESTRICT` blokkeren hard-delete van klant/dossier met WWFT-gegevens. Er is nog geen archiverings-, retentie- of gecontroleerde purgeworkflow. Algemene `audit_log`-opschoning staat los van `wwft_audit_trail` |
+| **Vijf jaar bewaartermijn voor CDD-gegevens** | **gedeeltelijk** | De termijn is een centrale, per kantoor instelbare policy: `retentionYears` in `office_compliance_settings` (standaard 5, toegestaan 1–50, alleen rol `beheerder`). Voor elk dossier leidt de server uit `relationship_ended_at` of, bij ontbreken daarvan, `relationship_refused_at` een `retention_until`-datum af (`wwftRetentionStatus()` in `api/wwft.php`); die staat in het dossiersnapshot, in het dossierdetail en in het beheerdersoverzicht `GET action=retention_overview`. `wwft_audit_trail` wordt niet automatisch opgeschoond. Wat ontbreekt is de tweede helft van de eis: het daadwerkelijk wissen van persoonsgegevens na afloop van de termijn, plus een archiverings- en verwijderworkflow |
+| **Aanvangstermijn: einde relatie / transactie** | **gedeeltelijk** | `relationship_ended_at` is een expliciet dossieranker en de basis van de berekende bewaartermijn (`policy_years`, `base_date`, `basis`, `retention_until`). Zolang die datum ontbreekt, loopt de termijn niet (`eligible = false`) en meldt het systeem dat expliciet. Incidentele transactiedatums worden volgens het kantoorbeleid extern bijgehouden en vallen dus buiten deze berekening |
+| **Aanvangstermijn: datum van weigering (AMLR art. 77)** | **gedeeltelijk** | `relationship_refused_at` is een expliciet veld, wordt niet uit de dossierstatus afgeleid en dient als basis wanneer er geen beëindigingsdatum is; het snapshot meldt welke van beide de basis is. Nog niet afgerond: de termijn wordt niet vanuit de dossierstatus `geweigerd` vastgesteld en een algemene transactieweigeringsdatum ontbreekt |
+| **Geen ongecontroleerde verwijdering** | **gedeeltelijk** | Migratie 047, API-guards en FK `RESTRICT` blokkeren hard-delete van klant/dossier met WWFT-gegevens. Het retentie-overzicht is read-only: het toetst verstreekte termijnen en verwijdert of anonimiseert niets; de UI en API zeggen dat expliciet. Er is nog geen archiverings- of gecontroleerde purgeworkflow. Algemene `audit_log`-opschoning (90 dagen) staat los van `wwft_audit_trail` |
 | AVG versus bewaarplicht | **gedeeltelijk** | Er is geen AVG-verwerkingsregistratie, bewaarwijzer of verwijderverzoek-afhandeling. De algemene `audit_log` heeft een 90-dagenopruiming; bevestig beleidsmatig welke gegevens daar staan en dat de wettelijke CDD-bewaargegevens in de afzonderlijke `wwft_audit_trail`/dossieropslag behouden blijven |
 
 ### 5.4 Risicomanagement, actueel houden, governance
@@ -211,9 +212,11 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | **Actueel houden (Wwft art. 3 lid 11)** | **gedeeltelijk** | Stap 8 ("Actueel houden") en `next_review_date` bestaan, maar er wordt geen datum vastgelegd waarop de cliëntgegevens voor het laatst zijn geactualiseerd, en de herzieningstermijn wordt niet afgeleid van het risico |
 | **Actualisatietermijn risicogebaseerd (AMLR art. 26 lid 2)** | **voldoet niet** | Geen 1-jaar/5-jaar-logica per risicoklasse; vanaf 2027 vereist |
 | **Voorafgaande goedkeuring hoger management bij hoog risico (Wwft art. 9)** | **gedeeltelijk** | Voor maatregelen met `requires_senior_approval` is er een aparte `senior_goedkeurder`-rol met MFA en een server-side gate. Bevestigde PEP-maatregelen worden canoniek afgedwongen en besluiten zijn hash-gebonden/audited. De kantoorbrede reikwijdte van art. 9 en de beleidsmatige invulling moeten nog door de compliancefunctie worden vastgesteld |
-| Tweede beoordeling bij hoog risico | **voldoet** | `wwftApprovalBlockers()` vereist een reviewer die verschilt van de handler, als het kantoor de instelling aan heeft (`api/wwft.php:1384-1390`) |
-| Stappen mogen niet leeg worden goedgekeurd | **voldoet niet** | `PUT steps` valideert alleen `status` en `reference_folder` (`api/wwft.php:891-895`); een stap kan `gereed` worden zonder notities, referentie of `data`. Voor een dossierinzage door het BFT is dat te dun |
+| Tweede beoordeling bij hoog risico | **voldoet** | `wwftApprovalBlockers()` vereist een reviewer die verschilt van de handler, als het kantoor de instelling aan heeft (`wwftApprovalBlockers()` in `api/wwft.php`, functie `wwftRequiresSecondReview()`) |
+| Stappen mogen niet leeg worden goedgekeurd | **gedeeltelijk** | Een stap zonder notitie, `reference_detail` of `data` kan nog worden **opgeslagen** (`PUT action=steps` valideert alleen `status` en `reference_folder`), maar blokkeert daarna de goedkeuringscheck: `wwftApprovalBlockers()` telt zulke stappen als openstaand punt en de inhouds-gate weigert senior-goedkeuring en afronding (`scripts/api-integration.php`, secties "Inhouds-gate goedgekeurd" en "Snapshot vs Save Invariant"). Voor een dossierinzage door het BFT blijft het wenselijk de eis ook bij opslaan af te dwingen |
 | Dossieraanmaak is transactioneel | **voldoet** | `POST action=create` schrijft dossier en acht stappen binnen één PDO-transactie; bij een exception wordt teruggedraaid |
+| **Autorisatie WWFT-dossiers (vastgesteld beleid)** | **voldoet** | Elke ingelogde medewerker mag WWFT-dossiers **lezen, aanmaken en wijzigen**; de dossierlijst wordt niet per gebruiker gefilterd. Daar staat tegenover: senior-goedkeuringen alleen voor de rol `senior_goedkeurder` (`requireSeniorApprover()`), kantoorcompliance-instellingen en het bewaartermijn-overzicht alleen voor `beheerder` (`requireAdmin()`), en `DELETE` alleen voor `beheerder`. De rollen zijn met regressietests vastgelegd (`scripts/api-integration.php`, sectie "Autorisatie WWFT (F5)"). **Beleidsmatig open:** iedere medewerker kan alle dossiers van alle klanten inzien; als het kantoor dossiertoegang per behandelaar of per klantgroep wil afschermen, is dat een policy- én implementatiekeuze |
+| **Scheiding van functies bij senior-goedkeuring** | **voldoet** | `wwftApprovalBlockers()` weigert de senior-goedkeuring als de goedkeurder dezelfde persoon is als de behandelaar, ook wanneer die rol later in het dossierteam is toegewezen (`scripts/api-integration.php`, F6-regressietest) |
 
 ### 5.5 Verdenkingen en meldplicht
 
@@ -222,27 +225,33 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | Meldmoment en referentie vastgelegd, **zonder** meldingsinhoud | **voldoet** | `wwft_suspicions` bevat `str_reported_at`, `str_reference`, `legal_basis`; geen inhoud, geen attachment, geen FIU-ontvangstbewijs. Dat is correct met oog op de geheimhoudingsplicht |
 | Verdenking herleidbaar tot het dossier | **voldoet niet** | Geen koppeling van een verdenking naar CDD-fout, screeningbevinding, maatregel of stap. Ook geen opvolging/dispositie |
 | Melding opgenomen in het dossierdocument | **gedeeltelijk** | PDF/DOCX bevat type, status, meldmoment, referentie en juridische basis. De vrije verdenkingsbeschrijving blijft bewust uitgesloten; exportmetadata is geen kopie van een FIU-melding of ontvangstbericht |
+| Verdenkinginvoer wordt gevalideerd voordat er iets wordt opgeslagen | **voldoet** | `POST action=suspicions` valideert volledig vóór de eerste DB-mutatie: verplichte unieke `suspicionId` (max 100 tekens), enumcontrole op `type`, `status` en `legalBasis`, `description` als tekst van maximaal 10.000 tekens, `strReference` maximaal 255 tekens, geen objecten in plaats van strings en geen dubbele `suspicionId` binnen de batch. Een afgewezen batch laat bestaande verdenkingen ongemoeid (`scripts/api-integration.php`, sectie "Verdenkingen: invoervalidatie (F2)") |
 
 ### 5.6 Juridische basis per dossier
 
 | Eis | Status | Bewijs |
 | --- | --- | --- |
-| Vastgelegd welk regime gold ten tijde van de beslissing | **voldoet** | `regime`, `regime_effective_date`, `applicable_ruleset_version` per dossier; server-side afgeleid op basis van de beoordelingsdatum (`api/wwft.php:1162-1173`) |
-| **Toepasselijke artikelen server-side afgeleid** | **gedeeltelijk** | `applicable_articles_json` en `regulatory_context_json` zijn client-echo; de server valideert ze niet tegen de ruleset (`api/wwft.php:781-782`) |
-| Regimewijziging herlabelt geen geschiedenis | **voldoet niet** | `wwftAudit()` overschrijft het regime met de **huidige** waarde van het dossier (`api/wwft.php:1084-1089`), waardoor herclassificatie naar AMLR alle eerdere regels alsnog als AMLR labelt |
-| `GET regulatory_context` consistent met opslag | **voldoet niet** | Herberekent `framework` uit `regulatory_context_json.assessmentDate` en kan een andere waarde teruggeven dan de `regime` uit dezelfde response (`api/wwft.php:302, 313-316`) |
+| Vastgelegd welk regime gold ten tijde van de beslissing | **voldoet** | `regime`, `regime_effective_date`, `applicable_ruleset_version` per dossier; server-side afgeleid op basis van de beoordelingsdatum (`wwftApplicableFramework()` in `api/wwft.php`) |
+| **Toepasselijke artikelen server-side afgeleid** | **gedeeltelijk** | `framework` en `regime` worden server-side afgeleid via `wwftApplicableFramework()`; `applicable_articles_json` en de overige velden in `regulatory_context_json` worden nog wel uit de request overgenomen en niet tegen de ruleset gevalideerd |
+| Regimewijziging herlabelt geen geschiedenis | **voldoet** | `wwftAudit()` neemt het regime van de betreffende mutatie mee (`$opts['regime']`), zodat een latere herclassificatie naar AMLR geen eerdere regels als AMLR labelt; de old/new-snapshot bevat het regime van toen |
+| `GET regulatory_context` consistent met opslag | **voldoet** | `regime` en `framework` worden bij schrijven uit dezelfde server-afleiding op de beoordelingsdatum gezet, en de GET herberekent `framework` uit dezelfde opgeslagen datum; beide komen dus uit één bron |
 
 ## 6. Conclusie
 
 **Deze technische beoordeling stelt geen Wwft- of AMLR-compliance vast.** Op
-3 oktober 2026 zijn enkele bevindingen uit de baseline van 29 september aangepakt,
-maar de volledige bewaarplicht en voorgeschreven vastlegging zijn nog niet
-aantoonbaar ingevuld. Samengevat:
+3 oktober 2026 zijn de bevindingen F1–F8 uit de baseline van 29 september
+aangepakt (inhouds-gate, audit in dezelfde transactie, server-side actorvelden,
+scheiding van functies, expliciete WWFT-autorisatie, domeintypes, verdenkinginvoer
+en de bewaartermijn), maar de volledige bewaarplicht en voorgeschreven vastlegging
+zijn nog niet aantoonbaar ingevuld. Samengevat:
 
-1. **Automatische bewaartermijn en verwijdering ontbreken nog.** Relatie-einde en
-  relatieweigering zijn expliciete ankers en hard-delete via klant/dossier is geblokkeerd,
-  maar er is geen termijnberekening, purge of archiveringsworkflow; transactiedata blijft
-  extern.
+1. **De bewaartermijn is berekenbaar en zichtbaar, maar er wordt nog niet gewist.**
+   De termijn is een centrale instelling (`retentionYears`, standaard 5 jaar) en wordt per
+   dossier afgeleid uit `relationship_ended_at` of `relationship_refused_at`; het snapshot,
+   het dossierdetail en het beheerdersoverzicht tonen datum, basis en resterende dagen.
+   Het overzicht is read-only. Wat ontbreekt is het daadwerkelijk wissen van
+   persoonsgegevens na afloop van de termijn, met een vastgesteld archief- en
+   purgebeleid; transactiedatums blijven extern.
 2. **De wettelijke minimumgegevens zijn gedeeltelijk vastgelegd.** Bij de eerste afronding
   van stap 1 eist de server alle vijf identiteitsvelden en een geldige uitgiftedatum.
   Aanvullende UBO-velden en bewijsnotities zijn invoerbaar. UBO-registerraadpleging,
@@ -271,18 +280,24 @@ Actuele status van de oorspronkelijke punten per 3 oktober 2026:
 
 | Punten | Status |
 | --- | --- |
-| 1–4 Bewaren/vernietiging | 1 gedeeltelijk (relatie-einde en relatieweigering als anker); 2 hard-delete geblokkeerd; 3–4 open (geen purgebeleid en geen wijziging aan algemene `audit_log`-opschoning) |
-| 5–8 Reconstructie | 5, 7 en 8 vastgelegd met old/new-snapshots; 6 gedeeltelijk (triggers blokkeren directe audittrail-DML, maar bronrijen blijven vervangbaar en DDL/TRIGGER-bevoegde accounts kunnen de triggers wijzigen) |
+| 1–4 Bewaren/vernietiging | 1 gedeeltelijk (centrale retentiepolicy `retentionYears` met per dossier berekende `retention_until` uit relatie-einde/-weigering, read-only overzicht; wisbeweging en archivering ontbreken); 2 hard-delete geblokkeerd; 3–4 open (geen purgebeleid en geen wijziging aan algemene `audit_log`-opschoning) |
+| 5–8 Reconstructie | 5, 7 en 8 vastgelegd met old/new-snapshots; 6 gedeeltelijk (triggers blokkeren directe audittrail-DML, maar bronrijen blijven vervangbaar en DDL/TRIGGER-bevoegde accounts kunnen de triggers wijzigen); de audit wordt binnen dezelfde transactie als de mutatie geschreven (F3) |
 | 9–13 Verplichte gegevens | 9–10 gedeeltelijk (identiteitsvelden worden bij afronden afgedwongen; UBO-gegevens/evidence-notitie); UBO-regel voor eenmanszaak technisch afgedwongen; 11–13 open |
-| 14–19 Governance/toegankelijkheid | 14 gedeeltelijk (gate voor gemarkeerde maatregelen); 16 gedeeltelijk (auditfeed en export); 19 transactionele dossieraanmaak gerealiseerd; 15, 17 en 18 open |
-| 20–21 AMLR 2027 | Open; retentie, wettelijke actualisatietermijnen en server-afleiding van alle toepasselijke artikelen zijn niet afgerond |
+| 14–19 Governance/toegankelijkheid | 14 gedeeltelijk (gate voor gemarkeerde maatregelen, met scheiding van functies tussen handler en senior-goedkeurder); 16 gedeeltelijk (auditfeed en export); 19 transactionele dossieraanmaak gerealiseerd; 15, 17 en 18 open |
+| 20–21 AMLR 2027 | Gedeeltelijk: retentie inclusief weigeringsdatum is als instelling en berekening ingevoerd, maar zonder wisbeweging; wettelijke actualisatietermijnen en server-afleiding van alle toepasselijke artikelen zijn niet afgerond |
 
 De onderstaande genummerde acties zijn de oorspronkelijke herstelomschrijving;
 lees ze samen met deze statuskaart en §5, die de actuele beoordeling bevat.
 
 **Fase 1 - bewaarplicht en vernieling (blokkerend)**
-1. Bewaartermijn van vijf jaar invoeren als expliciete, centrale retentiepolicy, met een
-   retentie-anker per dossier (datum einde relatie, en vanaf 2027 de datum van weigering).
+1. ~~Bewaartermijn van vijf jaar invoeren als expliciete, centrale retentiepolicy, met een
+   retentie-anker per dossier (datum einde relatie, en vanaf 2027 de datum van weigering).~~
+   **Gedeeltelijk ingevuld (F7):** de policy is de instelling `retentionYears`
+   (standaard 5, alleen rol `beheerder`) en het anker is `relationship_ended_at` of
+   `relationship_refused_at`; de server berekent `retention_until` en toont dat in het
+   snapshot, het dossierdetail en het beheerdersoverzicht. **Open blijft:** het daadwerkelijk
+   wissen van persoonsgegevens na afloop van de termijn, inclusief een vastgesteld
+   archief- en purgebeleid.
 2. Klantverwijdering die een WWFT-dossier vernietigt laten blokkeren of archiveren in plaats
    van verwijderen, of een verplichte bewaarplaatsing afdwingen.
 3. `DELETE /api/audit.php` begrenzen met een datumgrens, of afschaffen.
@@ -344,8 +359,12 @@ beleid van het kantoor en niet uit de braken volgt:
 ## 9. Herkomst van dit document
 
 Gebaseerd op bronnen uit §2, gecontroleerd op 29 september 2026, tegen commit `dd287e8`.
-De codeverwijzingen in §4 en §5 zijn met `file:line` vastgelegd zodat ze navolgbaar blijven.
-De implementatiestatus is op 3 oktober 2026 opnieuw gecontroleerd na integratie van
-`wwft-layout-experiment` in `main`; de juridische bronanalyse is niet opnieuw beoordeeld.
+De codeverwijzingen in §4 en §5 noemen functies en bestanden in plaats van `file:line`,
+zodat ze niet vervallen bij verschuivende regelnummers; de bijbehorende regressietests staan
+in `scripts/api-integration.php` en `tests/`. De implementatiestatus is op 3 oktober 2026
+opnieuw gecontroleerd na integratie van `wwft-layout-experiment` in `main` en na de
+correcties F1–F8 (inhouds-gate, audit in dezelfde transactie, server-side actorvelden,
+scheiding van functies, WWFT-autorisatie, domeintypes, verdenkinginvoer en de bewaartermijn);
+de juridische bronanalyse is niet opnieuw beoordeeld.
 Bij een wijziging in de WWFT/AMLR-teksten of in de genoemde richtsnoeren moet dit document
 opnieuw worden getoetst; de AMLR-eisen in §3.3 gelden pas vanaf 10 juli 2027.

@@ -291,12 +291,78 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute();
             $row = $stmt->fetch();
             if (!$row) {
-                return ok(['requireSecondReviewForHigh' => false, 'defaultReviewerId' => null]);
+                return ok([
+                    'requireSecondReviewForHigh' => false,
+                    'defaultReviewerId' => null,
+                    'retentionYears' => WWFT_RETENTION_YEARS_DEFAULT,
+                ]);
             }
             $settings = json_decode($row['setting_value'], true);
+            if (!is_array($settings)) $settings = [];
             return ok([
                 'requireSecondReviewForHigh' => $settings['requireSecondReviewForHigh'] ?? false,
                 'defaultReviewerId' => $settings['defaultReviewerId'] ?? null,
+                'retentionYears' => wwftRetentionYears($pdo),
+            ]);
+        }
+
+        // F7 - bewaartermijn-overzicht. Read-only: toont per dossier of de
+        // termijn is verstreken. Er wordt niets verwijderd of geanonimiseerd;
+        // die beslissing hoort bij de compliancefunctionaris en volgt uit een
+        // vastgesteld bewaarbeleid.
+        if ($action === 'retention_overview') {
+            requireAdmin();
+            $years = wwftRetentionYears($pdo);
+            $stmt = $pdo->prepare("
+                SELECT d.id, d.dossier_status, d.risk_class, d.next_review_date,
+                       d.relationship_ended_at, d.relationship_refused_at,
+                       d.handler_id, c.name AS client_name
+                FROM wwft_dossiers d
+                JOIN clients c ON c.id = d.client_id
+                ORDER BY c.name, d.id
+            ");
+            $stmt->execute();
+            $rows = [];
+            $overdue = 0;
+            $eligible = 0;
+            foreach ($stmt->fetchAll() as $row) {
+                $status = wwftRetentionStatus($row, $years);
+                if ($status['eligible']) $eligible++;
+                if ($status['overdue']) $overdue++;
+                $rows[] = [
+                    'dossier_id' => (int)$row['id'],
+                    'client_name' => (string)$row['client_name'],
+                    'dossier_status' => (string)$row['dossier_status'],
+                    'risk_class' => (string)$row['risk_class'],
+                    'handler_id' => $row['handler_id'] !== null ? (int)$row['handler_id'] : null,
+                    'next_review_date' => $status['next_review_date'],
+                    'base_date' => $status['base_date'],
+                    'basis' => $status['basis'],
+                    'retention_until' => $status['retention_until'],
+                    'eligible' => $status['eligible'],
+                    'overdue' => $status['overdue'],
+                    'days_remaining' => $status['days_remaining'],
+                ];
+            }
+            // Dossiers waarvan de termijn is verstreken eerst tonen, dan die
+            // binnenkort verstrijken, dan de rest.
+            usort($rows, static function (array $a, array $b): int {
+                if ($a['overdue'] !== $b['overdue']) return $a['overdue'] ? -1 : 1;
+                $au = $a['retention_until'];
+                $bu = $b['retention_until'];
+                if ($au !== $bu) {
+                    if ($au === null) return 1;
+                    if ($bu === null) return -1;
+                    return $au <=> $bu;
+                }
+                return 0;
+            });
+            return ok([
+                'policy_years' => $years,
+                'total' => count($rows),
+                'eligible' => $eligible,
+                'overdue' => $overdue,
+                'dossiers' => $rows,
             ]);
         }
 
@@ -809,6 +875,64 @@ handleApiRequest(function($method, $query, $body) {
             $suspicions = $body['suspicions'] ?? [];
             if ($dossierId <= 0) return error('Ongeldig dossier_id.');
             if (!is_array($suspicions)) return error('suspicions moet een lijst zijn.');
+
+            // F2 - invoervalidatie vooraf, vóór enige databasebewerking.
+            // Zonder deze controles werd een typefout in type/status stilzwijgend
+            // opgeslagen (en later onherkenbaar getoond), gaf een ontbrekende
+            // suspicionId een SQL-fout in plaats van een leesbare melding, en
+            // faalde één ongeldig item de hele lijst zonder te noemen welk item de
+            // oorzaak was. De inhoud mag leeg blijven: een melding kan uit pure
+            // metadata plus STR-referentie bestaan.
+            $validatedSuspicious = [];
+            $seenSuspicionIds = [];
+            foreach ($suspicions as $index => $suspicion) {
+                $label = 'Verdenking #' . ($index + 1);
+                if (!is_array($suspicion)) return error("$label is geen object.");
+
+                $err = validateString($suspicion['suspicionId'] ?? null, "$label suspicionId", 100);
+                if ($err !== null) return error($err);
+                $suspicionId = trim((string)$suspicion['suspicionId']);
+                if (isset($seenSuspicionIds[$suspicionId])) {
+                    return error("$label herhaalt suspicionId '$suspicionId'.");
+                }
+                $seenSuspicionIds[$suspicionId] = true;
+
+                $type = $suspicion['type'] ?? null;
+                $err = validateInArray($type, VALID_WWFT_SUSPICION_TYPES, "$label type");
+                if ($err !== null) return error($err);
+
+                $status = $suspicion['status'] ?? 'REPORTED';
+                $err = validateInArray($status, VALID_WWFT_SUSPICION_STATUSES, "$label status");
+                if ($err !== null) return error($err);
+
+                $legalBasis = $suspicion['legalBasis'] ?? 'AMLR Art. 69';
+                $err = validateInArray($legalBasis, VALID_WWFT_SUSPICION_LEGAL_BASES, "$label legalBasis");
+                if ($err !== null) return error($err);
+
+                $description = $suspicion['description'] ?? '';
+                if (!is_string($description)) return error("$label description moet tekst zijn.");
+                $description = trim($description);
+                $err = validateString($description, "$label description", WWFT_MAX_SUSPICION_DESCRIPTION, false);
+                if ($err !== null) return error($err);
+
+                $strReference = $suspicion['strReference'] ?? null;
+                if ($strReference !== null && $strReference !== '') {
+                    $err = validateString($strReference, "$label strReference", WWFT_MAX_SUSPICION_REFERENCE);
+                    if ($err !== null) return error($err);
+                }
+
+                $validatedSuspicious[] = [
+                    'suspicionId' => $suspicionId,
+                    'type' => $type,
+                    'description' => $description,
+                    'status' => $status,
+                    'legalBasis' => $legalBasis,
+                    'detectedAt' => $suspicion['detectedAt'] ?? null,
+                    'strReportedAt' => $suspicion['strReportedAt'] ?? null,
+                    'strReference' => $strReference !== null && $strReference !== '' ? trim((string)$strReference) : null,
+                ];
+            }
+
             $pdo->beginTransaction();
             try {
                 $suspicionSnapshotColumns = 'id, suspicion_id, type, detected_at, detected_by, status, str_reported_at, str_reference, legal_basis';
@@ -828,23 +952,23 @@ handleApiRequest(function($method, $query, $body) {
                     INSERT INTO wwft_suspicions (dossier_id, suspicion_id, type, description, detected_at, detected_by, status, str_reported_at, str_reference, legal_basis)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
-                foreach ($body['suspicions'] as $suspicion) {
+                foreach ($validatedSuspicious as $suspicion) {
                     // detected_at is feitelijk; detected_by is een actorveld en
                     // wordt nooit uit de client vertrouwd; zie
                     // $storedSuspicionDetectors.
-                    $detectedAt = wwftNormalizeDateTime($suspicion['detectedAt'] ?? null) ?? date('Y-m-d H:i:s');
-                    $detectedBy = (int)($storedSuspicionDetectors[(string)($suspicion['suspicionId'] ?? '')] ?? $user['id']);
+                    $detectedAt = wwftNormalizeDateTime($suspicion['detectedAt']) ?? date('Y-m-d H:i:s');
+                    $detectedBy = (int)($storedSuspicionDetectors[$suspicion['suspicionId']] ?? $user['id']);
                     $stmt->execute([
                         $dossierId,
-                        $suspicion['suspicionId'] ?? null,
-                        $suspicion['type'] ?? '',
-                        $suspicion['description'] ?? '',
+                        $suspicion['suspicionId'],
+                        $suspicion['type'],
+                        $suspicion['description'],
                         $detectedAt,
                         $detectedBy,
-                        $suspicion['status'] ?? 'REPORTED',
-                        wwftNormalizeDateTime($suspicion['strReportedAt'] ?? null),
-                        $suspicion['strReference'] ?? null,
-                        $suspicion['legalBasis'] ?? 'AMLR Art. 69',
+                        $suspicion['status'],
+                        wwftNormalizeDateTime($suspicion['strReportedAt']),
+                        $suspicion['strReference'],
+                        $suspicion['legalBasis'],
                     ]);
                 }
                 $newStmt = $pdo->prepare("SELECT $suspicionSnapshotColumns FROM wwft_suspicions WHERE dossier_id = ? ORDER BY id");
@@ -1066,10 +1190,36 @@ handleApiRequest(function($method, $query, $body) {
                 return error('defaultReviewerId moet een integer zijn.');
             }
 
-            $settings = [
+            // F7: bewaartermijn in jaren. Valideer; onbekende of verkeerde
+            // waarden vallen terug op de standaard in plaats van de opgeslagen
+            // instelling onbruikbaar te maken.
+            $retentionYears = WWFT_RETENTION_YEARS_DEFAULT;
+            if (isset($body['retentionYears'])) {
+                $err = validateInt($body['retentionYears'], 'retentionYears', true);
+                if ($err !== null) return error($err);
+                $retentionYears = (int)$body['retentionYears'];
+                if ($retentionYears < WWFT_RETENTION_YEARS_MIN || $retentionYears > WWFT_RETENTION_YEARS_MAX) {
+                    return error('retentionYears moet tussen ' . WWFT_RETENTION_YEARS_MIN . ' en ' . WWFT_RETENTION_YEARS_MAX . ' liggen.');
+                }
+            }
+
+            // Bestaande sleutels behouden: dit endpoint overschrijft de hele
+            // JSON, dus een merge voorkomt dat een andere instelling stilzwijgend
+            // verdwijnt wanneer deze wordt opgeslagen.
+            $existing = [];
+            $readStmt = $pdo->prepare("SELECT setting_value FROM office_compliance_settings WHERE setting_key = 'compliance'");
+            $readStmt->execute();
+            $readRow = $readStmt->fetch();
+            if ($readRow) {
+                $decoded = json_decode((string)$readRow['setting_value'], true);
+                if (is_array($decoded)) $existing = $decoded;
+            }
+
+            $settings = array_merge($existing, [
                 'requireSecondReviewForHigh' => (bool)$requireSecondReview,
                 'defaultReviewerId' => $defaultReviewerId,
-            ];
+                'retentionYears' => $retentionYears,
+            ]);
 
             $stmt = $pdo->prepare("
                 INSERT INTO office_compliance_settings (setting_key, setting_value)
@@ -1883,6 +2033,79 @@ function wwftRequiresSecondReview(PDO $pdo): bool
 }
 
 /**
+ * Kantoorbrede bewaartermijn in jaren (F7). Leid het bestaan van de termijn
+ * af uit de expliciete levenscyclusdata op het dossier (relationship_ended_at /
+ * relationship_refused_at), nooit uit de dossierstatus: 'verlopen' of
+ * 'goedgekeurd' zegt niets over het einde van de relatie.
+ *
+ * @return array{policy_years: int, base_date: string|null, basis: string|null, retention_until: string|null, eligible: bool, overdue: bool, days_remaining: int|null, next_review_date: string|null}
+ */
+function wwftRetentionStatus(array $dossier, int $years): array
+{
+    $endedAt = $dossier['relationship_ended_at'] ?? null;
+    $refusedAt = $dossier['relationship_refused_at'] ?? null;
+    $baseDate = null;
+    $basis = null;
+    if ($endedAt !== null && $endedAt !== '') {
+        $baseDate = (string)$endedAt;
+        $basis = 'relationship_ended_at';
+    } elseif ($refusedAt !== null && $refusedAt !== '') {
+        $baseDate = (string)$refusedAt;
+        $basis = 'relationship_refused_at';
+    }
+
+    $retentionUntil = null;
+    $overdue = false;
+    $daysRemaining = null;
+    if ($baseDate !== null) {
+        try {
+            $start = new DateTimeImmutable($baseDate);
+            $until = $start->modify('+' . $years . ' years');
+            $retentionUntil = $until->format('Y-m-d');
+            $today = new DateTimeImmutable('today');
+            $overdue = $until < $today;
+            $daysRemaining = (int)$today->diff($until)->format('%r%a');
+        } catch (\Throwable $e) {
+            // Onleesbare datum: geen termijn afleiden, blijf conservatief.
+            $retentionUntil = null;
+            $overdue = false;
+            $daysRemaining = null;
+        }
+    }
+
+    $nextReview = $dossier['next_review_date'] ?? null;
+
+    return [
+        'policy_years' => $years,
+        'base_date' => $baseDate,
+        'basis' => $basis,
+        'retention_until' => $retentionUntil,
+        // Zonder eind- of weigeringsdatum loopt de bewaartermijn nog niet: de
+        // relatie bestaat immers nog.
+        'eligible' => $baseDate !== null,
+        'overdue' => $overdue,
+        'days_remaining' => $daysRemaining,
+        'next_review_date' => $nextReview !== null && $nextReview !== '' ? (string)$nextReview : null,
+    ];
+}
+
+/** Kantoorbrede bewaartermijn (F7), uit de compliance-instellingen. */
+function wwftRetentionYears(PDO $pdo): int
+{
+    $stmt = $pdo->prepare("SELECT setting_value FROM office_compliance_settings WHERE setting_key = 'compliance'");
+    $stmt->execute();
+    $row = $stmt->fetch();
+    if (!$row) return WWFT_RETENTION_YEARS_DEFAULT;
+    $settings = json_decode((string)$row['setting_value'], true);
+    if (!is_array($settings)) return WWFT_RETENTION_YEARS_DEFAULT;
+    $years = $settings['retentionYears'] ?? null;
+    if (!is_int($years) || $years < WWFT_RETENTION_YEARS_MIN || $years > WWFT_RETENTION_YEARS_MAX) {
+        return WWFT_RETENTION_YEARS_DEFAULT;
+    }
+    return $years;
+}
+
+/**
  * Werkstroom-snapshot voor de detailweergave. De server is de enige bron van
  * waarheid: de frontend spiegelt uitsluitend wat hier staat, zodat er geen
  * tweede state machine in de UI ontstaat. De gate-condities komen uit
@@ -1968,5 +2191,9 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
         // De datum waarop review_due is gebaseerd meeleveren, zodat de UI dit
         // snapshot niet naast de dossierkolom hoeft te lezen.
         'next_review_date' => $nextReview !== '' ? $nextReview : null,
+        // F7: bewaartermijn meeleveren zodat de UI geen eigen berekening
+        // hoeft te dupliceren. Er wordt niets verwijderd; dit is alleen een
+        // signaal dat een termijn is verstreken.
+        'retention' => wwftRetentionStatus($dossier, wwftRetentionYears($pdo)),
     ];
 }

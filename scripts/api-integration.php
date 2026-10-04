@@ -1504,6 +1504,91 @@ function runTests(string $baseUrl): int {
     $f5WorkerId = fetchUserIdByName($admin, $f5WorkerName);
     if ($f5WorkerId > 0) $admin->request('DELETE', '/api/users.php?id=' . $f5WorkerId);
 
+    // 8) F2 - invoervalidatie van verdenkingen. Voorheen werden type/status/
+    // legalBasis stilzwijgend opgeslagen, gaf een ontbrekende suspicionId een
+    // SQL-fout en faalde één ongeldig item de hele lijst zonder oorzaak te
+    // noemen. De meldingsinhoud blijft leesbaar voor alle ingelogde
+    // medewerkers (beleidsbesluit F5), dus dit gaat puur over invoer.
+    $t->section('Verdenkingen: invoervalidatie (F2)');
+
+    $f2Client = $admin->request('POST', '/api/clients.php', [
+        'name' => "WWFT F2 Klant $stamp",
+        'client_number' => 'F2-' . substr($stamp, -10),
+    ]);
+    $f2ClientId = (int)($f2Client['json']['data']['id'] ?? 0);
+    $t->ok('F2 klant aangemaakt', $f2ClientId > 0);
+    $f2Create = $admin->request('POST', '/api/wwft.php', ['action' => 'create', 'client_id' => $f2ClientId]);
+    $f2DossierId = (int)($f2Create['json']['data']['id'] ?? 0);
+    $t->ok('F2 dossier aangemaakt', $f2DossierId > 0);
+
+    $f2Post = static function (array $suspicions) use ($admin, $f2DossierId): array {
+        return $admin->request('POST', '/api/wwft.php', [
+            'action' => 'suspicions',
+            'dossier_id' => $f2DossierId,
+            'suspicions' => $suspicions,
+        ]);
+    };
+    $f2Valid = static function (array $overrides = []) use ($stamp): array {
+        return array_merge([
+            'suspicionId' => 'F2_' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8)) . $stamp,
+            'type' => 'ML_SUSPICION',
+            'description' => 'Mogelijke ststructurering via derde partij',
+            'status' => 'REPORTED',
+        ], $overrides);
+    };
+
+    $f2Base = $f2Valid(['description' => '  Basis-melding met spaties  ', 'strReference' => 'F2-REF-1']);
+    $r = $f2Post([$f2Base]);
+    $t->status($r, 'F2 geldige melding opslaan', 200);
+
+    $r = $f2Post([$f2Valid(['suspicionId' => null])]);
+    $t->status($r, 'F2 zonder suspicionId geweigerd', 400);
+    $t->matches('F2 meldt het ontbrekende suspicionId', (string)($r['json']['error'] ?? ''), '/suspicionId/');
+
+    $r = $f2Post([$f2Valid(['suspicionId' => '   '])]);
+    $t->status($r, 'F2 lege suspicionId geweigerd', 400);
+
+    $r = $f2Post([$f2Valid(['type' => 'ml_suspicion'])]);
+    $t->status($r, 'F2 onbekend type geweigerd', 400);
+    $t->matches('F2 noemt de toegestane types', (string)($r['json']['error'] ?? ''), '/ML_SUSPICION/');
+
+    $r = $f2Post([$f2Valid(['status' => 'OPEN'])]);
+    $t->status($r, 'F2 onbekende status geweigerd', 400);
+
+    $r = $f2Post([$f2Valid(['legalBasis' => 'AMLR Art. 1'])]);
+    $t->status($r, 'F2 onbekende legalBasis geweigerd', 400);
+
+    $f2Dup = $f2Valid(['suspicionId' => 'F2_DUP_' . $stamp]);
+    $r = $f2Post([$f2Dup, $f2Dup]);
+    $t->status($r, 'F2 duplicaat suspicionId geweigerd', 400);
+    $t->matches('F2 meldt de herhaalde id', (string)($r['json']['error'] ?? ''), '/herhaalt/');
+
+    $r = $f2Post([$f2Valid(['description' => str_repeat('a', 10001)])]);
+    $t->status($r, 'F2 te lange beschrijving geweigerd', 400);
+    $t->matches('F2 meldt de maximale lengte', (string)($r['json']['error'] ?? ''), '/10000 tekens/');
+
+    $r = $f2Post([$f2Valid(['description' => ['geen tekst']])]);
+    $t->status($r, 'F2 niet-tekstuele beschrijving geweigerd', 400);
+
+    $r = $f2Post(['geen object']);
+    $t->status($r, 'F2 item dat geen object is geweigerd', 400);
+
+    $r = $f2Post([$f2Valid(['strReference' => str_repeat('r', 256)])]);
+    $t->status($r, 'F2 te lange STR-referentie geweigerd', 400);
+
+    // Geen van de afgewezen lijsten mag iets hebben weggeschreven of gewijzigd.
+    $r = $admin->request('GET', '/api/wwft.php?action=suspicions&dossier_id=' . $f2DossierId);
+    $t->status($r, 'F2 verdenkingen ophalen', 200);
+    $f2Stored = $r['json']['data'] ?? [];
+    $t->eq('F2 afgewezen lijsten laten bestaande melding intact', count($f2Stored), 1);
+    $t->eq('F2 basis-melding ongewijzigd', (string)($f2Stored[0]['suspicion_id'] ?? ''), (string)$f2Base['suspicionId']);
+    $t->eq('F2 beschrijving wordt getrimd opgeslagen', (string)($f2Stored[0]['description'] ?? ''), 'Basis-melding met spaties');
+    $t->eq('F2 STR-referentie opgeslagen', (string)($f2Stored[0]['str_reference'] ?? ''), 'F2-REF-1');
+
+    // Metadata-only melding zonder inhoud blijft toegestaan.
+    $r = $f2Post([$f2Valid(['description' => '', 'strReference' => 'F2-REF-2', 'legalBasis' => 'Wwft Art. 16'])]);
+    $t->status($r, 'F2 metadata-only melding zonder inhoud toegestaan', 200);
+
     // Clientwijzigingen mogen de server-afgeleide PEP-verplichtingen niet afzwakken.
     $pepMeasure['requiresSeniorApproval'] = false;
     $pepMeasure['blocksCompletion'] = false;
@@ -2606,6 +2691,142 @@ function runTests(string $baseUrl): int {
         '/stappen zonder vastlegging/i'
     );
     $t->eq('snapshot approval_ready = false bij lege stapnotities', $wf['approval_ready'] ?? null, false);
+
+    // ---------- Bewaartermijn (F7) ----------
+
+    $t->section('Bewaartermijn (F7)');
+
+    // De termijn is een kantoorbrede instelling; het overzicht is beheerder-only
+    // omdat het kantoorbrede dossierdata toont.
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $t->eq('F7 office_compliance levert retentionYears', $r['json']['data']['retentionYears'] ?? null, 5);
+    $t->status(
+        $f5Worker->request('GET', '/api/wwft.php?action=retention_overview'),
+        'F7 medewerker mag retention_overview niet lezen -> 403',
+        403
+    );
+    $t->status(
+        $admin->request('GET', '/api/wwft.php?action=retention_overview'),
+        'F7 beheerder mag retention_overview lezen',
+        200
+    );
+
+    // Zonder levenscyclusdatum is de bewaartermijn nog niet gestart: de relatie
+    // bestaat immers nog. De dossierstatus zegt hier niets over.
+    [, $f7d1] = $freshDossier(0);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $f7d1);
+    $ret = $r['json']['data']['workflow']['retention'] ?? null;
+    $t->ok('F7 snapshot bevat retention', is_array($ret));
+    $t->eq('F7 snapshot retention.policy_years = 5', $ret['policy_years'] ?? null, 5);
+    $t->eq('F7 zonder einddatum: eligible = false', $ret['eligible'] ?? null, false);
+    $t->eq('F7 zonder einddatum: retention_until = null', array_key_exists('retention_until', $ret) ? $ret['retention_until'] : 'ontbreekt', null);
+    $t->eq('F7 zonder einddatum: base_date = null', array_key_exists('base_date', $ret) ? $ret['base_date'] : 'ontbreekt', null);
+    $t->eq('F7 zonder einddatum: overdue = false', $ret['overdue'] ?? null, false);
+    $t->eq('F7 zonder einddatum: days_remaining = null', array_key_exists('days_remaining', $ret) ? $ret['days_remaining'] : 'ontbreekt', null);
+
+    // Beëindigde relatie: termijn = einddatum + termijnjaren, en verstreken.
+    [, $f7d2] = $freshDossier(0);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $f7d2, ['relationship_ended_at' => '2015-06-15']);
+    $t->eq('F7 relationship_ended_at opslaan', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $f7d2);
+    $ret = $r['json']['data']['workflow']['retention'] ?? [];
+    $t->eq('F7 einddatum: eligible = true', $ret['eligible'] ?? null, true);
+    $t->eq('F7 einddatum: basis = relationship_ended_at', $ret['basis'] ?? null, 'relationship_ended_at');
+    $t->eq('F7 einddatum: base_date', $ret['base_date'] ?? null, '2015-06-15');
+    $t->eq('F7 einddatum: retention_until = einddatum + 5 jaar', $ret['retention_until'] ?? null, '2020-06-15');
+    $t->eq('F7 einddatum 2015: overdue = true', $ret['overdue'] ?? null, true);
+    $t->ok('F7 einddatum 2015: days_remaining is negatief', ($ret['days_remaining'] ?? 0) < 0);
+
+    // Geweigerde relatie als basis, met een toekomstige datum zodat de
+    // verwachting niet van de klokdatum van de testafloop afhangt.
+    [, $f7d3] = $freshDossier(0);
+    $f7Base = date('Y-m-d', strtotime('+2 years'));
+    $f7ExpectedUntil = date('Y-m-d', strtotime('+7 years'));
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $f7d3, ['relationship_refused_at' => $f7Base]);
+    $t->eq('F7 relationship_refused_at opslaan', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $f7d3);
+    $ret = $r['json']['data']['workflow']['retention'] ?? [];
+    $t->eq('F7 weigering: basis = relationship_refused_at', $ret['basis'] ?? null, 'relationship_refused_at');
+    $t->eq('F7 weigering: retention_until = weigering + 5 jaar', $ret['retention_until'] ?? null, $f7ExpectedUntil);
+    $t->eq('F7 weigering: overdue = false', $ret['overdue'] ?? null, false);
+    $t->ok('F7 weigering: days_remaining positief', ($ret['days_remaining'] ?? -1) > 0);
+
+    // Overzicht: dezelfde berekening, dossierbreed, met de verstreekte termijn
+    // vooraan. Read-only: er wordt niets verwijderd.
+    $r = $admin->request('GET', '/api/wwft.php?action=retention_overview');
+    $overview = $r['json']['data'] ?? [];
+    $t->eq('F7 overview policy_years', $overview['policy_years'] ?? null, 5);
+    $t->ok('F7 overview bevat een dossierlijst', is_array($overview['dossiers'] ?? null));
+    $t->eq('F7 overview total komt overeen met de lijst', count($overview['dossiers'] ?? []), (int)($overview['total'] ?? -1));
+    $rows = [];
+    foreach (($overview['dossiers'] ?? []) as $row) {
+        $rows[(int)$row['dossier_id']] = $row;
+    }
+    $t->eq('F7 overview: verstreekte dossier in de lijst', $rows[$f7d2]['overdue'] ?? null, true);
+    $t->eq('F7 overview: retention_until per dossier', $rows[$f7d2]['retention_until'] ?? null, '2020-06-15');
+    $t->eq('F7 overview: weigering niet overdue', $rows[$f7d3]['overdue'] ?? null, false);
+    $t->eq('F7 overview: dossier zonder einddatum niet eligible', $rows[$f7d1]['eligible'] ?? null, false);
+    $t->eq('F7 overview: dossier zonder einddatum heeft geen termijn', array_key_exists('retention_until', $rows[$f7d1] ?? []) ? $rows[$f7d1]['retention_until'] : 'ontbreekt', null);
+    $t->ok('F7 overview: minstens één verstreekte termijn', ($overview['overdue'] ?? 0) >= 1);
+    $t->eq('F7 overview zet verstreekte termijnen vooraan', $overview['dossiers'][0]['overdue'] ?? null, true);
+
+    // Het overziet verwijdert niets: het dossier met de verstreken termijn
+    // bestaat nog, inclusief de vastgelegde einddatum.
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $f7d2);
+    $t->eq('F7 dossier met verstreken termijn bestaat nog', $r['httpCode'], 200);
+    $t->eq('F7 einddatum blijft staan na het raadplegen van het overzicht', $r['json']['data']['relationship_ended_at'] ?? null, '2015-06-15');
+
+    // De termijn is instelbaar en geldt voor alle dossiers.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => true,
+        'defaultReviewerId' => null,
+        'retentionYears' => 7,
+    ]);
+    $t->eq('F7 retentionYears opslaan lukt', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $t->eq('F7 opgeslagen retentionYears = 7', $r['json']['data']['retentionYears'] ?? null, 7);
+    $t->eq('F7 opslaan bewaart de tweede-review-instelling', $r['json']['data']['requireSecondReviewForHigh'] ?? null, true);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $f7d2);
+    $t->eq(
+        'F7 termijn volgt de instelling (7 jaar)',
+        $r['json']['data']['workflow']['retention']['retention_until'] ?? null,
+        '2022-06-15'
+    );
+    $r = $admin->request('GET', '/api/wwft.php?action=retention_overview');
+    $t->eq('F7 overview volgt de instelling', $r['json']['data']['policy_years'] ?? null, 7);
+
+    // Ongeldige termijnen worden geweigerd en laten de instelling ongemoeid.
+    foreach ([0, 51, 'abc', 5.5] as $bad) {
+        $r = $admin->request('POST', '/api/wwft.php', [
+            'action' => 'office_compliance',
+            'requireSecondReviewForHigh' => true,
+            'retentionYears' => $bad,
+        ]);
+        $t->eq('F7 retentionYears ' . var_export($bad, true) . ' geweigerd', $r['httpCode'], 400);
+    }
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $t->eq('F7 instelling blijft 7 na geweigerde waarden', $r['json']['data']['retentionYears'] ?? null, 7);
+
+    // Alleen beheerder bepaalt de termijn.
+    $r = $f5Worker->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => false,
+        'retentionYears' => 9,
+    ]);
+    $t->status($r, 'F7 medewerker mag de bewaartermijn niet wijzigen -> 403', 403);
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $t->eq('F7 termijn ongewijzigd na geweigerde wijziging', $r['json']['data']['retentionYears'] ?? null, 7);
+
+    // Terugzetten zodat de suite idempotent blijft.
+    $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => false,
+        'defaultReviewerId' => null,
+        'retentionYears' => 5,
+    ]);
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $t->eq('F7 instelling teruggezet op 5 jaar', $r['json']['data']['retentionYears'] ?? null, 5);
 
     // ---------- Uitloggen ----------
 

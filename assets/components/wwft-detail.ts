@@ -1,6 +1,6 @@
 import { LitElement, html, nothing } from 'lit';
 import { showNotice } from '../render.ts';
-import { formatDateTimeNL } from '../utils.ts';
+import { formatDateNL, formatDateTimeNL } from '../utils.ts';
 import {
   fetchWwftDossier,
   updateWwftDossier,
@@ -49,6 +49,7 @@ import type {
   WwftUboIdentifier,
   WwftUboAssessment,
   WwftMandatoryMeasure,
+  WwftWorkflowSnapshot,
 } from '../wwft.ts';
 import { store } from '../store.ts';
 
@@ -1243,8 +1244,43 @@ export class KcWwftDetail extends LitElement {
               </details>
             `
           : html`<p class="wwft-workflow-ready">Er zijn geen blokkades geregistreerd in het systeem.</p>`}
+        ${this._renderRetention(wf)}
       </section>
     `;
+  }
+
+  /**
+   * Bewaartermijn (F7). Puur informatief: het systeem verwijdert niets. De
+   * tekst benadrukt bij een verstreken termijn dat een bewaarbesluit nodig is.
+   */
+  private _renderRetention(wf: WwftWorkflowSnapshot) {
+    const retention = wf.retention;
+    if (!retention) return nothing;
+    const years = retention.policy_years;
+    if (!retention.eligible) {
+      return html`<p class="wwft-retention is-active">
+        Bewaartermijn (${years} jaar) is nog niet gestart: er is geen datum
+        vastgelegd waarop de relatie is beëindigd of geweigerd.
+      </p>`;
+    }
+    const basis = retention.basis === 'relationship_refused_at' ? 'geweigerd' : 'beëindigd';
+    if (retention.overdue) {
+      return html`<p class="wwft-retention is-overdue">
+        <strong>Bewaartermijn verstreken op
+          ${formatDateNL(retention.retention_until ?? '')}</strong
+        >
+        (${years} jaar na ${basis} op ${formatDateNL(retention.base_date ?? '')}).
+        Er is niets verwijderd of geanonimiseerd; leg een bewaarbesluit vast voordat
+        gegevens worden verwijderd.
+      </p>`;
+    }
+    const days = retention.days_remaining ?? 0;
+    const urgency = days <= 30 ? 'is-due' : 'is-active';
+    return html`<p class="wwft-retention ${urgency}">
+      Bewaartermijn loopt af op ${formatDateNL(retention.retention_until ?? '')}
+      (${years} jaar na ${basis} op ${formatDateNL(retention.base_date ?? '')}, over ${days}
+      ${days === 1 ? 'dag' : 'dagen'}).
+    </p>`;
   }
 
   private _renderSeniorApprovals() {

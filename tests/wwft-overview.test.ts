@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
@@ -15,7 +15,8 @@ vi.mock('../assets/render.ts', () => ({
 
 import { apiRequest } from '../assets/api.ts';
 import { KcWwftOverview } from '../assets/components/wwft-overview.ts';
-import type { WwftClient, WwftDossier } from '../assets/wwft.ts';
+import { store } from '../assets/store.ts';
+import type { WwftClient, WwftDossier, WwftRetentionOverview } from '../assets/wwft.ts';
 
 function apiOk<T>(data: T) {
   return { ok: true, data } as const;
@@ -110,5 +111,94 @@ describe('KcWwftOverview klantfilter', () => {
     await settle(el);
     expect(toStringState(el).newClientId).toBe('');
     expect(clientOptions(el)).toEqual(['Jan Jansen']);
+  });
+});
+
+// F7: het bewaartermijn-overzicht toont verstreekte termijnen en verwijdert
+// niets. Alleen de rol beheerder krijgt de optie.
+describe('KcWwftOverview bewaartermijn (F7)', () => {
+  const overview: WwftRetentionOverview = {
+    policy_years: 5,
+    total: 3,
+    eligible: 2,
+    overdue: 1,
+    dossiers: [
+      {
+        dossier_id: 8,
+        client_name: 'Bakkerij B.V.',
+        dossier_status: 'afgerond',
+        risk_class: 'laag',
+        handler_id: 1,
+        next_review_date: null,
+        base_date: '2015-06-15',
+        basis: 'relationship_ended_at',
+        retention_until: '2020-06-15',
+        eligible: true,
+        overdue: true,
+        days_remaining: null,
+      },
+      {
+        dossier_id: 9,
+        client_name: 'Bouwbedrijf VOF',
+        dossier_status: 'geweigerd',
+        risk_class: 'hoog',
+        handler_id: 2,
+        next_review_date: null,
+        base_date: '2026-02-10',
+        basis: 'relationship_refused_at',
+        retention_until: '2031-02-10',
+        eligible: true,
+        overdue: false,
+        days_remaining: 900,
+      },
+      {
+        dossier_id: 10,
+        client_name: 'Jan Jansen',
+        dossier_status: 'nieuw',
+        risk_class: 'standaard',
+        handler_id: null,
+        next_review_date: null,
+        base_date: null,
+        basis: null,
+        retention_until: null,
+        eligible: false,
+        overdue: false,
+        days_remaining: null,
+      },
+    ],
+  };
+
+  const previousUser = store.currentUser;
+
+  afterEach(() => {
+    store.currentUser = previousUser;
+  });
+
+  it('blijft verborgen voor een medewerker', async () => {
+    store.currentUser = { id: 3, name: 'Medewerker', role: 'medewerker' };
+    const el = await makeOverview();
+    expect(el.querySelector('.wwft-retention-overview')).toBeNull();
+  });
+
+  it('toont dossiers met een einddatum en vermeldt dat er niets wordt verwijderd', async () => {
+    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+    const el = await makeOverview();
+    const panel = el.querySelector('.wwft-retention-overview')!;
+    expect(panel).not.toBeNull();
+
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockResolvedValueOnce(apiOk(overview));
+    panel.querySelector('button')!.dispatchEvent(new Event('click'));
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+
+    expect(String(api.mock.calls.at(-1)?.[1])).toContain('action=retention_overview');
+    const table = el.querySelector('.wwft-retention-table')!;
+    expect(table).not.toBeNull();
+    // Alleen dossiers met een einddatum hebben een bewaartermijn.
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(table.querySelector('tr.is-overdue')?.textContent).toContain('verstreken');
+    expect(el.querySelector('.wwft-retention-meta')?.textContent).toContain('Er wordt niets verwijderd');
+    expect(el.textContent).not.toContain('Verwijderen');
   });
 });
