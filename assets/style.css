@@ -1444,7 +1444,16 @@ kc-wwft-detail {
 }
 .wwft-new-client { flex: 1 1 220px; max-width: 340px; min-width: 0; }
 .wwft-filter-select { max-width: 180px; }
-.wwft-intro { margin: 0; max-width: 72ch; white-space: normal; line-height: 1.5; }
+/* Volle paneelbreedte: met max-width: 72ch brak de zin middenin af op 545px,
+   terwijl het paneel ruim 1100px breed is. */
+.wwft-intro {
+  margin: 0;
+  max-width: none;
+  white-space: normal;
+  line-height: 1.5;
+  /* Balanceert de afbreking zodat geen regel met één woord ("kiezen.") overblijft. */
+  text-wrap: balance;
+}
 .wwft-retention-note { margin: 0; color: var(--text-secondary); font-size: var(--font-sm); }
 .wwft-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
 .wwft-table { min-width: 900px; }
