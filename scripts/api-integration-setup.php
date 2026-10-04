@@ -7,7 +7,7 @@ declare(strict_types=1);
  * Bouwt een testdatabase op voor de API-integratietests (scripts/api-integration.php).
  * Wordt aangeroepen vanuit CI (en lokaal) en is idempotent:
  *   1. schema.sql toepassen (zonder CREATE DATABASE/USER/GRANT/FLUSH/USE),
- *   2. migraties 002-023 toepassen (duplicate-column/index/drop wordt genegeerd),
+ *   2. alle migraties vanaf 002 toepassen (duplicate-column/index/drop wordt genegeerd),
  *   3. testgebruikers aanmaken.
  *
  * Configuratie via omgevingsvariabelen:

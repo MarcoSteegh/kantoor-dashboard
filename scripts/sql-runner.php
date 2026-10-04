@@ -32,6 +32,14 @@ function execTolerant(PDO $pdo, string $sql, array &$errors, string $label): voi
             return;
         }
         $errors[] = "$label: " . $e->getMessage();
+        // 1419 = CREATE TRIGGER/TRIGGERFUNCTION geweigerd: binaire logging staat aan
+        // en de gebruiker heeft geen SUPER. Zet log_bin_trust_function_creators=1
+        // (MySQL 8: --log-bin-trust-function-creators=1) of geef de user SUPER.
+        if ($code === 1419) {
+            $errors[] = "$label: hint voor 1419 - de DB-verbinding mag geen triggers aanmaken "
+                . "zolang log_bin_trust_function_creators=0; start MySQL met "
+                . "--log-bin-trust-function-creators=1 of verbind als root.";
+        }
     }
 }
 

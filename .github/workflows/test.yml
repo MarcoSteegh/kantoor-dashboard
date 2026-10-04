@@ -73,6 +73,9 @@ jobs:
     services:
       mysql:
         image: mysql:8.0
+        # Migratie 050 maakt audittriggers aan. MySQL 8 heeft binaire logging
+        # standaard aan en weigert CREATE TRIGGER zonder SUPER tenzij
+        # log_bin_trust_function_creators aan staat; de testuser heeft geen SUPER.
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: kantoor_dashboard
@@ -81,6 +84,7 @@ jobs:
         ports:
           - 3306:3306
         options: >-
+          --log-bin-trust-function-creators=1
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=10s
           --health-timeout=5s
