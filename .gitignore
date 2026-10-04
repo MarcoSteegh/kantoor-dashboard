@@ -31,6 +31,14 @@ uploads/
 # Build output
 dist/
 
+# Vite-buildartefacten die 'npm run deploy:local' in de webroot zet. De webroot is
+# deze checkout, dus de gebouwde bundles belanden naast de .ts-bron in assets/.
+# Alleen de 8-teken-hash van Vite (bv. index-DgN3aI64.js) wordt genegeerd, zodat
+# bronbestanden nooit per ongeluk worden uitgesloten.
+assets/*-????????.js
+assets/*-????????.css
+assets/*-????????.svg
+
 # Data (JSON bestanden zijn data, geen code — maar in dit geval zijn ze de database)
 # We excludeer ze niet omdat de app zonder geen zin heeft.
 # Wel tijdelijke bestanden
