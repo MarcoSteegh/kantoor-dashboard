@@ -16,8 +16,14 @@ declare(strict_types=1);
  *   TEST_ADMIN_NAME, TEST_ADMIN_PASS, TEST_WORKER_NAME, TEST_WORKER_PASS
  *   ENV_FILE  — pad waar de test-.env geschreven wordt (default: <root>/.env)
  *   KANTOOR_ENV_FILE — pad dat api/config.php leest (default: <root>/.env)
+ *   SETUP_ALLOW_ROOT_ENV — alleen samen met de reden hiervoor: toestaan dat
+ *     alsnog de projectroot-`.env` overschreven wordt (testomgeving zonder
+ *     bestaande dev-configuratie).
  *
- * Gebruik in CI:
+ * Bescherming: de projectroot-`.env` wordt geweigerd als schrijfdoel, tenzij
+ * expliciet vrijgegeven met SETUP_ALLOW_ROOT_ENV=1. Dit script schrijft alleen
+ * testwaarden en een overrun zonder ENV_FILE wiste op 05-10-2026 per ongeluk de
+ * lokale dev-.env (incl. de Simplicate-credentials). Gebruik in CI:
  *   ENV_FILE=test.env KANTOOR_ENV_FILE=test.env php scripts/api-integration-setup.php
  */
 
@@ -55,6 +61,19 @@ if ($adminPass === '' || $workerPass === '') {
 
 // .env (test) schrijven — raakt de lokale dev-.env alleen als ENV_FILE expliciet anders is.
 $envFile = envStr('ENV_FILE', $root . '/.env');
+
+// Sprint 2026-10-05: een run zonder ENV_FILE overschreef de dev-.env. Guard:
+// de projectroot-`.env` is alleen beschrijfbaar met expliciete SETUP_ALLOW_ROOT_ENV=1.
+$normalizePath = static fn (string $p): string => strtolower(rtrim(str_replace('\\', '/', $p), '/'));
+$rootEnv = $normalizePath($root . '/.env');
+if ($normalizePath($envFile) === $rootEnv && envStr('SETUP_ALLOW_ROOT_ENV', '0') !== '1') {
+    fwrite(STDERR, "Weiger: ENV_FILE verwijst naar de projectroot-`.env`, die schrijft dit script niet meer " . "over (voorkomt verlies van dev-configuratie, zie 05-10-2026).\n");
+    fwrite(STDERR, "Kies een apart testbestand, bijv.:\n");
+    fwrite(STDERR, "  ENV_FILE=\$PWD/.env.test KANTOOR_ENV_FILE=\$PWD/.env.test php scripts/api-integration-setup.php\n");
+    fwrite(STDERR, "Alleen in een geïsoleerde testomgeving: SETUP_ALLOW_ROOT_ENV=1 om dit te negeren.\n");
+    exit(1);
+}
+
 $envContent = "DB_HOST=$dbHost\nDB_PORT=$dbPort\nDB_NAME=$dbName\nDB_USER=$dbUser\nDB_PASS=$dbPass\nAPP_DEBUG=$appDebug\n";
 if ($credentialsKey !== '') {
     $envContent .= "CREDENTIALS_KEY=$credentialsKey\n";
