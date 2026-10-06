@@ -8,6 +8,19 @@ require_once __DIR__ . '/log.php';
 require_once __DIR__ . '/Simplicate.php';
 require_once __DIR__ . '/sync-functions.php';
 
+/**
+ * Kernstappen van het cliëntonderzoek: altijd van toepassing (doel/aard,
+ * risico, vastlegging, actualisatie). Deze staan bewust vóór
+ * handleApiRequest(): handleApiRequest beëindigt het request met exit, dus
+ * alleen constanten en functies die vóór die return gedefinieerd staan zijn
+ * gegarandeerd beschikbaar. Functies worden door PHP gehoisted, constanten
+ * niet.
+ */
+const WWFT_STEPS_CORE = [5, 6, 7, 8];
+
+/** Structuurstappen die alleen voor rechtspersonen/organisaties gelden. */
+const WWFT_STEPS_STRUCTURE = [1, 2, 3, 4];
+
 handleApiRequest(function($method, $query, $body) {
     $pdo = db();
 
@@ -259,6 +272,51 @@ handleApiRequest(function($method, $query, $body) {
                     'resolvedAt' => $row['resolved_at'] ?? null,
                     'resolvedBy' => isset($row['resolved_by']) ? (int)$row['resolved_by'] : null,
                     'resolution' => $row['resolution'] ?? null,
+                ];
+            }
+            return ok($rows);
+        }
+
+        if ($action === 'identity_verifications') {
+            $dossierId = (int)($query['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $stmt = $pdo->prepare("SELECT * FROM wwft_identity_verifications WHERE dossier_id = ? ORDER BY role, full_name, id");
+            $stmt->execute([$dossierId]);
+            $today = gmdate('Y-m-d');
+            $rows = [];
+            foreach ($stmt->fetchAll() as $row) {
+                $validUntil = $row['document_valid_until'] !== null ? (string)$row['document_valid_until'] : null;
+                $rows[] = [
+                    'id' => isset($row['id']) ? (int)$row['id'] : null,
+                    'personKey' => $row['person_key'] ?? '',
+                    'dossierId' => isset($row['dossier_id']) ? (int)$row['dossier_id'] : $dossierId,
+                    'role' => $row['role'] ?? '',
+                    'fullName' => $row['full_name'] ?? '',
+                    'addressLine' => $row['address_line'] ?? null,
+                    'postalCode' => $row['postal_code'] ?? null,
+                    'city' => $row['city'] ?? null,
+                    'phoneFixed' => $row['phone_fixed'] ?? null,
+                    'phoneMobile' => $row['phone_mobile'] ?? null,
+                    'email' => $row['email'] ?? null,
+                    'verificationMethod' => $row['verification_method'] ?? null,
+                    'documentType' => $row['document_type'] ?? '',
+                    'documentNumber' => $row['document_number'] ?? '',
+                    'documentIssueDate' => $row['document_issue_date'] ?? null,
+                    'documentIssuePlace' => $row['document_issue_place'] ?? null,
+                    'documentValidUntil' => $validUntil,
+                    // Afgeleid, niet opgeslagen: een verlopen identiteitsbewijs
+                    // mag niet in de vastlegging verdwijnen zodra de datum
+                    // voorbij is. De UI toont dit als openstaand punt.
+                    'documentExpired' => $validUntil !== null && $validUntil < $today,
+                    'birthDate' => $row['birth_date'] ?? null,
+                    'birthPlace' => $row['birth_place'] ?? null,
+                    'gender' => $row['gender'] ?? null,
+                    'nationality' => $row['nationality'] ?? null,
+                    'evidenceReference' => $row['evidence_reference'] ?? null,
+                    'sourceForm' => $row['source_form'] ?? '',
+                    'sourceFormVersion' => $row['source_form_version'] ?? '',
+                    'identifiedAt' => $row['identified_at'] ?? null,
+                    'identifiedBy' => isset($row['identified_by']) ? (int)$row['identified_by'] : null,
                 ];
             }
             return ok($rows);
@@ -870,6 +928,121 @@ handleApiRequest(function($method, $query, $body) {
             }
         }
 
+        if ($action === 'identity_verifications') {
+            $dossierId = (int)($body['dossier_id'] ?? 0);
+            $persons = $body['persons'] ?? [];
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            if (!is_array($persons)) return error('persons moet een lijst zijn.');
+
+            // Canonical validatie: de hele lijst wordt vóór enige
+            // databasebewerking gecontroleerd, zodat een halve lijst wordt
+            // opgeslagen.
+            foreach ($persons as $person) {
+                $violations = validateIdentityVerification($person);
+                if (!empty($violations)) {
+                    return error(implode('; ', $violations));
+                }
+            }
+
+            $pdo->beginTransaction();
+            try {
+                $oldStmt = $pdo->prepare("SELECT * FROM wwft_identity_verifications WHERE dossier_id = ? ORDER BY id");
+                $oldStmt->execute([$dossierId]);
+                $oldPersons = $oldStmt->fetchAll();
+
+                // identified_by is een actorveld en komt nooit uit de client.
+                // Een bestaande registratie houdt degene die geïdentificeerd
+                // heeft; alleen een nieuwe registratie krijgt de ingelogde
+                // gebruiker. Daarom stuurt de client de person_key van een
+                // bestaande registratie ongewijzigd terug: zonder die sleutel
+                // kan de server niet onderscheiden of een persoon wordt
+                // bijgewerkt of nieuw is.
+                $storedActors = [];
+                $usedKeys = [];
+                foreach ($oldPersons as $oldPerson) {
+                    $storedActors[(string)$oldPerson['person_key']] = (int)$oldPerson['identified_by'];
+                    $usedKeys[] = (string)$oldPerson['person_key'];
+                }
+                $keySeq = 0;
+                $nextKey = static function () use (&$keySeq, $usedKeys): string {
+                    do {
+                        $keySeq++;
+                        $key = 'PERSON-' . $keySeq;
+                    } while (in_array($key, $usedKeys, true));
+                    $usedKeys[] = $key;
+                    return $key;
+                };
+
+                $stmt = $pdo->prepare("DELETE FROM wwft_identity_verifications WHERE dossier_id = ?");
+                $stmt->execute([$dossierId]);
+                $stmt = $pdo->prepare("
+                    INSERT INTO wwft_identity_verifications
+                        (dossier_id, person_key, role, full_name, address_line, postal_code, city,
+                         phone_fixed, phone_mobile, email, verification_method, document_type,
+                         document_number, document_issue_date, document_issue_place, document_valid_until,
+                         birth_date, birth_place, gender, nationality, evidence_reference,
+                         source_form, source_form_version, identified_at, identified_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                $keys = [];
+                foreach ($persons as $person) {
+                    $providedKey = trim((string)($person['personKey'] ?? ''));
+                    if ($providedKey !== '' && isset($storedActors[$providedKey])) {
+                        $key = $providedKey;
+                        $identifiedBy = $storedActors[$providedKey];
+                    } else {
+                        $key = $nextKey();
+                        $identifiedBy = (int)$user['id'];
+                    }
+                    $keys[] = $key;
+                    $identifiedAt = wwftNormalizeDate($person['identifiedAt'] ?? null) ?? gmdate('Y-m-d');
+                    $stmt->execute([
+                        $dossierId,
+                        $key,
+                        $person['role'] ?? '',
+                        trim((string)($person['fullName'] ?? '')),
+                        wwftNullIfBlank($person['addressLine'] ?? null),
+                        wwftNullIfBlank($person['postalCode'] ?? null),
+                        wwftNullIfBlank($person['city'] ?? null),
+                        wwftNullIfBlank($person['phoneFixed'] ?? null),
+                        wwftNullIfBlank($person['phoneMobile'] ?? null),
+                        wwftNullIfBlank($person['email'] ?? null),
+                        wwftNullIfBlank($person['verificationMethod'] ?? null),
+                        $person['documentType'] ?? '',
+                        trim((string)($person['documentNumber'] ?? '')),
+                        wwftNormalizeDate($person['documentIssueDate'] ?? null),
+                        wwftNullIfBlank($person['documentIssuePlace'] ?? null),
+                        wwftNormalizeDate($person['documentValidUntil'] ?? null),
+                        wwftNormalizeDate($person['birthDate'] ?? null),
+                        wwftNullIfBlank($person['birthPlace'] ?? null),
+                        wwftNullIfBlank($person['gender'] ?? null),
+                        wwftNullIfBlank($person['nationality'] ?? null),
+                        wwftNullIfBlank($person['evidenceReference'] ?? null),
+                        // Het bronformulier is server-canoniek: het is dezelfde
+                        // vastlegging voor iedere registratie, dus de client
+                        // mag hier geen versie bij verzinnen.
+                        WWFT_IDENTITY_SOURCE_FORM,
+                        WWFT_IDENTITY_SOURCE_FORM_VERSION,
+                        $identifiedAt,
+                        $identifiedBy,
+                    ]);
+                }
+                $newStmt = $pdo->prepare("SELECT * FROM wwft_identity_verifications WHERE dossier_id = ? ORDER BY id");
+                $newStmt->execute([$dossierId]);
+                $newPersons = $newStmt->fetchAll();
+                logAudit($pdo, 'update', 'wwft_identity_verifications', $dossierId, "Identificatie en verificatie bijgewerkt", (int)$user['id']);
+                wwftAudit($pdo, $dossierId, 'update', 'wwft_identity_verifications', "dossier:$dossierId", [
+                    'old' => $oldPersons,
+                    'new' => $newPersons,
+                ], (int)$user['id']);
+                $pdo->commit();
+                return ok(['count' => count($persons), 'personKeys' => $keys]);
+            } catch (\Throwable $e) {
+                $pdo->rollBack();
+                return error($e->getMessage());
+            }
+        }
+
         if ($action === 'suspicions') {
             $dossierId = (int)($body['dossier_id'] ?? 0);
             $suspicions = $body['suspicions'] ?? [];
@@ -1247,15 +1420,41 @@ handleApiRequest(function($method, $query, $body) {
         $clientId = (int)$existing['client_id'];
         $prevStatus = (string)$existing['dossier_status'];
         $regime = $existing['regime'] ?? 'WWFT';
+        // Reviewtermijn: de server is de enige bron. De datum volgt de risicoklasse
+        // vanaf het anker (laatste actualisatie, anders created_at) en een
+        // afwijkende clientwaarde wordt geweigerd in plaats van stilzwijgend
+        // overschreven, zodat de gebruiker de afwijzing ziet.
+        $anchor = wwftReviewAnchorDate(array_merge(
+            $existing,
+            array_key_exists('last_review_date', $body) && $body['last_review_date'] !== ''
+                ? ['last_review_date' => $body['last_review_date']]
+                : []
+        ));
+        $effectiveRiskClass = array_key_exists('risk_class', $body) && $body['risk_class'] !== ''
+            ? (string)$body['risk_class']
+            : (string)($existing['risk_class'] ?? '');
+        $derivedReview = wwftDerivedReviewDate($anchor, $effectiveRiskClass);
+
         $auditOld = [];
         $auditNew = [];
         $auditFields = [
             'dossier_status', 'risk_class', 'risk_override', 'risk_reason',
             'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision',
-            'next_review_date', 'relationship_ended_at', 'relationship_refused_at',
+            'last_review_date', 'next_review_date',
+            'relationship_ended_at', 'relationship_refused_at',
             'handler_id', 'reviewer_id',
         ];
         foreach ($auditFields as $field) {
+            if ($field === 'next_review_date') {
+                // Afgeleid, niet door de client gekozen: alleen vastleggen als de
+                // termijn daadwerkelijk verschuift.
+                $previous = $existing['next_review_date'] ?? null;
+                if ((string)$previous !== $derivedReview) {
+                    $auditOld['next_review_date'] = $previous;
+                    $auditNew['next_review_date'] = $derivedReview;
+                }
+                continue;
+            }
             if (!array_key_exists($field, $body)) continue;
             $auditOld[$field] = $existing[$field] ?? null;
             $auditNew[$field] = $body[$field] === '' ? null : $body[$field];
@@ -1272,10 +1471,24 @@ handleApiRequest(function($method, $query, $body) {
             isset($body['risk_class']) ? validateInArray($body['risk_class'], VALID_WWFT_RISK_CLASSES, 'Risicoklasse') : null,
             isset($body['kvk_number']) ? wwftValidateKvk($body['kvk_number']) : null,
             isset($body['next_review_date']) && $body['next_review_date'] !== '' ? validateDateFormat($body['next_review_date'], 'Y-m-d', 'Volgende reviewdatum') : null,
+            isset($body['last_review_date']) && $body['last_review_date'] !== '' ? validateDateFormat($body['last_review_date'], 'Y-m-d', 'Laatste reviewdatum') : null,
             isset($body['relationship_ended_at']) && $body['relationship_ended_at'] !== '' ? validateDateFormat($body['relationship_ended_at'], 'Y-m-d', 'Datum einde zakelijke relatie') : null,
             isset($body['relationship_refused_at']) && $body['relationship_refused_at'] !== '' ? validateDateFormat($body['relationship_refused_at'], 'Y-m-d', 'Datum weigering zakelijke relatie') : null,
         ]);
         if ($errors) return error($errors);
+
+        if (array_key_exists('next_review_date', $body)
+            && $body['next_review_date'] !== ''
+            && $body['next_review_date'] !== $derivedReview
+        ) {
+            $months = wwftReviewIntervalMonths($effectiveRiskClass);
+            return error(
+                'De volgende reviewdatum wordt bepaald door het kantoorbeleid: '
+                . $months . ' maanden na ' . $anchor . ' is dat ' . $derivedReview . '.'
+                . ' Pas zo nodig de laatste reviewdatum of de risicoklasse aan.',
+                409
+            );
+        }
 
         if (array_key_exists('legal_form', $body)
             && !wwftDossierIsSoleProprietorship($pdo, $id)
@@ -1293,12 +1506,17 @@ handleApiRequest(function($method, $query, $body) {
 
         $fields = [];
         $params = [];
-        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision', 'next_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
+        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision', 'last_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
             if (array_key_exists($f, $body)) {
                 $fields[] = "$f = ?";
                 $params[] = $body[$f] === '' ? null : $body[$f];
             }
         }
+        // next_review_date wordt altijd uit het beleid afgeleid, ook als de client
+        // het veld niet meestuurt; zo kan een bestaand dossier niet buiten de
+        // termijn blijven staan.
+        $fields[] = 'next_review_date = ?';
+        $params[] = $derivedReview;
 
         // Behandelaar is verplicht; reviewer is optioneel maar moet een andere persoon zijn.
         if (array_key_exists('handler_id', $body) || array_key_exists('reviewer_id', $body)) {
@@ -1356,12 +1574,11 @@ handleApiRequest(function($method, $query, $body) {
         try {
             $auditOldSteps = [];
             $auditNewSteps = [];
-            if ($fields) {
-                $fields[] = "updated_at = CURRENT_TIMESTAMP";
-                $params[] = $id;
-                $stmt = $pdo->prepare("UPDATE wwft_dossiers SET " . implode(', ', $fields) . " WHERE id = ?");
-                $stmt->execute($params);
-            }
+            // next_review_date staat er altijd bij, dus $fields is nooit leeg.
+            $fields[] = "updated_at = CURRENT_TIMESTAMP";
+            $params[] = $id;
+            $stmt = $pdo->prepare("UPDATE wwft_dossiers SET " . implode(', ', $fields) . " WHERE id = ?");
+            $stmt->execute($params);
 
             if (isset($body['steps'])) {
                 $auditStepStmt = $pdo->prepare("SELECT step_number, status, completed_by, completed_at, reference_folder, reference_detail, notes, data FROM wwft_steps WHERE dossier_id = ? FOR UPDATE");
@@ -1428,7 +1645,11 @@ handleApiRequest(function($method, $query, $body) {
                 $stepStmt = $pdo->prepare("SELECT step_number FROM wwft_steps WHERE dossier_id = ? AND status <> 'gereed'");
                 $stepStmt->execute([$id]);
                 foreach ($stepStmt->fetchAll() as $r) $missing[] = (int)$r['step_number'];
-                $missing = array_values(array_unique(array_filter($missing, fn($n) => $n > 0)));
+                $applicableSteps = wwftDossierApplicableSteps($pdo, $id);
+                $missing = array_values(array_filter(
+                    array_unique(array_filter($missing, fn($n) => $n > 0)),
+                    fn($n) => in_array($n, $applicableSteps, true)
+                ));
 
                 $blockStmt = $pdo->prepare("
                     SELECT COUNT(*) FROM wwft_mandatory_measures
@@ -1815,6 +2036,123 @@ function wwftNormalizeDateTime(mixed $value): ?string
     return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 }
 
+/**
+ * Valideer één identificatieregistratie van een natuurlijk persoon
+ * (Wwft art. 10-13).
+ *
+ * De verplichte velden zijn de kern van de identificatie: wie de persoon is,
+ * op welk document die identiteit is vastgesteld en tot wanneer dat document
+ * geldig is. Contactgegevens, adres, geboorteplaats, geslacht en nationaliteit
+ * worden vastgelegd als ze bekend zijn, maar blokkeren de goedkeuring niet:
+ * het Wwft vereist geen nationaliteit of geslacht voor de identificatie.
+ *
+ * Retourneert array van overtredingen (leeg = geldig).
+ *
+ * @return list<string>
+ */
+function validateIdentityVerification(array $person): array
+{
+    $violations = [];
+
+    $violations = array_merge($violations, array_filter([
+        validateString($person['fullName'] ?? null, 'Naam van de geïdentificeerde persoon', 200),
+        validateInArray($person['role'] ?? null, VALID_WWFT_IDENTITY_ROLES, 'Rol van de geïdentificeerde persoon'),
+        validateInArray($person['documentType'] ?? null, VALID_WWFT_IDENTITY_DOCUMENT_TYPES, 'Aard identiteitsbewijs'),
+        validateString($person['documentNumber'] ?? null, 'Nummer van het identiteitsbewijs', 100),
+    ], static fn(?string $error): bool => $error !== null));
+
+    // Optionele datumvelden: als gevuld moet het een geldige datum zijn.
+    // identifiedAt en documentValidUntil zijn verplicht: zonder
+    // identificatiedatum kan de gate niet rekenen en zonder geldigheidsduur
+    // zou een verlopen bewijs ongemerkt blijven staan.
+    foreach (['documentIssueDate', 'birthDate'] as $field) {
+        $value = $person[$field] ?? null;
+        if ($value === null || $value === '') continue;
+        $dateError = validateDateFormat($value, 'Y-m-d', 'Datum (' . $field . ')');
+        if ($dateError !== null) $violations[] = $dateError;
+    }
+    foreach (['identifiedAt' => 'Identificatiedatum', 'documentValidUntil' => 'Geldigheidsduur van het identiteitsbewijs'] as $field => $label) {
+        $value = $person[$field] ?? null;
+        if ($value === null || $value === '') {
+            $violations[] = $label . ' is verplicht.';
+            continue;
+        }
+        $dateError = validateDateFormat($value, 'Y-m-d', $label);
+        if ($dateError !== null) $violations[] = $dateError;
+    }
+
+    if (!empty($person['email'])) {
+        $emailError = validateEmail($person['email'], 'E-mailadres');
+        if ($emailError !== null) $violations[] = $emailError;
+    }
+
+    if (!empty($person['gender'])) {
+        $genderError = validateInArray($person['gender'], VALID_WWFT_IDENTITY_GENDERS, 'Geslacht');
+        if ($genderError !== null) $violations[] = $genderError;
+    }
+
+    // Maxima komen uit de kolomdefinities van migratie 052; een langere waarde
+    // zou de INSERT met een verkeerde datalengte mislukken in plaats van met een
+    // begrijpelijke melding.
+    foreach ([
+        'addressLine' => ['Adres', 255],
+        'postalCode' => ['Postcode', 20],
+        'city' => ['Woonplaats', 120],
+        'phoneFixed' => ['Vast telefoonnummer', 40],
+        'phoneMobile' => ['Mobiel telefoonnummer', 40],
+        'verificationMethod' => ['Wijze van verificatie', 120],
+        'documentIssuePlace' => ['Plaats van afgifte', 120],
+        'birthPlace' => ['Geboorteplaats', 120],
+        'nationality' => ['Nationaliteit', 120],
+        'evidenceReference' => ['Bewijsverwijzing', 255],
+    ] as $field => [$label, $max]) {
+        if (!array_key_exists($field, $person) || $person[$field] === null || $person[$field] === '') continue;
+        $error = validateString($person[$field], $label, $max);
+        if ($error !== null) $violations[] = $error;
+    }
+
+    // Het identiteitsbewijs moet op de datum van identificatie nog geldig
+    // zijn. Een verlopen bewijs op de identificatiedatum is een
+    // tegenstrijdigheid in de eigen vastlegging, geen administratief detail.
+    $validUntil = wwftNormalizeDate($person['documentValidUntil'] ?? null);
+    if ($validUntil !== null) {
+        $identifiedAt = wwftNormalizeDate($person['identifiedAt'] ?? null) ?? gmdate('Y-m-d');
+        if ($validUntil < $identifiedAt) {
+            $violations[] = 'Het identiteitsbewijs was op de identificatiedatum al verlopen.';
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Normaliseer een datum (YYYY-MM-DD). In tegenstelling tot
+ * wwftNormalizeDateTime() wordt hier geen tijdzone-conversie gedaan: het gaat
+ * om een kalenderdatum zoals die op het identificatieformulier staat, niet om
+ * een tijdstip. Een niet-ISO-notatie of ongeldige datum geeft null, zodat de
+ * verplichte velden expliciet als lege string door de aanroeper kunnen worden
+ * afgekeurd.
+ */
+function wwftNormalizeDate(mixed $value): ?string
+{
+    if ($value === null || $value === '' || is_bool($value) || is_array($value)) return null;
+    if ($value instanceof DateTimeInterface) {
+        return $value->format('Y-m-d');
+    }
+    if (!is_string($value)) return null;
+    $value = trim($value);
+    if (validateDateFormat($value, 'Y-m-d') !== null) return null;
+    return $value;
+}
+
+/** Geeft null terug voor een lege of niet-ingevulde waarde. */
+function wwftNullIfBlank(mixed $value): ?string
+{
+    if ($value === null || is_bool($value) || is_array($value)) return null;
+    $value = trim((string)$value);
+    return $value === '' ? null : $value;
+}
+
 function wwftDerivedMeasures(array $finding): array
 {
     $type = (string)($finding['type'] ?? '');
@@ -1924,6 +2262,12 @@ function wwftValidateStatusTransition(string $from, string $to): ?string
  * (reference_folder) wordt door de UI voorgeselecteerd en telt daarom niet als
  * vastlegging.
  *
+ * Vereist daarnaast minimaal één vastgelegde identificatie en verificatie van
+ * een natuurlijk persoon (Wwft art. 10-13), met een identiteitsbewijs dat op
+ * de identificatiedatum nog geldig was. Dit is een zelfstandig onderdeel en
+ * geen stapnotitie: het hoort in wwft_identity_verifications, niet in de
+ * data van een onderzoeksstap.
+ *
  * @return list<string>
  */
 function wwftMissingApprovalContent(PDO $pdo, int $dossierId): array
@@ -1958,17 +2302,117 @@ function wwftMissingApprovalContent(PDO $pdo, int $dossierId): array
           AND COALESCE(TRIM(reference_detail), '') = ''
         ORDER BY step_number
     ");
-    $stepStmt->execute([$dossierId]);
-    $emptySteps = array_map(
-        static fn(array $row): int => (int)$row['step_number'],
-        $stepStmt->fetchAll()
-    );
-    if ($emptySteps) {
+$stepStmt->execute([$dossierId]);
+        $applicableSteps = wwftDossierApplicableSteps($pdo, $dossierId);
+        $emptySteps = array_values(array_filter(
+            array_map(
+                static fn(array $row): int => (int)$row['step_number'],
+                $stepStmt->fetchAll()
+            ),
+            static fn(int $n): bool => in_array($n, $applicableSteps, true)
+        ));
+        if ($emptySteps) {
         $reasons[] = 'Stappen zonder vastlegging (geen notitie en geen dossierverwijzing): '
             . implode(', ', $emptySteps) . '. Leg per stap vast wat is onderzocht en waar het is vastgelegd.';
     }
 
+    // Identificatie en verificatie (Wwft art. 10-13) is een zelfstandig
+    // onderdeel naast de onderzoeksstappen: een zakelijke relatie mag pas
+    // worden aangegaan als de cliënt en de eventuele vertegenwoordiging, de
+    // UBO of een contactpersoon is geïdentificeerd. Zonder deze vastlegging
+    // ontbreekt de grondslag van het hele cliëntenonderzoek.
+    $identityStmt = $pdo->prepare("
+        SELECT person_key, full_name, document_valid_until
+        FROM wwft_identity_verifications
+        WHERE dossier_id = ?
+        ORDER BY role, full_name, id
+    ");
+    $identityStmt->execute([$dossierId]);
+    $identities = $identityStmt->fetchAll();
+    if (count($identities) === 0) {
+        $reasons[] = 'Leg de identificatie en verificatie van de cliënt vast voordat je goedkeurt (Wwft art. 10-13).';
+    } else {
+        // Een identiteitsbewijs dat op de identificatiedatum nog geldig was,
+        // maar nu verlopen is, mag niet onopgemerkt blijven: het is dan niet
+        // meer aantoonbaar dat de identificatie actueel is.
+        $today = gmdate('Y-m-d');
+        $expired = [];
+        foreach ($identities as $identity) {
+            $validUntil = wwftNormalizeDate($identity['document_valid_until'] ?? null);
+            if ($validUntil !== null && $validUntil < $today) {
+                $expired[] = (string)$identity['full_name'] . ' (verliep ' . $validUntil . ')';
+            }
+        }
+        if ($expired) {
+            $reasons[] = 'Verlopen identiteitsbewijs, heridentificatie nodig: ' . implode(', ', $expired) . '.';
+        }
+    }
+
     return $reasons;
+}
+
+/** Kernstappen van het cliëntonderzoek: altijd van toepassing (doel/aard, risico, vastlegging, actualisatie). */
+const WWFT_STEPS_CORE = [5, 6, 7, 8];
+
+/** Structuurstappen die alleen voor rechtspersonen/organisaties gelden. */
+const WWFT_STEPS_STRUCTURE = [1, 2, 3, 4];
+
+/** Kernstappen van het cliëntonderzoek: altijd van toepassing (doel/aard, risico, vastlegging, actualisatie). */
+const WWFT_STEPS_CORE = [5, 6, 7, 8];
+
+/** Structuurstappen die alleen voor rechtspersonen/organisaties gelden. */
+const WWFT_STEPS_STRUCTURE = [1, 2, 3, 4];
+
+/**
+ * Categorie van de cliënt die bepaalt welke onderzoeksstappen van toepassing
+ * zijn (cliëntenonderzoek voor natuurlijke personen, Wwft/AMLR):
+ *
+ * - 'particulier':   natuurlijke persoon zonder onderneming (bijv. alleen een
+ *                    aangifte inkomstenbelasting) -> identificatie en verificatie
+ *                    plus de kernstappen 5 t/m 8. De structuurstappen (KvK,
+ *                    Organogram, Tekenbevoegden, UBO) zijn niet van toepassing:
+ *                    KvK-controle hoort bij een KvK-inschrijving en UBO-bepaling
+ *                    geldt alleen voor niet-natuurlijke personen.
+ * - 'eenmanszaak':   ondernemende natuurlijke persoon -> de KvK-controle (stap
+ *                    1) is wél van toepassing; Organogram, Tekenbevoegden en UBO
+ *                    blijven niet van toepassing.
+ * - 'rechtspersoon': rechtspersonen en overige organisaties -> alle 8 stappen.
+ *
+ * Ontbrekende gegevens worden conservatief behandeld: zonder duidelijke
+ * natuurlijke-persoon-kenmerken geldt het volledige stappenonderzoek (eerder
+ * te veel dan te weinig vastgelegd).
+ */
+function wwftDossierClientCategory(PDO $pdo, int $dossierId, ?string $legalFormOverride = null): string
+{
+    $legalForm = wwftEffectiveDossierLegalForm($pdo, $dossierId, $legalFormOverride);
+    if ($legalForm === 'eenmanszaak') {
+        return 'eenmanszaak';
+    }
+    if ($legalForm !== '') {
+        // Elke andere (ook onbekende) rechtsvorm is een rechtspersoon/organisatie:
+        // volledig onderzoek.
+        return 'rechtspersoon';
+    }
+    $stmt = $pdo->prepare('SELECT c.type FROM wwft_dossiers d JOIN clients c ON c.id = d.client_id WHERE d.id = ?');
+    $stmt->execute([$dossierId]);
+    $clientType = trim((string)$stmt->fetchColumn());
+    if ($clientType === 'person') {
+        return 'particulier';
+    }
+    return 'rechtspersoon';
+}
+
+/** De nummers van de onderzoeksstappen die voor dit dossier van toepassing zijn. */
+function wwftDossierApplicableSteps(PDO $pdo, int $dossierId, ?string $legalFormOverride = null): array
+{
+    $category = wwftDossierClientCategory($pdo, $dossierId, $legalFormOverride);
+    if ($category === 'particulier') {
+        return WWFT_STEPS_CORE;
+    }
+    if ($category === 'eenmanszaak') {
+        return array_merge([1], WWFT_STEPS_CORE);
+    }
+    return range(1, WWFT_MAX_STEP);
 }
 
 /**
@@ -1993,7 +2437,7 @@ function wwftApprovalBlockers(
     $reasons = [];
 
     if (count($missingSteps) > 0) {
-        $reasons[] = 'Alle ' . WWFT_MAX_STEP . ' stappen dienen gereed te zijn (nog open: ' . implode(', ', $missingSteps) . ').';
+        $reasons[] = 'Alle toepasselijke stappen dienen gereed te zijn (nog open: ' . implode(', ', $missingSteps) . ').';
     }
     foreach (wwftMissingApprovalContent($pdo, $dossierId) as $contentReason) {
         $reasons[] = $contentReason;
@@ -2019,6 +2463,62 @@ function wwftApprovalBlockers(
     }
 
     return $reasons;
+}
+
+/**
+ * Reviewtermijn per risicoklasse (kantoorbeleid, AMLR art. 26 lid 2):
+ * hoog risico jaarlijks, standaard risico elke twee jaar, laag risico elke vijf
+ * jaar. Een ontbrekende of onbekende risicoklasse valt terug op het korte
+ * interval: zolang de risico's niet zijn vastgesteld, blijft het jaarlijkse
+ * interval gelden.
+ */
+function wwftReviewIntervalMonths(?string $riskClass): int
+{
+    switch (strtolower(trim((string)$riskClass))) {
+        case 'laag':
+            return 60;
+        case 'standaard':
+            return 24;
+        case 'hoog':
+            return 12;
+        default:
+            return 12;
+    }
+}
+
+/**
+ * Leidt de volgende reviewdatum af: anker plus interval, afgerond op de eerste
+ * dag van de maand. In UTC gerekend zodat de datum niet met de tijdzone van
+ * server of client verschuift (1 maart 00:00 CET zou anders 28 februari
+ * worden).
+ */
+function wwftDerivedReviewDate(string $anchorDate, ?string $riskClass): string
+{
+    $months = wwftReviewIntervalMonths($riskClass);
+    $utc = new DateTimeZone('UTC');
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', substr(trim($anchorDate), 0, 10), $utc);
+    if ($date === false) {
+        $date = new DateTimeImmutable('today', $utc);
+    }
+    return $date
+        ->modify('first day of this month')
+        ->modify('+' . $months . ' months')
+        ->format('Y-m-d');
+}
+
+/**
+ * Anker voor de reviewtermijn: de laatst vastgelegde actualisatie, anders de
+ * aanmaakdatum van het dossier. Zo schuift de termijn niet mee bij het opslaan
+ * van een ongerelateerd dossierveld.
+ */
+function wwftReviewAnchorDate(array $dossier): string
+{
+    $last = trim((string)($dossier['last_review_date'] ?? ''));
+    if ($last !== '') {
+        return $last;
+    }
+    $created = substr(trim((string)($dossier['created_at'] ?? '')), 0, 10);
+    return $created !== '' ? $created : date('Y-m-d');
 }
 
 /** Kantoorbrede instelling: is een tweede beoordeling vereist voor HIGH risico? */
@@ -2122,7 +2622,14 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
             $missingSteps[] = (int)($step['step_number'] ?? 0);
         }
     }
-    $missingSteps = array_values(array_unique(array_filter($missingSteps, fn($n) => $n > 0)));
+    // Alleen de voor dit dossier toepasselijke stappen tellen: structuurstappen
+    // die niet van toepassing zijn (particulier/eenmanszaak) staan niet in de
+    // lijst van openstaande stappen en worden ook niet door de gate geëist.
+    $applicableSteps = wwftDossierApplicableSteps($pdo, (int)$dossier['id']);
+    $missingSteps = array_values(array_filter(
+        array_unique(array_filter($missingSteps, fn($n) => $n > 0)),
+        fn($n) => in_array($n, $applicableSteps, true)
+    ));
 
     $blockingMeasures = [];
     $id = (int)$dossier['id'];
@@ -2179,18 +2686,58 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
     if ($nextReview !== null && $nextReview !== '') {
         $reviewDue = $nextReview <= date('Y-m-d');
     }
+    // Reviewbeleid meeleveren zodat de UI geen eigen interval of datum
+    // hoeft te berekenen (AMLR art. 26 lid 2).
+    $reviewAnchor = wwftReviewAnchorDate($dossier);
+    $derivedReview = wwftDerivedReviewDate($reviewAnchor, (string)($dossier['risk_class'] ?? ''));
+    $reviewInPolicy = ($nextReview === null || $nextReview === '') || ((string)$nextReview === $derivedReview);
+
+    // Identificatie en verificatie (Wwft art. 10-13) is een zelfstandig
+    // onderdeel naast de onderzoeksstappen. De snapshot meldt welke personen
+    // zijn vastgelegd en of het identiteitsbewijs nog geldig is, zodat de UI
+    // dit kan tonen zonder de lijst apart te hoeven ophalen.
+    $identityStmt = $pdo->prepare("
+        SELECT person_key, full_name, role, document_type, document_valid_until
+        FROM wwft_identity_verifications
+        WHERE dossier_id = ?
+        ORDER BY role, full_name, id
+    ");
+    $identityStmt->execute([$id]);
+    $identityToday = gmdate('Y-m-d');
+    $identityVerifications = [];
+    foreach ($identityStmt->fetchAll() as $row) {
+        $validUntil = wwftNormalizeDate($row['document_valid_until'] ?? null);
+        $identityVerifications[] = [
+            'person_key' => (string)$row['person_key'],
+            'full_name' => (string)$row['full_name'],
+            'role' => (string)$row['role'],
+            'document_type' => (string)$row['document_type'],
+            'document_valid_until' => $validUntil,
+            'document_expired' => $validUntil !== null && $validUntil < $identityToday,
+        ];
+    }
 
     return [
         'allowed_statuses' => $allowed,
         'approval_ready' => in_array('goedgekeurd', $allowed, true) && $approvalBlockedReasons === [],
         'approval_blocked_reasons' => $approvalBlockedReasons,
         'missing_steps' => $missingSteps,
+        'client_category' => wwftDossierClientCategory($pdo, (int)$dossier['id']),
+        'applicable_steps' => $applicableSteps,
         'blocking_measures' => $blockingMeasures,
         'open_cdd_failures' => $openCddFailures,
+        'identity_verifications' => $identityVerifications,
         'review_due' => $reviewDue,
         // De datum waarop review_due is gebaseerd meeleveren, zodat de UI dit
         // snapshot niet naast de dossierkolom hoeft te lezen.
         'next_review_date' => $nextReview !== '' ? $nextReview : null,
+        'last_review_date' => ($dossier['last_review_date'] ?? null) ?: null,
+        'review_interval_months' => wwftReviewIntervalMonths((string)($dossier['risk_class'] ?? '')),
+        'review_anchor_date' => $reviewAnchor,
+        'derived_review_date' => $derivedReview,
+        // False bij een bestaand dossier waarvan de opgeslagen datum afwijkt van
+        // het beleid; die wordt bij de eerstvolgende opslag gecorrigeerd.
+        'review_in_policy' => $reviewInPolicy,
         // F7: bewaartermijn meeleveren zodat de UI geen eigen berekening
         // hoeft te dupliceren. Er wordt niets verwijderd; dit is alleen een
         // signaal dat een termijn is verstreken.

@@ -14,6 +14,8 @@ import {
   fetchWwftScreeningFindings,
   fetchWwftCddFailures,
   fetchWwftMandatoryMeasures,
+  fetchWwftIdentityVerifications,
+  saveWwftIdentityVerifications,
   approveWwftSeniorMeasure,
   fetchWwftAuditTrail,
   fetchWwftSuspicions,
@@ -27,8 +29,10 @@ import {
   WWFT_UBO_STATUS_LABELS,
   WWFT_UBO_TYPE_LABELS,
   WWFT_UBO_CONTROL_LABELS,
+  WWFT_IDENTITY_ROLE_LABELS,
+  WWFT_IDENTITY_DOCUMENT_TYPE_LABELS,
+  WWFT_IDENTITY_GENDER_LABELS,
 } from '../wwft.ts';
-import { reviewEngine } from '../wwft-workflow-engine.js';
 import { UboGraphEngine } from '../wwft-ubo-engine.js';
 import {
   generatePdf,
@@ -50,6 +54,10 @@ import type {
   WwftUboAssessment,
   WwftMandatoryMeasure,
   WwftWorkflowSnapshot,
+  WwftIdentityVerification,
+  WwftIdentityRole,
+  WwftIdentityDocumentType,
+  WwftIdentityGender,
 } from '../wwft.ts';
 import { store } from '../store.ts';
 
@@ -123,6 +131,9 @@ export class KcWwftDetail extends LitElement {
     users: { state: true },
     userLoadError: { state: true },
     mandatoryMeasures: { state: true },
+    identities: { state: true },
+    identityLoadError: { state: true },
+    identitySaving: { state: true },
     seniorApprovalNotes: { state: true },
     auditTrail: { state: true },
     auditTrailLoading: { state: true },
@@ -144,6 +155,14 @@ export class KcWwftDetail extends LitElement {
   declare private users: Array<{ id: number; name: string }>;
   declare private userLoadError: boolean;
   declare private mandatoryMeasures: WwftMandatoryMeasure[];
+  /**
+   * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
+   * Eigen onderdeel naast de onderzoeksstappen; de gegevens staan niet in de
+   * data van een stap.
+   */
+  declare private identities: WwftIdentityVerification[];
+  declare private identityLoadError: boolean;
+  declare private identitySaving: boolean;
   declare private seniorApprovalNotes: Record<string, string>;
   declare private auditTrail: WwftAuditTrailEntry[];
   declare private auditTrailLoading: boolean;
@@ -168,6 +187,9 @@ export class KcWwftDetail extends LitElement {
     this.users = [];
     this.userLoadError = false;
     this.mandatoryMeasures = [];
+    this.identities = [];
+    this.identityLoadError = false;
+    this.identitySaving = false;
     this.seniorApprovalNotes = {};
     this.auditTrail = [];
     this.auditTrailLoading = false;
@@ -227,6 +249,19 @@ export class KcWwftDetail extends LitElement {
     });
   }
 
+  /**
+   * De onderzoeksstappen die voor dit dossier van toepassing zijn. De server
+   * levert dit canoniek mee in het workflow-snapshot; zonder die gegevens
+   * (oudere snapshot of fictie) geldt de volledige reeks.
+   */
+  private _applicableStepNumbers(): number[] {
+    const wf = this.draft?.workflow;
+    if (wf?.applicable_steps && wf.applicable_steps.length > 0) {
+      return wf.applicable_steps;
+    }
+    return WWFT_STEPS.map((s) => s.number);
+  }
+
   private async _load(): Promise<void> {
     this.loading = true;
     this.loadError = null;
@@ -246,6 +281,17 @@ export class KcWwftDetail extends LitElement {
       this.ubo = await fetchWwftUboStructure(this.dossierId);
       this.uboForm = { ...EMPTY_UBO_FORM };
       this.mandatoryMeasures = await fetchWwftMandatoryMeasures(this.dossierId);
+
+      try {
+        this.identities = await fetchWwftIdentityVerifications(this.dossierId);
+        this.identityLoadError = false;
+      } catch (e) {
+        // Niet stilzwijgend: zonder deze lijst lijkt het dossier compleet
+        // terwijl er in werkelijkheid geen identificatie is vastgelegd.
+        this.identities = [];
+        this.identityLoadError = true;
+        console.error('WWFT: ophalen identificatie en verificatie mislukt', e);
+      }
 
       try {
         this.users = await fetchWwftUsers();
@@ -309,17 +355,6 @@ export class KcWwftDetail extends LitElement {
     return (this.draft?.legal_form ?? '').trim().toLowerCase() !== 'eenmanszaak';
   }
 
-  /**
-   * Reviewdatum via de ReviewEngine. De UI hanteert geen eigen interval; de
-   * engine is de enige implementatie van de reviewtermijnen.
-   */
-  _calcNextReview(risk: WwftRiskClass): string {
-    const today = new Date().toISOString().slice(0, 10);
-    const profile =
-      risk === 'hoog' ? 'HIGH' : risk === 'laag' ? 'LOW' : 'STANDARD';
-    return reviewEngine.calculateNextReviewDate(profile, today);
-  }
-
   /** Retourneer een duidelijke weergave van de geselecteerde factoren met hun labels. */
   private _selectedFactorsDisplay(): string {
     const selected = this.factors.filter((code) =>
@@ -357,20 +392,58 @@ export class KcWwftDetail extends LitElement {
     this.requestUpdate();
   }
 
-  private _setIdentityVerificationField(field: string, value: string): void {
-    const step = this.draft?.steps.find((item) => item.step_number === 1);
-    if (!step) return;
-    const stored = step.data?.identityVerification;
-    const verification =
-      stored && typeof stored === 'object' && !Array.isArray(stored)
-        ? (stored as Record<string, unknown>)
-        : {};
-    this._setStep(1, {
-      data: {
-        ...(step.data ?? {}),
-        identityVerification: { ...verification, [field]: value },
+  /**
+   * Wijzig één veld van één identificatieregistratie. De lijst wordt alleen
+   * lokaal bijgewerkt; opslaan gebeurt via _saveIdentities(), zodat de hele
+   * lijst in één vervangende opslag naar de server gaat.
+   */
+  private _setIdentityField(
+    index: number,
+    field: keyof WwftIdentityVerification,
+    value: string,
+  ): void {
+    const person = this.identities[index];
+    if (!person) return;
+    const next = [...this.identities];
+    next[index] = { ...person, [field]: value };
+    this.identities = next;
+  }
+
+  /** Voeg een lege registratie toe. personKey blijft leeg: de server kiest hem. */
+  private _addIdentity(): void {
+    this.identities = [
+      ...this.identities,
+      {
+        role: 'CLIENT',
+        fullName: '',
+        documentType: 'PASSPORT',
+        documentNumber: '',
+        documentValidUntil: '',
+        identifiedAt: new Date().toISOString().slice(0, 10),
       },
-    });
+    ];
+  }
+
+  private _removeIdentity(index: number): void {
+    this.identities = this.identities.filter((_, i) => i !== index);
+  }
+
+  private async _saveIdentities(): Promise<void> {
+    if (this.identitySaving) return;
+    this.identitySaving = true;
+    try {
+      await saveWwftIdentityVerifications(this.dossierId, this.identities);
+      showNotice('Identificatie en verificatie opgeslagen.', 'success');
+      notifyWwftChanged();
+      await this._load();
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'Identificatie en verificatie opslaan mislukt.',
+        'error',
+      );
+    } finally {
+      this.identitySaving = false;
+    }
   }
 
   private _toggleFactor(code: string): void {
@@ -445,7 +518,7 @@ export class KcWwftDetail extends LitElement {
         kvk_number: this.draft.kvk_number?.trim() || null,
         legal_form: this.draft.legal_form?.trim() || null,
         purpose: this.draft.purpose?.trim() || null,
-        next_review_date: this.draft.next_review_date || null,
+        last_review_date: this.draft.last_review_date || null,
         relationship_ended_at: this.draft.relationship_ended_at || null,
         relationship_refused_at: this.draft.relationship_refused_at || null,
         conclusion: this.draft.conclusion?.trim() || null,
@@ -499,12 +572,14 @@ export class KcWwftDetail extends LitElement {
   private async _exportData(): Promise<WwftExportData | null> {
     if (!this.draft) return null;
     const dossier = this.draft;
-    const [screeningFindings, cddFailures, mandatoryMeasures, suspicions] = await Promise.all([
-      fetchWwftScreeningFindings(this.dossierId),
-      fetchWwftCddFailures(this.dossierId),
-      fetchWwftMandatoryMeasures(this.dossierId),
-      fetchWwftSuspicions(this.dossierId),
-    ]);
+    const [screeningFindings, cddFailures, mandatoryMeasures, suspicions, identities] =
+      await Promise.all([
+        fetchWwftScreeningFindings(this.dossierId),
+        fetchWwftCddFailures(this.dossierId),
+        fetchWwftMandatoryMeasures(this.dossierId),
+        fetchWwftSuspicions(this.dossierId),
+        fetchWwftIdentityVerifications(this.dossierId),
+      ]);
     const auditTrail = [];
     for (let offset = 0; ; offset += 100) {
       const page = await fetchWwftAuditTrail(this.dossierId, 100, offset);
@@ -533,6 +608,7 @@ export class KcWwftDetail extends LitElement {
         legalBasis: item.legalBasis,
       })),
       auditTrail,
+      identityVerifications: identities,
     };
   }
 
@@ -828,26 +904,37 @@ export class KcWwftDetail extends LitElement {
   /* ───────────── Render ───────────── */
 
   private _renderSteps(d: WwftDossierDetail, currentStep: number) {
+    const applicable = this._applicableStepNumbers();
+    const excluded = WWFT_STEPS.filter((def) => !applicable.includes(def.number));
+    const category = d.workflow?.client_category ?? 'rechtspersoon';
     return html`
       <section class="wwft-step-list">
         <h4>Onderzoekstappen</h4>
         <p class="field-hint">
-          Per stap legt u een verwijzing vast naar het permanente dossier. WWFT- en
+          Per stap leg je een verwijzing vast naar het permanente dossier. WWFT- en
           AMLR-stappen verwijzen naar dezelfde brongegevens in het dossier; de
           stapnotities hieronder verschillen per regime.
         </p>
+        ${excluded.length > 0
+          ? html`
+              <div class="wwft-applicability-note" data-applicability-note>
+                <p>
+                  <strong>Niet van toepassing voor deze cliënt:</strong>
+                  ${excluded.map((def) => def.title).join(', ')}.
+                </p>
+                <p class="field-hint">
+                  ${category === 'eenmanszaak'
+                    ? 'Een eenmanszaak heeft geen eigendoms- en zeggenschapsstructuur en geen tekenbevoegden naast de ondernemer; UBO-bepaling geldt alleen voor niet-natuurlijke personen. De KvK-controle en de overige stappen blijven van toepassing.'
+                    : 'Voor een natuurlijke persoon geldt het cliëntenonderzoek via de identificatie en verificatie en de stappen hieronder; de structuurstappen (KvK, organogram, tekenbevoegden en UBO) gelden alleen voor entiteiten.'}
+                </p>
+              </div>
+            `
+          : ''}
         ${WWFT_STEPS.map((def) => {
           const step = d.steps.find((s) => s.step_number === def.number);
-          if (!step) return html``;
+          if (!applicable.includes(def.number) || !step) return html``;
           const recommended = `T${def.number}`;
           const isCurrent = def.number === currentStep;
-          const storedVerification = step.data?.identityVerification;
-          const identityVerification =
-            storedVerification &&
-            typeof storedVerification === 'object' &&
-            !Array.isArray(storedVerification)
-              ? (storedVerification as Record<string, unknown>)
-              : {};
           return html`
             <details class="wwft-step" data-step-number=${def.number} ?open=${isCurrent}>
               <summary>
@@ -867,82 +954,6 @@ export class KcWwftDetail extends LitElement {
                   ? html`<p class="w-amlr">${def.amlr}</p>`
                   : ''}
                 ${this._renderStepSpecificContent(def.number)}
-                ${def.number === 1
-                  ? html`
-                      <div class="wwft-grid wwft-identity-verification">
-                        <div class="form-group">
-                          <label for="wwft-identity-method">Wijze van identiteitsverificatie</label>
-                          <input
-                            id="wwft-identity-method"
-                            type="text"
-                            maxlength="120"
-                            .value=${String(identityVerification.method ?? '')}
-                            @input=${(e: Event) =>
-                              this._setIdentityVerificationField(
-                                'method',
-                                (e.target as HTMLInputElement).value,
-                              )}
-                          />
-                        </div>
-                        <div class="form-group">
-                          <label for="wwft-identity-document-type">Aard document</label>
-                          <input
-                            id="wwft-identity-document-type"
-                            type="text"
-                            maxlength="120"
-                            .value=${String(identityVerification.documentType ?? '')}
-                            @input=${(e: Event) =>
-                              this._setIdentityVerificationField(
-                                'documentType',
-                                (e.target as HTMLInputElement).value,
-                              )}
-                          />
-                        </div>
-                        <div class="form-group">
-                          <label for="wwft-identity-document-number">Documentnummer</label>
-                          <input
-                            id="wwft-identity-document-number"
-                            type="text"
-                            maxlength="120"
-                            autocomplete="off"
-                            .value=${String(identityVerification.documentNumber ?? '')}
-                            @input=${(e: Event) =>
-                              this._setIdentityVerificationField(
-                                'documentNumber',
-                                (e.target as HTMLInputElement).value,
-                              )}
-                          />
-                        </div>
-                        <div class="form-group">
-                          <label for="wwft-identity-issue-date">Datum uitgifte</label>
-                          <input
-                            id="wwft-identity-issue-date"
-                            type="date"
-                            .value=${String(identityVerification.issueDate ?? '')}
-                            @input=${(e: Event) =>
-                              this._setIdentityVerificationField(
-                                'issueDate',
-                                (e.target as HTMLInputElement).value,
-                              )}
-                          />
-                        </div>
-                        <div class="form-group">
-                          <label for="wwft-identity-issue-place">Plaats uitgifte</label>
-                          <input
-                            id="wwft-identity-issue-place"
-                            type="text"
-                            maxlength="120"
-                            .value=${String(identityVerification.issuePlace ?? '')}
-                            @input=${(e: Event) =>
-                              this._setIdentityVerificationField(
-                                'issuePlace',
-                                (e.target as HTMLInputElement).value,
-                              )}
-                          />
-                        </div>
-                      </div>
-                    `
-                  : nothing}
                 <div class="wwft-grid">
                   <div class="form-group">
                     <label>Status</label>
@@ -994,9 +1005,10 @@ export class KcWwftDetail extends LitElement {
                   </div>
                 </div>
                 <div class="form-group">
-                  <label>Extra gegevens (bijv. UBO- of tekenbevoegdenoverzicht, screeninguitkomst)</label>
+                  <label>${def.extraLabel ?? 'Extra gegevens'}</label>
                   <textarea
                     rows="2"
+                    placeholder=${def.extraPlaceholder ?? ''}
                     .value=${(step.data?.extra as string) ?? ''}
                     @input=${(e: Event) =>
                       this._setStep(def.number, {
@@ -1032,6 +1044,7 @@ export class KcWwftDetail extends LitElement {
   }
 
   private _renderStepSpecificContent(stepNumber: number) {
+    const wf = this.draft?.workflow;
     switch (stepNumber) {
       case 4:
         return this._renderUbo();
@@ -1088,17 +1101,35 @@ export class KcWwftDetail extends LitElement {
         return html`
           <div class="wwft-step-module wwft-review">
             <div class="form-group">
+              <label for="wwft-last-review">Laatste reviewdatum</label>
+              <input
+                id="wwft-last-review"
+                type="date"
+                .value=${this.draft?.last_review_date ?? ''}
+                @input=${(e: Event) =>
+                  this._setDraftField('last_review_date', (e.target as HTMLInputElement).value)}
+              />
+              <p class="field-hint">
+                Wanneer zijn de cliëntgegevens voor het laatst geactualiseerd?
+                Deze datum is het anker voor de volgende review.
+              </p>
+            </div>
+            <div class="form-group">
               <label for="wwft-next-review">Volgende review</label>
               <input
                 id="wwft-next-review"
                 type="date"
-                .value=${this.draft?.next_review_date ?? ''}
-                @input=${(e: Event) =>
-                  this._setDraftField('next_review_date', (e.target as HTMLInputElement).value)}
+                readonly
+                .value=${wf?.derived_review_date ?? ''}
               />
               <p class="field-hint">
-                Voorstel volgens de reviewregels:
-                ${this._calcNextReview(this.riskClassDraft)}
+                Wordt door het systeem bepaald: ${wf?.review_interval_months ?? 0} maanden
+                na ${wf?.review_anchor_date ? formatDateNL(wf.review_anchor_date) : '—'} volgens het kantoorbeleid
+                (hoog risico 1 jaar, standaard 2 jaar, laag 5 jaar).
+                ${wf && !wf.review_in_policy
+                  ? html`De opgeslagen datum (${wf?.next_review_date ? formatDateNL(wf.next_review_date) : 'geen'}) wijkt hiervan af
+                      en wordt bij het opslaan gecorrigeerd.`
+                  : ''}
               </p>
             </div>
           </div>
@@ -1189,33 +1220,58 @@ export class KcWwftDetail extends LitElement {
   private _renderWorkflow(d: WwftDossierDetail) {
     const wf = d.workflow;
     if (!wf) return nothing;
-    const completedSteps = Math.max(0, WWFT_STEPS.length - wf.missing_steps.length);
+    const applicable = wf.applicable_steps?.length ? wf.applicable_steps : WWFT_STEPS.map((s) => s.number);
+    const completedSteps = Math.max(0, applicable.length - wf.missing_steps.length);
     const openSteps = wf.missing_steps
       .map((stepNumber) => WWFT_STEPS.find((step) => step.number === stepNumber)?.title ?? `Stap ${stepNumber}`)
       .join(', ');
     const additionalBlockers = wf.approval_blocked_reasons.filter(
       (reason) =>
-        !/^Alle \d+ stappen dienen gereed te zijn/i.test(reason) &&
+        !/^Alle (toepasselijke |\d+ )?stappen dienen gereed te zijn/i.test(reason) &&
         !(wf.blocking_measures.length > 0 && /^Niet alle verplichte maatregelen zijn afgerond/i.test(reason)),
     );
+    // Teller = het aantal regels dat de gebruiker onder 'Openstaande punten'
+    // ziet. De openstaande stappen staan daar als één regel, dus die tellen
+    // als 1; elk overig blokkadepunt als één regel. De vorige telling sommeerde
+    // het aantal openstaande stappen bij de overige blokkades, waardoor bij
+    // "0 van 8 stappen afgerond" een teller van 13 boven 8 stappen verscheen.
     const blockerCount =
-      wf.missing_steps.length +
+      Number(wf.missing_steps.length > 0) +
       additionalBlockers.length +
       wf.blocking_measures.length +
       wf.open_cdd_failures.length +
       Number(wf.review_due);
+    /**
+     * Drie toestanden in plaats van twee. Een vers, leeg dossier is géén
+     * blokkade: het is het normale begin van het onderzoek. Alleen blokkades
+     * die zich niet vanzelf oplossen (verstreken reviewdatum, vereiste tweede
+     * beoordeling, ontbrekende senior-goedkeuring, open CDD-failures) krijgen
+     * de alarmerende 'Systeemblokkade'; de rest is werk dat nog gedaan moet
+     * worden en heet 'In opbouw'.
+     */
+    const hardBlocked =
+      wf.review_due ||
+      wf.open_cdd_failures.length > 0 ||
+      wf.approval_blocked_reasons.some((reason) =>
+        /tweede beoordelaar is verplicht|reviewer mag niet dezelfde persoon zijn|senior-goedkeuring ontbreekt/i.test(
+          reason,
+        ),
+      );
+    const badge = wf.approval_ready
+      ? { cls: 'is-ready', label: 'Geen systeemblokkade' }
+      : hardBlocked
+        ? { cls: 'is-blocked', label: 'Systeemblokkade' }
+        : { cls: 'is-draft', label: 'In opbouw' };
     return html`
-      <section class="wwft-workflow-summary ${wf.approval_ready ? 'is-ready' : 'is-blocked'}">
+      <section class="wwft-workflow-summary ${badge.cls}">
         <div class="wwft-workflow-heading">
           <h4>Goedkeuringscheck</h4>
-          <span class="wwft-workflow-status">
-            ${wf.approval_ready ? 'Geen systeemblokkade' : 'Systeemblokkade'}
-          </span>
+          <span class="wwft-workflow-status">${badge.label}</span>
         </div>
         <div class="wwft-workflow-progress">
-          <strong>${completedSteps} van ${WWFT_STEPS.length} stappen afgerond</strong>
+          <strong>${completedSteps} van ${applicable.length} stappen afgerond</strong>
           <div class="w-progress" aria-hidden="true">
-            <span style="width:${Math.round((completedSteps / WWFT_STEPS.length) * 100)}%"></span>
+            <span style="width:${Math.round((completedSteps / applicable.length) * 100)}%"></span>
           </div>
         </div>
         ${!wf.approval_ready
@@ -1244,23 +1300,31 @@ export class KcWwftDetail extends LitElement {
               </details>
             `
           : html`<p class="wwft-workflow-ready">Er zijn geen blokkades geregistreerd in het systeem.</p>`}
-        ${this._renderRetention(wf)}
+        ${this._renderRetention(wf, d.dossier_status)}
       </section>
     `;
   }
 
   /**
-   * Bewaartermijn (F7). Puur informatief: het systeem verwijdert niets. De
-   * tekst benadrukt bij een verstreken termijn dat een bewaarbesluit nodig is.
+   * Bewaartermijn (F7). Puur informatief: het systeem verwijdert niets.
+   *
+   * De bewaartermijn is een plicht ná het einde van de relatie. Zolang die
+   * relatie loopt is er geen termijn, geen deadline en geen handeling: het
+   * dossier toont dan niets, in plaats van een "openstaand punt" dat suggereert
+   * dat er nog iets te doen valt. Pas bij een geweigerd dossier zonder
+   * weigeringsdatum is het wél een openstaand punt, omdat dan een datum
+   * ontbreekt die de termijn bepaalt.
    */
-  private _renderRetention(wf: WwftWorkflowSnapshot) {
+  private _renderRetention(wf: WwftWorkflowSnapshot, dossierStatus: string) {
     const retention = wf.retention;
     if (!retention) return nothing;
     const years = retention.policy_years;
     if (!retention.eligible) {
-      return html`<p class="wwft-retention is-active">
-        Bewaartermijn (${years} jaar) is nog niet gestart: er is geen datum
-        vastgelegd waarop de relatie is beëindigd of geweigerd.
+      if (dossierStatus !== 'geweigerd') return nothing;
+      return html`<p class="wwft-retention is-due">
+        Het dossier is geweigerd, maar de datum van de weigering ontbreekt.
+        Zonder die datum kan de bewaartermijn van ${years} jaar niet worden
+        berekend.
       </p>`;
     }
     const basis = retention.basis === 'relationship_refused_at' ? 'geweigerd' : 'beëindigd';
@@ -1281,6 +1345,367 @@ export class KcWwftDetail extends LitElement {
       (${years} jaar na ${basis} op ${formatDateNL(retention.base_date ?? '')}, over ${days}
       ${days === 1 ? 'dag' : 'dagen'}).
     </p>`;
+  }
+
+  /**
+   * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
+   * Eigen onderdeel naast de onderzoeksstappen: de gegevens horen bij de
+   * identiteit van de persoon, niet bij het onderzoek naar de cliënt.
+   */
+  private _renderIdentities() {
+    const wf = this.draft?.workflow;
+    const expiredCount = this.identities.filter((person) => person.documentExpired).length;
+    const roles = Object.keys(WWFT_IDENTITY_ROLE_LABELS) as WwftIdentityRole[];
+    const documentTypes = Object.keys(
+      WWFT_IDENTITY_DOCUMENT_TYPE_LABELS,
+    ) as WwftIdentityDocumentType[];
+    const genders = Object.keys(WWFT_IDENTITY_GENDER_LABELS) as WwftIdentityGender[];
+    return html`
+      <section class="wwft-identity-section">
+        <h4>Identificatie en verificatie</h4>
+        <p class="field-hint">
+          Leg per natuurlijk persoon vast wie het is en op welk identiteitsbewijs
+          dat is vastgesteld (Wwft art. 10-13). Vakken met een * zijn verplicht;
+          rol en bewijssoort staan via de keuzelijst altijd ingesteld. Minstens
+          één registratie is vereist om dit dossier goed te keuren. Een verlopen
+          bewijs blokkeert goedkeuring. Een BSN wordt hier bewust niet
+          vastgelegd: dat is geen WWFT-identificatie-eis en als nationaal
+          identificatienummer hoort het (gevoelige persoonsgegevens) alleen
+          buiten dit dossier.
+        </p>
+        ${this.identityLoadError
+          ? html`<p class="field-error" role="alert">
+              Identificatiegegevens konden niet worden geladen. Zonder deze lijst
+              is niet vast te stellen of de cliënt is geïdentificeerd. Herlaad de
+              pagina voordat u een conclusie treft.
+            </p>`
+          : ''}
+        ${this.identities.length === 0
+          ? html`<p class="field-hint">
+              Nog geen persoon geïdentificeerd.
+            </p>`
+          : html`
+              <ul class="wwft-identity-list">
+                ${this.identities.map((person, index) => this._renderIdentityRow(person, index, roles, documentTypes, genders))}
+              </ul>
+            `}
+        ${expiredCount > 0
+          ? html`<p class="field-error" role="alert">
+              ${expiredCount === 1
+                ? 'Er is een identiteitsbewijs verlopen.'
+                : `Er zijn ${expiredCount} identiteitsbewijzen verlopen.`}
+              Leg de heridentificatie vast voordat u het dossier goedkeurt.
+            </p>`
+          : ''}
+        <div class="wwft-identity-actions">
+          <button type="button" class="btn-sm" @click=${() => this._addIdentity()}>
+            Persoon toevoegen
+          </button>
+          <button
+            type="button"
+            class="btn"
+            ?disabled=${this.identitySaving || this.identityLoadError}
+            @click=${() => void this._saveIdentities()}
+          >
+            ${this.identitySaving ? 'Bezig…' : 'Identificatie opslaan'}
+          </button>
+        </div>
+        ${wf?.identity_verifications?.length
+          ? html`<p class="field-hint">
+              ${wf.identity_verifications.length === 1
+                ? '1 persoon'
+                : `${wf.identity_verifications.length} personen`}
+              vastgelegd in het dossier. Een dossier kan niet worden goedgekeurd
+              zonder vastgelegde identificatie.
+            </p>`
+          : html`<p class="field-hint">
+              Het dossier bevat nog geen vastgelegde identificatie en kan daarom
+              niet worden goedgekeurd.
+            </p>`}
+      </section>
+    `;
+  }
+
+  private _renderIdentityRow(
+    person: WwftIdentityVerification,
+    index: number,
+    roles: WwftIdentityRole[],
+    documentTypes: WwftIdentityDocumentType[],
+    genders: WwftIdentityGender[],
+  ) {
+    const set = (field: keyof WwftIdentityVerification) => (e: Event) =>
+      this._setIdentityField(index, field, (e.target as HTMLInputElement).value);
+    const label = person.fullName?.trim() || `Persoon ${index + 1}`;
+    const isPersisted = Boolean(person.personKey);
+    const badgeText = person.documentExpired
+      ? 'Bewijs verlopen'
+      : isPersisted
+        ? 'Vastgelegd'
+        : 'Nog niet opgeslagen';
+    return html`
+      <li class="wwft-identity-item${person.documentExpired ? ' is-expired' : ''}">
+        <details ?open=${person.documentExpired}>
+          <summary>
+            <span class="wwft-identity-name">${label}</span>
+            <span class="w-badge w-step-${person.documentExpired ? 'blocked' : isPersisted ? 'gereed' : 'open'}"
+              >${badgeText}</span
+            >
+          </summary>
+          <div class="wwft-step-body">
+            ${person.documentExpired
+              ? html`<p class="field-error" role="alert">
+                  Het identiteitsbewijs is verlopen op
+                  ${formatDateNL(person.documentValidUntil)}. Leg een
+                  heridentificatie vast.
+                </p>`
+              : ''}
+            <div class="wwft-grid">
+              <div class="form-group">
+                <label for="wwft-identity-role-${index}">Rol</label>
+                <select
+                  id="wwft-identity-role-${index}"
+                  .value=${person.role}
+                  @change=${set('role')}
+                >
+                  ${roles.map(
+                    (role) =>
+                      html`<option value=${role}>${WWFT_IDENTITY_ROLE_LABELS[role]}</option>`,
+                  )}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-name-${index}">Voornamen en achternaam *</label>
+                <input
+                  id="wwft-identity-name-${index}"
+                  type="text"
+                  maxlength="200"
+                  autocomplete="off"
+                  required
+                  .value=${person.fullName}
+                  @input=${set('fullName')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-birthdate-${index}">Geboortedatum</label>
+                <input
+                  id="wwft-identity-birthdate-${index}"
+                  type="date"
+                  .value=${person.birthDate ?? ''}
+                  @input=${set('birthDate')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-birthplace-${index}">Geboorteplaats</label>
+                <input
+                  id="wwft-identity-birthplace-${index}"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  .value=${person.birthPlace ?? ''}
+                  @input=${set('birthPlace')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-gender-${index}">Geslacht</label>
+                <select
+                  id="wwft-identity-gender-${index}"
+                  .value=${person.gender ?? ''}
+                  @change=${set('gender')}
+                >
+                  <option value="">Niet vastgelegd</option>
+                  ${genders.map(
+                    (gender) =>
+                      html`<option value=${gender}>${WWFT_IDENTITY_GENDER_LABELS[gender]}</option>`,
+                  )}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-nationality-${index}">Nationaliteit</label>
+                <input
+                  id="wwft-identity-nationality-${index}"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  .value=${person.nationality ?? ''}
+                  @input=${set('nationality')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-address-${index}">Adres</label>
+                <input
+                  id="wwft-identity-address-${index}"
+                  type="text"
+                  maxlength="255"
+                  autocomplete="off"
+                  .value=${person.addressLine ?? ''}
+                  @input=${set('addressLine')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-postal-${index}">Postcode</label>
+                <input
+                  id="wwft-identity-postal-${index}"
+                  type="text"
+                  maxlength="20"
+                  autocomplete="off"
+                  .value=${person.postalCode ?? ''}
+                  @input=${set('postalCode')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-city-${index}">Woonplaats</label>
+                <input
+                  id="wwft-identity-city-${index}"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  .value=${person.city ?? ''}
+                  @input=${set('city')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-phone-fixed-${index}">Telefoonnummer vast</label>
+                <input
+                  id="wwft-identity-phone-fixed-${index}"
+                  type="text"
+                  maxlength="40"
+                  autocomplete="off"
+                  .value=${person.phoneFixed ?? ''}
+                  @input=${set('phoneFixed')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-phone-mobile-${index}">Telefoonnummer mobiel</label>
+                <input
+                  id="wwft-identity-phone-mobile-${index}"
+                  type="text"
+                  maxlength="40"
+                  autocomplete="off"
+                  .value=${person.phoneMobile ?? ''}
+                  @input=${set('phoneMobile')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-email-${index}">E-mailadres</label>
+                <input
+                  id="wwft-identity-email-${index}"
+                  type="email"
+                  maxlength="254"
+                  autocomplete="off"
+                  .value=${person.email ?? ''}
+                  @input=${set('email')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-method-${index}">Wijze van verificatie</label>
+                <input
+                  id="wwft-identity-method-${index}"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  .value=${person.verificationMethod ?? ''}
+                  @input=${set('verificationMethod')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-doctype-${index}">Aard identiteitsbewijs</label>
+                <select
+                  id="wwft-identity-doctype-${index}"
+                  .value=${person.documentType}
+                  @change=${set('documentType')}
+                >
+                  ${documentTypes.map(
+                    (type) =>
+                      html`<option value=${type}>${WWFT_IDENTITY_DOCUMENT_TYPE_LABELS[type]}</option>`,
+                  )}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-docnumber-${index}">Nummer identiteitsbewijs *</label>
+                <input
+                  id="wwft-identity-docnumber-${index}"
+                  type="text"
+                  maxlength="100"
+                  autocomplete="off"
+                  required
+                  .value=${person.documentNumber}
+                  @input=${set('documentNumber')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-docissued-${index}">Afgiftedatum</label>
+                <input
+                  id="wwft-identity-docissued-${index}"
+                  type="date"
+                  .value=${person.documentIssueDate ?? ''}
+                  @input=${set('documentIssueDate')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-docplace-${index}">Plaats van afgifte</label>
+                <input
+                  id="wwft-identity-docplace-${index}"
+                  type="text"
+                  maxlength="120"
+                  autocomplete="off"
+                  .value=${person.documentIssuePlace ?? ''}
+                  @input=${set('documentIssuePlace')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-docvalid-${index}">
+                  Geldigheid identiteitsbewijs *
+                </label>
+                <input
+                  id="wwft-identity-docvalid-${index}"
+                  type="date"
+                  required
+                  .value=${person.documentValidUntil ?? ''}
+                  @input=${set('documentValidUntil')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-identified-${index}">Datum identificatie *</label>
+                <input
+                  id="wwft-identity-identified-${index}"
+                  type="date"
+                  required
+                  .value=${person.identifiedAt ?? ''}
+                  @input=${set('identifiedAt')}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-identity-evidence-${index}">Bewijsverwijzing</label>
+                <input
+                  id="wwft-identity-evidence-${index}"
+                  type="text"
+                  maxlength="255"
+                  autocomplete="off"
+                  placeholder="Map of document in het dossier"
+                  .value=${person.evidenceReference ?? ''}
+                  @input=${set('evidenceReference')}
+                />
+              </div>
+            </div>
+            <div class="wwft-identity-actions">
+              <button
+                type="button"
+                class="btn-sm btn-danger"
+                @click=${() => this._removeIdentity(index)}
+              >
+                Persoon verwijderen
+              </button>
+              ${person.identifiedBy
+                ? html`<p class="field-hint">
+                    Geïdentificeerd door gebruiker #${person.identifiedBy} op
+                    ${formatDateNL(person.identifiedAt)}.
+                  </p>`
+                : ''}
+            </div>
+          </div>
+        </details>
+      </li>
+    `;
   }
 
   private _renderSeniorApprovals() {
@@ -1914,6 +2339,8 @@ ${this._renderWorkflow(d)}
             ${this._renderSeniorApprovals()}
 
             ${this._renderSteps(d, currentStep)}
+
+            ${this._renderIdentities()}
 
             <section class="wwft-retention-section">
               <details>

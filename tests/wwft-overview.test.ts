@@ -59,6 +59,27 @@ describe('KcWwftOverview klantfilter', () => {
     vi.clearAllMocks();
   });
 
+  it('overleeft een dossier zonder risicoklasse met een eigen badge', async () => {
+    // De server accepteert een lege risicoklasse (dan blijft de jaarlijkse
+    // reviewtermijn gelden); de lijst mag daar niet op klappen.
+    const el = await makeOverview();
+    el.dossiers = [{
+      id: 9,
+      client_id: 1,
+      client_name: 'Bouwbedrijf VOF',
+      dossier_status: 'nieuw',
+      risk_class: null,
+      steps_done: 0,
+      steps_total: 8,
+      updated_at: '2026-09-29 09:00:00',
+    } as unknown as WwftDossier];
+    await settle(el);
+
+    expect(el.textContent).toContain('Niet beoordeeld');
+    expect(el.querySelector('.w-risk-onbekend')).not.toBeNull();
+    expect(el.querySelector('.wwft-table tbody tr')).not.toBeNull();
+  });
+
   it('toont alle klanten bij "Alles"', async () => {
     const el = await makeOverview();
     expect(clientOptions(el)).toEqual(['Bouwbedrijf VOF', 'Jan Jansen', 'Bakkerij B.V.']);

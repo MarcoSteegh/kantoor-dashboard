@@ -1,8 +1,26 @@
 import { PDFDocument, rgb, StandardFonts, PDFPage } from 'pdf-lib';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType, AlignmentType } from 'docx';
 import { formatDateNL, formatDateTimeNL } from './utils.js';
-import { WWFT_STATUS_LABELS, WWFT_RISK_LABELS, WWFT_UBO_STATUS_LABELS } from './wwft.js';
-import type { WwftAuditTrailEntry, WwftDossierDetail, WwftStep } from './wwft.js';
+import { WWFT_STATUS_LABELS, wwftRiskBadge, WWFT_UBO_STATUS_LABELS, WWFT_IDENTITY_ROLE_LABELS, WWFT_IDENTITY_DOCUMENT_TYPE_LABELS, WWFT_IDENTITY_GENDER_LABELS } from './wwft.js';
+import type { WwftAuditTrailEntry, WwftDossierDetail, WwftIdentityVerification, WwftStep } from './wwft.js';
+
+/**
+ * Splits de stappen in de stappen die voor dit dossier van toepassing zijn en
+ * de structuurstappen die het systeem op basis van de cliëntgegevens heeft
+ * uitgesloten (natuurlijke persoon of eenmanszaak). Zonder servergegevens
+ * (`workflow.applicable_steps`) worden alle acht stappen getoond.
+ */
+function applicableStepSplit(
+  steps: WwftStep[],
+  dossier: WwftDossierDetail,
+): { visible: WwftStep[]; excluded: WwftStep[] } {
+  const applicable = dossier.workflow?.applicable_steps;
+  if (!applicable || applicable.length === 0) return { visible: steps, excluded: [] };
+  return {
+    visible: steps.filter((s) => applicable.includes(s.step_number)),
+    excluded: steps.filter((s) => !applicable.includes(s.step_number)),
+  };
+}
 
 export interface WwftExportData {
   dossier: WwftDossierDetail;
@@ -86,6 +104,12 @@ export interface WwftExportData {
     legalBasis?: string;
   }> | null;
   auditTrail?: WwftAuditTrailEntry[] | null;
+  /**
+   * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
+   * Eigen onderdeel naast de onderzoeksstappen; niet meer afgeleid uit de
+   * data van stap 1.
+   */
+  identityVerifications?: WwftIdentityVerification[] | null;
 }
 
 function formatSnapshot(value: unknown): string {
@@ -98,6 +122,21 @@ function formatSnapshot(value: unknown): string {
     }
   }
   return JSON.stringify(value, null, 2) ?? String(value);
+}
+
+/**
+ * Stapgegevens zonder de (verouderde) identiteitsvastlegging. Sinds migratie
+ * 052 horen identiteit en verificatie in een eigen onderdeel; een oudere
+ * stap-data.identityVerification mag niet opnieuw onder de stapgegevens
+ * opduiken.
+ */
+function stepDataWithoutIdentity(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const copy = { ...(value as Record<string, unknown>) };
+  delete copy.identityVerification;
+  return copy;
 }
 
 /**
@@ -156,7 +195,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   writeHeading('WWFT/AMLR Cliëntenonderzoek', 1);
   writeText(`Dossier: ${dossier.client_name} (${dossier.client_number ?? '-'})`, 12);
   writeText(`Status: ${WWFT_STATUS_LABELS[dossier.dossier_status]?.label ?? dossier.dossier_status}`, 10);
-  writeText(`Risicoklasse: ${WWFT_RISK_LABELS[dossier.risk_class]?.label ?? dossier.risk_class}`, 10);
+  writeText(`Risicoklasse: ${wwftRiskBadge(dossier.risk_class).label}`, 10);
   writeText(`Regime: ${dossier.regime ?? 'WWFT'} (${dossier.applicable_ruleset_version ?? 'regels versie niet vastgelegd'})`, 10);
   if (team?.handlerName) writeText(`Behandelaar: ${team.handlerName} (#${dossier.handler_id ?? '-'})`, 10);
   if (team?.reviewerName) writeText(`Reviewer: ${team.reviewerName} (#${dossier.reviewer_id ?? '-'})`, 10);
@@ -175,25 +214,63 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
 
   // --- Stappen ---
   writeHeading('Stappen', 2);
-  for (const step of steps) {
+  const { visible: visibleSteps, excluded: excludedSteps } = applicableStepSplit(steps, dossier);
+  for (const step of visibleSteps) {
     const statusLabel = step.status === 'gereed' ? 'Gereed' : step.status === 'in_progress' ? 'In onderzoek' : 'Open';
     writeText(`Stap ${step.step_number} - ${statusLabel}`, 10, boldFont);
     if (step.reference_folder) writeText(`  Map: ${step.reference_folder}`, 9);
     if (step.reference_detail) writeText(`  Bronverwijzing: ${step.reference_detail}`, 9);
     if (step.notes) writeText(`  Opmerkingen: ${step.notes}`, 9);
     if (step.data?.extra) writeText(`  Extra gegevens: ${String(step.data.extra)}`, 9);
-    const verification = step.data?.identityVerification;
-    if (verification && typeof verification === 'object' && !Array.isArray(verification)) {
-      const identity = verification as Record<string, unknown>;
-      for (const [label, value] of [
-        ['Wijze verificatie', identity.method],
-        ['Aard document', identity.documentType],
-        ['Documentnummer', identity.documentNumber],
-        ['Datum uitgifte', identity.issueDate],
-        ['Plaats uitgifte', identity.issuePlace],
-      ] as const) {
-        if (value) writeText(`  ${label}: ${String(value)}`, 9);
-      }
+  }
+  if (excludedSteps.length > 0) {
+    writeText(`Niet van toepassing voor deze cliënt: ${excludedSteps.map((s) => s.step_number).join(', ')} (structuurstappen van entiteiten; door het systeem uitgesloten op basis van de cliëntgegevens).`, 9);
+  }
+  y -= 6;
+
+  // --- Identificatie en verificatie (Wwft art. 10-13) ---
+  // Eigen onderdeel naast de stappen. De identiteit van een natuurlijk persoon
+  // hoort niet bij de stapnotitie van het cliëntenonderzoek.
+  writeHeading('Identificatie en verificatie', 2);
+  const identities = data.identityVerifications ?? [];
+  if (identities.length === 0) {
+    writeText('Niet vastgelegd. Het dossier kan niet zijn goedgekeurd.', 9, boldFont);
+  }
+  for (const person of identities) {
+    const roleLabel =
+      WWFT_IDENTITY_ROLE_LABELS[person.role] ?? String(person.role);
+    const documentLabel =
+      WWFT_IDENTITY_DOCUMENT_TYPE_LABELS[person.documentType] ??
+      String(person.documentType);
+    writeText(`${person.fullName} - ${roleLabel}`, 10, boldFont);
+    for (const [label, value] of [
+      ['Rol', roleLabel],
+      ['Voornamen en achternaam', person.fullName],
+      ['Geboortedatum', person.birthDate],
+      ['Geboorteplaats', person.birthPlace],
+      ['Geslacht', person.gender ? WWFT_IDENTITY_GENDER_LABELS[person.gender] : null],
+      ['Nationaliteit', person.nationality],
+      ['Adres', person.addressLine],
+      ['Postcode', person.postalCode],
+      ['Woonplaats', person.city],
+      ['Telefoonnummer vast', person.phoneFixed],
+      ['Telefoonnummer mobiel', person.phoneMobile],
+      ['E-mailadres', person.email],
+      ['Wijze van verificatie', person.verificationMethod],
+      ['Aard identiteitsbewijs', documentLabel],
+      ['Nummer identiteitsbewijs', person.documentNumber],
+      ['Afgiftedatum', person.documentIssueDate],
+      ['Plaats van afgifte', person.documentIssuePlace],
+      ['Geldigheid identiteitsbewijs', person.documentValidUntil],
+      ['Datum identificatie', person.identifiedAt],
+      ['Bewijsverwijzing', person.evidenceReference],
+      ['Bronformulier', person.sourceForm ? `${person.sourceForm} (${person.sourceFormVersion})` : person.sourceFormVersion],
+    ] as const) {
+      if (!value) continue;
+      writeText(`  ${label}: ${String(value)}`, 9);
+    }
+    if (person.documentExpired) {
+      writeText('  Het identiteitsbewijs is verlopen.', 9, boldFont);
     }
   }
   y -= 6;
@@ -358,7 +435,7 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
     spacing: { after: 80 },
   }));
   addKeyValue('Status', WWFT_STATUS_LABELS[dossier.dossier_status]?.label ?? dossier.dossier_status);
-  addKeyValue('Risicoklasse', WWFT_RISK_LABELS[dossier.risk_class]?.label ?? dossier.risk_class);
+  addKeyValue('Risicoklasse', wwftRiskBadge(dossier.risk_class).label);
   addKeyValue('Regime', `${dossier.regime ?? 'WWFT'} (${dossier.applicable_ruleset_version ?? 'regels versie niet vastgelegd'})`);
   if (team?.handlerName) addKeyValue('Behandelaar', `${team.handlerName} (#${dossier.handler_id ?? '-'})`);
   if (team?.reviewerName) addKeyValue('Reviewer', `${team.reviewerName} (#${dossier.reviewer_id ?? '-'})`);
@@ -381,18 +458,80 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
           h => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 20 })] })] }),
         ),
       }),
-      ...steps.map(step => new TableRow({
+      ...(applicableStepSplit(steps, dossier).visible.map(step => new TableRow({
         children: [
           new TableCell({ children: [new Paragraph(`Stap ${step.step_number}`)] }),
           new TableCell({ children: [new Paragraph(step.status)] }),
           new TableCell({ children: [new Paragraph(step.reference_folder ?? '')] }),
           new TableCell({ children: [new Paragraph(step.reference_detail ?? '')] }),
           new TableCell({ children: [new Paragraph(step.notes ?? '')] }),
-          new TableCell({ children: [new Paragraph(formatSnapshot(step.data))] }),
+          new TableCell({ children: [new Paragraph(formatSnapshot(stepDataWithoutIdentity(step.data)))] }),
         ],
-      })),
+      }))),
     ],
   }));
+  const excludedSteps = applicableStepSplit(steps, dossier).excluded;
+  if (excludedSteps.length > 0) {
+    rows.push(new Paragraph({
+      children: [new TextRun({
+        text: `Niet van toepassing voor deze cliënt: ${excludedSteps.map((s) => s.step_number).join(', ')} (structuurstappen van entiteiten; door het systeem uitgesloten op basis van de cliëntgegevens).`,
+        italics: true,
+        size: 20,
+      })],
+      spacing: { before: 120, after: 120 },
+    }));
+  }
+
+  addHeading('Identificatie en verificatie');
+  const identities = data.identityVerifications ?? [];
+  if (identities.length === 0) {
+    rows.push(new Paragraph({
+      children: [new TextRun({ text: 'Niet vastgelegd. Het dossier kan niet zijn goedgekeurd.', bold: true })],
+      spacing: { after: 120 },
+    }));
+  }
+  for (const person of identities) {
+    rows.push(new Paragraph({
+      children: [
+        new TextRun({ text: person.fullName, bold: true, size: 22 }),
+        new TextRun({
+          text: ` — ${WWFT_IDENTITY_ROLE_LABELS[person.role] ?? person.role}`,
+          size: 22,
+        }),
+      ],
+      spacing: { before: 120, after: 60 },
+    }));
+    for (const [label, value] of [
+      ['Geboortedatum', person.birthDate],
+      ['Geboorteplaats', person.birthPlace],
+      ['Geslacht', person.gender ? WWFT_IDENTITY_GENDER_LABELS[person.gender] : null],
+      ['Nationaliteit', person.nationality],
+      ['Adres', person.addressLine],
+      ['Postcode', person.postalCode],
+      ['Woonplaats', person.city],
+      ['Telefoonnummer vast', person.phoneFixed],
+      ['Telefoonnummer mobiel', person.phoneMobile],
+      ['E-mailadres', person.email],
+      ['Wijze van verificatie', person.verificationMethod],
+      ['Aard identiteitsbewijs', WWFT_IDENTITY_DOCUMENT_TYPE_LABELS[person.documentType] ?? person.documentType],
+      ['Nummer identiteitsbewijs', person.documentNumber],
+      ['Afgiftedatum', person.documentIssueDate],
+      ['Plaats van afgifte', person.documentIssuePlace],
+      ['Geldigheid identiteitsbewijs', person.documentValidUntil],
+      ['Datum identificatie', person.identifiedAt],
+      ['Bewijsverwijzing', person.evidenceReference],
+      ['Bronformulier', person.sourceForm ? `${person.sourceForm} (${person.sourceFormVersion})` : person.sourceFormVersion],
+    ] as const) {
+      if (!value) continue;
+      rows.push(new Paragraph({ text: `${label}: ${String(value)}`, spacing: { after: 40 } }));
+    }
+    if (person.documentExpired) {
+      rows.push(new Paragraph({
+        children: [new TextRun({ text: 'Het identiteitsbewijs is verlopen.', bold: true })],
+        spacing: { after: 60 },
+      }));
+    }
+  }
 
   addHeading('Risicobeoordeling');
   const riskFactors = (dossier.risk_factors as string[]) ?? [];

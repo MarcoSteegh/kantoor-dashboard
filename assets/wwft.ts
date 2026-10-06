@@ -44,6 +44,8 @@ export interface WwftDossier {
   conclusion?: string | null;
   decision?: string | null;
   next_review_date?: string | null;
+  /** Laatste vastgelegde actualisatie; anker voor de afgeleide reviewtermijn. */
+  last_review_date?: string | null;
   relationship_ended_at?: string | null;
   relationship_refused_at?: string | null;
   regime?: 'WWFT' | 'AMLR';
@@ -227,6 +229,16 @@ export interface WwftWorkflowSnapshot {
   approval_ready: boolean;
   approval_blocked_reasons: string[];
   missing_steps: number[];
+  /**
+   * Categorie van de cliënt die bepaalt welke onderzoeksstappen van toepassing
+   * zijn (cliëntenonderzoek voor natuurlijke personen): 'rechtspersoon'
+   * (alle 8 stappen), 'eenmanszaak' (KvK + kernstappen 5-8) of 'particulier'
+   * (kernstappen 5-8). De server is de enige bron van waarheid; zonder deze
+   * velden geldt de volledige stappenreeks.
+   */
+  client_category?: 'rechtspersoon' | 'eenmanszaak' | 'particulier';
+  /** Nummers van de onderzoeksstappen die voor dit dossier van toepassing zijn. */
+  applicable_steps?: number[];
   blocking_measures: Array<{
     measure_id?: string;
     type?: string;
@@ -239,8 +251,26 @@ export interface WwftWorkflowSnapshot {
     details?: string;
     status?: string;
   }>;
+  /**
+   * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
+   * Samenvatting in het workflow-snapshot; de volledige gegevens staan in de
+   * lijst die via `fetchWwftIdentityVerifications` wordt opgehaald. Minstens
+   * één registratie is vereist om een dossier goed te keuren.
+   */
+  identity_verifications?: WwftWorkflowIdentity[];
   review_due: boolean;
   next_review_date: string | null;
+  /**
+   * Reviewbeleid (AMLR art. 26 lid 2). De server leidt de volgende reviewdatum
+   * hieruit af; de UI toont alleen wat de server heeft berekend en verstuurt
+   * `next_review_date` niet meer mee.
+   */
+  last_review_date: string | null;
+  review_interval_months: number;
+  review_anchor_date: string;
+  derived_review_date: string;
+  /** False als de opgeslagen datum afwijkt van het afgeleide beleid. */
+  review_in_policy: boolean;
   /**
    * Bewaartermijn (F7). De server levert dit mee zodat de UI geen eigen
    * datum berekent. Er wordt niets verwijderd; `overdue` betekent alleen dat de
@@ -249,6 +279,100 @@ export interface WwftWorkflowSnapshot {
    */
   retention?: WwftRetention;
 }
+
+/** Samenvatting van één identificatieregistratie in het workflow-snapshot. */
+export interface WwftWorkflowIdentity {
+  person_key: string;
+  full_name: string;
+  role: string;
+  document_type: string;
+  document_valid_until: string | null;
+  /** Afgeleid door de server: het identiteitsbewijs is verlopen. */
+  document_expired: boolean;
+}
+
+export type WwftIdentityRole = 'CLIENT' | 'REPRESENTATIVE' | 'UBO' | 'CONTACT';
+
+export type WwftIdentityDocumentType =
+  | 'PASSPORT'
+  | 'ID_CARD'
+  | 'DRIVERS_LICENSE'
+  | 'RESIDENCE_PERMIT'
+  | 'OTHER';
+
+export type WwftIdentityGender = 'M' | 'V' | 'OVERIG' | 'ONBEKEND';
+
+/**
+ * Identificatie en verificatie van één natuurlijk persoon (Wwft art. 10-13).
+ * 
+ * `personKey` is een dossier-lokale sleutel die de server heeft toegekend. Die
+ * moet ongewijzigd worden teruggestuurd bij een volgende opslag: zo blijft
+ * onderscheidbaar of een persoon wordt bijgewerkt of nieuw is, en blijft
+ * vastgelegd wie de identificatie heeft uitgevoerd.
+ */
+export interface WwftIdentityVerification {
+  id?: number;
+  personKey?: string;
+  role: WwftIdentityRole;
+  fullName: string;
+  addressLine?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  phoneFixed?: string | null;
+  phoneMobile?: string | null;
+  email?: string | null;
+  verificationMethod?: string | null;
+  documentType: WwftIdentityDocumentType;
+  documentNumber: string;
+  documentIssueDate?: string | null;
+  documentIssuePlace?: string | null;
+  /** Verplicht door de server zodat een verlopen bewijs de gate kan blokkeren. */
+  documentValidUntil: string | null;
+  /** Afgeleid door de server; niet door de client te sturen. */
+  documentExpired?: boolean;
+  birthDate?: string | null;
+  birthPlace?: string | null;
+  gender?: WwftIdentityGender | null;
+  nationality?: string | null;
+  evidenceReference?: string | null;
+  /** Bronformulier en versie; server-canoniek en niet door de client te sturen. */
+  sourceForm?: string;
+  sourceFormVersion?: string | null;
+  /** Verplicht door de server; de gate telt vanaf deze datum. */
+  identifiedAt: string | null;
+  identifiedBy?: number | null;
+}
+
+export const WWFT_IDENTITY_ROLE_LABELS: Record<WwftIdentityRole, string> = {
+  CLIENT: 'Cliënt (natuurlijk persoon)',
+  REPRESENTATIVE: 'Vertegenwoordiger',
+  UBO: 'Uiteindelijk belanghebbende',
+  CONTACT: 'Contactpersoon',
+};
+
+export const WWFT_IDENTITY_DOCUMENT_TYPE_LABELS: Record<
+  WwftIdentityDocumentType,
+  string
+> = {
+  PASSPORT: 'Paspoort',
+  ID_CARD: 'Identiteitskaart',
+  DRIVERS_LICENSE: 'Rijbewijs',
+  RESIDENCE_PERMIT: 'Verblijfsvergunning',
+  OTHER: 'Ander identiteitsbewijs',
+};
+
+export const WWFT_IDENTITY_GENDER_LABELS: Record<WwftIdentityGender, string> = {
+  M: 'Man',
+  V: 'Vrouw',
+  OVERIG: 'Overig',
+  ONBEKEND: 'Onbekend',
+};
+
+/**
+ * Versie van het kantoorformulier waarop een identificatieregistratie is
+ * gebaseerd. De bron van deze datavorm is P1-02, versie 1 februari 2022.
+ */
+export const WWFT_IDENTITY_SOURCE_FORM = 'P1-02 (1 februari 2022)';
 
 export interface WwftRetention {
   policy_years: number;
@@ -295,6 +419,10 @@ export interface WwftStepDef {
   title: string;
   description: string;
   amlr?: string;
+  /** Label boven het vrije "wat is er gevonden" veld; valt terug op "Extra gegevens". */
+  extraLabel?: string;
+  /** Invulvoorbeeld dat verduidelijkt wat het veld voor deze stap oplevert. */
+  extraPlaceholder?: string;
 }
 
 export const WWFT_STEPS: WwftStepDef[] = [
@@ -303,12 +431,18 @@ export const WWFT_STEPS: WwftStepDef[] = [
     title: 'KvK-controle',
     description:
       'Verifieer het KvK-nummer en de actuele inschrijving bij de Kamer van Koophandel. Leg vast waarop de controle is gebaseerd.',
+    extraLabel: 'Uitkomst KvK-controle',
+    extraPlaceholder:
+      'Handelsregisteruittreksel T2-2026: inschrijving actief, KvK genummerd bevestigd.',
   },
   {
     number: 2,
     title: 'Organogram',
     description:
       'Stel een organogram op van de eigendoms- en zeggenschapsstructuur en wijzigingen daarin.',
+    extraLabel: 'Inhoud organogram',
+    extraPlaceholder:
+      'Structuur en zeggenschap in het kort; het bewijs ligt in de map Organogrammen.',
   },
   {
     number: 3,
@@ -316,6 +450,9 @@ export const WWFT_STEPS: WwftStepDef[] = [
     description:
       'Bepaal wie tekenbevoegd is en controleer de identiteit van alle vertegenwoordigers.',
     amlr: 'AMLR: per tekenbevoegde ook woonadres, nationaliteiten en financiële identiteit (FIN) vastleggen.',
+    extraLabel: 'Tekenbevoegdheden',
+    extraPlaceholder:
+      'Wie tekent alleen en wie samen; de identiteit staat in "Identificatie en verificatie" (rol Vertegenwoordiger).',
   },
   {
     number: 4,
@@ -323,12 +460,18 @@ export const WWFT_STEPS: WwftStepDef[] = [
     description:
       'Bepaal wie uiteindelijk eigenaar of feitelijke zeggenschap heeft (vanaf minimaal 25%) en verifieer dit.',
     amlr: 'AMLR: UBO-grens is minimaal 25% (was meer-dan-25%); extra gegevens: woonadres, nationaliteiten en FIN per UBO.',
+    extraLabel: 'UBO-bevindingen (aanvullend)',
+    extraPlaceholder:
+      'De UBO-graaf legt dit gestructureerd vast; hier alleen een toelichting op het overzicht.',
   },
   {
     number: 5,
     title: 'Documenten en vragen',
     description:
       'Haal documenten op (statuten, handelsregisteruittreksel) en stel vragen over het doel en de aard van de zakelijke relatie.',
+    extraLabel: 'Documenten en antwoorden',
+    extraPlaceholder:
+      'Statuten, uittreksel, antwoorden op vragen over doel en aard van de relatie.',
   },
   {
     number: 6,
@@ -336,12 +479,18 @@ export const WWFT_STEPS: WwftStepDef[] = [
     description:
       'Loop de risico-indicatoren na en bepaal de risicoklasse. Het systeem doet een voorstel; u kunt dat aanpassen.',
     amlr: 'AMLR: vereenvoudigd, standaard of verscherpt cliëntenonderzoek afhankelijk van de risicoklasse.',
+    extraLabel: 'Risico-onderbouwing',
+    extraPlaceholder:
+      'Kernindicatoren die het voorstel onderbouwen, naast de risicolijst.',
   },
   {
     number: 7,
     title: 'Vastlegging en conclusie',
     description:
       'Leg alle bevindingen vast in het dossier, inclusief conclusie en beslissing. Dit is het bewijsmateriaal voor de toezichthouder.',
+    extraLabel: 'Onderbouwing',
+    extraPlaceholder:
+      'Referenties naar de bevindingen die deze conclusie dragen.',
   },
   {
     number: 8,
@@ -349,6 +498,9 @@ export const WWFT_STEPS: WwftStepDef[] = [
     description:
       'Plan de periodieke review. Hoog risico: minimaal eenmaal per jaar, overige relaties: minimaal eenmaal per vijf jaar.',
     amlr: 'AMLR: review-intervallen \u2014 hoog risico minstens 1\u00d7/jaar, overige maximaal 1\u00d7/5 jaar.',
+    extraLabel: 'Wat is geactualiseerd',
+    extraPlaceholder:
+      'Gewijzigd adres, statuten, bestuur; nieuwe KvK-check.',
   },
 ];
 
@@ -439,6 +591,16 @@ export const WWFT_RISK_LABELS: Record<WwftRiskClass, { label: string; cls: strin
   standaard: { label: 'Standaard', cls: 'w-risk-standaard' },
   hoog: { label: 'Hoog', cls: 'w-risk-hoog' },
 };
+
+/**
+ * Een dossier kan zonder risicoklasse bestaan (de server accepteert een lege
+ * klasse; dan blijft de jaarlijkse reviewtermijn gelden). De lijst mag daar
+ * niet op klappen, dus niet-beoordeeld dossiers krijgen een eigen badge.
+ */
+export function wwftRiskBadge(riskClass: string | null | undefined): { label: string; cls: string } {
+  return WWFT_RISK_LABELS[(riskClass ?? '') as WwftRiskClass]
+    ?? { label: 'Niet beoordeeld', cls: 'w-risk-onbekend' };
+}
 
 /**
  * Bereken de voorgestelde risicoklasse op basis van de aangevinkte
@@ -567,6 +729,7 @@ export interface WwftDossierPayload {
   conclusion?: string | null;
   decision?: string | null;
   next_review_date?: string | null;
+  last_review_date?: string | null;
   relationship_ended_at?: string | null;
   relationship_refused_at?: string | null;
   handler_id?: number | null;
@@ -628,6 +791,37 @@ export async function approveWwftSeniorMeasure(
     dossier_id: dossierId,
     measure_id: measureId,
     approval_note: approvalNote,
+  });
+}
+
+/**
+ * Vervangt de volledige lijst van geïdentificeerde natuurlijke personen. Dit is
+ * een vervangende opslag: de lijst die hierbij hoort, is daarna de lijst van
+ * het dossier. `personKey` van een bestaande registratie blijft ongewijzigd
+ * meegestuurd, zodat de vastgelegde identificator behouden blijft.
+ */
+export async function saveWwftIdentityVerifications(
+  dossierId: number,
+  persons: WwftIdentityVerification[],
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'identity_verifications',
+    dossier_id: dossierId,
+    persons: persons.map((person) => {
+      // documentExpired is een afgeleid veld van de server en wordt nooit
+      // meegestuurd; anders zou de client de vastlegging kunnen overschrijven
+      // met een eigen berekening. Idem sourceForm/sourceFormVersion: het
+      // bronformulier is server-canoniek, net als identifiedBy.
+      const {
+        documentExpired: _ignored,
+        id: _ignoredId,
+        identifiedBy: _ignoredBy,
+        sourceForm: _ignoredForm,
+        sourceFormVersion: _ignoredFormVersion,
+        ...rest
+      } = person;
+      return rest;
+    }),
   });
 }
 
@@ -771,6 +965,21 @@ export async function fetchWwftCddFailures(
     dossier_id: String(dossierId),
   });
   const res = await apiRequest<WwftCddFailure[] | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+/** Haal de vastgelegde identificatie en verificatie op. */
+export async function fetchWwftIdentityVerifications(
+  dossierId: number,
+): Promise<WwftIdentityVerification[]> {
+  const params = new URLSearchParams({
+    action: 'identity_verifications',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<WwftIdentityVerification[] | null | undefined>(
     'GET',
     `${API_BASE}/api/wwft.php?${params.toString()}`,
   );

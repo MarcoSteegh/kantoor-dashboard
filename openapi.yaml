@@ -456,7 +456,8 @@ paths:
         Eén endpoint, dispatch via de queryparameter `action`.
         Dossier: list, detail. Klantcontext: clients, users, simplicate.
         Beoordeling: risk_factors, mandatory_measures, screening_findings,
-        cdd_failures, suspicions, ubo_structure. Governance:
+        cdd_failures, suspicions, ubo_structure. Identificatie en verificatie
+        van natuurlijke personen: identity_verifications. Governance:
         office_compliance, regulatory_context, audit_trail.
         Bewaartermijn (read-only, rol beheerder): retention_overview.
       parameters:
@@ -468,7 +469,8 @@ paths:
             enum:
               [list, detail, clients, users, simplicate, risk_factors,
                mandatory_measures, screening_findings, cdd_failures,
-               suspicions, ubo_structure, office_compliance, audit_trail,
+               suspicions, ubo_structure, identity_verifications,
+               office_compliance, audit_trail,
                regulatory_context, retention_overview]
           default: list
         - name: id
@@ -482,7 +484,7 @@ paths:
         - name: dossier_id
           in: query
           schema: { type: integer }
-          description: Verplicht bij de subentiteiten (risk_factors, mandatory_measures, screening_findings, cdd_failures, suspicions, ubo_structure, audit_trail, regulatory_context)
+          description: Verplicht bij de subentiteiten (risk_factors, mandatory_measures, screening_findings, cdd_failures, suspicions, ubo_structure, identity_verifications, audit_trail, regulatory_context)
         - name: status
           in: query
           schema:
@@ -530,7 +532,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, regulatory_context, office_compliance]
+                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, identity_verifications, regulatory_context, office_compliance]
                 client_id:
                   type: integer
                   description: Verplicht bij actie create
@@ -584,6 +586,50 @@ paths:
                   type: array
                   description: Verplicht bij actie suspicions
                   items: { type: object }
+                persons:
+                  type: array
+                  description: >-
+                    Verplicht bij actie identity_verifications; vervangt de
+                    volledige lijst van ge�dentificeerde natuurlijke personen.
+                    Verplicht per persoon: role, fullName, documentType,
+                    documentNumber, documentValidUntil en identifiedAt. Een
+                    bestaande registratie behoudt haar personKey, zodat degene
+                    die ge�dentificeerd heeft vastgelegd blijft. sourceForm,
+                    sourceFormVersion en identifiedBy zijn server-canoniek. Een
+                    identiteitsbewijs dat op de identificatiedatum al verlopen
+                    was, wordt geweigerd.
+                  items:
+                    type: object
+                    required: [role, fullName, documentType, documentNumber, documentValidUntil, identifiedAt]
+                    properties:
+                      personKey: { type: string, maxLength: 100 }
+                      role:
+                        type: string
+                        enum: [CLIENT, REPRESENTATIVE, UBO, CONTACT]
+                      fullName: { type: string, maxLength: 200 }
+                      addressLine: { type: string, nullable: true, maxLength: 255 }
+                      postalCode: { type: string, nullable: true, maxLength: 20 }
+                      city: { type: string, nullable: true, maxLength: 120 }
+                      phoneFixed: { type: string, nullable: true, maxLength: 40 }
+                      phoneMobile: { type: string, nullable: true, maxLength: 40 }
+                      email: { type: string, nullable: true, maxLength: 254 }
+                      verificationMethod: { type: string, nullable: true, maxLength: 120 }
+                      documentType:
+                        type: string
+                        enum: [PASSPORT, ID_CARD, DRIVERS_LICENSE, RESIDENCE_PERMIT, OTHER]
+                      documentNumber: { type: string, maxLength: 100 }
+                      documentIssueDate: { type: string, format: date, nullable: true }
+                      documentIssuePlace: { type: string, nullable: true, maxLength: 120 }
+                      documentValidUntil: { type: string, format: date }
+                      birthDate: { type: string, format: date, nullable: true }
+                      birthPlace: { type: string, nullable: true, maxLength: 120 }
+                      gender:
+                        type: string
+                        nullable: true
+                        enum: [M, V, OVERIG, ONBEKEND]
+                      nationality: { type: string, nullable: true, maxLength: 120 }
+                      evidenceReference: { type: string, nullable: true, maxLength: 255 }
+                      identifiedAt: { type: string, format: date }
                 nodes:
                   type: array
                   description: Verplicht bij actie ubo_structure
@@ -674,11 +720,14 @@ paths:
               description: >-
                 Statusovergangen worden via de state machine afgedwongen (b.v.
                 geweigerd is terminal, verlopen kan naar herbeoordeling).
-                Goedkeuren vereist dat alle 8 stappen gereed zijn, dat er geen
-                open CDD-failures zijn en dat alle blokkerende verplichte
-                maatregelen zijn afgerond. `risk_factors` is hier de lijst met
-                codes; de canonical records schrijf je via POST risk_factors.
-                Elke wijziging wordt in de wwft-audittrail vastgelegd.
+                Goedkeuren vereist dat alle toepasselijke stappen gereed zijn
+                (de server leidt uit de cliëntgegevens af welke stappen gelden;
+                voor particulieren en eenmanszaken ontbreken structuurstappen),
+                dat er geen open CDD-failures zijn en dat alle blokkerende
+                verplichte maatregelen zijn afgerond. `risk_factors` is hier de
+                lijst met codes; de canonical records schrijf je via POST
+                risk_factors. Elke wijziging wordt in de wwft-audittrail
+                vastgelegd.
       responses:
         "200":
           $ref: "#/components/responses/ApiOk"
@@ -1892,6 +1941,22 @@ components:
             missing_steps:
               type: array
               items: { type: integer }
+              description: De nog open, voor dit dossier toepasselijke stappen
+            client_category:
+              type: string
+              enum: [rechtspersoon, eenmanszaak, particulier]
+              description: >-
+                Categorie van de cliënt die bepaalt welke onderzoeksstappen van
+                toepassing zijn. Particulieren en eenmanszaken zijn natuurlijke
+                personen: de structuurstappen (KvK, Organogram, Tekenbevoegden,
+                UBO) zijn dan niet van toepassing.
+            applicable_steps:
+              type: array
+              items: { type: integer }
+              description: >-
+                Nummers van de onderzoeksstappen die voor dit dossier van
+                toepassing zijn (server-canoniek afgeleid uit de cliëntgegevens).
+                Alleen deze stappen worden door de goedkeuringsgate geëist.
             blocking_measures:
               type: array
               items:
@@ -1910,8 +1975,45 @@ components:
                   type: { type: string }
                   details: { type: string }
                   status: { type: string }
+            identity_verifications:
+              type: array
+              description: >-
+                Samenvatting van de vastgelegde identificatie en verificatie
+                (Wwft art. 10-13). Minstens één registratie is vereist om een
+                dossier goed te keuren.
+              items:
+                type: object
+                properties:
+                  person_key: { type: string }
+                  full_name: { type: string }
+                  role: { type: string }
+                  document_type: { type: string }
+                  document_valid_until: { type: string, format: date, nullable: true }
+                  document_expired: { type: boolean }
             review_due: { type: boolean }
             next_review_date: { type: string, format: date, nullable: true }
+            last_review_date: { type: string, format: date, nullable: true }
+            review_interval_months: { type: integer }
+            review_anchor_date: { type: string, format: date, nullable: true }
+            derived_review_date: { type: string, format: date, nullable: true }
+            review_in_policy:
+              type: boolean
+              description: >-
+                False bij een bestaand dossier waarvan de opgeslagen
+                next_review_date afwijkt van het risicobeleid; die wordt bij de
+                eerstvolgende opslag gecorrigeerd.
+            retention:
+              type: object
+              description: F7-bewaartermijn; er wordt niets verwijderd.
+              properties:
+                policy_years: { type: integer }
+                base_date: { type: string, format: date, nullable: true }
+                basis: { type: string, nullable: true }
+                retention_until: { type: string, format: date, nullable: true }
+                eligible: { type: boolean }
+                overdue: { type: boolean }
+                days_remaining: { type: integer, nullable: true }
+                next_review_date: { type: string, format: date, nullable: true }
         screening_findings:
           type: array
           nullable: true
@@ -1954,6 +2056,56 @@ components:
                     result: { type: string }
               consequence: { type: string }
               resolution: { type: string }
+        identity_verifications:
+          type: array
+          nullable: true
+          description: >-
+            Vastgelegde identificatie en verificatie van natuurlijke personen
+            (Wwft art. 10-13), naar het kantoorformulier P1-02.
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              personKey: { type: string }
+              dossierId: { type: integer }
+              role:
+                type: string
+                enum: [CLIENT, REPRESENTATIVE, UBO, CONTACT]
+              fullName: { type: string }
+              addressLine: { type: string, nullable: true }
+              postalCode: { type: string, nullable: true }
+              city: { type: string, nullable: true }
+              phoneFixed: { type: string, nullable: true }
+              phoneMobile: { type: string, nullable: true }
+              email: { type: string, nullable: true }
+              verificationMethod: { type: string, nullable: true }
+              documentType:
+                type: string
+                enum: [PASSPORT, ID_CARD, DRIVERS_LICENSE, RESIDENCE_PERMIT, OTHER]
+              documentNumber: { type: string }
+              documentIssueDate: { type: string, format: date, nullable: true }
+              documentIssuePlace: { type: string, nullable: true }
+              documentValidUntil: { type: string, format: date }
+              documentExpired:
+                type: boolean
+                description: "Afgeleid: het identiteitsbewijs is verlopen."
+              birthDate: { type: string, format: date, nullable: true }
+              birthPlace: { type: string, nullable: true }
+              gender:
+                type: string
+                nullable: true
+                enum: [M, V, OVERIG, ONBEKEND]
+              nationality: { type: string, nullable: true }
+              evidenceReference: { type: string, nullable: true }
+              sourceForm:
+                type: string
+                description: "Server-canoniek: het kantoorformulier P1-02."
+              sourceFormVersion:
+                type: string
+                description: "Server-canoniek: versie 1 februari 2022."
+              identifiedAt: { type: string, format: date }
+              identifiedBy: { type: integer }
+            required: [personKey, role, fullName, documentType, documentNumber, documentValidUntil, identifiedAt]
         ubo_structure:
           type: object
           nullable: true

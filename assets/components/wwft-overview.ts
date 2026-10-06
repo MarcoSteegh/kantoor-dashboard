@@ -10,7 +10,7 @@ import {
   createWwftDossier,
   notifyWwftChanged,
   WWFT_STATUS_LABELS,
-  WWFT_RISK_LABELS,
+  wwftRiskBadge,
 } from '../wwft.ts';
 import type { WwftDossier, WwftClient, WwftRetentionOverview } from '../wwft.ts';
 import { store } from '../store.ts';
@@ -389,7 +389,7 @@ export class KcWwftOverview extends LitElement {
                   <tbody>
                     ${this._visibleDossiers.map((d) => {
                       const status = WWFT_STATUS_LABELS[d.dossier_status];
-                      const risk = WWFT_RISK_LABELS[d.risk_class];
+                      const risk = wwftRiskBadge(d.risk_class);
                       const done = d.steps_done ?? 0;
                       const total = d.steps_total ?? 8;
                       const pct = total > 0 ? Math.round((done / total) * 100) : 0;

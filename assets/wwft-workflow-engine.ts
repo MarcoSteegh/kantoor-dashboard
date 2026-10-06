@@ -205,11 +205,16 @@ export class WorkflowEngine {
 
 /**
  * Review Engine — Art. 26 lid 5-6
+ *
+ * Kantoorbeleid (AFM): de actualisatietermijn volgt de risicoklasse —
+ * hoog risico jaarlijks, standaard (midden) risico elke twee jaar, laag risico
+ * elke vijf jaar. Onbepaald risico blijft op jaarlijks: zolang de risicoklasse
+ * niet is vastgesteld, blijft het korte interval gelden.
  */
 export class ReviewEngine {
   private static readonly RISK_PROFILE_INTERVALS = {
     HIGH: 12,
-    STANDARD: 60,
+    STANDARD: 24,
     LOW: 60,
     UNDETERMINED: 12
   };
@@ -219,12 +224,14 @@ export class ReviewEngine {
     assessmentDate: string = new Date().toISOString().split('T')[0],
     _internalPolicy?: { maxIntervalMonths?: number; riskProfileIntervals?: Record<string, number> }
   ): string {
-    const baseDate = new Date(assessmentDate);
+    const baseDate = new Date(`${assessmentDate}T00:00:00Z`);
     const months = this.RISK_PROFILE_INTERVALS[riskProfile] || 60;
+    // Reken in UTC: met lokale tijd schuift de datum in zomertijd een dag terug
+    // (1 maart 00:00 CET is 28 februari in UTC), waardoor de termijn korter
+    // wordt dan het beleid voorschrijft.
     const reviewDate = new Date(baseDate);
-    reviewDate.setMonth(reviewDate.getMonth() + months);
-    reviewDate.setDate(1);
-    reviewDate.setHours(0, 0, 0, 0);
+    reviewDate.setUTCMonth(reviewDate.getUTCMonth() + months);
+    reviewDate.setUTCDate(1);
     return reviewDate.toISOString().split('T')[0];
   }
 

@@ -106,7 +106,7 @@ assets/wwft-ruleset-engine.ts     → RulesetEngine (canonieke RegulatoryContext
 assets/wwft-domain.ts             → Canonieke TypeScript-types (interfaces, enums)
 assets/components/wwft-detail.ts  → UI detail (gebruikt engines, registries, wrappers)
 assets/components/wwft-overview.ts → UI overzicht (Simplicate SYNC/VERIFIED)
-scripts/api-integration.php       → HTTP-integratietests (601 checks, echte MySQL)
+scripts/api-integration.php       → HTTP-integratietests (701 checks, echte MySQL)
 scripts/validate_api_contract.py  → openapi.yaml ↔ PHP, per pad, methode en actie
 tests/wwft.test.ts                → API-wrapper- en canonicaliseringscontracten
 tests/wwft-detail.test.ts         → Detailcomponent, risicofactoropslag, dossierteam

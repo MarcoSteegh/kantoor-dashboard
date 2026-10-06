@@ -1479,6 +1479,7 @@ kc-wwft-detail {
 .w-risk-laag { background: rgba(56, 161, 105, 0.16); color: var(--success); }
 .w-risk-standaard { background: rgba(66, 153, 225, 0.15); color: #2b6cb0; }
 .w-risk-hoog { background: rgba(229, 62, 62, 0.16); color: var(--error); }
+.w-risk-onbekend { background: rgba(113, 128, 150, 0.18); color: var(--muted); }
 
 .w-progress-label { font-size: 0.85em; margin-right: 8px; }
 .w-progress {
@@ -1661,6 +1662,10 @@ kc-wwft-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(190px, 0.42fr);
   gap: var(--space-sm) var(--space-lg);
+  /* Ruimte erboven en eronder: binnen de <form> staan de blokken anders direct
+     tegen elkaar aan, waardoor de goedkeuringscheck tussen de twee andere
+     blokmen ingepropt leek. */
+  margin: var(--space-lg) 0;
   padding: var(--space-md) var(--space-lg);
   border-left: 3px solid var(--warning);
   background: color-mix(in srgb, var(--warning) 7%, var(--panel));
@@ -1668,6 +1673,11 @@ kc-wwft-detail {
 .wwft-workflow-summary.is-ready {
   border-left-color: var(--success);
   background: color-mix(in srgb, var(--success) 7%, var(--panel));
+}
+/* Nog in opbouw: een vers dossier is geen blokkade, dus neutrale kleuren. */
+.wwft-workflow-summary.is-draft {
+  border-left-color: var(--line);
+  background: var(--panel);
 }
 .wwft-workflow-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
 .wwft-workflow-heading h4 { margin: 0; }
@@ -1695,6 +1705,27 @@ kc-wwft-detail {
 .wwft-senior-approval-item { display: grid; gap: var(--space-sm); padding: var(--space-sm) 0; }
 .wwft-senior-approval-item p { margin: 0; }
 .wwft-senior-approval-item .form-group { max-width: 48rem; }
+
+/* Identificatie en verificatie (Wwft art. 10-13). Eigen onderdeel naast de
+   onderzoeksstappen; per persoon één uitklapbaar blok. */
+.wwft-identity-section { padding: var(--space-md) 0; border-bottom: 1px solid var(--line); }
+.wwft-identity-section h4 { margin: 0 0 var(--space-sm); }
+.wwft-identity-section > .field-hint { max-width: 100%; }
+.wwft-identity-list { list-style: none; margin: var(--space-sm) 0; padding: 0; display: grid; gap: var(--space-sm); }
+.wwft-identity-item { border: 1px solid var(--border, rgba(128, 128, 128, 0.25)); border-radius: 8px; }
+.wwft-identity-item.is-expired { border-color: rgba(179, 38, 30, 0.45); background: rgba(179, 38, 30, 0.04); }
+.wwft-identity-item > details > summary { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm); cursor: pointer; }
+.wwft-identity-name { font-weight: 600; }
+.wwft-identity-item .wwft-step-body { padding: 0 var(--space-sm) var(--space-sm); }
+.wwft-identity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: var(--space-sm); }
+
+.wwft-applicability-note {
+  border: 1px dashed var(--border, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+  padding: var(--space-sm) var(--space-md);
+  background: rgba(128, 128, 128, 0.05);
+}
+.wwft-applicability-note > p:first-child { margin-bottom: var(--space-xs); }
 
 .wwft-step {
   border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
@@ -1789,7 +1820,7 @@ kc-wwft-detail {
 .wwft-audit-values pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0; padding: var(--space-sm); background: var(--muted-panel); color: var(--text); font-size: var(--font-sm); }
 .wwft-retention-section { padding-top: var(--space-sm); border-top: 1px solid var(--line); }
 .wwft-retention-section > details > summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); font-weight: 600; }
-.wwft-retention-section > details > .field-hint { max-width: 78ch; margin: var(--space-sm) 0; }
+.wwft-retention-section > details > .field-hint { max-width: 100%; margin: var(--space-sm) 0; }
 .wwft-step-disabled {
   opacity: 0.6;
   background: rgba(128, 128, 128, 0.02);

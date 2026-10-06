@@ -2,9 +2,17 @@
 
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
-**Implementatiestatus gecontroleerd op 2026-10-04**: app-versiebronnen blijven op `1.14.1`;
+**Implementatiestatus gecontroleerd op 2026-10-06**: app-versiebronnen blijven op `1.14.1`;
 de WWFT-uitbreidingen zijn nog niet als release vastgesteld. De huidige branch
-heeft migraties tot `db_version = 50` en 601 HTTP-integratiechecks. Migratie 050
+heeft migraties tot `db_version = 52` en 701 HTTP-integratiechecks. De server leidt
+per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5–8,
+eenmanszaak 1 + 5–8, rechtspersoon 1–8); de goedkeuringsgate, de werkstroom-snapshot
+(`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052
+voegt `wwft_identity_verifications` toe: het eigen dossieronderdeel "Identificatie en
+verificatie" (formulier P1-02, versie 1 februari 2022) met server-canonieke
+`source_form(Version)`/`identified_by`; de goedkeuringsgate eist minimaal één
+vastgelegde identificatie. Migratie 051 voegt
+`last_review_date` toe als anker voor de server-afgeleide reviewtermijn. Migratie 050
 voegt triggers toe die WWFT-auditregels tegen gewone `UPDATE`/`DELETE` blokkeren;
 dossier en acht stappen worden binnen één transactie aangemaakt;
 installatie vereist `TRIGGER`-recht en een account met DDL-/TRIGGER-rechten kan de
@@ -262,11 +270,11 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (679 in 40 bestanden)
+npm test          # Vitest unit tests (697 in 40 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 70% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
-php scripts/api-integration.php   # HTTP-integratietests (601 checks, echte MySQL, incl. WWFT/AMLR-keten)
+php scripts/api-integration.php   # HTTP-integratietests (701 checks, echte MySQL, incl. WWFT/AMLR-keten en P1-02-identificatie)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 php scripts/test_backup_status.php  # unit-test back-up-alerting

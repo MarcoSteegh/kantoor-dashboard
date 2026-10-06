@@ -49,10 +49,42 @@ de releaseversie wordt daarom niet vooruitgezet.
     er wordt niets verwijderd of geanonimiseerd.
   - **F8** `assets/wwft-domain.ts` opgeschoond: geen `DocumentReference-` of
     `powerOfAttorney`-velden meer, `UboEdge.evidence` is `{ note?: string }`.
-- Laatste verificatie: 679 Vitest-tests en 601 HTTP-integratiechecks.
+  - **Reviewtermijnen** in `ReviewEngine` gekoppeld aan de risicoklasse volgens
+    kantoorbeleid: hoog risico 1 jaar, standaard 2 jaar, laag 5 jaar, onbepaald
+    1 jaar. De termijnberekening loopt in UTC zodat de datum niet met de
+    lokale tijdzone schuift; de termijnen zijn in tests vastgepind. De datum
+    blijft een vrij invulbaar veld en wordt nog niet server-side afgedwongen.
+- Laatste verificatie: 697 Vitest-tests (wwft-detail nu 53) en 701 HTTP-integratiechecks.
   Playwright: 64 tests totaal; laatste volledige run 64 geslaagd.
   PHPStan, eslint, typecheck en het API-contract zijn groen.
   Dit is technische verificatie, geen complianceverklaring.
+- **Identificatie en verificatie als eigen dossieronderdeel** (2026-10-06, nog niet
+  vastgesteld als release): migratie 052 voegt `wwft_identity_verifications` toe
+  (rol, personalia, woon- en contactgegevens, verificatiewijze, bewijsgegevens,
+  geldigheidsdatum, identificatiedatum); `source_form`/`source_form_version`
+  (formulier P1-02, 1 februari 2022) en `identified_by` zijn server-canoniek en
+  worden niet uit de request overgenomen. De server vereist per persoon
+  `role`, `fullName`, `documentType`, `documentNumber`, `documentValidUntil` en
+  `identifiedAt`; een al verlopen bewijs wordt geweigerd. De goedkeuringsgate eist
+  minimaal één vastgelegde identificatie. De client toont het onderdeel als aparte
+  sectie in het dossierdetail (niet meer als veld in stapdata); PDF/DOCX bevatten
+  het onderdeel en de DOCX-tabel-stapdata is ontsmet van oude identityvelden. Geen
+BSN in het CDD-dossier (dataminimalisatie AVG art. 5 lid 1 sub c, Wwft art. 46).
+   Test-DB met 52 migraties; frontend- en OpenAPI-contract bijgewerkt.
+- **Toepasselijke onderzoeksstappen per cliëntcategorie** (2026-10-06, nog niet vastgesteld
+  als release): de server leidt uit de cliëntgegevens af welke van de acht stappen van
+  toepassing zijn — particulier (natuurlijke persoon zonder onderneming, bijv. alleen een
+  IB-aangifte) → kernstappen 5–8 (`WWFT_STEPS_CORE`); eenmanszaak → 1 + 5–8; rechtspersoon /
+  overige organisaties → alle 1–8 (conservatief bij ontbrekende kenmerken, uit
+  `wwftDossierClientCategory()`/`wwftDossierApplicableSteps()` in `api/wwft.php`, op basis van
+  de effectieve rechtsvorm `wwftEffectiveDossierLegalForm()` en `clients.type`). De
+  goedkeuringsgate en de werkstroom-snapshot toetsen alleen de toepasselijke stappen
+  (melding "Alle toepasselijke stappen dienen gereed te zijn (nog open: …)"); het snapshot
+  levert `client_category` en `applicable_steps`. De detail-UI toont alleen de toepasselijke
+  stappen met een note "Niet van toepassing voor deze cliënt: …" en de voortgang telt tegen
+  dat aantal; PDF/DOCX noemen hetzelfde. OpenAPI-`PUT`-beschrijving en workflow-schema
+  bijgewerkt. Unit: 2 nieuwe tests in `tests/wwft-detail.test.ts`; integratie: nieuwe sectie
+  "WWFT/AMLR - Toepasselijke stappen per categorie" (25 asserts) → 701 checks.
 
 ## Huidige architectuur
 
@@ -148,10 +180,10 @@ de releaseversie wordt daarom niet vooruitgezet.
 ### Database (MySQL/MariaDB)
 Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `planning_items`, `credentials`, `templates`, `app_log`, `usage_log`, `request_log`, `alert_state`, `deadline_email_state` en `db_version`.
 
-WWFT/AMLR-tabellen (migraties 036–050): `wwft_dossiers` (+ regime/team/retentievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions`, `wwft_ubo_structure` + nodes/edges, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `office_compliance_settings`
+WWFT/AMLR-tabellen (migraties 036–052): `wwft_dossiers` (+ regime/team/retentievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions`, `wwft_ubo_structure` + nodes/edges, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications`, `office_compliance_settings`
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`
 
-Een verse installatie staat op `db_version = 50`: `schema.sql` zet versie 1, daarna draait de runner de resterende 48 migraties. Er zijn 49 migratiebestanden (001–050; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
+Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daarna draait de runner de resterende 50 migraties. Er zijn 51 migratiebestanden (001–052; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |
@@ -159,13 +191,13 @@ Een verse installatie staat op `db_version = 50`: `schema.sql` zet versie 1, daa
 | `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `scripts/migrate.php` | CLI-migratierunner: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes (pipeline + lokaal) |
-| `scripts/api-integration.php` | HTTP-integratietests (601 checks) tegen echte MySQL, incl. WWFT-retentie, verdenkinginvoer, audit, actorvelden en senior approvals |
+| `scripts/api-integration.php` | HTTP-integratietests (701 checks) tegen echte MySQL, incl. WWFT-retentie, verdenkinginvoer, audit, actorvelden, senior approvals, de P1-02-identificatieketen en toepasselijke stappen per cliëntcategorie |
 | `scripts/api-integration-setup.php` | Idempotente test-DB-opbouw voor CI en lokaal |
 | `.github/workflows/test.yml` | CI: frontend (lint/typecheck/contract/unit/build), PHPStan, backup-scripts, API-integratietests |
 | `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 679 Vitest unit tests + 64 Playwright E2E tests |
+| `tests/` | 697 Vitest unit tests + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
@@ -251,8 +283,8 @@ Een verse installatie staat op `db_version = 50`: `schema.sql` zet versie 1, daa
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 664 Vitest tests (40 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts`
-- 375 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. users/team/projectie)
+- 697 Vitest tests (40 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts` en de componente-suite `tests/wwft-detail.test.ts` (53) voor identiteitsverificatie en toepasselijke stappen per categorie
+- 701 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. users/team/projectie, P1-02-identificatie en toepasselijke stappen per categorie)
 - 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
 - 64 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export, WWFT-seniorapproval)
 - TypeScript strict mode — 0 fouten; PHPStan level 5 — 0 fouten

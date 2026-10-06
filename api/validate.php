@@ -24,6 +24,18 @@ const VALID_WWFT_SUSPICION_LEGAL_BASES = ['AMLR Art. 69', 'Wwft Art. 16'];
 const WWFT_MAX_SUSPICION_DESCRIPTION = 10000;
 const WWFT_MAX_SUSPICION_REFERENCE = 255;
 
+// Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
+// De lijsten hieronder zijn de enige toegestane waarden; invoer wordt vooraf gecontroleerd zodat een
+// typefout niet stilzwijgend wordt opgeslagen.
+const VALID_WWFT_IDENTITY_ROLES = ['CLIENT', 'REPRESENTATIVE', 'UBO', 'CONTACT'];
+const VALID_WWFT_IDENTITY_DOCUMENT_TYPES = ['PASSPORT', 'ID_CARD', 'DRIVERS_LICENSE', 'RESIDENCE_PERMIT', 'OTHER'];
+const VALID_WWFT_IDENTITY_GENDERS = ['M', 'V', 'OVERIG', 'ONBEKEND'];
+// Bronformulier en versie die op elke registratie van toepassing zijn. Beide
+// zijn server-canoniek: de client kan niet aangeven op grond van welke andere
+// versie de identificatie zou zijn vastgelegd.
+const WWFT_IDENTITY_SOURCE_FORM = 'P1-02';
+const WWFT_IDENTITY_SOURCE_FORM_VERSION = '1 februari 2022';
+
 // Bewaartermijn (F7). De termijn is een kantoorbrede instelling; het module
 // verwijdert zelf niets, het toont alleen wanneer de termijn is verstreken.
 const WWFT_RETENTION_YEARS_DEFAULT = 5;

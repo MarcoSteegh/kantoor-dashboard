@@ -126,8 +126,9 @@ Overzicht van de werkelijke opslag (kolomnamen zijn letterlijk uit de migraties)
 | Onderdeel | Tabel | Belangrijkste velden |
 | --- | --- | --- |
 | Dossier | `wwft_dossiers` | `client_id`, `dossier_status`, `risk_class`, `risk_override`, `risk_reason`, `kvk_number`, `legal_form`, `purpose`, `conclusion`, `decision`, `next_review_date`, `relationship_ended_at`, `relationship_refused_at`, `created_by`, `regime`, `regime_effective_date`, `applicable_ruleset_version`, `handler_id`, `reviewer_id` |
-| Stappen (8) | `wwft_steps` | `step_number`, `status`, `completed_by`, `completed_at`, `reference_folder`, `reference_detail` (VARCHAR 255), `notes`, `data`; stap 1 kan `identityVerification` bevatten |
+| Stappen (8) | `wwft_steps` | `step_number`, `status`, `completed_by`, `completed_at`, `reference_folder`, `reference_detail` (VARCHAR 255), `notes`, `data`; stap 1 bevat géén identiteitsgegevens meer |
 | Risicofactoren | `wwft_risk_factors` | `factor_id`, `category`, `code`, `label`, `impact`, `source`, `assessed_at`, `assessed_by`, `legal_basis`, `version` |
+| Identificatie en verificatie | `wwft_identity_verifications` | `person_key`, `role` (CLIENT/REPRESENTATIVE/UBO/CONTACT), `full_name`, `address_line`, `postal_code`, `city`, `phone_fixed`, `phone_mobile`, `email`, `verification_method`, `document_type`, `document_number`, `document_issue_date`, `document_issue_place`, `document_valid_until`, `birth_date`, `birth_place`, `gender`, `nationality`, `evidence_reference`, `source_form`, `source_form_version` (server-canoniek), `identified_at`, `identified_by` (server-canoniek); opgeslagen via formulier P1-02 (versie 1 februari 2022), géén BSN |
 | Verplichte maatregelen | `wwft_mandatory_measures` | `measure_id`, `legal_basis`, `blocks_completion`, `prohibits_relationship`, `requires_senior_approval`, `required_actions`, `completed`, `status`, `completed_at`, `completed_by`, `evidence_doc_id` |
 | Screeningbevindingen | `wwft_screening_findings` | `type`, `screened_at`, `screened_by`, `status`, `details`, `source`, `reference_id`, `reviewed_at`, `reviewed_by`, `resolution`, `regulatory_source`, `legal_basis` |
 | CDD-fouten | `wwft_cdd_failures` | `type`, `details`, `detected_at`, `detected_by`, `status`, `investigation_steps` (JSON), `consequence`, `resolved_at`, `resolved_by`, `resolution` |
@@ -147,9 +148,14 @@ Sterke punten, expliciet:
   **AMLR art. 63 lid 3** en op de BFT-eis
   om de onderzochte stappen te bewaren.
 - **Goedkeuringsgate** (`wwftApprovalBlockers()` in `api/wwft.php`) blokkeert
-  goedkeuren als niet alle 8 stappen `gereed` zijn, er een blokkerende maatregel openstaat, of
-  er een openstaande CDD-fout is. De gate zit ín dezelfde transactie als de mutatie, dus een
-  geweigerde goedkeuring laat geen halve write achter.
+  goedkeuren als niet alle *toepasselijke* stappen `gereed` zijn, er een blokkerende
+  maatregel openstaat,
+  een openstaande CDD-fout is, of er geen identificatie is vastgelegd
+  (`wwft_identity_verifications`, minimum één persoon). De gate zit ín dezelfde transactie als
+  de mutatie, dus een geweigerde goedkeuring laat geen halve write achter.
+  De toepasselijke stappen worden per cliëntcategorie door de server afgeleid
+  (particulier 5–8, eenmanszaak 1 + 5–8, rechtspersoon 1–8), zodat een dossier
+  van een natuurlijke persoon goedkeurbaar is zonder onnodige structuurstappen.
 - **Juridische basis wordt per dossier vastgelegd** (`regime`, `regime_effective_date`,
   `applicable_ruleset_version`), met de grensdatum 10-07-2027. Daarmee kan worden aangetoond
   welk regime ten tijde van de beslissing gold. Dit is een eis die de BFT-leidraad en de
@@ -174,10 +180,11 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | --- | --- | --- |
 | Rechtsvorm en KvK-nummer cliënt | **voldoet** | `wwft_dossiers.legal_form`, `kvk_number` |
 | **Statutaire naam, handelsnaam, adres + huisnummer, postcode, plaats van vestiging, land van statutaire zetel** | **niet aantoonbaar** | Geen van deze velden op `wwft_dossiers`; het dossier verwijst alleen naar `client_id` |
-| **De wijze waarop de identiteit is geverifieerd** | **gedeeltelijk** | Stap 1 kan in `wwft_steps.data.identityVerification` wijze, documentsoort, nummer, uitgiftedatum en -plaats opslaan. Bij de eerste overgang naar `gereed` eist de server alle vijf velden en een geldige uitgiftedatum. Het blijft JSON-invoer; documentopslag en de bredere art. 33-dataset ontbreken |
+| **De wijze waarop de identiteit is geverifieerd** | **voldoet** | `wwft_identity_verifications` (`verification_method`, `document_type`, `document_number`, `document_issue_date`, `document_issue_place`, `document_valid_until`, `identified_at`). Vastgelegd als eigen dossieronderdeel via formulier P1-02 (versie 1 februari 2022). De server eist per persoon `role`, `fullName`, `documentType`, `documentNumber`, `documentValidUntil` en `identifiedAt`; een bewijs dat op identificatiedatum al verlopen was wordt geweigerd. `identified_by` en `source_form(Version)` zijn server-canoniek en worden niet uit de request overgenomen. De goedkeuringsgate blokkeert `goedkeuren` zolang niet minimaal één identificatie is vastgelegd |
 | UBO: identiteit (geslachtsnaam + voornamen) | **voldoet** | `wwft_ubo_nodes` via UI-veld `name` (`assets/components/wwft-detail.ts:47-59`) |
 | UBO: **gegevens en documenten vergaard ter verificatie** | **gedeeltelijk** | De UI kan identifiers, adres, nationaliteit, FIN, geboortedatum en datakwaliteit opslaan; UBO-relaties hebben een bewijsnotitie. Dat is geen documentupload of gevalideerd verificatiedossier en vereist nog inhoudelijke beoordeling van de verzamelde velden |
 | Eenmanszaak zonder UBO-structuur | **technisch afgedwongen** | De API weigert UBO-claims voor effectieve rechtsvorm `eenmanszaak` en blokkeert omzetting via dossier- of klant-`PUT` zolang claims bestaan. Een legacy-graaf moet expliciet leeg worden vastgelegd; de old/new-snapshot blijft in de audittrail. Dit is een systeeminvariant, geen zelfstandige juridische beoordeling van iedere cliëntrelatie |
+| **Reikwijdte cliëntonderzoek per categorie** | **voldoet** | De server leidt per dossier af welke van de acht stappen van toepassing zijn (`wwftDossierClientCategory()`/`wwftDossierApplicableSteps()` in `api/wwft.php`): particulier = kernstappen 5–8, eenmanszaak = 1 + 5–8, rechtspersoon/organisatie = alle 8 (conservatief bij ontbrekende gegevens). De goedkeuringsgate en de werkstroom-snapshot toetsen alleen de toepasselijke stappen en de UI/PDF/DOCX tonen de niet-toepasselijke stappen niet meer, met vermelding waarom (`client_category`, `applicable_steps`). Integratietest: sectie "WWFT/AMLR - Toepasselijke stappen per categorie" |
 | **Raadpleging UBO-register (art. 10a) vastgelegd** | **voldoet niet** | Geen veld voor of de raadpleging plaatsvond, wanneer, en met welke uitkomst |
 | **Terugmeldplicht discrepantie (art. 10c)** | **voldoet niet** | Geen entiteit voor discrepanties of teruggemelde meldingen aan de KvK |
 | Trust/juridische constructie: doel, aard, toepasselijk recht | **gedeeltelijk** | `wwft_ubo_structure.legal_basis_json` bestaat; doel/aard van de constructie wordt niet apart vastgelegd |
@@ -187,7 +194,7 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 
 | Eis | Status | Bewijs |
 | --- | --- | --- |
-| Dossier reproduceerbaar op verzoek | **gedeeltelijk** | PDF/DOCX bevat nu stappen/identiteitsgegevens, UBO-details, screening/CDD, maatregelen, team/regime, verdenkingsmetadata en alle gepagineerde audit-snapshots. De export bevat geen verdenkingsbeschrijving (bewuste dataminimalisatie) en is nog niet aantoonbaar een volledige kopie van ieder permanent dossierdocument of alle risicofactor-metadata |
+| Dossier reproduceerbaar op verzoek | **gedeeltelijk** | PDF/DOCX bevat nu de stappen, een apart onderdeel "Identificatie en verificatie" (`wwft_identity_verifications`), UBO-details, screening/CDD, maatregelen, team/regime, verdenkingsmetadata en alle gepagineerde audit-snapshots. De export bevat geen verdenkingsbeschrijving (bewuste dataminimalisatie) en is nog niet aantoonbaar een volledige kopie van ieder permanent dossierdocument of alle risicofactor-metadata |
 | Audit trail inzichtelijk voor de gebruiker | **gedeeltelijk** | `fetchWwftAuditTrail()` voedt een gepagineerde/lazy geladen auditfeed in dossierdetail; `_exportData()` haalt alle auditpagina's op voor PDF/DOCX. Dit blijft afhankelijk van de beschikbare applicatie-auditrecords |
 | Vervangen bewaart geen historie | **gedeeltelijk** | Subentiteiten en UBO-graaf blijven via delete+insert vervangen. Voor/na-snapshots worden nu in `wwft_audit_trail` geschreven, zodat applicatiewijzigingen reconstrueerbaar zijn; de originele subentiteitsrijen zijn zelf geen immutable versies |
 | **Geschiedenis reconstrueerbaar** | **gedeeltelijk** | Dossier, stappen (incl. `reference_detail`/`data`/team), risicofactoren en subentiteiten schrijven old/new-snapshots. De audit wordt binnen **dezelfde** transactie als de mutatie geschreven: `logAudit()` en `wwftAudit()` zitten in de mutatietransactie, dus een auditfout draait de mutatie volledig terug in plaats van een wijziging zonder spoor achter te laten (regressietest in `scripts/api-integration.php`). Seniorbesluiten hebben afzonderlijke actor-, tijd-, reden- en requirements-hashregistratie. Migratie 050 blokkeert directe audittrail-UPDATE/DELETE zolang de triggers bestaan; subentiteitsbronrijen blijven vervangbaar |
@@ -209,8 +216,8 @@ Status: **voldoet** / **gedeeltelijk** / **voldoet niet** / **niet aantoonbaar**
 | Eis | Status | Bewijs |
 | --- | --- | --- |
 | Risicomanagement: analyse, beleid, compliancefunctie, opleiding (hfd. 5 richtsnoeren) | **niet aantoonbaar** | Er is één office-instelling (`require_second_review_for_high`). Geen kantoorrisicoanalyse, geen compliancefunctie- of opleidingsregistratie, geen klokkenluidersregeling, geen VOG-status |
-| **Actueel houden (Wwft art. 3 lid 11)** | **gedeeltelijk** | Stap 8 ("Actueel houden") en `next_review_date` bestaan, maar er wordt geen datum vastgelegd waarop de cliëntgegevens voor het laatst zijn geactualiseerd, en de herzieningstermijn wordt niet afgeleid van het risico |
-| **Actualisatietermijn risicogebaseerd (AMLR art. 26 lid 2)** | **voldoet niet** | Geen 1-jaar/5-jaar-logica per risicoklasse; vanaf 2027 vereist |
+| **Actueel houden (Wwft art. 3 lid 11)** | **gedeeltelijk** | Stap 8 ("Actueel houden") en `next_review_date` bestaan, de datum waarop de cliëntgegevens voor het laatst zijn geactualiseerd kan nu worden vastgelegd (`last_review_date`) en de herzieningstermijn wordt server-side uit de risicoklasse afgeleid (1/2/5 jaar) |
+| **Actualisatietermijn risicogebaseerd (AMLR art. 26 lid 2)** | **gedeeltelijk** | ReviewEngine.RISK_PROFILE_INTERVALS koppelt de termijn aan de risicoklasse: hoog 1 jaar, standaard 2 jaar, laag 5 jaar, onbepaald 1 jaar (ssets/wwft-workflow-engine.ts, getest in 	ests/wwft-detail.test.ts). De server leidt de datum af (migratie 051 voegt `last_review_date` toe als anker) en weigert een clientdatum die daarvan afwijkt met HTTP 409; het veld is in de UI alleen-lezen. Vanaf 2027 vereist |
 | **Voorafgaande goedkeuring hoger management bij hoog risico (Wwft art. 9)** | **gedeeltelijk** | Voor maatregelen met `requires_senior_approval` is er een aparte `senior_goedkeurder`-rol met MFA en een server-side gate. Bevestigde PEP-maatregelen worden canoniek afgedwongen en besluiten zijn hash-gebonden/audited. De kantoorbrede reikwijdte van art. 9 en de beleidsmatige invulling moeten nog door de compliancefunctie worden vastgesteld |
 | Tweede beoordeling bij hoog risico | **voldoet** | `wwftApprovalBlockers()` vereist een reviewer die verschilt van de handler, als het kantoor de instelling aan heeft (`wwftApprovalBlockers()` in `api/wwft.php`, functie `wwftRequiresSecondReview()`) |
 | Stappen mogen niet leeg worden goedgekeurd | **gedeeltelijk** | Een stap zonder notitie, `reference_detail` of `data` kan nog worden **opgeslagen** (`PUT action=steps` valideert alleen `status` en `reference_folder`), maar blokkeert daarna de goedkeuringscheck: `wwftApprovalBlockers()` telt zulke stappen als openstaand punt en de inhouds-gate weigert senior-goedkeuring en afronding (`scripts/api-integration.php`, secties "Inhouds-gate goedgekeurd" en "Snapshot vs Save Invariant"). Voor een dossierinzage door het BFT blijft het wenselijk de eis ook bij opslaan af te dwingen |
@@ -327,7 +334,7 @@ lees ze samen met deze statuskaart en §5, die de actuele beoordeling bevat.
 14. `requires_senior_approval` afdwingen in `wwftApprovalBlockers()`.
 15. Minimumvelden afdwingen om een stap `gereed` te zetten.
 16. Audit trail en verdenkingen zichtbaar maken en in de export opnemen.
-17. Actueel-houden datum vastleggen, met risicogebaseerde herzieningstermijn (1/5 jaar).
+17. Actueel-houden datum vastleggen, met risicogebaseerde herzieningstermijn. **Deels gerealiseerd:** termijnen 1/2/5 jaar per risicoklasse in ReviewEngine; nog open is de laatste actualisatiedatum vastleggen en de termijn server-side afdwingen.
 18. Kantoorrisicoanalyse, compliancefunctie, opleiding en klokkenluiders vastleggen.
 19. **Gerealiseerd:** dossier en acht stappen worden atomair aangemaakt; bij een exception rolt de transactie terug.
 
@@ -365,6 +372,8 @@ in `scripts/api-integration.php` en `tests/`. De implementatiestatus is op 3 okt
 opnieuw gecontroleerd na integratie van `wwft-layout-experiment` in `main` en na de
 correcties F1–F8 (inhouds-gate, audit in dezelfde transactie, server-side actorvelden,
 scheiding van functies, WWFT-autorisatie, domeintypes, verdenkinginvoer en de bewaartermijn);
+op 6 oktober 2026 zijn daar de server-afgeleide toepasselijke stappen per cliëntcategorie
+(particulier/eenmanszaak) bij gekomen;
 de juridische bronanalyse is niet opnieuw beoordeeld.
 Bij een wijziging in de WWFT/AMLR-teksten of in de genoemde richtsnoeren moet dit document
 opnieuw worden getoetst; de AMLR-eisen in §3.3 gelden pas vanaf 10 juli 2027.

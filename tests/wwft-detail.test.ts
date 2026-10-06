@@ -54,6 +54,7 @@ async function makeDetail(
   d: WwftDossierDetail,
   ubo: unknown = null,
   measures: WwftMandatoryMeasure[] = [],
+  identities: unknown[] = [],
 ): Promise<KcWwftDetail> {
   vi.mocked(apiRequest).mockImplementation((async (
     method: string,
@@ -67,6 +68,9 @@ async function makeDetail(
     }
     if (url.includes('action=mandatory_measures')) {
       return { ok: true, data: measures } as never;
+    }
+    if (url.includes('action=identity_verifications')) {
+      return { ok: true, data: identities } as never;
     }
     if (method === 'POST') {
       return { ok: true, data: {} } as never;
@@ -103,6 +107,60 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).not.toContain('Stappen 1 t/m 8');
   });
 
+  it('toont voor een particulier alleen de kernstappen en meldt de structuurstappen als niet van toepassing', async () => {
+    const el = await makeDetail(
+      detail({
+        legal_form: null,
+        workflow: {
+          client_category: 'particulier',
+          applicable_steps: [5, 6, 7, 8],
+          allowed_statuses: ['in_onderzoek', 'goedgekeurd'],
+          approval_ready: false,
+          approval_blocked_reasons: ['Alle toepasselijke stappen dienen gereed te zijn (nog open: 5, 6, 7, 8).'],
+          missing_steps: [5, 6, 7, 8],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: null,
+        },
+      }),
+    );
+    const steps = Array.from(el.querySelectorAll('details.wwft-step'));
+    expect(steps.map((step) => step.dataset.stepNumber)).toEqual(['5', '6', '7', '8']);
+    expect(el.querySelector('[data-applicability-note]')).not.toBeNull();
+    expect(el.textContent).toContain('Niet van toepassing voor deze cliënt:');
+    expect(el.textContent).toContain('KvK-controle, Organogram, Tekenbevoegden, UBO’s');
+    expect(el.querySelector('details[data-step-number="4"]')).toBeNull();
+    expect(el.textContent).toContain('0 van 4 stappen afgerond');
+    expect(el.textContent).toContain('Nog af te ronden: Documenten en vragen, Risico’s beoordelen, Vastlegging en conclusie, Actueel houden');
+  });
+
+  it('toont voor een eenmanszaak de KvK-controle plus kernstappen, zonder de overige structuurstappen', async () => {
+    const el = await makeDetail(
+      detail({
+        legal_form: 'eenmanszaak',
+        workflow: {
+          client_category: 'eenmanszaak',
+          applicable_steps: [1, 5, 6, 7, 8],
+          allowed_statuses: ['in_onderzoek', 'goedgekeurd'],
+          approval_ready: false,
+          approval_blocked_reasons: ['Alle toepasselijke stappen dienen gereed te zijn (nog open: 1, 5, 6, 7, 8).'],
+          missing_steps: [1, 5, 6, 7, 8],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: null,
+        },
+      }),
+    );
+    const steps = Array.from(el.querySelectorAll('details.wwft-step'));
+    expect(steps.map((step) => step.dataset.stepNumber)).toEqual(['1', '5', '6', '7', '8']);
+    const note = el.querySelector('[data-applicability-note]');
+    expect(note?.textContent).toContain('eenmanszaak');
+    expect(el.querySelector('details[data-step-number="2"]')).toBeNull();
+    expect(el.textContent).toContain('0 van 5 stappen afgerond');
+  });
+
   it('plaatst UBO, risico, conclusie en review bij hun canonieke stap', async () => {
     const el = await makeDetail(detail({ legal_form: 'bv' }));
     el.ubo = {
@@ -118,6 +176,21 @@ describe('KcWwftDetail', () => {
     expect(el.querySelector('details[data-step-number="6"] .wwft-risk-assessment')).not.toBeNull();
     expect(el.querySelector('details[data-step-number="7"] #wwft-conclusion')).not.toBeNull();
     expect(el.querySelector('details[data-step-number="8"] #wwft-next-review')).not.toBeNull();
+  });
+
+  it('gebruikt per stap een specifiek label en invulvoorbeeld voor "Extra gegevens"', async () => {
+    const el = await makeDetail(detail());
+    expect(el.textContent).toContain('Uitkomst KvK-controle');
+    expect(el.textContent).toContain('Inhoud organogram');
+    expect(el.textContent).toContain('Tekenbevoegdheden');
+    expect(el.textContent).toContain('UBO-bevindingen (aanvullend)');
+    expect(el.textContent).toContain('Documenten en antwoorden');
+    expect(el.textContent).toContain('Risico-onderbouwing');
+    expect(el.textContent).toContain('Onderbouwing');
+    expect(el.textContent).toContain('Wat is geactualiseerd');
+    expect(el.textContent).not.toContain('Extra gegevens (bijv.');
+    const stap5Veld = el.querySelectorAll('details[data-step-number="5"] textarea')[1] as HTMLTextAreaElement | null;
+    expect(stap5Veld?.placeholder).toContain('Statuten');
   });
 
   it('toont AMLR-stapnotities alleen onder het AMLR-regime', async () => {
@@ -274,42 +347,159 @@ describe('KcWwftDetail', () => {
     expect(step1.reference_folder).toBe('T1');
   });
 
-  it('bewaart identiteitsverificatie in de data van stap 1', async () => {
-    const el = await makeDetail(detail());
-    const step1 = el.draft!.steps.find((step) => step.step_number === 1)!;
-    step1.data = { extra: 'Bronnotitie behouden' };
-
-    const values: Array<[string, string]> = [
-      ['#wwft-identity-method', 'Controle aan de hand van document'],
-      ['#wwft-identity-document-type', 'Paspoort'],
-      ['#wwft-identity-document-number', 'NXT123456'],
-      ['#wwft-identity-issue-date', '2024-04-12'],
-      ['#wwft-identity-issue-place', 'Amsterdam'],
-    ];
-    for (const [selector, value] of values) {
-      const input = el.querySelector<HTMLInputElement>(selector)!;
-      input.value = value;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      await el.updateComplete;
-    }
-
-    await (
-      el as unknown as { _save: (e: Event) => Promise<void> }
-    )._save({ preventDefault: vi.fn() } as unknown as Event);
-
-    const put = vi.mocked(apiRequest).mock.calls.find((call) => call[0] === 'PUT');
-    const payload = put![2] as { steps: WwftStep[] };
-    const savedStep = payload.steps.find((step) => step.step_number === 1)!;
-    expect(savedStep.data).toEqual({
-      extra: 'Bronnotitie behouden',
-      identityVerification: {
-        method: 'Controle aan de hand van document',
-        documentType: 'Paspoort',
+  it('verwijdert de identiteitsvelden uit stap 1 en bewaart ze in een eigen onderdeel', async () => {
+    const el = await makeDetail(detail(), null, [], [
+      {
+        personKey: 'PERSON-1',
+        role: 'CLIENT',
+        fullName: 'Bakker, J.',
+        documentType: 'PASSPORT',
         documentNumber: 'NXT123456',
-        issueDate: '2024-04-12',
-        issuePlace: 'Amsterdam',
+        documentIssueDate: '2024-04-12',
+        documentIssuePlace: 'Amsterdam',
+        documentValidUntil: '2030-01-01',
+        identifiedAt: '2026-09-25',
+        identifiedBy: 1,
+        documentExpired: false,
       },
+    ]);
+
+    // Stap 1 bevat geen identiteitsvelden meer.
+    const step1 = el.draft!.steps.find((step) => step.step_number === 1)!;
+    expect(step1.data?.identityVerification).toBeUndefined();
+    expect(el.querySelector('#wwft-identity-method')).toBeNull();
+    expect(el.querySelector('#wwft-identity-document-number')).toBeNull();
+
+    // Het eigen onderdeel toont de vastgelegde persoon.
+    expect(el.querySelector('.wwft-identity-section')).not.toBeNull();
+    expect(el.textContent).toContain('Identificatie en verificatie');
+    const name = el.querySelector<HTMLInputElement>('#wwft-identity-name-0')!;
+    expect(name.value).toBe('Bakker, J.');
+
+    name.value = 'Bakker, Jeroen';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    await el.updateComplete;
+
+    const form = el.querySelector<HTMLButtonElement>(
+      '.wwft-identity-actions button.btn',
+    )!;
+    form.click();
+    await settle(el);
+
+    const post = vi.mocked(apiRequest).mock.calls.find(
+      (call) =>
+        call[0] === 'POST' &&
+        (call[2] as Record<string, unknown>)?.action === 'identity_verifications',
+    );
+    expect(post).toBeDefined();
+    const payload = post![2] as {
+      dossier_id: number;
+      persons: Array<Record<string, unknown>>;
+    };
+    expect(payload.dossier_id).toBe(5);
+    expect(payload.persons).toHaveLength(1);
+    expect(payload.persons[0]).toMatchObject({
+      personKey: 'PERSON-1',
+      role: 'CLIENT',
+      fullName: 'Bakker, Jeroen',
+      documentType: 'PASSPORT',
+      documentNumber: 'NXT123456',
     });
+    // Afgeleide en actorvelden worden niet door de client meegestuurd.
+    expect(payload.persons[0].documentExpired).toBeUndefined();
+    expect(payload.persons[0].identifiedBy).toBeUndefined();
+    expect(payload.persons[0].id).toBeUndefined();
+  });
+
+  it('voegt een lege persoon toe zonder personKey, zodat de server de sleutel kiest', async () => {
+    const el = await makeDetail(detail());
+
+    el.querySelector<HTMLButtonElement>('.wwft-identity-actions button.btn-sm')!.click();
+    await el.updateComplete;
+
+    expect(el.textContent).toContain('Nog niet opgeslagen');
+
+    const docNumber = el.querySelector<HTMLInputElement>('#wwft-identity-docnumber-0')!;
+    docNumber.value = 'ID9876543';
+    docNumber.dispatchEvent(new Event('input', { bubbles: true }));
+    await el.updateComplete;
+
+    el.querySelector<HTMLButtonElement>('.wwft-identity-actions button.btn')!.click();
+    await settle(el);
+
+    const post = vi.mocked(apiRequest).mock.calls.find(
+      (call) =>
+        call[0] === 'POST' &&
+        (call[2] as Record<string, unknown>)?.action === 'identity_verifications',
+    );
+    const payload = post![2] as { persons: Array<Record<string, unknown>> };
+    expect(payload.persons[0].personKey).toBeUndefined();
+    expect(payload.persons[0].documentNumber).toBe('ID9876543');
+    expect(payload.persons[0].role).toBe('CLIENT');
+  });
+
+  it('markeert een verlopen identiteitsbewijs en verwijdert een persoon', async () => {
+    const el = await makeDetail(detail(), null, [], [
+      {
+        personKey: 'PERSON-1',
+        role: 'REPRESENTATIVE',
+        fullName: 'De Vries, P.',
+        documentType: 'ID_CARD',
+        documentNumber: 'ID1112223',
+        documentValidUntil: '2020-01-01',
+        identifiedAt: '2019-01-01',
+        identifiedBy: 2,
+        documentExpired: true,
+      },
+      {
+        personKey: 'PERSON-2',
+        role: 'UBO',
+        fullName: 'Smit, A.',
+        documentType: 'PASSPORT',
+        documentNumber: 'NXT0000001',
+        documentValidUntil: '2031-01-01',
+        identifiedAt: '2026-09-25',
+        identifiedBy: 2,
+        documentExpired: false,
+      },
+    ]);
+
+    expect(el.querySelectorAll('.wwft-identity-item')).toHaveLength(2);
+    expect(el.querySelector('.wwft-identity-item.is-expired')).not.toBeNull();
+    expect(el.textContent).toContain('Er is een identiteitsbewijs verlopen.');
+
+    el.querySelectorAll<HTMLButtonElement>('.btn-danger')[0].click();
+    await el.updateComplete;
+
+    expect(el.querySelectorAll('.wwft-identity-item')).toHaveLength(1);
+    expect(el.querySelector<HTMLInputElement>('#wwft-identity-name-0')!.value).toBe(
+      'Smit, A.',
+    );
+  });
+
+  it('waarschuwt wanneer de identificatie niet geladen kon worden', async () => {
+    vi.mocked(apiRequest).mockImplementation((async (method: string, url: string) => {
+      if (url.includes('action=identity_verifications')) {
+        throw new Error('netwerkfout');
+      }
+      if (url.includes('action=ubo_structure')) return { ok: true, data: null } as never;
+      if (url.includes('action=users')) return { ok: true, data: [] } as never;
+      if (url.includes('action=mandatory_measures')) return { ok: true, data: [] } as never;
+      if (method === 'POST') return { ok: true, data: {} } as never;
+      return { ok: true, data: detail() } as never;
+    }) as never);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    document.body.innerHTML = '';
+    const el = new KcWwftDetail();
+    el.dossierId = 5;
+    document.body.appendChild(el);
+    await settle(el);
+
+    expect(el.querySelector('.wwft-identity-section .field-error')).not.toBeNull();
+    expect(
+      el.querySelector<HTMLButtonElement>('.wwft-identity-actions button.btn')!.disabled,
+    ).toBe(true);
   });
 
   it('toont senior-goedkeuring alleen aan de aparte rol en stuurt de toelichting mee', async () => {
@@ -425,7 +615,38 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).not.toContain('De server bepaalt');
     expect(el.textContent).not.toContain('Toegestane statusovergangen');
     expect(el.querySelector('.wwft-workflow-details')?.open).toBe(false);
-    expect(el.textContent).toContain('Openstaande punten (9)');
+    // De teller telt de zichtbare regels: de 8 openstaande staper staan als
+    // één regel, plus de ene blokkerende maatregel. Geen som van losse stappen,
+    // want die leverde een teller boven het aantal stappen (13 bij 8 stappen).
+    expect(el.textContent).toContain('Openstaande punten (2)');
+    const regels = el.querySelectorAll('.wwft-workflow-blockers li');
+    expect(regels).toHaveLength(2);
+    expect(el.textContent).toContain(`Openstaande punten (${regels.length})`);
+  });
+
+  it('telt geen stappen dubbel in de teller van de openstaande punten', async () => {
+    const el = await makeDetail(
+      detail({
+        dossier_status: 'nieuw',
+        workflow: {
+          allowed_statuses: ['in_onderzoek', 'goedgekeurd'],
+          approval_ready: false,
+          approval_blocked_reasons: [
+            'Alle 8 stappen dienen gereed te zijn (nog open: 1, 2, 3, 4, 5, 6, 7, 8).',
+            'Vul het doel en de aard van de zakelijke relatie in.',
+          ],
+          missing_steps: [1, 2, 3, 4, 5, 6, 7, 8],
+          blocking_measures: [],
+          open_cdd_failures: [{ failure_id: 'PEP_EDD', type: 'PEP Enhanced Due Diligence' }],
+          review_due: true,
+        },
+      }),
+    );
+    expect(el.textContent).toContain('0 van 8 stappen afgerond');
+    // 1 regel voor de 8 stappen + 1 dossierveld + 1 CDD-punt + 1 reviewdatum.
+    const regels = el.querySelectorAll('.wwft-workflow-blockers li');
+    expect(regels).toHaveLength(4);
+    expect(el.textContent).toContain('Openstaande punten (4)');
   });
 
   it('laadt de gedeeltelijke gebeurtenislog pas bij openen en verbergt netwerkmetadata', async () => {
@@ -489,6 +710,88 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('8 van 8 stappen afgerond');
     expect(el.textContent).toContain('Er zijn geen blokkades geregistreerd in het systeem.');
     expect(el.textContent).not.toContain('Alle voorwaarden voor goedkeuring zijn vervuld');
+    expect(el.querySelector('.wwft-workflow-summary')?.classList.contains('is-ready')).toBe(true);
+  });
+
+  it('noemt een nieuw dossier met open stappen "In opbouw" in plaats van blokkade', async () => {
+    const el = await makeDetail(
+      detail({
+        dossier_status: 'nieuw',
+        workflow: {
+          allowed_statuses: ['in_onderzoek', 'geweigerd'],
+          approval_ready: false,
+          // Alleen "werk": open stappen, lege dossiervelden, een maatregel
+          // die nog loopt. Niets hiervan lost zichzelf af, dus geen blokkade.
+          approval_blocked_reasons: [
+            'Alle 8 stappen dienen gereed te zijn (nog open: 1, 2, 3, 4, 5, 6, 7, 8).',
+            'Vul het doel en de aard van de zakelijke relatie in.',
+          ],
+          missing_steps: [1, 2, 3, 4, 5, 6, 7, 8],
+          blocking_measures: [
+            { measure_id: 'PEP_ENHANCED_CDD', label: 'PEP Enhanced Due Diligence', status: 'PENDING' },
+          ],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: null,
+        },
+      }),
+    );
+
+    expect(el.textContent).toContain('In opbouw');
+    expect(el.textContent).not.toContain('Systeemblokkade');
+    expect(el.querySelector('.wwft-workflow-summary')?.classList.contains('is-draft')).toBe(true);
+  });
+
+  it.each([
+    ['verstreken reviewdatum', { review_due: true, open_cdd_failures: [], blocked: [] }],
+    [
+      'vereiste tweede beoordeling',
+      {
+        review_due: false,
+        open_cdd_failures: [],
+        blocked: ['Een tweede beoordelaar is verplicht voor HIGH-risico dossiers. Stel een reviewer in voordat u goedkeurt.'],
+      },
+    ],
+    [
+      'reviewer is dezelfde als behandelaar',
+      {
+        review_due: false,
+        open_cdd_failures: [],
+        blocked: ['De reviewer mag niet dezelfde persoon zijn als de behandelaar.'],
+      },
+    ],
+    [
+      'ontbrekende senior-goedkeuring',
+      {
+        review_due: false,
+        open_cdd_failures: [],
+        blocked: ['Senior-goedkeuring ontbreekt voor 1 verplichte maatregel(en).'],
+      },
+    ],
+    [
+      'openstaande CDD-failures',
+      { review_due: false, open_cdd_failures: [{ failure_id: 'PEP_EDD' }], blocked: [] },
+    ],
+  ])('blokkeert met "Systeemblokkade" bij %s', async (_label, signals) => {
+    const el = await makeDetail(
+      detail({
+        dossier_status: 'nieuw',
+        workflow: {
+          allowed_statuses: ['in_onderzoek'],
+          approval_ready: false,
+          approval_blocked_reasons: signals.blocked,
+          missing_steps: [1],
+          blocking_measures: [],
+          open_cdd_failures: signals.open_cdd_failures,
+          review_due: signals.review_due,
+          next_review_date: null,
+        },
+      }),
+    );
+
+    expect(el.textContent).toContain('Systeemblokkade');
+    expect(el.textContent).not.toContain('In opbouw');
+    expect(el.querySelector('.wwft-workflow-summary')?.classList.contains('is-blocked')).toBe(true);
   });
 
   it('beperkt de statusopties tot toegestane werkstroomovergangen', async () => {
@@ -539,15 +842,103 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('reviewdatum is verstreken; herbeoordeling is nodig');
   });
 
-  it('berekent de reviewdatum via de ReviewEngine (geen eigen interval)', async () => {
-    const el = await makeDetail(detail());
-    const calc = (
-      el as unknown as { _calcNextReview: (risk: string) => string }
-    )._calcNextReview;
-    const today = new Date().toISOString().slice(0, 10);
-    expect(calc('hoog')).toBe(reviewEngine.calculateNextReviewDate('HIGH', today));
-    expect(calc('standaard')).toBe(reviewEngine.calculateNextReviewDate('STANDARD', today));
-    expect(calc('laag')).toBe(reviewEngine.calculateNextReviewDate('LOW', today));
+  it('toont de door de server afgeleide reviewdatum en verstuurt geen eigen datum', async () => {
+    const el = await makeDetail(
+      detail({
+        last_review_date: '2026-03-15',
+        workflow: {
+          allowed_statuses: ['in_onderzoek'],
+          approval_ready: false,
+          approval_blocked_reasons: [],
+          missing_steps: [1],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: '2028-03-01',
+          last_review_date: '2026-03-15',
+          review_interval_months: 24,
+          review_anchor_date: '2026-03-15',
+          derived_review_date: '2028-03-01',
+          review_in_policy: true,
+        },
+      }),
+    );
+
+    // Toon stap 8, waar het reviewveld staat.
+    (el as unknown as { _openStep: number })._openStep = 8;
+    await settle(el);
+
+    const veld = el.querySelector('#wwft-next-review') as HTMLInputElement | null;
+    expect(veld).not.toBeNull();
+    expect(veld?.readOnly).toBe(true);
+    expect(veld?.value).toBe('2028-03-01');
+    expect(el.textContent).toContain('24 maanden');
+    expect(el.textContent).toContain('15-03-2026');
+    expect(el.querySelector('#wwft-last-review')).not.toBeNull();
+
+    el.querySelector<HTMLButtonElement>('.wwft-save-bar button[type="submit"]')?.click();
+    await settle(el);
+    const put = vi
+      .mocked(apiRequest)
+      .mock.calls.filter(([method]) => method === 'PUT')
+      .map(([, url, body]) => ({ url: String(url), body }));
+    expect(put.length).toBeGreaterThan(0);
+    for (const call of put) {
+      expect(Object.keys((call.body ?? {}) as object)).not.toContain('next_review_date');
+    }
+    expect(((put[0].body ?? {}) as Record<string, unknown>).last_review_date).toBe('2026-03-15');
+  });
+
+  it('waarschuwt wanneer de opgeslagen reviewdatum afwijkt van het beleid', async () => {
+    const el = await makeDetail(
+      detail({
+        workflow: {
+          allowed_statuses: ['in_onderzoek'],
+          approval_ready: false,
+          approval_blocked_reasons: [],
+          missing_steps: [1],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: '2030-01-01',
+          last_review_date: null,
+          review_interval_months: 12,
+          review_anchor_date: '2025-09-25',
+          derived_review_date: '2026-09-01',
+          review_in_policy: false,
+        },
+      }),
+    );
+
+    (el as unknown as { _openStep: number })._openStep = 8;
+    await settle(el);
+
+    expect(el.textContent).toContain('01-01-2030');
+    expect(el.textContent).toContain('wordt bij het opslaan gecorrigeerd');
+    expect((el.querySelector('#wwft-next-review') as HTMLInputElement).value).toBe('2026-09-01');
+  });
+
+  // Het kantoorbeleid is vastgelegd in de engine; deze test pint de termijnen
+  // vast, zodat een wijziging van de intervalen niet stilzwijgend meebeweegt.
+  it('hanteert de AFM-reviewtermijnen per risicoklasse', () => {
+    const vanaf = '2026-03-15';
+    const termijn = (profiel: 'HIGH' | 'STANDARD' | 'LOW' | 'UNDETERMINED') =>
+      reviewEngine.calculateNextReviewDate(profiel, vanaf);
+
+    expect(termijn('HIGH')).toBe('2027-03-01');
+    expect(termijn('STANDARD')).toBe('2028-03-01');
+    expect(termijn('LOW')).toBe('2031-03-01');
+    expect(termijn('UNDETERMINED')).toBe('2027-03-01');
+    expect(reviewEngine.getReviewPolicy('HIGH').maxIntervalMonths).toBe(12);
+    expect(reviewEngine.getReviewPolicy('STANDARD').maxIntervalMonths).toBe(24);
+    expect(reviewEngine.getReviewPolicy('LOW').maxIntervalMonths).toBe(60);
+  });
+
+  // De berekende reviewdatum is lokale tijd onafhankelijk: in NL zomertijd
+  // moet 1 maart 1 maart blijven en niet 28 februari worden.
+  it('verschuift de reviewdatum niet met de lokale tijdzone', () => {
+    expect(reviewEngine.calculateNextReviewDate('STANDARD', '2026-07-15')).toBe('2028-07-01');
+    expect(reviewEngine.calculateNextReviewDate('HIGH', '2026-07-15')).toBe('2027-07-01');
   });
 
   it('registreert de toepasselijke RegulatoryContext bij het opslaan', async () => {
@@ -843,11 +1234,18 @@ describe('KcWwftDetail', () => {
       };
     }
 
-    it('start niet zonder vastgelegde einddatum van de relatie', async () => {
-      const el = await makeDetail(detail({ workflow: workflow(retention({})) }));
+    it('toont niets zolang de relatie loopt: de bewaartermijn begint pas na beëindiging', async () => {
+      const el = await makeDetail(detail({ dossier_status: 'goedgekeurd', workflow: workflow(retention({})) }));
+      expect(el.querySelector('.wwft-retention')).toBeNull();
+    });
+
+    it('noemt een geweigerd dossier zonder weigeringsdatum als openstaand punt', async () => {
+      const el = await makeDetail(
+        detail({ dossier_status: 'geweigerd', workflow: workflow(retention({})) }),
+      );
       const note = el.querySelector('.wwft-retention');
-      expect(note?.classList.contains('is-active')).toBe(true);
-      expect(note?.textContent).toContain('nog niet gestart');
+      expect(note?.classList.contains('is-due')).toBe(true);
+      expect(note?.textContent).toContain('datum van de weigering ontbreekt');
       expect(note?.textContent).toContain('5 jaar');
     });
 

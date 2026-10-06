@@ -9,11 +9,11 @@ van de onderstaande werkboomwijzigingen.
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 679 Vitest-unit-tests + 601 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 691 Vitest-unit-tests + 623 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python, method-scoped), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 679 Vitest + 64 Playwright E2E + 601 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** geforceerd in CI, laatste meting 4-10-2026: 83.14/70.26/86.24/85.96 |
+| Testdekking | 🟢 9/10 | 691 Vitest + 64 Playwright E2E + 623 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** geforceerd in CI, laatste meting 4-10-2026: 83.14/70.26/86.24/85.96 |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -23,12 +23,19 @@ van de onderstaande werkboomwijzigingen.
 De applicatieversie blijft `1.14.1` in `api/version.php`, `package.json` en de
 lockfile; de volgende wijzigingen zijn nog niet als release vastgesteld.
 
-- Migraties 047–050 blokkeren hard-delete via klant/dossier, slaan relatie-einde
-  en relatieweigering expliciet op, voegen versiegebonden seniorbesluiten toe en
-  blokkeren directe audittrail-UPDATE/DELETE met database-triggers.
-- Identiteitsverificatie, UBO-gegevens en relatie-evidence zijn in de detail-UI
-  vast te leggen. Old/new-audit-snapshots zijn aanwezig en de gepagineerde trail
-  is zichtbaar en wordt volledig in PDF/DOCX opgenomen.
+- Migraties 047–052 blokkeren hard-delete via klant/dossier, slaan relatie-einde
+  en relatieweigering expliciet op, voegen versiegebonden seniorbesluiten toe,
+  blokkeren directe audittrail-UPDATE/DELETE met database-triggers en voegen
+  `wwft_identity_verifications` toe (identificatie en verificatie volgens
+  kantoorformulier P1-02, versie 1 februari 2022).
+- Identiteitsverificatie is een eigen dossieronderdeel (niet meer een veld in
+  stapdata): de goedkeuringsgate eist minimaal één vastgelegde persoon; de UI toont
+  de sectie in het dossierdetail en PDF/DOCX nemen het onderdeel op. UBO-gegevens en
+  relatie-evidence zijn in de detail-UI vast te leggen. Old/new-audit-snapshots zijn
+  aanwezig en de gepagineerde trail is zichtbaar en wordt volledig in PDF/DOCX
+  opgenomen.
+- Reviewtermijn volgt de risicoklasse (hoog 1 jaar, standaard 2 jaar, laag 5 jaar) en wordt
+  server-side uit `last_review_date` afgeleid; de client mag de datum niet kiezen.
 - Dossier plus acht stappen wordt atomair aangemaakt. Migratie 050 blokkeert
   audittrail-`UPDATE`/`DELETE` zolang triggers actief zijn; DDL/`TRIGGER`-rechten
   kunnen ze wijzigen, dus privilege-separatie blijft open.
@@ -44,6 +51,12 @@ lockfile; de volgende wijzigingen zijn nog niet als release vastgesteld.
   transactieweigeringen blijven extern; overige open compliancepunten staan in
   [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md).
 - Laatste volledige Playwright-run: 64 tests, alle geslaagd.
+- **Toepasselijke onderzoeksstappen per cliëntcategorie** (2026-10-06): de server leidt de
+  toepasselijke van de acht WWFT-stappen uit de cliëntgegevens af en hanteert die in de
+  goedkeuringsgate en het werkstroom-snapshot. Particulier → stappen 5–8, eenmanszaak →
+  1 + 5–8, rechtspersoon/organisatie → 1–8 (conservatief bij onbekende kenmerken). De
+  detail-UI, PDF/DOCX en het OpenAPI-schema zijn hierop bijgewerkt (`client_category`,
+  `applicable_steps`). Unit 697 (40 bestanden), HTTP-integratie 701 checks.
 
 ## ✅ Gereed
 
@@ -185,7 +198,7 @@ Uitgevoerd in 1.14.1 en vastgelegd in `CANONIEKE_ARCHITECTUUR.md`. Wat overblijf
 De bronanalyse en de actuele implementatiestatus staan in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md). Dit blijft een technische gap-analyse, geen juridisch advies of complianceverklaring.
 - **Bewaren/verwijderen:** relatie-einde en relatieweigering zijn expliciete ankers (migratie 048), en hard-delete via klant- of dossierroute wordt geblokkeerd (migratie 047/API-guards). De vijfjaarspolicy is nu een centrale instelling (`retentionYears`, rol `beheerder`) met een per dossier berekende `retention_until` en een read-only overzicht; **open blijft** de daadwerkelijke wis-/purgebeweging en een bron voor occasionele transacties.
 - **Reconstructie:** old/new-snapshots bestaan voor dossier/stappen en subentiteiten, en de audittrail is zichtbaar/exporteerbaar. De audit wordt binnen dezelfde transactie als de mutatie geschreven, dus een auditfout draait de mutatie terug. Migratie 050-triggers blokkeren directe audittrail-UPDATE/DELETE. Subentiteitsvervanging blijft bestaan; accounts met DDL/TRIGGER-rechten kunnen de triggers verwijderen, dus volledige AMLR-onveranderlijkheid is niet aangetoond.
-- **Vastlegging:** stap 1 heeft identiteitsverificatievelden en UBO-nodes/relaties hebben aanvullende velden/evidence-notities. Verdenkinginvoer wordt server-side volledig gevalideerd voordat er iets wordt opgeslagen. UBO-registerraadpleging, discrepantiemelding, cliëntinformatie en volledige juridische-entiteitsgegevens ontbreken nog.
+- **Vastlegging:** identificatie en verificatie zijn vastgelegd als eigen dossieronderdeel in `wwft_identity_verifications` (formulier P1-02, versie 1 februari 2022); de goedkeuringsgate eist minimaal één persoon, en UBO-nodes/relaties hebben aanvullende velden/evidence-notities. Verdenkinginvoer wordt server-side volledig gevalideerd voordat er iets wordt opgeslagen. UBO-registerraadpleging, discrepantiemelding, cliëntinformatie en volledige juridische-entiteitsgegevens ontbreken nog.
 - **Governance/toegankelijkheid:** een aparte MFA-rol en server-side senior approval zijn toegevoegd voor maatregelen die dit vereisen, met scheiding van functies (goedkeurder ≠ behandelaar). De WWFT-autorisatie is expliciet vastgelegd en met regressietests gedekt: elke ingelogde medewerker mag dossiers lezen, aanmaken en wijzigen; senior-goedkeuren, kantoorcompliance, bewaartermijn-overzicht en `DELETE` zijn rolgebonden. Kantoorbeleid, opleiding, compliancefunctie, minimale stapvereisten en risicogebaseerde actualisatie blijven open. Export bevat audittrail en alleen veilige verdenkingsmetadata.
 
 ### Integriteit audit-trail op databaseniveau (WWFT)
