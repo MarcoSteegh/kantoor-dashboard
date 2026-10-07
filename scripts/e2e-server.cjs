@@ -16,7 +16,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const phpBin = process.env.PHP_BIN || 'C:\\xampp\\php\\php.exe';
-const testEnv = path.join(root, '.env.test');
+const testEnv = process.env.KANTOOR_ENV_FILE || path.join(root, '.env.test');
 const phpPort = 8081;
 const vitePort = 5174;
 

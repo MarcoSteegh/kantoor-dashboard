@@ -2670,9 +2670,9 @@ function runTests(string $baseUrl): int {
     $t->eq('handler wissen wordt geweigerd', $r['httpCode'], 400);
 
     // De lijstweergave levert hetzelfde teamcontract.
-    $r = $admin->request('GET', '/api/wwft.php?action=list');
+    $r = $admin->request('GET', '/api/wwft.php?action=list&page_size=200');
     $listTeam = null;
-    foreach (($r['json']['data'] ?? []) as $row) {
+    foreach (($r['json']['data']['data'] ?? []) as $row) {
         if ((int)($row['id'] ?? 0) === $ti) { $listTeam = $row['team'] ?? null; break; }
     }
     $t->eq('lijst levert team.handlerId', $listTeam['handlerId'] ?? null, 2);
