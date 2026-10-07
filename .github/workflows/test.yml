@@ -154,6 +154,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       mysql:
         image: mysql:8.0
@@ -184,6 +185,13 @@ jobs:
 
       - run: composer install --no-interaction --no-progress --no-dev
       - run: npm ci
+
+      - name: Cache Playwright-browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - run: npx playwright install --with-deps chromium
 
       - name: MySQL triggerrechten voor testuser
