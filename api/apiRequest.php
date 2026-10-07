@@ -4,15 +4,21 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/log.php';
 
+// Correlation ID voor request tracing (X-Correlation-ID header + request_log)
+$correlationId = $_SERVER['HTTP_X_CORRELATION_ID'] ?? bin2hex(random_bytes(16));
+$GLOBALS['__correlation_id'] = $correlationId;
+header('X-Correlation-ID: ' . $correlationId);
+
 // Request-logging met timing: registreer zo vroeg mogelijk, zodat ook
 // vroegtijdige exits (rate limit, CSRF, parse-fout) worden vastgelegd.
 $GLOBALS['__request_start'] = microtime(true);
 register_shutdown_function('logRequestTiming');
 
 /**
- * Leg de huidige API-request vast in request_log (migratie 028), inclusief
- * HTTP-status en duur. Draait als shutdown-handler, dus ook bij vroegtijdige
- * exits; een ontbrekende tabel of DB-probleem breekt de response niet.
+ * Leg de huidige API-request vast in request_log (migratie 028/053), inclusief
+ * HTTP-status, duur en correlation_id. Draait als shutdown-handler, dus ook
+ * bij vroegtijdige exits; een ontbrekende tabel of DB-probleem breekt de
+ * response niet.
  */
 function logRequestTiming(): void {
     try {
@@ -24,12 +30,13 @@ function logRequestTiming(): void {
         if (!is_string($endpoint) || $endpoint === '') $endpoint = '/';
         $status = (int)(http_response_code() ?: 200);
         $userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
+        $correlationId = $GLOBALS['__correlation_id'] ?? null;
 
         $pdo = db();
-        $stmt = $pdo->prepare('INSERT INTO request_log (user_id, method, endpoint, status, duration_ms) VALUES (?, ?, ?, ?, ?)');
-        $stmt->execute([$userId, $method, mb_substr($endpoint, 0, 200), $status, $durationMs]);
+        $stmt = $pdo->prepare('INSERT INTO request_log (user_id, method, endpoint, status, duration_ms, correlation_id) VALUES (?, ?, ?, ?, ?, ?)');
+        $stmt->execute([$userId, $method, mb_substr($endpoint, 0, 200), $status, $durationMs, $correlationId]);
     } catch (\Throwable $e) {
-        // request_log ontbreekt nog (vóór migratie 028) of DB niet bereikbaar.
+        // request_log ontbreekt nog (vóór migratie 028/053) of DB niet bereikbaar.
         error_log('Request-logging mislukt: ' . $e->getMessage());
     }
 }

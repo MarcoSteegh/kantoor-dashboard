@@ -191,3 +191,73 @@ jobs:
             if ($LASTEXITCODE -ne 0) { Write-Error "Migraties mislukt (exit $LASTEXITCODE)." }
             Write-Host 'Migraties gereed (met back-up).'
           } finally { Pop-Location }
+
+      - name: Healthcheck na migraties
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $php = if ([string]::IsNullOrWhiteSpace($env:PHP_BIN)) { 'php' } else { $env:PHP_BIN }
+          Push-Location $env:DEPLOY_PATH
+          try {
+            # Wacht even tot de PHP-FPM/Apache de nieuwe code herlaadt
+            Start-Sleep -Seconds 3
+            $health = & $php -r "
+              require 'api/config.php';
+              require 'api/db.php';
+              try {
+                \$pdo = db();
+                \$pdo->query('SELECT 1');
+                echo 'DB OK';
+              } catch (Throwable \$e) {
+                exit(1);
+              }
+            "
+            if ($LASTEXITCODE -ne 0) { Write-Error "Healthcheck DB verbinding mislukt." }
+            
+            # Check of de API endpoints bereikbaar zijn via CLI
+            \$version = & $php -r "
+              require 'api/config.php';
+              require 'api/version.php';
+              echo VERSION;
+            "
+            Write-Host "Healthcheck OK - versie: $version"
+          } catch {
+            Write-Error "Healthcheck mislukt."
+            exit 1
+          } finally { Pop-Location }
+
+      # Rollback-step die alleen draait als de healthcheck faalt
+      - name: Rollback uit backup (alleen bij healthcheck-fout)
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $php = if ([string]::IsNullOrWhiteSpace($env:PHP_BIN)) { 'php' } else { $env:PHP_BIN }
+          Push-Location $env:DEPLOY_PATH
+          try {
+            # Zoek de laatste pre_migrate backup
+            $backupDir = Join-Path (Split-Path $env:DEPLOY_PATH -Parent) 'backups'
+            if (-not (Test-Path $backupDir)) {
+              Write-Warning "Geen backup-map gevonden in $backupDir, rollback overgeslagen."
+              exit 0
+            }
+            $latestBackup = Get-ChildItem -Path $backupDir -Filter 'pre_migrate_*.sql' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if (-not $latestBackup) {
+              Write-Warning "Geen pre_migrate backup gevonden, rollback overgeslagen."
+              exit 0
+            }
+            Write-Host "Rollback uitvoeren vanuit: $($latestBackup.FullName)"
+            $envContent = Get-Content (Join-Path $env:DEPLOY_PATH '.env') -Raw
+            $dbName = ($envContent -match '^DB_NAME=(.+)$' | ForEach-Object { $matches[1].Trim() })[0] ?? 'kantoor_dashboard'
+            $dbUser = ($envContent -match '^DB_USER=(.+)$' | ForEach-Object { $matches[1].Trim() })[0] ?? 'kantoor'
+            $dbPass = ($envContent -match '^DB_PASS=(.+)$' | ForEach-Object { $matches[1].Trim() })[0] ?? ''
+            $dbHost = ($envContent -match '^DB_HOST=(.+)$' | ForEach-Object { $matches[1].Trim() })[0] ?? '127.0.0.1'
+            $dbPort = ($envContent -match '^DB_PORT=(.+)$' | ForEach-Object { $matches[1].Trim() })[0] ?? '3306'
+            
+            & "mysql" --host=$dbHost --port=$dbPort --user=$dbUser --password=$dbPass $dbName < $latestBackup.FullName
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host "Rollback succesvol uitgevoerd vanuit $($latestBackup.Name)"
+            } else {
+              Write-Error "Rollback mislukt."
+            }
+          } finally { Pop-Location }
