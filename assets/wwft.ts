@@ -32,6 +32,8 @@ export interface WwftDossier {
   id: number;
   client_id: number;
   client_name: string;
+  /** Klanttype ('organization'/'person') voor de klanttypefilter in de lijst. */
+  client_type?: string | null;
   client_number?: string | null;
   dossier_status: WwftDossierStatus;
   risk_class: WwftRiskClass;

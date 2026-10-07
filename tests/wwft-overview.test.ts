@@ -57,6 +57,8 @@ function toStringState(el: KcWwftOverview): { newClientId: number | '' } {
 describe('KcWwftOverview klantfilter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // De filter wordt in localStorage bewaard; testvolgorde mag niet doorlopen.
+    localStorage.removeItem('wwft-client-filter');
   });
 
   it('overleeft een dossier zonder risicoklasse met een eigen badge', async () => {
@@ -132,6 +134,54 @@ describe('KcWwftOverview klantfilter', () => {
     await settle(el);
     expect(toStringState(el).newClientId).toBe('');
     expect(clientOptions(el)).toEqual(['Jan Jansen']);
+  });
+
+  it('filtert de dossierlijst op het klanttype van het dossier', async () => {
+    // Regressie: de filter mat ooit op de cliëntenlijst (alleen klanten zonder
+    // dossier), waardoor elke filter behalve "Alles" een lege lijst gaf.
+    const el = await makeOverview();
+    el.dossiers = [
+      {
+        id: 1,
+        client_id: 1,
+        client_name: 'Bouwbedrijf VOF',
+        client_type: 'organization',
+        dossier_status: 'nieuw',
+        risk_class: 'standaard',
+        steps_done: 0,
+        steps_total: 8,
+        updated_at: '2026-09-29 09:00:00',
+      },
+      {
+        id: 2,
+        client_id: 2,
+        client_name: 'Jan Jansen',
+        client_type: 'person',
+        dossier_status: 'nieuw',
+        risk_class: 'standaard',
+        steps_done: 0,
+        steps_total: 8,
+        updated_at: '2026-09-29 09:00:00',
+      },
+    ] as WwftDossier[];
+    await settle(el);
+
+    const rowNames = () =>
+      Array.from(el.querySelectorAll('.wwft-table tbody .wwft-client-link') as NodeListOf<HTMLElement>)
+        .map((a) => a.textContent?.trim());
+
+    expect(rowNames()).toEqual(['Bouwbedrijf VOF', 'Jan Jansen']);
+
+    const filter = el.querySelector('.wwft-filter-select')! as HTMLSelectElement;
+    filter.value = 'organization';
+    filter.dispatchEvent(new Event('change'));
+    await settle(el);
+    expect(rowNames()).toEqual(['Bouwbedrijf VOF']);
+
+    filter.value = 'person';
+    filter.dispatchEvent(new Event('change'));
+    await settle(el);
+    expect(rowNames()).toEqual(['Jan Jansen']);
   });
 });
 

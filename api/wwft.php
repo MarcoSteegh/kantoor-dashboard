@@ -33,7 +33,8 @@ handleApiRequest(function($method, $query, $body) {
             $pageSize = min(max((int)($query['page_size'] ?? 50), 1), 200);
             $offset = ($page - 1) * $pageSize;
 
-            $sql = "SELECT d.*, c.name AS client_name, c.legal_form AS client_legal_form
+            $sql = "SELECT d.*, c.name AS client_name, c.legal_form AS client_legal_form,
+                       c.type AS client_type
                 FROM wwft_dossiers d
                 JOIN clients c ON c.id = d.client_id";
             $params = [];
@@ -103,7 +104,8 @@ handleApiRequest(function($method, $query, $body) {
             $id = (int)($query['id'] ?? 0);
             if ($id <= 0) return error('Ongeldig ID.');
             $stmt = $pdo->prepare("
-                SELECT d.*, c.name AS client_name, c.client_number, c.legal_form AS client_legal_form
+                SELECT d.*, c.name AS client_name, c.client_number, c.legal_form AS client_legal_form,
+                       c.type AS client_type
                 FROM wwft_dossiers d
                 JOIN clients c ON c.id = d.client_id
                 WHERE d.id = ?

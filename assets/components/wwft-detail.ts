@@ -355,6 +355,15 @@ export class KcWwftDetail extends LitElement {
     return (this.draft?.legal_form ?? '').trim().toLowerCase() !== 'eenmanszaak';
   }
 
+  /**
+   * Particulier (natuurlijk persoon zonder onderneming) heeft geen KvK-nummer
+   * of rechtsvorm. Een eenmanszaak is een ondernemende natuurlijke persoon en
+   * heeft die wél, dus die valt hier niet onder.
+   */
+  private get _isParticulier(): boolean {
+    return (this.draft?.workflow?.client_category ?? 'rechtspersoon') === 'particulier';
+  }
+
   /** Retourneer een duidelijke weergave van de geselecteerde factoren met hun labels. */
   private _selectedFactorsDisplay(): string {
     const selected = this.factors.filter((code) =>
@@ -2282,9 +2291,15 @@ export class KcWwftDetail extends LitElement {
                     maxlength="10"
                     placeholder="12345678"
                     .value=${d.kvk_number ?? ''}
+                    ?disabled=${this._isParticulier}
                     @input=${(e: Event) =>
                       this._setDraftField('kvk_number', (e.target as HTMLInputElement).value)}
                   />
+                  ${this._isParticulier
+                    ? html`<p class="field-hint">
+                        Alleen voor organisaties; een particulier heeft geen KvK-nummer.
+                      </p>`
+                    : ''}
                 </div>
                 <div class="form-group">
                   <label for="wwft-legal-form">Rechtsvorm</label>
@@ -2293,9 +2308,15 @@ export class KcWwftDetail extends LitElement {
                     type="text"
                     maxlength="120"
                     .value=${d.legal_form ?? ''}
+                    ?disabled=${this._isParticulier}
                     @input=${(e: Event) =>
                       this._setDraftField('legal_form', (e.target as HTMLInputElement).value)}
                   />
+                  ${this._isParticulier
+                    ? html`<p class="field-hint">
+                        Alleen voor organisaties; een particulier heeft geen rechtsvorm.
+                      </p>`
+                    : ''}
                 </div>
                 <div class="form-group">
                   <label for="wwft-handler">Behandelaar</label>

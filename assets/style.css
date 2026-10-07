@@ -1695,6 +1695,7 @@ kc-wwft-detail {
 .wwft-retention.is-overdue { border-left-color: var(--danger, #b3261e); background: rgba(179, 38, 30, 0.06); color: var(--text); }
 .wwft-retention-overview { margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--line); }
 .wwft-retention-overview h4 { margin: 0 0 var(--space-xs); }
+.wwft-retention-hint { color: var(--muted); font-size: var(--font-sm); font-weight: 400; }
 .wwft-retention-meta { margin: 0 0 var(--space-sm); color: var(--text-secondary); font-size: var(--font-sm); }
 .wwft-retention-table { width: 100%; border-collapse: collapse; font-size: var(--font-sm); }
 .wwft-retention-table th, .wwft-retention-table td { padding: var(--space-xs); text-align: left; border-bottom: 1px solid var(--line); }

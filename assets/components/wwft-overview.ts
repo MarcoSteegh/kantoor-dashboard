@@ -117,7 +117,7 @@ export class KcWwftOverview extends LitElement {
     const rows = (data?.dossiers ?? []).filter((row) => row.eligible);
     return html`
       <section class="wwft-retention-overview">
-        <h4>Bewaartermijn</h4>
+        <h4>Bewaartermijn <span class="wwft-retention-hint">(na einde cliëntrelatie)</span></h4>
         <button class="btn-sm" @click=${this._onToggleRetention}>
           ${this.retentionOpen ? 'Verberg overzicht' : 'Toon overzicht'}
         </button>
@@ -226,11 +226,12 @@ export class KcWwftOverview extends LitElement {
     return this.clients.filter((c) => (c.type ?? '') === this.clientFilter);
   }
 
-  /** Dossiers die binnen het gekozen klanttypefilter vallen. */
+  /** Dossiers die binnen het gekozen klanttypefilter vallen. Het type komt van
+   * het dossier zelf (client_type); de cliëntenlijst bevat alleen klanten
+   * zonder dossier en is uitsluitend bedoeld voor de aanmaakdropdown. */
   private get _visibleDossiers(): WwftDossier[] {
     if (this.clientFilter === 'all') return this.dossiers;
-    const allowed = new Set(this._filteredClients.map((c) => c.id));
-    return this.dossiers.filter((d) => allowed.has(d.client_id));
+    return this.dossiers.filter((d) => (d.client_type ?? '') === this.clientFilter);
   }
 
   private async _create(): Promise<void> {
@@ -444,7 +445,15 @@ export class KcWwftOverview extends LitElement {
                               </p>
                             </td>
                           </tr>`
-                        : ''
+                        : this._visibleDossiers.length === 0
+                          ? html`<tr>
+                              <td colspan="7">
+                                <p class="empty-state">
+                                  Geen dossiers van dit klanttype.
+                                </p>
+                              </td>
+                            </tr>`
+                          : ''
                     }
                   </tbody>
                 </table>

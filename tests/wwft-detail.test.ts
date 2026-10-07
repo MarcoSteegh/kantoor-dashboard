@@ -135,6 +135,51 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('Nog af te ronden: Documenten en vragen, Risico’s beoordelen, Vastlegging en conclusie, Actueel houden');
   });
 
+  it('blokkeert KvK-nummer en rechtsvorm voor een particulier, maar niet voor een eenmanszaak', async () => {
+    const particulier = await makeDetail(
+      detail({
+        legal_form: null,
+        workflow: {
+          client_category: 'particulier',
+          applicable_steps: [5, 6, 7, 8],
+          allowed_statuses: ['in_onderzoek', 'goedgekeurd'],
+          approval_ready: false,
+          approval_blocked_reasons: [],
+          missing_steps: [5, 6, 7, 8],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: null,
+        },
+      }),
+    );
+    const kvk = particulier.querySelector<HTMLInputElement>('#wwft-kvk');
+    const legalForm = particulier.querySelector<HTMLInputElement>('#wwft-legal-form');
+    expect(kvk?.disabled).toBe(true);
+    expect(legalForm?.disabled).toBe(true);
+    expect(particulier.textContent).toContain('een particulier heeft geen KvK-nummer');
+
+    const eenmanszaak = await makeDetail(
+      detail({
+        legal_form: 'eenmanszaak',
+        workflow: {
+          client_category: 'eenmanszaak',
+          applicable_steps: [1, 5, 6, 7, 8],
+          allowed_statuses: ['in_onderzoek', 'goedgekeurd'],
+          approval_ready: false,
+          approval_blocked_reasons: [],
+          missing_steps: [1, 5, 6, 7, 8],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          next_review_date: null,
+        },
+      }),
+    );
+    expect(eenmanszaak.querySelector<HTMLInputElement>('#wwft-kvk')?.disabled).toBe(false);
+    expect(eenmanszaak.querySelector<HTMLInputElement>('#wwft-legal-form')?.disabled).toBe(false);
+  });
+
   it('toont voor een eenmanszaak de KvK-controle plus kernstappen, zonder de overige structuurstappen', async () => {
     const el = await makeDetail(
       detail({
