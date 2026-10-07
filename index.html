@@ -34,15 +34,15 @@
   </div>
 </div>
 
-<div class="main-nav">
-  <div class="main-tab active" data-on="main-tab" data-mode="dashboard">Dashboard</div>
-  <div class="main-tab" data-on="main-tab" data-mode="planning">Planning</div>
-  <div class="main-tab" data-on="main-tab" data-mode="dossiers">Taken</div>
-  <div class="main-tab" data-on="main-tab" data-mode="mappenstructuur">Mappenstructuur</div>
-  <div class="main-tab" data-on="main-tab" data-mode="templates">Modellenbank</div>
-  <div class="main-tab" data-on="main-tab" data-mode="credentials">Toegang</div>
-  <div class="main-tab" data-on="main-tab" data-mode="ai">AI</div>
-  <div class="main-tab" data-on="main-tab" data-mode="wwft">WWFT/AMLR</div>
+<div class="main-nav" role="tablist" aria-label="Hoofdnavigatie">
+  <button class="main-tab active" role="tab" aria-selected="true" aria-controls="view-dashboard" data-on="main-tab" data-mode="dashboard" tabindex="0">Dashboard</button>
+  <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-planning" data-on="main-tab" data-mode="planning" tabindex="-1">Planning</button>
+  <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-dossiers" data-on="main-tab" data-mode="dossiers" tabindex="-1">Taken</button>
+  <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-mappenstructuur" data-on="main-tab" data-mode="mappenstructuur" tabindex="-1">Mappenstructuur</button>
+  <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-templates" data-on="main-tab" data-mode="templates" tabindex="-1">Modellenbank</button>
+  <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-credentials" data-on="main-tab" data-mode="credentials" tabindex="-1">Toegang</button>
+  <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-ai" data-on="main-tab" data-mode="ai" tabindex="-1">AI</button>
+  <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-wwft" data-on="main-tab" data-mode="wwft" tabindex="-1">WWFT/AMLR</button>
 </div>
 
 <div id="view-dashboard" class="view">
@@ -72,10 +72,10 @@
   </div>
 </div>
 
-<div id="tabs-dossiers" class="tabs">
-  <div class="tab active" data-on="tab" data-tab="kanban">Taken</div>
-  <div class="tab" data-on="tab" data-tab="calendar">Termijnen</div>
-  <div class="tab" data-on="tab" data-tab="summary">Management</div>
+<div id="tabs-dossiers" class="tabs" role="tablist" aria-label="Dossier navigatie">
+  <button class="tab active" role="tab" aria-selected="true" aria-controls="view-kanban" data-on="tab" data-tab="kanban" tabindex="0">Taken</button>
+  <button class="tab" role="tab" aria-selected="false" aria-controls="view-calendar" data-on="tab" data-tab="calendar" tabindex="-1">Termijnen</button>
+  <button class="tab" role="tab" aria-selected="false" aria-controls="view-summary" data-on="tab" data-tab="summary" tabindex="-1">Management</button>
 </div>
 
 <div id="tabs-planning" class="tabs" style="display:none"></div>

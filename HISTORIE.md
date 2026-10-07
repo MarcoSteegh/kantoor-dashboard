@@ -5,12 +5,12 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-10-04)
+## Werkboomstatus (2026-10-07)
 
 De applicatieversie in `api/version.php`, `package.json` en de root-entry van
-`package-lock.json` is consistent **1.14.1**. De WWFT-uitbreidingen hieronder
-staan nog alleen in `wwft-layout-experiment` en zijn niet als release vastgesteld;
-de releaseversie wordt daarom niet vooruitgezet.
+`package-lock.json` is consistent **1.14.1**. De WWFT-uitbreidingen (identiteitsverificatie,
+toepasselijke stappen per categorie) staan in `main` en zijn nog niet als release
+vastgesteld; de releaseversie wordt daarom niet vooruitgezet.
 
 - Migraties 047–050 blokkeren hard-delete via klant/dossier, voegen expliciete
   relatie-einde-/relatieweigeringsankers en versiegebonden seniorbesluiten toe,

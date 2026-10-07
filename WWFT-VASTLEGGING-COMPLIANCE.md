@@ -1,17 +1,23 @@
 # WWFT/AMLR - vastlegging: bronnen en gap-analyse
 
-**Status**: gap-analyse, opgesteld 29 september 2026 tegen commit `dd287e8`.
+**Status**: gap-analyse, opgesteld 29 september 2026 tegen commit `dd287e8`. Bijgewerkt 7 oktober 2026.
 **Niet-juridisch**: dit document is een technische vergelijking tussen gepubliceerde
 eisen en wat deze codebase daadwerkelijk vastlegt. Het is geen juridisch advies en geen
 verklaring van compliance. De finale beoordeling hoort bij de Wwft-compliancefunctionaris
 van het kantoor (en zo nodig externe counsel) om vast te stellen welke verplichtingen
 voor dit kantoor gelden en hoe ze worden ingevuld.
 
-**Implementatiestatus bijgewerkt op 3 oktober 2026**: §4–7 zijn oorspronkelijk
+**Implementatiestatus bijgewerkt op 7 oktober 2026**: §4–7 zijn oorspronkelijk
 opgesteld tegen commit `dd287e8` (29 september 2026). De codecorrecties hieronder
 zijn nagekeken in `wwft-layout-experiment` en in `main` geïntegreerd; ze vervangen
 de genoemde implementatiestatus, niet de juridische bronanalyse. De
 resterende tekortkomingen betekenen dat dit document geen complianceverklaring is.
+
+Nieuw op 7 oktober 2026: server-afgeleide toepasselijke stappen per cliëntcategorie
+(particulier 5–8, eenmanszaak 1+5–8, rechtspersoon 1–8) in `wwftDossierClientCategory()`/
+`wwftDossierApplicableSteps()` (`api/wwft.php`), met UI/PDF/DOCX/OpenAPI updates.
+Deze verbetering is **niet** in de gap-analyse (hieronder) meegenomen; de status
+van "Reikwijdte cliëntonderzoek per categorie" (5.1) is **voldoet**.
 
 ## 1. Wie bedoeld is met RB, NOB en NOAB
 
@@ -373,7 +379,8 @@ opnieuw gecontroleerd na integratie van `wwft-layout-experiment` in `main` en na
 correcties F1–F8 (inhouds-gate, audit in dezelfde transactie, server-side actorvelden,
 scheiding van functies, WWFT-autorisatie, domeintypes, verdenkinginvoer en de bewaartermijn);
 op 6 oktober 2026 zijn daar de server-afgeleide toepasselijke stappen per cliëntcategorie
-(particulier/eenmanszaak) bij gekomen;
+(particulier/eenmanszaak) bij gekomen; op 7 oktober 2026 zijn HTTP-foutafhandeling,
+bundle-splitting, toegankelijke navigatie, E2E-in-CI en npm-audit-fix toegevoegd;
 de juridische bronanalyse is niet opnieuw beoordeeld.
 Bij een wijziging in de WWFT/AMLR-teksten of in de genoemde richtsnoeren moet dit document
 opnieuw worden getoetst; de AMLR-eisen in §3.3 gelden pas vanaf 10 juli 2027.

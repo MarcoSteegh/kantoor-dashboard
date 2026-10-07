@@ -75,7 +75,8 @@ export class KcWwftOverview extends LitElement {
   private _load = async (): Promise<void> => {
     try {
       this.loading = true;
-      this.dossiers = await fetchWwftDossiers();
+      const result = await fetchWwftDossiers();
+      this.dossiers = result.data;
       this.clients = await fetchWwftClients();
     } catch (e) {
       showNotice(e instanceof Error ? e.message : 'Dossiers laden mislukt.', 'error');

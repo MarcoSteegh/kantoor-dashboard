@@ -128,6 +128,8 @@ export function buildPlanningTabs() {
   const container = byId<HTMLDivElement>('tabs-planning');
   if (!container) return;
   container.innerHTML = '';
+  container.setAttribute('role', 'tablist');
+  container.setAttribute('aria-label', 'Planning navigatie');
 
   const sorted = getSortedUsers();
   const sep = document.createElement('span');
@@ -144,8 +146,11 @@ export function buildPlanningTabs() {
   };
 
   for (const [key, label] of Object.entries(tabNames)) {
-    const t = document.createElement('div');
+    const t = document.createElement('button');
     t.className = 'tab planning-tab';
+    t.setAttribute('role', 'tab');
+    t.setAttribute('aria-selected', 'false');
+    t.setAttribute('tabindex', '-1');
     t.dataset.on = 'tab';
     t.dataset.tab = key;
     t.textContent = label;

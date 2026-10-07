@@ -657,11 +657,20 @@ export function regulatoryContextFor(assessmentDate?: string): WwftRegulatoryCon
   };
 }
 
-export async function fetchWwftDossiers(status?: string): Promise<WwftDossier[]> {
+export async function fetchWwftDossiers(
+  status?: string,
+  page = 1,
+  pageSize = 50,
+): Promise<{ data: WwftDossier[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }> {
   const params = new URLSearchParams({ action: 'list' });
   if (status) params.set('status', status);
-  const res = await apiRequest<WwftDossier[]>('GET', `${API_BASE}/api/wwft.php?${params.toString()}`);
-  return res.data || [];
+  params.set('page', String(page));
+  params.set('page_size', String(pageSize));
+  const res = await apiRequest<{ data: WwftDossier[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return res.data || { data: [], pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 } };
 }
 
 export async function fetchWwftClients(): Promise<WwftClient[]> {

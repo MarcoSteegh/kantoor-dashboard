@@ -29,9 +29,13 @@ handleApiRequest(function($method, $query, $body) {
         $action = $query['action'] ?? 'list';
 
         if ($action === 'list') {
-                $sql = "SELECT d.*, c.name AS client_name, c.legal_form AS client_legal_form
-                    FROM wwft_dossiers d
-                    JOIN clients c ON c.id = d.client_id";
+            $page = max((int)($query['page'] ?? 1), 1);
+            $pageSize = min(max((int)($query['page_size'] ?? 50), 1), 200);
+            $offset = ($page - 1) * $pageSize;
+
+            $sql = "SELECT d.*, c.name AS client_name, c.legal_form AS client_legal_form
+                FROM wwft_dossiers d
+                JOIN clients c ON c.id = d.client_id";
             $params = [];
             $status = $query['status'] ?? '';
             if ($status !== '') {
@@ -43,6 +47,19 @@ handleApiRequest(function($method, $query, $body) {
                 WHEN 'herbeoordeling' THEN 3 WHEN 'goedgekeurd' THEN 4
                 WHEN 'geweigerd' THEN 5 WHEN 'verlopen' THEN 6 ELSE 7 END,
                 c.name";
+
+            // Total count for pagination metadata
+            $countSql = "SELECT COUNT(*) FROM wwft_dossiers d JOIN clients c ON c.id = d.client_id";
+            if ($status !== '') {
+                $countSql .= " WHERE d.dossier_status = ?";
+            }
+            $countStmt = $pdo->prepare($countSql);
+            $countStmt->execute($params);
+            $total = (int)$countStmt->fetchColumn();
+
+            $sql .= " LIMIT ? OFFSET ?";
+            $params[] = $pageSize;
+            $params[] = $offset;
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             $rows = $stmt->fetchAll();
@@ -71,7 +88,15 @@ handleApiRequest(function($method, $query, $body) {
                 $item['steps_done'] = $counts[$id]['done'] ?? 0;
                 $dossiers[] = $item;
             }
-            return ok($dossiers);
+            return ok([
+                'data' => $dossiers,
+                'pagination' => [
+                    'page' => $page,
+                    'page_size' => $pageSize,
+                    'total' => $total,
+                    'total_pages' => (int)ceil($total / $pageSize),
+                ],
+            ]);
         }
 
         if ($action === 'detail') {

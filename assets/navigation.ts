@@ -7,10 +7,15 @@ import { renderCredentialsList, loadCredentials } from './credentials.ts';
 import { initMappenstructuur } from './mappenstructuur.ts';
 import { initTemplates } from './templates.ts';
 import { renderAIPrompts } from './ai.ts';
-import './components/wwft-overview.ts';
-import { initWwft } from './wwft.ts';
 import { renderKanban, renderCalendar, renderSummary } from './render.ts';
 import { refreshPlanningViews } from './planning.ts';
+
+let wwftModule: typeof import('./wwft.ts') | null = null;
+let wwftOverviewLoaded = false;
+
+// Wanneer switchMode() direct een sub-tab activeert, wordt alleen de module
+// gelogd (niet ook de automatisch geopende eerste sub-tab).
+let suppressNextTab = false;
 
 export function refreshViews(): void {
   if (store.currentMode === 'dashboard') {
@@ -20,7 +25,7 @@ export function refreshViews(): void {
   } else if (store.currentMode === 'ai') {
     renderAIPrompts();
   } else if (store.currentMode === 'wwft') {
-    initWwft();
+    if (wwftModule) wwftModule.initWwft();
   } else if (store.currentMode === 'dossiers') {
     renderKanban();
     renderCalendar();
@@ -29,10 +34,6 @@ export function refreshViews(): void {
     refreshPlanningViews();
   }
 }
-
-// Wanneer switchMode() direct een sub-tab activeert, wordt alleen de module
-// gelogd (niet ook de automatisch geopende eerste sub-tab).
-let suppressNextTab = false;
 
 export function switchTab(tabName: string, el: HTMLElement | null): void {
   if (suppressNextTab) {
@@ -44,8 +45,16 @@ export function switchTab(tabName: string, el: HTMLElement | null): void {
   store.currentViewId = tabName;
   document
     .querySelectorAll('.tab')
-    .forEach((t) => t.classList.remove('active'));
-  if (el) el.classList.add('active');
+    .forEach((t) => {
+      t.classList.remove('active');
+      t.setAttribute('aria-selected', 'false');
+      t.setAttribute('tabindex', '-1');
+    });
+  if (el) {
+    el.classList.add('active');
+    el.setAttribute('aria-selected', 'true');
+    el.setAttribute('tabindex', '0');
+  }
   document.querySelectorAll('.view').forEach((v) => {
     (v as HTMLElement).style.display = 'none';
   });
@@ -64,16 +73,16 @@ export function updateHash(): void {
   if (location.hash !== h) location.hash = h;
 }
 
-export function restoreFromHash(): void {
+export async function restoreFromHash(): Promise<void> {
   const { mode, tab } = parseHash(location.hash);
-  if (isValidMode(mode)) switchMode(mode);
+  if (isValidMode(mode)) await switchMode(mode);
   if (tab && tab !== 'planning-year') {
     const el = document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`);
     if (el) switchTab(tab, el);
   }
 }
 
-export function switchMode(mode: string): void {
+export async function switchMode(mode: string): Promise<void> {
   store.currentMode = mode;
   trackUsage(mode);
   document.body.classList.toggle('mode-planning', mode === 'planning');
@@ -88,9 +97,17 @@ export function switchMode(mode: string): void {
   document.body.classList.toggle('mode-wwft', mode === 'wwft');
   document
     .querySelectorAll('.main-tab')
-    .forEach((t) => t.classList.remove('active'));
+    .forEach((t) => {
+      t.classList.remove('active');
+      t.setAttribute('aria-selected', 'false');
+      t.setAttribute('tabindex', '-1');
+    });
   const mainTab = document.querySelector(`.main-tab[data-mode="${mode}"]`);
-  if (mainTab) mainTab.classList.add('active');
+  if (mainTab) {
+    mainTab.classList.add('active');
+    mainTab.setAttribute('aria-selected', 'true');
+    mainTab.setAttribute('tabindex', '0');
+  }
 
   // Hide all views first
   document.querySelectorAll('.view').forEach((v) => {
@@ -124,7 +141,15 @@ export function switchMode(mode: string): void {
   } else if (mode === 'wwft') {
     const wwftView = document.getElementById('view-wwft');
     if (wwftView) wwftView.style.display = 'flex';
-    initWwft();
+    // Lazy-load WWFT module
+    if (!wwftModule) {
+      wwftModule = await import('./wwft.ts');
+    }
+    if (!wwftOverviewLoaded) {
+      await import('./components/wwft-overview.ts');
+      wwftOverviewLoaded = true;
+    }
+    wwftModule.initWwft();
   } else if (mode === 'dossiers') {
     if (tabs) tabs.style.display = '';
     const firstTab = document.querySelector<HTMLElement>('#tabs-dossiers .tab');

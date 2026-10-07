@@ -48,9 +48,6 @@ vi.mock('../assets/render.ts', () => ({
   renderCalendar: mocks.renderCalendar,
   renderSummary: mocks.renderSummary,
 }));
-vi.mock('../assets/planning.ts', () => ({
-  refreshPlanningViews: mocks.refreshPlanningViews,
-}));
 
 import {
   switchMode,
@@ -58,6 +55,9 @@ import {
   restoreFromHash,
 } from '../assets/navigation.ts';
 import { store } from '../assets/store.ts';
+vi.mock('../assets/planning.ts', () => ({
+  refreshPlanningViews: mocks.refreshPlanningViews,
+}));
 
 const BASE_HTML = `
   <body>
@@ -95,8 +95,8 @@ describe('navigation', () => {
     location.hash = '';
   });
 
-  it('switchMode(dashboard) toont de dashboard-view en logt gebruik', () => {
-    switchMode('dashboard');
+  it('switchMode(dashboard) toont de dashboard-view en logt gebruik', async () => {
+    await switchMode('dashboard');
 
     expect(document.body.classList.contains('mode-dashboard')).toBe(true);
     expect(mocks.renderDashboard).toHaveBeenCalled();
@@ -114,8 +114,8 @@ describe('navigation', () => {
     );
   });
 
-  it('switchMode(credentials) laadt de credentials', () => {
-    switchMode('credentials');
+  it('switchMode(credentials) laadt de credentials', async () => {
+    await switchMode('credentials');
 
     expect(document.body.classList.contains('mode-credentials')).toBe(true);
     expect(mocks.loadCredentials).toHaveBeenCalled();
@@ -124,8 +124,8 @@ describe('navigation', () => {
     );
   });
 
-  it('switchMode(mappenstructuur) initialiseert de mappenstructuur', () => {
-    switchMode('mappenstructuur');
+  it('switchMode(mappenstructuur) initialiseert de mappenstructuur', async () => {
+    await switchMode('mappenstructuur');
 
     expect(document.body.classList.contains('mode-mappenstructuur')).toBe(true);
     expect(mocks.initMappenstructuur).toHaveBeenCalled();
@@ -134,8 +134,8 @@ describe('navigation', () => {
     );
   });
 
-  it('switchMode(templates) initialiseert de modellenbank', () => {
-    switchMode('templates');
+  it('switchMode(templates) initialiseert de modellenbank', async () => {
+    await switchMode('templates');
 
     expect(document.body.classList.contains('mode-templates')).toBe(true);
     expect(mocks.initTemplates).toHaveBeenCalled();
@@ -144,24 +144,24 @@ describe('navigation', () => {
     );
   });
 
-  it('switchMode(ai) rendert de voorbeeldprompt', () => {
-    switchMode('ai');
+  it('switchMode(ai) rendert de voorbeeldprompt', async () => {
+    await switchMode('ai');
 
     expect(document.body.classList.contains('mode-ai')).toBe(true);
     expect(mocks.renderAIPrompts).toHaveBeenCalled();
     expect(document.getElementById('view-ai')?.style.display).toBe('flex');
   });
 
-  it('switchMode(wwft) toont de wwft-view', () => {
-    switchMode('wwft');
+  it('switchMode(wwft) toont de wwft-view', async () => {
+    await switchMode('wwft');
 
     expect(document.body.classList.contains('mode-wwft')).toBe(true);
     expect(mocks.initWwft).toHaveBeenCalled();
     expect(document.getElementById('view-wwft')?.style.display).toBe('flex');
   });
 
-  it('switchMode(dossiers) activeert de eerste sub-tab zonder dubbele usage-log', () => {
-    switchMode('dossiers');
+  it('switchMode(dossiers) activeert de eerste sub-tab zonder dubbele usage-log', async () => {
+    await switchMode('dossiers');
 
     expect(document.body.classList.contains('mode-planning')).toBe(false);
     expect(document.getElementById('tabs-dossiers')?.style.display).not.toBe(
@@ -182,8 +182,8 @@ describe('navigation', () => {
     expect(mocks.trackUsage).not.toHaveBeenCalledWith('dossiers', 'kanban');
   });
 
-  it('switchMode(planning) toont de planning-tabs en -view', () => {
-    switchMode('planning');
+  it('switchMode(planning) toont de planning-tabs en -view', async () => {
+    await switchMode('planning');
 
     expect(document.body.classList.contains('mode-planning')).toBe(true);
     expect(document.getElementById('tabs-planning')?.style.display).not.toBe(
@@ -196,8 +196,8 @@ describe('navigation', () => {
     expect(mocks.refreshPlanningViews).toHaveBeenCalled();
   });
 
-  it('switchTab logt de sub-tab en toont de juiste view', () => {
-    switchMode('planning');
+  it('switchTab logt de sub-tab en toont de juiste view', async () => {
+    await switchMode('planning');
     mocks.trackUsage.mockClear();
     const tab = document.querySelector<HTMLElement>(
       '#tabs-planning .tab[data-tab="clients"]',
@@ -211,8 +211,8 @@ describe('navigation', () => {
     expect(document.getElementById('view-clients')).toBeNull();
   });
 
-  it('switchTab bewaart en past filters toe bij dossiers', () => {
-    switchMode('dossiers');
+  it('switchTab bewaart en past filters toe bij dossiers', async () => {
+    await switchMode('dossiers');
     vi.clearAllMocks();
     const tab = document.createElement('button');
     tab.dataset.tab = 'calendar';
@@ -223,16 +223,16 @@ describe('navigation', () => {
     expect(mocks.applyTabFilters).toHaveBeenCalledWith('calendar');
   });
 
-  it('updateHash zet de hash in het juiste formaat', () => {
-    switchMode('planning');
+  it('updateHash zet de hash in het juiste formaat', async () => {
+    await switchMode('planning');
     switchTab('clients', null);
     expect(location.hash).toBe('#/planning/clients');
   });
 
-  it('restoreFromHash schakelt naar de mode en sub-tab uit de hash', () => {
+  it('restoreFromHash schakelt naar de mode en sub-tab uit de hash', async () => {
     location.hash = '#/planning/clients';
 
-    restoreFromHash();
+    await restoreFromHash();
 
     expect(store.currentMode).toBe('planning');
     expect(store.currentViewId).toBe('clients');
@@ -243,11 +243,11 @@ describe('navigation', () => {
     ).toBe(true);
   });
 
-  it('restoreFromHash past een ongeldige mode niet toe', () => {
+  it('restoreFromHash past een ongeldige mode niet toe', async () => {
     store.currentMode = 'dashboard';
     location.hash = '#/onbekend/xyz';
 
-    restoreFromHash();
+    await restoreFromHash();
 
     expect(store.currentMode).toBe('dashboard');
   });

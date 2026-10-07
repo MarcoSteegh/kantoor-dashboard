@@ -35,7 +35,7 @@ async function settle(el: KcWwftOverview): Promise<void> {
 
 async function makeOverview(): Promise<KcWwftOverview> {
   const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
-  api.mockResolvedValueOnce(apiOk([] as WwftDossier[]));
+  api.mockResolvedValueOnce(apiOk({ data: [] as WwftDossier[], pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 } }));
   api.mockResolvedValueOnce(apiOk(clients));
   document.body.innerHTML = '';
   const el = new KcWwftOverview();

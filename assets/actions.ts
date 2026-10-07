@@ -225,7 +225,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
     }
   },
 
-  'main-tab': ({ el }) => switchMode(el.dataset.mode || ''),
+  'main-tab': ({ el }) => { void switchMode(el.dataset.mode || ''); },
   tab: ({ el }) => switchTab(el.dataset.tab || '', el),
 
   'planning-user-tab': ({ el }) => {
@@ -257,7 +257,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   },
 
   'dashboard-tasks': () => {
-    switchMode('dossiers');
+    void switchMode('dossiers');
     const t = document.querySelector<HTMLElement>(
       '#tabs-dossiers .tab[data-tab="kanban"]',
     );
@@ -265,7 +265,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   },
 
   'dashboard-clients': () => {
-    switchMode('planning');
+    void switchMode('planning');
     const t = document.querySelector<HTMLElement>(
       '#tabs-planning .tab[data-tab="clients"]',
     );
@@ -333,7 +333,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'open-client-tasks': ({ el }) => {
     const name = el.dataset.clientName || '';
     hideModal('client-detail-modal');
-    switchMode('dossiers');
+    void switchMode('dossiers');
     const search = document.getElementById(
       'search-input',
     ) as HTMLInputElement | null;

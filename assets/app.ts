@@ -1,6 +1,6 @@
 import { configReady, API_BASE, PLANNING_STATUS_CFG } from './config.ts';
 import { store, setPlanningClients, User } from './store.ts';
-import type { RawTask } from './store.ts';
+import type { RawTask, Client, PlanningItem } from './store.ts';
 import { escapeText } from './utils.ts';
 import { hydrateTask } from './hydrate.ts';
 import { fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, rebuildReassignSelect } from './selects.ts';
@@ -58,15 +58,22 @@ declare global {
 export async function refreshAll(): Promise<void> {
   const ac = new AbortController();
   const tid = setTimeout(() => ac.abort(), 15000);
-  const usersP = fetch(`${API_BASE}/api/users.php`, { signal: ac.signal }).then(r => r.json());
-  const tasksP = fetch(`${API_BASE}/api/tasks.php`, { signal: ac.signal }).then(r => r.json());
-  const clientsP = fetch(`${API_BASE}/api/clients.php`, { signal: ac.signal }).then(r => r.json());
-  const planningP = fetch(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`, { signal: ac.signal }).then(r => r.json());
+
+  const safeFetch = <T,>(url: string): Promise<T> =>
+    fetch(url, { signal: ac.signal }).then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json() as Promise<T>;
+    });
+
+  const usersP = safeFetch<{ data: User[] }>(`${API_BASE}/api/users.php`);
+  const tasksP = safeFetch<{ data: RawTask[] }>(`${API_BASE}/api/tasks.php`);
+  const clientsP = safeFetch<{ data: Client[] }>(`${API_BASE}/api/clients.php`);
+  const planningP = safeFetch<{ data: PlanningItem[] }>(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`);
 
   const [uResult, tResult] = await Promise.allSettled([usersP, tasksP]);
   if (uResult.status === 'fulfilled') {
-    const rawUsers = (uResult.value && uResult.value.data) || [];
-    store.users = rawUsers.map((u: Record<string, unknown>) => ({ id: Number(u.id), name: u.name as string, role: u.role as string | undefined, extension: u.extension as string | undefined, email: u.email as string | undefined } as User));
+    const rawUsers = (uResult.value?.data as User[]) || [];
+    store.users = rawUsers.map((u: User) => ({ id: Number(u.id), name: u.name as string, role: u.role as string | undefined, extension: u.extension as string | undefined, email: u.email as string | undefined }));
     fillUserSelects();
   }
   const rawTasks: RawTask[] = (tResult.status === 'fulfilled' && tResult.value && tResult.value.data) || [];
@@ -157,41 +164,41 @@ setOnLogin(async () => {
   trackUsage(store.currentMode, store.currentViewId);
 });
 
-(function init(): void {
-  void configReady.then(() => {
-    fillDossierTypeSelects();
-    fillStatusSelects();
-    fillPrioritySelects();
-    initPlanning();
-    initKeyboardHelp();
-    initDelegator();
-    registerDashboardActions();
+(async function init(): Promise<void> {
+  await configReady;
+  fillDossierTypeSelects();
+  fillStatusSelects();
+  fillPrioritySelects();
+  initPlanning();
+  initKeyboardHelp();
+  initDelegator();
+  registerDashboardActions();
 
-    // Globale sneltoetsen (Ctrl+N, Ctrl+S, g d / g k / g p).
-    registerGlobalShortcuts({
-      newDossier: () => {
-        switchMode('wwft');
-        const overview = document.querySelector('kc-wwft-overview');
-        (overview as { _startNew?: () => void } | null)?._startNew?.();
-      },
-      saveDossier: () => {
-        const detail = document.querySelector('kc-wwft-detail') as
-          | (HTMLElement & { _save?: (e: Event) => Promise<void> })
-          | null;
-        if (!detail?._save) return;
-        void detail._save(new Event('submit', { cancelable: true }));
-      },
-      goToDossiers: () => switchMode('wwft'),
-      goToClients: () => switchMode('dossiers'),
-      goToPlanning: () => switchMode('planning'),
-    });
+  // Globale sneltoetsen (Ctrl+N, Ctrl+S, g d / g k / g p).
+  registerGlobalShortcuts({
+    newDossier: () => {
+      void switchMode('wwft');
+      const overview = document.querySelector('kc-wwft-overview');
+      (overview as { _startNew?: () => void } | null)?._startNew?.();
+    },
+    saveDossier: () => {
+      const detail = document.querySelector('kc-wwft-detail') as
+        | (HTMLElement & { _save?: (e: Event) => Promise<void> })
+        | null;
+      if (!detail?._save) return;
+      void detail._save(new Event('submit', { cancelable: true }));
+    },
+    goToDossiers: () => void switchMode('wwft'),
+    goToClients: () => void switchMode('dossiers'),
+    goToPlanning: () => void switchMode('planning'),
+  });
 
-    switchMode(store.currentMode);
-    restoreFromHash();
+  await switchMode(store.currentMode);
+  await restoreFromHash();
     window.addEventListener('hashchange', () => {
       const { mode, tab } = parseHash(location.hash);
       if (!shouldApplyHash(mode, tab, store.currentMode, store.currentViewId)) return;
-      switchMode(mode);
+      void switchMode(mode);
       if (tab && tab !== 'planning-year') {
         const el = document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`);
         if (el) switchTab(tab, el);
@@ -324,5 +331,4 @@ setOnLogin(async () => {
     }) as EventListener);
 
     checkAuth();
-  });
-})();
+  })();

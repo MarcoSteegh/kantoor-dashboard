@@ -73,24 +73,24 @@ describe('suggestRiskClass', () => {
 describe('API-wrappers', () => {
   it('fetchWwftDossiers vraagt de lijst zonder statusfilter', async () => {
     (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
-      apiOk([]),
+      apiOk({ data: [], pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 } }),
     );
     const result = await fetchWwftDossiers();
     expect(apiRequest).toHaveBeenCalledWith(
       'GET',
-      '/kantoor-dashboard/api/wwft.php?action=list',
+      '/kantoor-dashboard/api/wwft.php?action=list&page=1&page_size=50',
     );
-    expect(result).toEqual([]);
+    expect(result.data).toEqual([]);
   });
 
   it('fetchWwftDossiers zet een statusfilter', async () => {
     (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
-      apiOk([]),
+      apiOk({ data: [], pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 } }),
     );
     await fetchWwftDossiers('nieuw');
     expect(apiRequest).toHaveBeenCalledWith(
       'GET',
-      '/kantoor-dashboard/api/wwft.php?action=list&status=nieuw',
+      '/kantoor-dashboard/api/wwft.php?action=list&status=nieuw&page=1&page_size=50',
     );
   });
 

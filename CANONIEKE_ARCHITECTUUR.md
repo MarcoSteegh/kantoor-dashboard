@@ -1,7 +1,7 @@
 # Canonieke Architectuur - Wwft/AMLR-module
 
-**Versie:** 1.4
-**Datum:** 2026-10-03
+**Versie:** 1.5
+**Datum:** 2026-10-07
 **Fase:** 5B - Canonicalisatie afgerond, op één naamkeuze na
 
 Dit document beschrijft welke implementatie per domein leidend is, zodat er geen twee
@@ -22,7 +22,7 @@ genoteerd als *Open* en betreft een bewuste naamkeuze, geen achterstand.
 | **RegulatoryContext** | `wwftApplicableFramework()` (`api/wwft.php`) voor de regime-afleiding; `RulesetEngine` (`wwft-ruleset-engine.ts`) voor de artikelspecificatie | `wwft_dossiers.regime`, `regime_effective_date`, `applicable_ruleset_version`, `transition_rule_version`, `applicable_articles_json`, `regulatory_context_json` | **De server leidt het regime af** uit `assessmentDate` (grensdatum `2027-07-10`); het clientveld `framework` wordt niet overgenomen. GET `regulatory_context` retourneert de afgeleide `framework` naast de opgeslagen kolom | `regulatoryContextFor()` levert artikelen + rulesetversie; stuurt alleen `assessmentDate` mee |
 | **Risicofactoren** | `RiskFactorRegistry` (definities) + `wwft_risk_factors` tabel (records per dossier) | `wwft_risk_factors` (canoniek); `wwft_dossiers.risk_factors` (verouderd JSON-veld met alleen codes, voor achterwaartse compatibiliteit) | `POST risk_factors` is een volledige vervanger (DELETE + INSERT in één transactie) en schrijft de records; `GET risk_factors` levert camelCase volgens `WwftRiskFactorRecord`; `assessedBy` valt terug op de ingelogde gebruiker | De UI houdt een `string[]` van codes voor `suggestRiskClass()`; bij opslaan verrijkt `_factorRecords()` elke code met de registry-metadata (factorId/category/impact/legalBasis) en schrijft die naar de canonieke tabel, plus de codes in het verouderde JSON-veld |
 | **Risicobeoordeling** | `RiskAssessmentEngine.assess()` | Geen persistente staat (berekend op basis van de factoren) | Geen directe handhaving; het resultaat bepaalt `risk_class` en `mandatory_measures` | `_suggested()` roept `suggestRiskClass()` aan; de UI toont een voorstel; overschrijven is mogelijk |
-| **Herziening** | `ReviewEngine.calculateNextReviewDate()` | `wwft_dossiers.next_review_date` | `review_due` in de snapshot = `next_review_date <= today`; geen handhaving van het interval | `_calcNextReview()` roept `reviewEngine.calculateNextReviewDate()` aan; alleen-lezen in het dossier |
+| **Herziening** | `ReviewEngine.calculateNextReviewDate()` + server-afleiding in `api/wwft.php` | `wwft_dossiers.next_review_date`, `last_review_date` (migratie 051) | `review_due` in de snapshot = `next_review_date <= today`; de server leidt `next_review_date` uit `last_review_date` + risicoklasse (hoog 1 jaar, standaard 2 jaar, laag 5 jaar) en weigert afwijkende clientwaarden met HTTP 409 | `_calcNextReview()` roept `reviewEngine.calculateNextReviewDate()` aan; alleen-lezen in het dossier |
 | **Bewaartermijn** | `wwftRetentionYears()` + `wwftRetentionStatus()` (`api/wwft.php`) | `office_compliance_settings.retentionYears` (JSON, standaard 5, 1–50, alleen rol `beheerder`); ankers `wwft_dossiers.relationship_ended_at` / `relationship_refused_at` (migratie 048) | De server bepaalt de termijn uit de expliciete levenscyclusdatum, nooit uit de dossierstatus. `wwftWorkflowSnapshot()` levert `retention` mee; `GET action=retention_overview` is read-only en beheerders-only. **Er wordt niets verwijderd of geanonimiseerd**; een wisbeweging bestaat niet | `fetchWwftRetentionOverview()`; dossierdetail toont termijn, basis en resterende dagen; de lijst toont het overzicht alleen voor rol `beheerder` |
 | **Verplichte maatregelen** | `wwftDerivedMeasures()` + `wwftRequiredSeniorMeasures()` (`api/wwft.php`) voor serverbeleid; `MandatoryMeasureRegistry` voor sjablonen | `wwft_mandatory_measures`; `wwft_senior_approvals` (migratie 049) | PUT `goedgekeurd` en workflow-snapshot delen `wwftApprovalBlockers()`. Blokkerende maatregelen moeten afgerond zijn; seniorbesluiten zijn gekoppeld aan een hash van de canonieke vereisten en worden alleen door de `senior_goedkeurder`-rol afgegeven. Lijstvervanging kan PEP-verplichtingen niet afzwakken | Seniorbesluit en toelichting zijn zichtbaar bij de maatregel; alleen de aparte rol ziet de goedkeuractie |
 | **Screening** | `wwftDerivedMeasures()` (`api/wwft.php`) | `wwft_screening_findings` | De server leidt maatregelen af uit bevindingen. Alleen een **bevestigde** PEP-match levert `PEP_ENHANCED_CDD`; clientvervanging kan die canonieke maatregel niet verwijderen of afzwakken. Een potentiële sanctiematch of adverse media levert geen maatregel op | Geen tweede regelmotor in de UI |
@@ -116,7 +116,7 @@ tests/wwft-export.test.ts         → PDF/DOCX-export, ook verouderde dossiers
 tests/wwft-overview.test.ts       → Overzicht en dossiercreatie
 ```
 
-De suite telt 679 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat geen
+De suite telt 697 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat geen
 `MandatoryMeasureFactory` meer; de maatregelen komen uitsluitend uit
 `MandatoryMeasureRegistry`.
 
@@ -139,7 +139,9 @@ De suite telt 679 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat 
 | `048_wwft_retention_anchors.sql` | Relatie-einde en relatieweigering als retentieankers (geen automatische purge); de termijn zelf is een instelling en wordt berekend |
 | `049_wwft_senior_approvals.sql` | Apart, versiegebonden seniorbesluit met actor, tijd en toelichting |
 | `050_wwft_audit_append_only.sql` | Triggers die directe `UPDATE`/`DELETE` van WWFT-auditregels weigeren |
+| `051_wwft_last_review_date.sql` | `last_review_date` als anker voor de afgeleide reviewtermijn (AMLR art. 26 lid 2) |
+| `052_wwft_identity_verifications.sql` | `wwft_identity_verifications` — eigen dossieronderdeel "Identificatie en verificatie", géén BSN |
 
-Er zijn 49 migratiebestanden (`001`–`050`; migratie `018` is in 1.13.0 verwijderd nadat
+Er zijn 51 migratiebestanden (`001`–`052`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie is `schema.sql`
-(zet `db_version = 1`) plus de resterende 48 migraties, en eindigt op `db_version = 50`.
+(zet `db_version = 1`) plus de resterende 50 migraties, en eindigt op `db_version = 52`.
