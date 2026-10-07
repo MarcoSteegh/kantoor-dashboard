@@ -1455,7 +1455,12 @@ handleApiRequest(function($method, $query, $body) {
                 ? ['last_review_date' => $body['last_review_date']]
                 : []
         ));
-        $effectiveRiskClass = array_key_exists('risk_class', $body) && $body['risk_class'] !== ''
+        // risk_class is NOT NULL: een expliciet leeggemaakte klasse wordt '' (niet
+        // vastgesteld) en valt terug op het korte interval.
+        if (array_key_exists('risk_class', $body) && $body['risk_class'] === null) {
+            $body['risk_class'] = '';
+        }
+        $effectiveRiskClass = array_key_exists('risk_class', $body)
             ? (string)$body['risk_class']
             : (string)($existing['risk_class'] ?? '');
         $derivedReview = wwftDerivedReviewDate($anchor, $effectiveRiskClass);
@@ -1493,7 +1498,7 @@ handleApiRequest(function($method, $query, $body) {
 
         $errors = collectErrors([
             isset($body['dossier_status']) ? validateInArray($body['dossier_status'], VALID_WWFT_STATUSES, 'Status dossier') : null,
-            isset($body['risk_class']) ? validateInArray($body['risk_class'], VALID_WWFT_RISK_CLASSES, 'Risicoklasse') : null,
+            isset($body['risk_class']) && $body['risk_class'] !== '' ? validateInArray($body['risk_class'], VALID_WWFT_RISK_CLASSES, 'Risicoklasse') : null,
             isset($body['kvk_number']) ? wwftValidateKvk($body['kvk_number']) : null,
             isset($body['next_review_date']) && $body['next_review_date'] !== '' ? validateDateFormat($body['next_review_date'], 'Y-m-d', 'Volgende reviewdatum') : null,
             isset($body['last_review_date']) && $body['last_review_date'] !== '' ? validateDateFormat($body['last_review_date'], 'Y-m-d', 'Laatste reviewdatum') : null,
@@ -1534,7 +1539,7 @@ handleApiRequest(function($method, $query, $body) {
         foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision', 'last_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
             if (array_key_exists($f, $body)) {
                 $fields[] = "$f = ?";
-                $params[] = $body[$f] === '' ? null : $body[$f];
+                $params[] = $body[$f] === '' && $f !== 'risk_class' ? null : $body[$f];
             }
         }
         // next_review_date wordt altijd uit het beleid afgeleid, ook als de client
