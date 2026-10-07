@@ -182,6 +182,7 @@ jobs:
           php-version: 8.2
           extensions: pdo_mysql, curl, mbstring, openssl
 
+      - run: composer install --no-interaction --no-progress --no-dev
       - run: npm ci
       - run: npx playwright install --with-deps chromium
 
