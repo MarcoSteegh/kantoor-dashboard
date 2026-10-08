@@ -55,6 +55,7 @@ async function makeDetail(
   ubo: unknown = null,
   measures: WwftMandatoryMeasure[] = [],
   identities: unknown[] = [],
+  osr: unknown = null,
 ): Promise<KcWwftDetail> {
   vi.mocked(apiRequest).mockImplementation((async (
     method: string,
@@ -71,6 +72,9 @@ async function makeDetail(
     }
     if (url.includes('action=identity_verifications')) {
       return { ok: true, data: identities } as never;
+    }
+    if (url.includes('action=open_source_research')) {
+      return { ok: true, data: osr } as never;
     }
     if (method === 'POST') {
       return { ok: true, data: {} } as never;
@@ -349,9 +353,9 @@ describe('KcWwftDetail', () => {
     expect(el._override).toBe(false);
   });
 
-  it('slaat dossiervelden en 8 stappen op, met standaard verwijzingsmappen', async () => {
+  it('slaat dossiervelden en 8 stappen op, met vaste opslagmap P0 - WWFT', async () => {
     const el = await makeDetail(detail());
-    expect(el.textContent).toContain('Bronverwijzing of nadere aanduiding');
+    expect(el.textContent).toContain('Bestandsnaam / bronverwijzing');
     const renderRoot = (el as unknown as { renderRoot: ParentNode }).renderRoot;
     expect(renderRoot.querySelector('input[type="file"]')).toBeNull();
     el.draft!.relationship_ended_at = '2026-09-30';
@@ -385,11 +389,11 @@ describe('KcWwftDetail', () => {
     expect(steps).toHaveLength(8);
     const step2 = steps.find((s) => s.step_number === 2)!;
     expect(step2.status).toBe('gereed');
-    expect(step2.reference_folder).toBe('T2');
+    expect(step2.reference_folder).toBe('P0 - WWFT');
     expect(step2.reference_detail).toBe('Organogram_2026.pdf');
     expect(step2.notes).toBe('Structuur vastgesteld');
     const step1 = steps.find((s) => s.step_number === 1)!;
-    expect(step1.reference_folder).toBe('T1');
+    expect(step1.reference_folder).toBe('P0 - WWFT');
   });
 
   it('verwijdert de identiteitsvelden uit stap 1 en bewaart ze in een eigen onderdeel', async () => {
@@ -1342,6 +1346,151 @@ describe('KcWwftDetail', () => {
     it('blijft stil als de server geen retentiegegevens meelevert', async () => {
       const el = await makeDetail(detail());
       expect(el.querySelector('.wwft-retention')).toBeNull();
+    });
+  });
+
+  describe('open source research', () => {
+    const osrRow = {
+      id: 11,
+      dossier_id: 5,
+      subject_type: 'CLIENT',
+      subject_id: 'client',
+      subject_label: 'Test BV',
+      category: 'financieel',
+      query: '"Test BV"  (fraude OR corruptie)',
+      source_name: 'NRC',
+      url: 'https://example.test/artikel',
+      title: null,
+      found_at: '2026-09-25 10:00:00',
+      identity_match: 'waarschijnlijk',
+      source_type: 'nieuws',
+      source_reliability: 'B',
+      wwft_relevance: 'relevant',
+      relevance_note: 'Naamgenoot, details komen niet overeen.',
+      risk_factor_category: 'integriteit',
+      outcome: 'PENDING',
+      confirmed_by: null,
+      confirmed_at: null,
+    };
+
+    it('toont het paneel met de zes voorgedefinieerde zoekcategorieën voor de cliënt', async () => {
+      const el = await makeDetail(detail());
+      expect(el.querySelector('.wwft-osr-section')).not.toBeNull();
+      expect(el.textContent).toContain('Open Source Research');
+      const rows = Array.from(el.querySelectorAll('.wwft-osr-query-row'));
+      expect(rows).toHaveLength(6);
+      const queryCodes = Array.from(el.querySelectorAll<HTMLElement>('.wwft-osr-query')).map(
+        (node) => node.textContent ?? '',
+      );
+      for (const codigo of queryCodes) {
+        expect(codigo).toContain('"Test BV"');
+      }
+      expect(queryCodes.join(' ')).toContain('corruptie');
+      expect(queryCodes.join(' ')).toContain('FIOD');
+      expect(queryCodes.join(' ')).toContain('politie');
+    });
+
+    it('biedt per categorie een Google-deeplink en één subject-brede OpenSanctions-link', async () => {
+      const el = await makeDetail(detail());
+      const rowAnchors = Array.from(
+        el.querySelectorAll<HTMLAnchorElement>('.wwft-osr-query-actions a'),
+      );
+      const googleAnchors = rowAnchors.filter((a) => a.href.includes('google.com/search'));
+      expect(googleAnchors).toHaveLength(6);
+      expect(googleAnchors[0].href).toContain('%22Test%20BV%22');
+      expect(rowAnchors.some((a) => a.href.includes('opensanctions'))).toBe(false);
+
+      const subjectActions = el.querySelector('.wwft-osr-subject-actions');
+      expect(subjectActions).not.toBeNull();
+      expect(subjectActions?.textContent).toContain('Alle categorieën in Google');
+      const subjectAnchors = Array.from(
+        subjectActions!.querySelectorAll<HTMLAnchorElement>('a'),
+      );
+      const combinedGoogle = subjectAnchors.filter((a) => a.href.includes('google.com/search'));
+      const subjectSanctions = subjectAnchors.filter((a) =>
+        a.href.includes('opensanctions.org/search'),
+      );
+      expect(combinedGoogle).toHaveLength(1);
+      expect(combinedGoogle[0].href).toContain('q=%22Test%20BV%22');
+      expect(subjectSanctions).toHaveLength(1);
+      expect(subjectSanctions[0].href).toBe('https://www.opensanctions.org/search/?q=Test%20BV');
+
+      for (const a of [...googleAnchors, ...subjectAnchors]) {
+        expect(a.target).toBe('_blank');
+        expect(a.getAttribute('rel')).toContain('noopener');
+      }
+    });
+
+    it('toont een bevestigde-pending bevinding en biedt bevestiging alleen aan de reviewer', async () => {
+      const previousUser = store.currentUser;
+      const osr = {
+        research: {
+          id: 1,
+          dossier_id: 5,
+          status: 'IN_PROGRESS',
+          next_search_at: '2027-01-01',
+          last_run_at: '2026-09-25 10:00:00',
+          last_run_by: 2,
+          reviewed_by: null,
+          reviewed_at: null,
+        },
+        hits: [osrRow],
+      };
+      try {
+        store.currentUser = { id: 2, name: 'Medewerker', role: 'medewerker' };
+        const workerView = await makeDetail(detail({ reviewer_id: 3 }), null, [], [], osr);
+        expect(workerView.textContent).toContain('Te beoordelen');
+        expect(workerView.textContent).toContain('Naamgenoot, details komen niet overeen.');
+        const workerButtons = Array.from(workerView.querySelectorAll<HTMLButtonElement>(
+          '.wwft-osr-hit-form button',
+        ));
+        expect(workerButtons).toHaveLength(6); // alleen één "opslaan" per categorie
+        expect(workerButtons.map((b) => b.textContent?.trim()).join(' ')).not.toContain('Bevestig als bevinding');
+
+        store.currentUser = { id: 3, name: 'Senior', role: 'senior_goedkeurder' };
+        const reviewerView = await makeDetail(detail({ reviewer_id: 3 }), null, [], [], osr);
+        const confirmButtons = Array.from(reviewerView.querySelectorAll<HTMLButtonElement>(
+          '.wwft-osr-hit-form button',
+        )).filter((b) =>
+          ['Bevestig als bevinding', 'CLEAR (false positive)', 'Onbeslist'].includes(
+            b.textContent?.trim() ?? '',
+          ),
+        );
+        expect(confirmButtons).toHaveLength(3);
+      } finally {
+        store.currentUser = previousUser;
+      }
+    });
+
+    it('stuurt een expliciete bevestiging naar de server bij klikken', async () => {
+      const previousUser = store.currentUser;
+      const osr = {
+        research: null,
+        hits: [osrRow],
+      };
+      try {
+        store.currentUser = { id: 3, name: 'Senior', role: 'senior_goedkeurder' };
+        const el = await makeDetail(detail({ reviewer_id: 3 }), null, [], [], osr);
+        const hitButton = Array.from(el.querySelectorAll<HTMLButtonElement>(
+          '.wwft-osr-hit-form button',
+        )).find((b) => b.textContent?.includes('Bevestig als bevinding'));
+        expect(hitButton).toBeDefined();
+        hitButton!.click();
+        await settle(el);
+        const reviewCall = vi.mocked(apiRequest).mock.calls.find(
+          (call) =>
+            call[0] === 'POST' &&
+            (call[2] as Record<string, unknown>)?.action === 'osr_review',
+        );
+        expect(reviewCall).toBeDefined();
+        expect(reviewCall![2]).toMatchObject({
+          dossier_id: 5,
+          hit_id: 11,
+          outcome: 'HIT',
+        });
+      } finally {
+        store.currentUser = previousUser;
+      }
     });
   });
 });

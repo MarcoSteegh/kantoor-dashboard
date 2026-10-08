@@ -159,6 +159,7 @@ async function downloadZip(): Promise<void> {
   const genBtn = document.getElementById('folder-zip-btn') as HTMLButtonElement;
   if (genBtn) genBtn.disabled = true;
 
+  const folderCount = countFolderNodes(buildFolderTree(paths));
   const resultEl = document.getElementById('folder-result');
   const statusEl = document.getElementById('folder-result-status');
   if (resultEl) resultEl.style.display = 'block';
@@ -188,7 +189,7 @@ async function downloadZip(): Promise<void> {
     // Niet direct intrekken: sommige browsers breken de download dan af.
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    if (statusEl) statusEl.innerHTML = `<span class="text-success">${paths.length} mappen gedownload als ZIP!</span>`;
+    if (statusEl) statusEl.innerHTML = `<span class="text-success">${folderCount} mappen gedownload als ZIP!</span>`;
   } catch (e) {
     showNotice('Fout bij het maken van het ZIP-bestand.', 'error');
   } finally {
@@ -196,20 +197,27 @@ async function downloadZip(): Promise<void> {
   }
 }
 
-function getExpandedPaths(): string[] {
-  if (!templates) return [];
-
-  const profile = (document.getElementById('folder-klanttype') as HTMLSelectElement)?.value || 'business';
-  const start = parseInt((document.getElementById('folder-startjaar') as HTMLInputElement)?.value || '0', 10);
-  const end = parseInt((document.getElementById('folder-eindjaar') as HTMLInputElement)?.value || '0', 10);
-  const excludeIB = (document.getElementById('folder-exclude-ib') as HTMLInputElement)?.checked || false;
-
-  const templatePaths = templates[profile as keyof FolderTemplates] || [];
+export function expandFolderPaths(
+  templatePaths: string[],
+  start: number,
+  end: number,
+  excludeIB: boolean
+): string[] {
   const paths: string[] = [];
+  const seen = new Set<string>();
+  const addPath = (path: string): void => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    paths.push(path);
+  };
 
-  for (let year = start; year <= end; year++) {
-    for (const raw of templatePaths) {
-      paths.push(raw.replace(/\{year\}/g, String(year)));
+  for (const raw of templatePaths) {
+    if (raw.includes('{year}')) {
+      for (let year = start; year <= end; year++) {
+        addPath(raw.replace(/\{year\}/g, String(year)));
+      }
+    } else {
+      addPath(raw);
     }
   }
 
@@ -231,6 +239,18 @@ function getExpandedPaths(): string[] {
   });
 
   return renumbered;
+}
+
+function getExpandedPaths(): string[] {
+  if (!templates) return [];
+
+  const profile = (document.getElementById('folder-klanttype') as HTMLSelectElement)?.value || 'business';
+  const start = parseInt((document.getElementById('folder-startjaar') as HTMLInputElement)?.value || '0', 10);
+  const end = parseInt((document.getElementById('folder-eindjaar') as HTMLInputElement)?.value || '0', 10);
+  const excludeIB = (document.getElementById('folder-exclude-ib') as HTMLInputElement)?.checked || false;
+
+  const templatePaths = templates[profile as keyof FolderTemplates] || [];
+  return expandFolderPaths(templatePaths, start, end, excludeIB);
 }
 
 function buildFolderName(): string {
@@ -256,14 +276,15 @@ function updatePreview(): void {
   }
 
   previewEl.style.display = 'block';
-  if (countEl) countEl.textContent = `(${paths.length} mappen)`;
 
   const folderName = buildFolderName();
-  const tree = buildTreeHTML(folderName, paths);
-  treeEl.innerHTML = tree;
+  const structure = buildFolderTree(paths);
+  if (countEl) countEl.textContent = `(${countFolderNodes(structure)} mappen)`;
+
+  treeEl.innerHTML = buildTreeHTML(folderName, structure);
 }
 
-function buildTreeHTML(rootName: string, paths: string[]): string {
+export function buildFolderTree(paths: string[]): FolderNode {
   const structure: FolderNode = {};
   for (const p of paths) {
     const parts = p.split('/');
@@ -273,7 +294,18 @@ function buildTreeHTML(rootName: string, paths: string[]): string {
       current = current[part];
     }
   }
+  return structure;
+}
 
+export function countFolderNodes(structure: FolderNode): number {
+  let count = 1;
+  for (const key of Object.keys(structure)) {
+    count += countFolderNodes(structure[key]);
+  }
+  return count;
+}
+
+function buildTreeHTML(rootName: string, structure: FolderNode): string {
   let html = `<div class="tree-item tree-root">📁 ${escapeHTML(rootName)}</div>`;
   html += renderTree(structure, 1);
   return html;
@@ -331,18 +363,20 @@ export async function handleFolderGenerate(): Promise<void> {
   if (genBtn) genBtn.disabled = true;
 
   const folderName = buildFolderName();
-  const created: string[] = [];
-  const errors: string[] = [];
+  const folderCount = countFolderNodes(buildFolderTree(paths));
+  const createdFolders = new Set<string>();
+  const errors = new Set<string>();
 
   try {
     let dirHandle: FileSystemDirectoryHandle;
     try {
       dirHandle = await rootDirHandle.getDirectoryHandle(folderName, { create: true });
     } catch {
-      errors.push(`Kon map "${folderName}" niet aanmaken.`);
-      showResults(created, errors);
+      errors.add(`Kon map "${folderName}" niet aanmaken.`);
+      showResults(0, errors);
       return;
     }
+    createdFolders.add(folderName);
 
     for (let i = 0; i < paths.length; i++) {
       const parts = paths[i].split('/');
@@ -353,17 +387,16 @@ export async function handleFolderGenerate(): Promise<void> {
         try {
           current = await current.getDirectoryHandle(part, { create: true });
           builtPath += '/' + part;
+          createdFolders.add(builtPath);
         } catch {
-          errors.push(builtPath + '/' + part);
+          errors.add(builtPath + '/' + part);
         }
       }
 
-      created.push(builtPath);
-
-      if (statusEl) statusEl.textContent = `${i + 1}/${paths.length} mappen aangemaakt...`;
+      if (statusEl) statusEl.textContent = `${createdFolders.size}/${folderCount} mappen aangemaakt...`;
     }
 
-    showResults(created, errors);
+    showResults(createdFolders.size, errors);
   } catch (e) {
     showNotice('Fout bij het aanmaken van mappen.', 'error');
   } finally {
@@ -371,15 +404,15 @@ export async function handleFolderGenerate(): Promise<void> {
   }
 }
 
-function showResults(created: string[], errors: string[]): void {
+function showResults(created: number, errors: Set<string>): void {
   const statusEl = document.getElementById('folder-result-status');
   const listEl = document.getElementById('folder-result-list');
 
   if (statusEl) {
-    if (errors.length === 0) {
-      statusEl.innerHTML = `<span class="text-success">${created.length} mappen succesvol aangemaakt!</span>`;
+    if (errors.size === 0) {
+      statusEl.innerHTML = `<span class="text-success">${created} mappen succesvol aangemaakt!</span>`;
     } else {
-      statusEl.innerHTML = `<span class="text-warning">${created.length} aangemaakt, ${errors.length} mislukt.</span>`;
+      statusEl.innerHTML = `<span class="text-warning">${created} aangemaakt, ${errors.size} mislukt.</span>`;
     }
   }
 

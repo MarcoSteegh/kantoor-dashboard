@@ -21,6 +21,17 @@ const WWFT_STEPS_CORE = [5, 6, 7, 8];
 /** Structuurstappen die alleen voor rechtspersonen/organisaties gelden. */
 const WWFT_STEPS_STRUCTURE = [1, 2, 3, 4];
 
+/** Open Source Research — canonieke waarden (gelijk aan wwft-osr.ts). */
+const WWFT_OSR_SUBJECT_TYPES = ['CLIENT', 'UBO', 'AUTHORIZED_PERSON'];
+const WWFT_OSR_CATEGORIES = ['identiteit', 'financieel', 'strafrechtelijk', 'insolventie', 'toezicht', 'internationaal'];
+const WWFT_OSR_STATUSES = ['NOT_STARTED', 'IN_PROGRESS', 'CLEAR', 'HIT', 'INCONCLUSIVE', 'NOT_APPLICABLE'];
+const WWFT_OSR_OUTCOMES = ['PENDING', 'CLEAR', 'INCONCLUSIVE', 'HIT'];
+const WWFT_OSR_IDENTITY_MATCH = ['', 'exact', 'waarschijnlijk', 'niet_hetzelfde'];
+const WWFT_OSR_SOURCE_TYPES = ['', 'officieel', 'nieuws', 'sociaal', 'onbekend'];
+const WWFT_OSR_RELIABILITIES = ['', 'A', 'B', 'C', 'D'];
+const WWFT_OSR_RELEVANCE = ['', 'relevant', 'niet_relevant'];
+const WWFT_OSR_RISK_CATEGORIES = ['', 'integriteit'];
+
 handleApiRequest(function($method, $query, $body) {
     $pdo = db();
 
@@ -371,6 +382,21 @@ handleApiRequest(function($method, $query, $body) {
             return ok($structure);
         }
 
+        if ($action === 'open_source_research') {
+            $dossierId = (int)($query['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $stmt = $pdo->prepare("SELECT * FROM wwft_open_source_research WHERE dossier_id = ?");
+            $stmt->execute([$dossierId]);
+            $research = $stmt->fetch();
+            $hitStmt = $pdo->prepare("SELECT * FROM wwft_osr_hits WHERE dossier_id = ? ORDER BY found_at DESC, id DESC");
+            $hitStmt->execute([$dossierId]);
+            $hits = array_map('wwftNormalizeOsrHit', $hitStmt->fetchAll());
+            return ok([
+                'research' => $research ? wwftNormalizeOsrResearch($research) : null,
+                'hits' => $hits,
+            ]);
+        }
+
         if ($action === 'office_compliance') {
             $stmt = $pdo->prepare("SELECT setting_value FROM office_compliance_settings WHERE setting_key = 'compliance'");
             $stmt->execute();
@@ -559,6 +585,235 @@ handleApiRequest(function($method, $query, $body) {
             }
         }
 
+        if ($action === 'open_source_research') {
+            $dossierId = (int)($body['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $status = (string)($body['status'] ?? 'IN_PROGRESS');
+            if (!in_array($status, WWFT_OSR_STATUSES, true)) return error('Ongeldige status.');
+            $nextSearchAt = null;
+            if (isset($body['nextSearchAt']) && $body['nextSearchAt'] !== null && $body['nextSearchAt'] !== '') {
+                $nextSearchAt = (string)$body['nextSearchAt'];
+                $nextSearchAtTs = strtotime($nextSearchAt);
+                if ($nextSearchAtTs === false) return error('Ongeldige nextSearchAt.');
+                $nextSearchAt = date('Y-m-d', $nextSearchAtTs);
+            }
+            $logEntry = null;
+            if (isset($body['logEntry']) && is_array($body['logEntry'])) {
+                $logEntry = $body['logEntry'];
+            }
+
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare("SELECT id FROM wwft_open_source_research WHERE dossier_id = ? FOR UPDATE");
+                $stmt->execute([$dossierId]);
+                $researchId = $stmt->fetchColumn();
+
+                if ($researchId === false) {
+                    $insert = $pdo->prepare("INSERT INTO wwft_open_source_research (dossier_id, status, next_search_at) VALUES (?, ?, ?)");
+                    $insert->execute([$dossierId, $status, $nextSearchAt]);
+                    $researchId = (int)$pdo->lastInsertId();
+                } else {
+                    $researchId = (int)$researchId;
+                    $update = $pdo->prepare("UPDATE wwft_open_source_research SET status = ?, next_search_at = ? WHERE id = ?");
+                    $update->execute([$status, $nextSearchAt, $researchId]);
+                }
+
+                $newState = ['status' => $status, 'next_search_at' => $nextSearchAt];
+                if ($logEntry !== null) {
+                    $current = $pdo->prepare("SELECT research_log FROM wwft_open_source_research WHERE id = ?");
+                    $current->execute([$researchId]);
+                    $log = json_decode((string)($current->fetchColumn() ?? '[]'), true);
+                    if (!is_array($log)) $log = [];
+                    $log[] = [
+                        'at' => date('Y-m-d H:i:s'),
+                        'by' => (int)$user['id'],
+                        'entry' => $logEntry,
+                    ];
+                    $logUpdate = $pdo->prepare("UPDATE wwft_open_source_research SET research_log = ?, last_run_at = NOW(), last_run_by = ? WHERE id = ?");
+                    $logUpdate->execute([json_encode($log), (int)$user['id'], $researchId]);
+                    $newState['last_run_at'] = date('Y-m-d H:i:s');
+                }
+
+                logAudit($pdo, 'update', 'wwft_open_source_research', $researchId, "Open source research bijgewerkt", (int)$user['id']);
+                wwftAudit($pdo, $dossierId, 'update', 'wwft_open_source_research', (string)$researchId, [
+                    'old' => null,
+                    'new' => $newState,
+                ], (int)$user['id']);
+                $pdo->commit();
+                return ok(['id' => $researchId]);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                return error($e->getMessage());
+            }
+        }
+
+        if ($action === 'osr_hits') {
+            $dossierId = (int)($body['dossier_id'] ?? 0);
+            $hit = $body['hit'] ?? null;
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            if (!is_array($hit)) return error('hit moet een object zijn.');
+
+            $hitId = isset($hit['id']) ? (int)$hit['id'] : null;
+            $subjectType = (string)($hit['subjectType'] ?? '');
+            $category = (string)($hit['category'] ?? '');
+            if (!in_array($subjectType, WWFT_OSR_SUBJECT_TYPES, true)) return error('Ongeldig subjectType.');
+            if (!in_array($category, WWFT_OSR_CATEGORIES, true)) return error('Ongeldige categorie.');
+            foreach (['identityMatch' => WWFT_OSR_IDENTITY_MATCH, 'sourceType' => WWFT_OSR_SOURCE_TYPES, 'sourceReliability' => WWFT_OSR_RELIABILITIES, 'wwftRelevance' => WWFT_OSR_RELEVANCE, 'riskFactorCategory' => WWFT_OSR_RISK_CATEGORIES] as $field => $allowed) {
+                $value = $hit[$field] ?? '';
+                if (!in_array($value, $allowed, true)) return error("Ongeldige waarde voor $field.");
+            }
+            $outcome = (string)($hit['outcome'] ?? 'PENDING');
+            if (!in_array($outcome, WWFT_OSR_OUTCOMES, true)) return error('Ongeldige outcome.');
+
+            $subjectLabel = mb_substr((string)($hit['subjectLabel'] ?? ''), 0, 255);
+            $query = (string)($hit['query'] ?? '');
+            $sourceName = mb_substr((string)($hit['sourceName'] ?? ''), 0, 255);
+            $url = isset($hit['url']) && $hit['url'] !== '' ? mb_substr((string)$hit['url'], 0, 1024) : null;
+            $title = isset($hit['title']) && $hit['title'] !== '' ? mb_substr((string)$hit['title'], 0, 512) : null;
+            $relevanceNote = isset($hit['relevanceNote']) && $hit['relevanceNote'] !== '' ? mb_substr((string)$hit['relevanceNote'], 0, 4000) : null;
+            $identityMatch = (string)($hit['identityMatch'] ?? '');
+            $sourceType = (string)($hit['sourceType'] ?? '');
+            $sourceReliability = (string)($hit['sourceReliability'] ?? '');
+            $wwftRelevance = (string)($hit['wwftRelevance'] ?? '');
+            $riskFactorCategory = (string)($hit['riskFactorCategory'] ?? '');
+
+            $pdo->beginTransaction();
+            try {
+                // Zonder een vaste research-regel val er op zwemmen nooit één aan;
+                // zodat een eerste bevinding zonder expliciete start kan worden
+                // vastgelegd wordt de regel hier idempotent aangemaakt.
+                $ensure = $pdo->prepare("INSERT INTO wwft_open_source_research (dossier_id, status) VALUES (?, 'IN_PROGRESS') ON DUPLICATE KEY UPDATE id = id");
+                $ensure->execute([$dossierId]);
+                $researchId = (int)$pdo->query("SELECT id FROM wwft_open_source_research WHERE dossier_id = " . (int)$dossierId)->fetchColumn();
+
+                if ($hitId !== null && $hitId > 0) {
+                    $check = $pdo->prepare("SELECT id FROM wwft_osr_hits WHERE id = ? AND dossier_id = ?");
+                    $check->execute([$hitId, $dossierId]);
+                    if (!$check->fetch()) {
+                        $pdo->rollBack();
+                        return error('Bevinding niet gevonden in dit dossier.', 404);
+                    }
+                    $update = $pdo->prepare("
+                        UPDATE wwft_osr_hits
+                        SET subject_type = ?, subject_label = ?, category = ?, query = ?,
+                            source_name = ?, url = ?, title = ?,
+                            identity_match = ?, source_type = ?, source_reliability = ?,
+                            wwft_relevance = ?, relevance_note = ?, risk_factor_category = ?, outcome = ?
+                        WHERE id = ? AND dossier_id = ?
+                    ");
+                    $update->execute([
+                        $subjectType, $subjectLabel, $category, $query,
+                        $sourceName, $url, $title,
+                        $identityMatch, $sourceType, $sourceReliability,
+                        $wwftRelevance, $relevanceNote, $riskFactorCategory, $outcome,
+                        $hitId, $dossierId,
+                    ]);
+                    $entityId = $hitId;
+                } else {
+                    $insert = $pdo->prepare("
+                        INSERT INTO wwft_osr_hits
+                            (dossier_id, research_id, subject_type, subject_id, subject_label, category, query, source_name, url, title, found_by, identity_match, source_type, source_reliability, wwft_relevance, relevance_note, risk_factor_category, outcome)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ");
+                    $insert->execute([
+                        $dossierId,
+                        $researchId,
+                        $subjectType,
+                        mb_substr((string)($hit['subjectId'] ?? ''), 0, 100),
+                        $subjectLabel,
+                        $category,
+                        $query,
+                        $sourceName,
+                        $url,
+                        $title,
+                        (int)$user['id'],
+                        $identityMatch,
+                        $sourceType,
+                        $sourceReliability,
+                        $wwftRelevance,
+                        $relevanceNote,
+                        $riskFactorCategory,
+                        $outcome,
+                    ]);
+                    $entityId = (int)$pdo->lastInsertId();
+                }
+
+                logAudit($pdo, 'update', 'wwft_osr_hits', $entityId, "Open source research bevinding bijgewerkt", (int)$user['id']);
+                wwftAudit($pdo, $dossierId, 'update', 'wwft_osr_hits', (string)$entityId, [
+                    'old' => null,
+                    'new' => $hit,
+                ], (int)$user['id']);
+                // Een eerdere bevestiging kan door een latere bewerking vervallen
+                // (bijv. identiteitsmatch naar "niet hetzelfde"); houd de
+                // afgeleide risicofactor daarom ook hier in lijn.
+                wwftOsrReconcileFactors($pdo, $dossierId, (int)$user['id']);
+                $pdo->commit();
+                return ok(['id' => $entityId]);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                return error($e->getMessage());
+            }
+        }
+
+        if ($action === 'osr_review') {
+            $dossierId = (int)($body['dossier_id'] ?? 0);
+            $hitId = (int)($body['hit_id'] ?? 0);
+            $outcome = (string)($body['outcome'] ?? '');
+            if ($dossierId <= 0 || $hitId <= 0) return error('Ongeldig dossier_id of hit_id.');
+            if ($outcome !== 'CLEAR' && $outcome !== 'INCONCLUSIVE' && $outcome !== 'HIT') return error('Ongeldige outcome.');
+
+            // Segregatie van taken: de reviewer bevestigt de bevinding; de
+            // onderzoeker (found_by) kan de eigen bevinding niet bevestigen.
+            $stmt = $pdo->prepare("SELECT handler_id, reviewer_id FROM wwft_dossiers WHERE id = ?");
+            $stmt->execute([$dossierId]);
+            $team = $stmt->fetch();
+            $reviewerId = $team && $team['reviewer_id'] !== null ? (int)$team['reviewer_id'] : null;
+            $isAdminOrReviewer = $user['role'] === 'beheerder' || $reviewerId === (int)$user['id'];
+            if (!$isAdminOrReviewer) return error('Alleen de reviewer van het dossier of de beheerder kan bevindingen bevestigen.', 403);
+
+            $pdo->beginTransaction();
+            try {
+                $hitStmt = $pdo->prepare("SELECT * FROM wwft_osr_hits WHERE id = ? AND dossier_id = ? FOR UPDATE");
+                $hitStmt->execute([$hitId, $dossierId]);
+                $hitRow = $hitStmt->fetch();
+                if (!$hitRow) {
+                    $pdo->rollBack();
+                    return error('Bevinding niet gevonden.', 404);
+                }
+                if ((int)$hitRow['found_by'] === (int)$user['id']) {
+                    $pdo->rollBack();
+                    return error('De onderzoeker kan de eigen bevinding niet bevestigen.', 409);
+                }
+
+                if ($outcome === 'INCONCLUSIVE') {
+                    $researchStmt = $pdo->prepare("SELECT next_search_at FROM wwft_open_source_research WHERE dossier_id = ?");
+                    $researchStmt->execute([$dossierId]);
+                    $researchRow = $researchStmt->fetch();
+                    $motivation = trim((string)($hitRow['relevance_note'] ?? ''));
+                    $hasDeadline = $researchRow !== false && $researchRow['next_search_at'] !== null;
+                    if ($motivation === '' || !$hasDeadline) {
+                        $pdo->rollBack();
+                        return error('Een onbesliste bevinding vereist een toelichting op het onderzoeksdossier en een heronderzoek-datum.', 422);
+                    }
+                }
+
+                $update = $pdo->prepare("UPDATE wwft_osr_hits SET outcome = ?, confirmed_by = ?, confirmed_at = NOW() WHERE id = ?");
+                $update->execute([$outcome, (int)$user['id'], $hitId]);
+                wwftOsrReconcileFactors($pdo, $dossierId, (int)$user['id']);
+
+                logAudit($pdo, 'update', 'wwft_osr_hits', $hitId, "Open source research bevinding bevestigd", (int)$user['id']);
+                wwftAudit($pdo, $dossierId, 'review', 'wwft_osr_hits', (string)$hitId, [
+                    'old' => null,
+                    'new' => ['outcome' => $outcome, 'confirmed_by' => (int)$user['id'], 'confirmed_at' => date('Y-m-d H:i:s')],
+                ], (int)$user['id']);
+                $pdo->commit();
+                return ok(['id' => $hitId, 'outcome' => $outcome]);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                return error($e->getMessage());
+            }
+        }
+
         if ($action === 'create') {
             $clientId = (int)($body['client_id'] ?? 0);
             $errors = collectErrors([
@@ -659,6 +914,9 @@ handleApiRequest(function($method, $query, $body) {
                         $factor['version'] ?? '1.0',
                     ]);
                 }
+                // OSR-bevindingen worden niet weggeveegd door deze replace-all:
+                // bevestigde HIT's leveren hun RF_ADVERSE-factor opnieuw toe.
+                wwftOsrReconcileFactors($pdo, $dossierId, (int)$user['id']);
                 $newStmt = $pdo->prepare("SELECT * FROM wwft_risk_factors WHERE dossier_id = ? ORDER BY id");
                 $newStmt->execute([$dossierId]);
                 $newFactors = $newStmt->fetchAll();
@@ -1062,6 +1320,9 @@ handleApiRequest(function($method, $query, $body) {
                     'old' => $oldPersons,
                     'new' => $newPersons,
                 ], (int)$user['id']);
+                if (wwftIdentitySignature($oldPersons) !== wwftIdentitySignature($newPersons)) {
+                    wwftTriggerOsrRecheck($pdo, $dossierId, (int)$user['id'], 'de identificatiegegevens van het dossier zijn gewijzigd');
+                }
                 $pdo->commit();
                 return ok(['count' => count($persons), 'personKeys' => $keys]);
             } catch (\Throwable $e) {
@@ -1305,6 +1566,37 @@ handleApiRequest(function($method, $query, $body) {
                         'assessment' => $assessment,
                     ],
                 ], (int)$user['id']);
+
+                $newStructure = [
+                    'client_id' => (int)($body['client_id'] ?? 0),
+                    'nodes' => $nodes,
+                    'edges' => $edges,
+                    'rootNodeId' => $body['rootNodeId'] ?? '',
+                    'assessment' => $assessment,
+                ];
+                $normalizeStructure = static function (array $structure): string {
+                    $assessment = $structure['assessment'] ?? [];
+                    return hash('sha256', json_encode([
+                        'client_id' => (int)($structure['client_id'] ?? 0),
+                        'nodes' => $structure['nodes'] ?? [],
+                        'edges' => $structure['edges'] ?? [],
+                        'rootNodeId' => $structure['rootNodeId'] ?? '',
+                        // Alleen client-gedreven velden: lastAssessedAt/assessedBy
+                        // worden door de server gezet en mogen geen wijziging lijken.
+                        'assessment' => [
+                            'uboIdentified' => (bool)($assessment['uboIdentified'] ?? false),
+                            'gaps' => $assessment['gaps'] ?? [],
+                            'complexStructure' => (bool)($assessment['complexStructure'] ?? false),
+                            'determinationStatus' => $assessment['determinationStatus'] ?? 'NOT_INVESTIGATED',
+                            'legalBasis' => $assessment['legalBasis'] ?? [],
+                        ],
+                    ]));
+                };
+                $realChange = $normalizeStructure($oldStructure ?? ['client_id' => $newStructure['client_id']])
+                    !== $normalizeStructure($newStructure);
+                if ($realChange) {
+                    wwftTriggerOsrRecheck($pdo, $dossierId, (int)$user['id'], 'de UBO-structuur van het dossier is gewijzigd');
+                }
                 $pdo->commit();
                 return ok(['structure_id' => $structureId]);
             } catch (\Throwable $e) {
@@ -1935,6 +2227,174 @@ function wwftNormalizeRiskFactor(array $row): array
     ];
 }
 
+function wwftNormalizeOsrResearch(array $row): array
+{
+    $log = json_decode((string)($row['research_log'] ?? '[]'), true);
+    return [
+        'id' => isset($row['id']) ? (int)$row['id'] : null,
+        'dossierId' => isset($row['dossier_id']) ? (int)$row['dossier_id'] : null,
+        'status' => $row['status'] ?? 'NOT_STARTED',
+        'researchLog' => is_array($log) ? $log : [],
+        'nextSearchAt' => $row['next_search_at'] ?? null,
+        'lastRunAt' => $row['last_run_at'] ?? null,
+        'lastRunBy' => isset($row['last_run_by']) ? (int)$row['last_run_by'] : null,
+        'reviewedBy' => isset($row['reviewed_by']) ? (int)$row['reviewed_by'] : null,
+        'reviewedAt' => $row['reviewed_at'] ?? null,
+    ];
+}
+
+function wwftNormalizeOsrHit(array $row): array
+{
+    return [
+        'id' => isset($row['id']) ? (int)$row['id'] : null,
+        'dossierId' => isset($row['dossier_id']) ? (int)$row['dossier_id'] : null,
+        'subjectType' => $row['subject_type'] ?? '',
+        'subjectId' => $row['subject_id'] ?? '',
+        'subjectLabel' => $row['subject_label'] ?? '',
+        'category' => $row['category'] ?? '',
+        'query' => $row['query'] ?? '',
+        'sourceName' => $row['source_name'] ?? '',
+        'url' => $row['url'] ?? null,
+        'title' => $row['title'] ?? null,
+        'foundAt' => $row['found_at'] ?? null,
+        'foundBy' => isset($row['found_by']) ? (int)$row['found_by'] : null,
+        'identityMatch' => $row['identity_match'] ?? '',
+        'sourceType' => $row['source_type'] ?? '',
+        'sourceReliability' => $row['source_reliability'] ?? '',
+        'wwftRelevance' => $row['wwft_relevance'] ?? '',
+        'relevanceNote' => $row['relevance_note'] ?? null,
+        'riskFactorCategory' => $row['risk_factor_category'] ?? '',
+        'outcome' => $row['outcome'] ?? 'PENDING',
+        'confirmedBy' => isset($row['confirmed_by']) ? (int)$row['confirmed_by'] : null,
+        'confirmedAt' => $row['confirmed_at'] ?? null,
+    ];
+}
+
+/**
+ * Houd de RF_ADVERSE-risicofactor in lijn met bevestigde OSR-bevindingen.
+ * Een bevestigde HIT met risicocategorie "integriteit" en een echte identiteit
+ * levert de risicofactor op; zolang er geen bevestigde bevinding meer openstaat
+ * wordt de factor verwijderd. Hierdoor wordt de factor niet weggespoeld door
+ * de replace-all-save van de algemene risicofactoren (POST risk_factors).
+ */
+function wwftOsrReconcileFactors(PDO $pdo, int $dossierId, int $assessedBy = 0): void
+{
+    $stmt = $pdo->prepare("
+        SELECT id FROM wwft_osr_hits
+        WHERE dossier_id = ?
+          AND outcome = 'HIT'
+          AND confirmed_at IS NOT NULL
+          AND risk_factor_category = 'integriteit'
+          AND (identity_match = 'exact' OR identity_match = 'waarschijnlijk')
+        LIMIT 1
+    ");
+    $stmt->execute([$dossierId]);
+    $hasAdverse = $stmt->fetchColumn() !== false;
+
+    if ($hasAdverse) {
+        $check = $pdo->prepare("SELECT id FROM wwft_risk_factors WHERE dossier_id = ? AND factor_id = 'RF_ADVERSE' AND source = 'SCREENING'");
+        $check->execute([$dossierId]);
+        if (!$check->fetch()) {
+            $insert = $pdo->prepare("
+                INSERT INTO wwft_risk_factors (dossier_id, factor_id, category, code, label, description, impact, value_json, source, assessed_at, assessed_by, legal_basis, version)
+                VALUES (?, 'RF_ADVERSE', 'CUSTOMER', 'adverse', ?, ?, 'HIGHER', NULL, 'SCREENING', NOW(), ?, 'INTERNAL_POLICY', '1.0')
+            ");
+            $insert->execute([
+                $dossierId,
+                RiskFactorRegistryLabel(),
+                'Negatieve berichtgeving (bevestigde Open Source Research-bevinding)',
+                $assessedBy,
+            ]);
+        }
+        $syncStatus = $pdo->prepare("UPDATE wwft_open_source_research SET status = 'HIT' WHERE dossier_id = ? AND status <> 'HIT'");
+        $syncStatus->execute([$dossierId]);
+    } else {
+        $delete = $pdo->prepare("DELETE FROM wwft_risk_factors WHERE dossier_id = ? AND factor_id = 'RF_ADVERSE' AND source = 'SCREENING'");
+        $delete->execute([$dossierId]);
+    }
+}
+
+function RiskFactorRegistryLabel(): string
+{
+    return 'Klant of UBO met negatieve berichtgeving (bevestigde Open Source Research-bevinding)';
+}
+
+/**
+ * Takenlijst-voorstel: als er al een OSR-regel voor het dossier bestaat, wordt
+ * bij een gewijzigde UBO-structuur of identificatie een taak "Open Source
+ * Research herhalen" aangemaakt. Er wordt nooit automatisch gezocht; de taak
+ * is alleen een signaal voor de behandelaar. Duplicaten worden voorkomen: op
+ * hetzelfde dossier mag geen openstaande taak met dezelfde titel bestaan.
+ */
+function wwftTriggerOsrRecheck(PDO $pdo, int $dossierId, int $userId, string $reason): void
+{
+    $stmt = $pdo->prepare("
+        SELECT r.next_search_at, d.handler_id, c.client_number
+        FROM wwft_open_source_research r
+        JOIN wwft_dossiers d ON d.id = r.dossier_id
+        LEFT JOIN clients c ON c.id = d.client_id
+        WHERE r.dossier_id = ?
+    ");
+    $stmt->execute([$dossierId]);
+    $research = $stmt->fetch();
+    if (!$research) return;
+
+    $title = 'Open Source Research herhalen (gewijzigde gegevens)';
+    $dossierRef = ($research['client_number'] !== null && $research['client_number'] !== '')
+        ? (string)$research['client_number']
+        : (string)$dossierId;
+
+    $dup = $pdo->prepare("SELECT id FROM tasks WHERE title = ? AND dossier_id = ? AND status <> 'Afgerond' LIMIT 1");
+    $dup->execute([$title, $dossierRef]);
+    if ($dup->fetch()) return;
+
+    $deadline = $research['next_search_at'] !== null && $research['next_search_at'] !== ''
+        ? (string)$research['next_search_at']
+        : date('Y-m-d', strtotime('+30 days'));
+    $assignee = $research['handler_id'] !== null ? (int)$research['handler_id'] : $userId;
+
+    $insert = $pdo->prepare("INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id) VALUES (?, 'In voorbereiding', ?, ?, ?, ?)");
+    $insert->execute([
+        $title,
+        $deadline,
+        $assignee,
+        'Wijziging: ' . $reason . '. Heronderzoek via Open Source Research is aanbevolen; er is niet automatisch gezocht.',
+        $dossierRef,
+    ]);
+    $taskId = (int)$pdo->lastInsertId();
+    logAudit($pdo, 'create', 'task', $taskId, 'Taak "Open Source Research herhalen" aangemaakt (dossier ' . $dossierRef . ')', $userId);
+}
+
+/**
+ * Compacte signatuur van identificatieregistraties, om een no-op-save (de
+ * frontend stuurt de hele lijst altijd opnieuw) niet als wijziging te melden.
+ */
+function wwftIdentitySignature(array $rows): string
+{
+    $slim = array_map(static function (array $row): array {
+        return [
+            (string)($row['person_key'] ?? $row['personKey'] ?? ''),
+            (string)($row['role'] ?? ''),
+            (string)($row['full_name'] ?? $row['fullName'] ?? ''),
+            (string)($row['address_line'] ?? ''),
+            (string)($row['postal_code'] ?? ''),
+            (string)($row['city'] ?? ''),
+            (string)($row['phone_mobile'] ?? ''),
+            (string)($row['email'] ?? ''),
+            (string)($row['verification_method'] ?? ''),
+            (string)($row['document_type'] ?? ''),
+            (string)($row['document_number'] ?? ''),
+            (string)($row['document_issue_place'] ?? ''),
+            (string)($row['document_valid_until'] ?? ''),
+            (string)($row['birth_date'] ?? ''),
+            (string)($row['gender'] ?? ''),
+            (string)($row['nationality'] ?? ''),
+        ];
+    }, $rows);
+    usort($slim, static fn (array $a, array $b): int => strcmp(implode('|', $a), implode('|', $b)));
+    return hash('sha256', json_encode($slim));
+}
+
 function wwftNormalizeMeasure(array $row): array
 {
     $profiles = json_decode((string)($row['applies_to_profiles'] ?? '[]'), true);
@@ -2290,9 +2750,9 @@ function wwftValidateStatusTransition(string $from, string $to): ?string
  * wanneer de cliënt als geregistreerde entiteit is vastgelegd; een dossier
  * zonder rechtsvom heeft geen registratienummer om te vullen.
  *
- * Vereist per afgeronde stap: een notitie of een dossierverwijzing. De map
- * (reference_folder) wordt door de UI voorgeselecteerd en telt daarom niet als
- * vastlegging.
+ * Vereist per afgeronde stap: een notitie of een dossierverwijzing. De vaste
+ * opslagmap (reference_folder = "P0 - WWFT") staat standaard ingevuld en telt
+ * daarom niet als vastlegging.
  *
  * Vereist daarnaast minimaal één vastgelegde identificatie en verificatie van
  * een natuurlijk persoon (Wwft art. 10-13), met een identiteitsbewijs dat op

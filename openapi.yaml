@@ -470,7 +470,7 @@ paths:
               [list, detail, clients, users, simplicate, risk_factors,
                mandatory_measures, screening_findings, cdd_failures,
                suspicions, ubo_structure, identity_verifications,
-               office_compliance, audit_trail,
+               open_source_research, office_compliance, audit_trail,
                regulatory_context, retention_overview]
           default: list
         - name: id
@@ -532,7 +532,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, identity_verifications, regulatory_context, office_compliance]
+                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, identity_verifications, open_source_research, osr_hits, osr_review, regulatory_context, office_compliance]
                 client_id:
                   type: integer
                   description: Verplicht bij actie create
@@ -1770,8 +1770,7 @@ components:
         completed_at: { type: string, nullable: true }
         reference_folder:
           type: string
-          nullable: true
-          description: "T1 t/m T8 of anders, afhankelijk van de stap"
+          description: "Vaste opslagmap voor WWFT-bewijs: 'P0 - WWFT' (of 'anders')"
         reference_detail: { type: string, nullable: true }
         notes: { type: string, nullable: true }
         data:
@@ -2189,6 +2188,7 @@ components:
         reference_folder:
           type: string
           nullable: true
+          description: "Vaste opslagmap voor WWFT-bewijs: 'P0 - WWFT' (of 'anders')"
         reference_detail: { type: string, nullable: true }
         notes: { type: string, nullable: true }
         data:

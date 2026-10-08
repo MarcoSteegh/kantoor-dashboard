@@ -49,12 +49,12 @@ function steps(): WwftStep[] {
     {
       step_number: 1,
       status: 'gereed',
-      reference_folder: 'T1',
+      reference_folder: 'P0 - WWFT',
       reference_detail: 'paspoort.pdf',
       notes: 'geen afwijkingen',
       data: null,
     },
-    { step_number: 2, status: 'open', reference_folder: 'T2', reference_detail: null, notes: null, data: null },
+    { step_number: 2, status: 'open', reference_folder: 'P0 - WWFT', reference_detail: null, notes: null, data: null },
   ];
 }
 

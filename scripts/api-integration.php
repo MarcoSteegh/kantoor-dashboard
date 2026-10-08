@@ -1131,7 +1131,7 @@ function runTests(string $baseUrl): int {
         'steps' => [[
             'step_number' => 1,
             'status' => 'in_progress',
-            'reference_folder' => 'T1',
+            'reference_folder' => 'P0 - WWFT',
             'reference_detail' => 'KvK-controle.pdf',
             'notes' => 'Controle opnieuw uitgevoerd',
             'data' => ['extra' => 'Bron: handelsregister'],
@@ -1261,7 +1261,7 @@ function runTests(string $baseUrl): int {
     $t->matches('blokkade melding stappen', (string)($r['json']['error'] ?? ''), '/stappen .*gereed/i');
 
     $doneSteps = [];
-    for ($n = 1; $n <= 8; $n++) $doneSteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'T' . $n, 'notes' => "Stap $n afgerond (integratietest)."];
+    for ($n = 1; $n <= 8; $n++) $doneSteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'P0 - WWFT', 'notes' => "Stap $n afgerond (integratietest)."];
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, [
         'steps' => $doneSteps,
         'purpose' => 'Integratietest: doel en aard van de zakelijke relatie.',
@@ -2037,14 +2037,15 @@ function runTests(string $baseUrl): int {
         if ($readySteps > 0) {
             $steps = [];
             for ($n = 1; $n <= $readySteps; $n++) {
-                // reference_folder is de TIKL-dossiermap en wordt server-side
-                // gevalideerd tegen T1..T8 of 'anders'. Een map alleen telt niet
-                // als vastlegging: de server eist notes óf reference_detail per
-                // afgeronde stap, dus de fixture levert een notitie mee.
+                // reference_folder is de vaste opslagmap in het permanente dossier
+                // en wordt server-side gevalideerd tegen 'P0 - WWFT' of 'anders'.
+                // Een map alleen telt niet als vastlegging: de server eist notes
+                // óf reference_detail per afgeronde stap, dus de fixture levert een
+                // notitie mee.
                 $steps[] = [
                     'step_number' => $n,
                     'status' => 'gereed',
-                    'reference_folder' => 'T' . $n,
+                    'reference_folder' => 'P0 - WWFT',
                     'notes' => "Stap $n onderzocht en vastgelegd (negatieve testfixture).",
                 ];
             }
@@ -2733,7 +2734,7 @@ function runTests(string $baseUrl): int {
     $emptySteps = [];
     for ($n = 1; $n <= 8; $n++) {
         // Alleen een map: die wordt door de UI voorgeselecteerd en telt niet als vastlegging.
-        $emptySteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'T' . $n];
+        $emptySteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'P0 - WWFT'];
     }
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg1, [
         'steps' => $emptySteps,
@@ -2770,7 +2771,7 @@ function runTests(string $baseUrl): int {
         $detailedSteps[] = [
             'step_number' => $n,
             'status' => 'gereed',
-            'reference_folder' => 'T' . $n,
+            'reference_folder' => 'P0 - WWFT',
             'reference_detail' => "Dossierstuk $n in map T$n",
         ];
     }
@@ -3147,14 +3148,14 @@ function runTests(string $baseUrl): int {
     // De gate negeert niet-toepasselijke stappen: stap 1 gereed zetten telt niet.
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $catPersonId, [
         'dossier_status' => 'goedgekeurd',
-        'steps' => [['step_number' => 1, 'status' => 'gereed', 'reference_folder' => 'T1', 'notes' => 'Niet-toepasselijke stap afgerond.']],
+        'steps' => [['step_number' => 1, 'status' => 'gereed', 'reference_folder' => 'P0 - WWFT', 'notes' => 'Niet-toepasselijke stap afgerond.']],
     ]);
     $t->eq('particulier goedgekeurd met alleen stap 1 -> 400', $r['httpCode'], 400);
     $t->matches('foutmelding noemt de open kernstappen', (string)($r['json']['error'] ?? ''), '/5, 6, 7, 8/');
     // Een particulier kan goedkeuren met alleen 5-8 + inhoud + identificatie.
     $coreSteps = [];
     foreach ([5, 6, 7, 8] as $n) {
-        $coreSteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'T' . $n, 'notes' => "Kernstap $n afgerond (particulier integratietest)."];
+        $coreSteps[] = ['step_number' => $n, 'status' => 'gereed', 'reference_folder' => 'P0 - WWFT', 'notes' => "Kernstap $n afgerond (particulier integratietest)."];
     }
     saveIdentityVerification($admin, $catPersonId);
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $catPersonId, [
@@ -3209,7 +3210,7 @@ function runTests(string $baseUrl): int {
     // vereist om het dossier goed te kunnen keuren.
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $catEzId, [
         'steps' => array_merge(
-            [['step_number' => 1, 'status' => 'gereed', 'reference_folder' => 'T1', 'notes' => 'KvK-controle eenmanszaak afgerond.']],
+            [['step_number' => 1, 'status' => 'gereed', 'reference_folder' => 'P0 - WWFT', 'notes' => 'KvK-controle eenmanszaak afgerond.']],
             $coreSteps
         ),
         'kvk_number' => '12345678',

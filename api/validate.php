@@ -12,7 +12,7 @@ const VALID_PLANNING_STATUSES = ['open','bezig','concept','wacht','gereed'];
 const VALID_WWFT_STATUSES = ['nieuw', 'in_onderzoek', 'goedgekeurd', 'geweigerd', 'verlopen', 'herbeoordeling'];
 const VALID_WWFT_RISK_CLASSES = ['laag', 'standaard', 'hoog'];
 const VALID_WWFT_STEP_STATUSES = ['open', 'in_progress', 'gereed'];
-const VALID_WWFT_FOLDERS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'anders'];
+const VALID_WWFT_FOLDERS = ['P0 - WWFT', 'anders'];
 const WWFT_MAX_STEP = 8;
 
 // Verdenkingen (F2). De lijsten mirroren het domeintype in

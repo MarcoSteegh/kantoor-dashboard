@@ -19,9 +19,15 @@ import {
   approveWwftSeniorMeasure,
   fetchWwftAuditTrail,
   fetchWwftSuspicions,
+  fetchWwftOsrResearch,
+  saveWwftOsrResearch,
+  saveWwftOsrHit,
+  reviewWwftOsrHit,
   regulatoryContextFor,
   WWFT_STEPS,
-  WWFT_FOLDERS,
+  WWFT_STORAGE_FOLDER,
+  WWFT_STORAGE_CODE,
+  wwftFileNameHint,
   WWFT_RISK_GROUPS,
   WWFT_RISK_FACTORS,
   WWFT_STATUS_LABELS,
@@ -33,6 +39,23 @@ import {
   WWFT_IDENTITY_DOCUMENT_TYPE_LABELS,
   WWFT_IDENTITY_GENDER_LABELS,
 } from '../wwft.ts';
+import {
+  OSR_CATEGORIES,
+  OSR_STATUS_LABELS,
+  OSR_OUTCOME_LABELS,
+  OSR_SUBJECT_LABELS,
+  OSR_IDENTITY_MATCH_LABELS,
+  OSR_SOURCE_TYPE_LABELS,
+  OSR_SOURCE_RELIABILITY_LABELS,
+  OSR_RELEVANCE_LABELS,
+  buildOsrQuery,
+  buildOsrCombinedQuery,
+  osrSearchUrl,
+  type WwftOsrSubject,
+  type WwftOsrHit,
+  type WwftOsrResearch,
+  type WwftOsrCategoryKey,
+} from '../wwft-osr.ts';
 import { UboGraphEngine } from '../wwft-ubo-engine.js';
 import {
   generatePdf,
@@ -141,6 +164,9 @@ export class KcWwftDetail extends LitElement {
     auditTrailError: { state: true },
     handlerId: { type: Number },
     reviewerId: { type: Number },
+    osr: { type: Object },
+    osrLoading: { type: Boolean },
+    osrError: { type: String },
   };
 
   declare dossierId: number;
@@ -170,6 +196,10 @@ export class KcWwftDetail extends LitElement {
   declare private auditTrailError: string | null;
   declare handlerId: number | null;
   declare reviewerId: number | null;
+  /** Open Source Research: status + hits voor dit dossier. */
+  declare osr: { research: WwftOsrResearch | null; hits: WwftOsrHit[] };
+  declare osrLoading: boolean;
+  declare osrError: string | null;
   /** Welke export momenteel loopt, of null als er geen export bezig is. */
   declare exporting: 'pdf' | 'docx' | null;
 
@@ -197,6 +227,9 @@ export class KcWwftDetail extends LitElement {
     this.auditTrailError = null;
     this.handlerId = null;
     this.reviewerId = null;
+    this.osr = { research: null, hits: [] };
+    this.osrLoading = false;
+    this.osrError = null;
     this.exporting = null;
   }
 
@@ -240,7 +273,7 @@ export class KcWwftDetail extends LitElement {
         existing ?? {
           step_number: def.number,
           status: 'open' as WwftStepStatus,
-          reference_folder: `T${def.number}`,
+          reference_folder: WWFT_STORAGE_CODE,
           reference_detail: null,
           notes: null,
           data: null,
@@ -301,6 +334,17 @@ export class KcWwftDetail extends LitElement {
         this.users = [];
         this.userLoadError = true;
         console.error('WWFT: ophalen medewerkers mislukt', e);
+      }
+
+      try {
+        this.osr = await fetchWwftOsrResearch(this.dossierId);
+        this.osrError = null;
+      } catch (e) {
+        // Open Source Research is een instrument; zonder de gegevens is het
+        // panel leeg maar blokkeert het de rest van het dossier niet.
+        this.osr = { research: null, hits: [] };
+        this.osrError = e instanceof Error ? e.message : 'Open source research laden mislukt.';
+        console.error('WWFT: open source research laden mislukt', e);
       }
     } catch (e) {
       this.loadError = e instanceof Error ? e.message : 'Dossier laden mislukt.';
@@ -515,7 +559,7 @@ export class KcWwftDetail extends LitElement {
         return {
           step_number: step.step_number,
           status: step.status,
-          reference_folder: step.reference_folder || null,
+          reference_folder: step.reference_folder || WWFT_STORAGE_CODE,
           reference_detail: step.reference_detail?.trim() || null,
           notes: step.notes?.trim() || null,
           data: Object.keys(data).length > 0 ? data : null,
@@ -920,7 +964,8 @@ export class KcWwftDetail extends LitElement {
       <section class="wwft-step-list">
         <h4>Onderzoekstappen</h4>
         <p class="field-hint">
-          Per stap leg je een verwijzing vast naar het permanente dossier. WWFT- en
+          Bewaar al het bewijs in de vaste map ${WWFT_STORAGE_FOLDER}. Gebruik per
+          stap de aangegeven bestandsnaam met het stapnummer als prefix. WWFT- en
           AMLR-stappen verwijzen naar dezelfde brongegevens in het dossier; de
           stapnotities hieronder verschillen per regime.
         </p>
@@ -942,7 +987,6 @@ export class KcWwftDetail extends LitElement {
         ${WWFT_STEPS.map((def) => {
           const step = d.steps.find((s) => s.step_number === def.number);
           if (!applicable.includes(def.number) || !step) return html``;
-          const recommended = `T${def.number}`;
           const isCurrent = def.number === currentStep;
           return html`
             <details class="wwft-step" data-step-number=${def.number} ?open=${isCurrent}>
@@ -980,31 +1024,19 @@ export class KcWwftDetail extends LitElement {
                     </select>
                   </div>
                   <div class="form-group">
-                    <label>Verwijzing Permanent dossier</label>
-                    <select
-                      .value=${step.reference_folder ?? recommended}
-                      @change=${(e: Event) =>
-                        this._setStep(def.number, {
-                          reference_folder: (e.target as HTMLSelectElement).value,
-                        })}
-                    >
-                      ${WWFT_FOLDERS.map(
-                        (f) => html`
-                          <option value=${f.code}>
-                            ${f.code === recommended
-                              ? `${f.label} (aanbevolen)`
-                              : f.label}
-                          </option>
-                        `,
-                      )}
-                    </select>
+                    <label>Opslag in permanent dossier</label>
+                    <p class="field-hint" data-wwft-storage-hint>
+                      Bewaar het bewijs in <strong>${WWFT_STORAGE_FOLDER}</strong> als
+                      <code>${wwftFileNameHint(def.number, def.title)}</code>; gebruik
+                      <code>99</code> voor overige stukken.
+                    </p>
                   </div>
                   <div class="form-group">
-                    <label>Bronverwijzing of nadere aanduiding</label>
+                    <label>Bestandsnaam / bronverwijzing</label>
                     <input
                       type="text"
                       maxlength="255"
-                      placeholder="Bijv. permanent dossier/T2/Organogram 2026"
+                      placeholder=${`P0 - WWFT\\${String(def.number).padStart(2, '0')} - ${def.title} - <naam> - 2026-10-08`}
                       .value=${step.reference_detail ?? ''}
                       @input=${(e: Event) =>
                         this._setStep(def.number, {
@@ -1153,11 +1185,11 @@ export class KcWwftDetail extends LitElement {
       <div class="wwft-step-module wwft-risk-assessment">
         <p class="field-hint">
           Vink de indicatoren aan die op deze relatie van toepassing zijn.
-          Het systeem doet een voorstel; u kunt de klasse daarna aanpassen.
+          Het systeem doet een voorstel; je kunt de klasse daarna aanpassen.
         </p>
 
         ${this._override
-          ? html`<p class="field-hint">U wijkt af van het voorstel. <span class="field-hint">Uw reden: ${this.draft?.risk_reason ?? ''}</span></p>`
+          ? html`<p class="field-hint">Je wijkt af van het voorstel. <span class="field-hint">Uw reden: ${this.draft?.risk_reason ?? ''}</span></p>`
           : ''}
 
         ${WWFT_RISK_GROUPS.map(
@@ -1203,7 +1235,7 @@ export class KcWwftDetail extends LitElement {
               <span class="w-badge ${WWFT_RISK_LABELS[this._suggested].cls}"
                 >${WWFT_RISK_LABELS[this._suggested].label}</span
               >
-              ${this._override ? ' — u wijkt af van dit voorstel.' : ''}
+              ${this._override ? ' — je wijkt af van dit voorstel.' : ''}
             </p>
           </div>
           ${this._override
@@ -1354,6 +1386,373 @@ export class KcWwftDetail extends LitElement {
       (${years} jaar na ${basis} op ${formatDateNL(retention.base_date ?? '')}, over ${days}
       ${days === 1 ? 'dag' : 'dagen'}).
     </p>`;
+  }
+
+  /**
+   * Onderwerpen voor Open Source Research: de cliënt, alle UBO-nodes van
+   * het type persoon, en de gevolmachtigden uit de identificatie-registratie.
+   */
+  private _osrSubjects(): WwftOsrSubject[] {
+    const d = this.draft;
+    if (!d) return [];
+    const subjects: WwftOsrSubject[] = [];
+    subjects.push({
+      type: 'CLIENT',
+      id: 'client',
+      label: d.client_name,
+      kvkNumber: d.kvk_number ?? null,
+    });
+    const uboNodes = this.ubo?.nodes ?? [];
+    for (const node of uboNodes) {
+      if (node.type !== 'PERSON' && node.type !== 'ENTITY') continue;
+      subjects.push({
+        type: 'UBO',
+        id: `ubo:${node.id}`,
+        label: node.name,
+        city: node.address?.city ?? null,
+        birthYear: node.dateOfBirth ? String(node.dateOfBirth).slice(0, 4) : null,
+        kvkNumber: node.identifiers?.find((i) => i.type === 'kvk')?.value ?? null,
+      });
+    }
+    for (const person of this.identities) {
+      if (person.role !== 'REPRESENTATIVE') continue;
+      subjects.push({
+        type: 'AUTHORIZED_PERSON',
+        id: `auth:${person.personKey ?? person.fullName}`,
+        label: person.fullName,
+        city: person.city ?? null,
+      });
+    }
+    return subjects;
+  }
+
+  private _osrResearchStatusChanged(status: WwftOsrResearch['status']): void {
+    void this._saveOsrResearch(status, this.osr.research?.nextSearchAt ?? null);
+  }
+
+  private async _saveOsrResearch(status: WwftOsrResearch['status'], nextSearchAt: string | null): Promise<void> {
+    try {
+      const id = await saveWwftOsrResearch(this.dossierId, status, nextSearchAt);
+      this.osr = {
+        ...this.osr,
+        research: {
+          ...(this.osr.research ?? { id: undefined, dossierId: this.dossierId, status, nextSearchAt, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [] }),
+          id,
+          status,
+          nextSearchAt,
+          lastRunAt: status === 'IN_PROGRESS' ? new Date().toISOString() : this.osr.research?.lastRunAt ?? null,
+        },
+      };
+      showNotice('Open source researchstatus opgeslagen.', 'success');
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : 'Opslaan mislukt.', 'error');
+    }
+  }
+
+  private async _logOsrSearch(subject: WwftOsrSubject, category: WwftOsrCategoryKey): Promise<void> {
+    const query = buildOsrQuery(subject, category);
+    try {
+      await saveWwftOsrResearch(this.dossierId, this.osr.research?.status ?? 'IN_PROGRESS', this.osr.research?.nextSearchAt ?? null, {
+        subjectType: subject.type,
+        subjectId: subject.id,
+        subjectLabel: subject.label,
+        category,
+        query,
+      });
+      this.osr = {
+        ...this.osr,
+        research: {
+          ...(this.osr.research ?? { id: undefined, dossierId: this.dossierId, status: 'IN_PROGRESS', nextSearchAt: null, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [] }),
+          status: 'IN_PROGRESS',
+          lastRunAt: new Date().toISOString(),
+        },
+      };
+      showNotice('Zoekopdracht geregistreerd in het overzicht.', 'success');
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : 'Zoekopdracht niet geregistreerd.', 'error');
+    }
+  }
+
+  private async _saveOsrHit(hit: WwftOsrHit, subject: WwftOsrSubject): Promise<void> {
+    try {
+      const id = await saveWwftOsrHit(this.dossierId, hit);
+      const saved: WwftOsrHit = { ...hit, id };
+      const key = (h: WwftOsrHit) =>
+        h.subjectId === subject.id && h.subjectType === subject.type && h.category === hit.category;
+      this.osr = {
+        ...this.osr,
+        hits: this.osr.hits.some(key)
+          ? this.osr.hits.map((h) => (key(h) ? saved : h))
+          : [saved, ...this.osr.hits],
+      };
+      showNotice('Bevinding opgeslagen.', 'success');
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : 'Bevinding niet opgeslagen.', 'error');
+    }
+  }
+
+  private async _reviewOsrHit(hit: WwftOsrHit, outcome: 'CLEAR' | 'INCONCLUSIVE' | 'HIT'): Promise<void> {
+    if (hit.id == null) return;
+    try {
+      await reviewWwftOsrHit(this.dossierId, hit.id, outcome);
+      this.osr = {
+        ...this.osr,
+        hits: this.osr.hits.map((h) =>
+          h.id === hit.id
+            ? { ...h, outcome, confirmedAt: new Date().toISOString(), confirmedBy: store.currentUser?.id ?? null }
+            : h,
+        ),
+      };
+      showNotice(`Bevinding bevestigd als ${OSR_OUTCOME_LABELS[outcome].label}.`, 'success');
+      notifyWwftChanged();
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : 'Bevestigen mislukt.', 'error');
+    }
+  }
+
+  private _osrHitFor(subject: WwftOsrSubject, category: WwftOsrCategoryKey): WwftOsrHit {
+    return (
+      this.osr.hits.find(
+        (h) => h.subjectId === subject.id && h.subjectType === subject.type && h.category === category,
+      ) ?? {
+        dossierId: this.dossierId,
+        subjectType: subject.type,
+        subjectId: subject.id,
+        subjectLabel: subject.label,
+        category,
+        query: buildOsrQuery(subject, category),
+        sourceName: '',
+        url: null,
+        title: null,
+        foundAt: null,
+        foundByName: '',
+        identityMatch: '',
+        sourceType: '',
+        sourceReliability: '',
+        wwftRelevance: '',
+        relevanceNote: null,
+        riskFactorCategory: '',
+        outcome: 'PENDING',
+        confirmedBy: null,
+        confirmedAt: null,
+      }
+    );
+  }
+
+  private _setOsrHitDraft(subject: WwftOsrSubject, category: WwftOsrCategoryKey, patch: Partial<WwftOsrHit>): void {
+    const index = this.osr.hits.findIndex(
+      (h) => h.subjectId === subject.id && h.subjectType === subject.type && h.category === category,
+    );
+    const current = this._osrHitFor(subject, category);
+    const updated = { ...current, ...patch };
+    const hits = [...this.osr.hits];
+    if (index >= 0) {
+      hits[index] = updated;
+    } else if (Object.values(patch).some((v) => v !== '' && v !== null)) {
+      hits.unshift(updated);
+    }
+    this.osr = { ...this.osr, hits };
+  }
+
+  private _canReviewOsr(): boolean {
+    if (!store.currentUser) return false;
+    if (store.currentUser.role === 'beheerder') return true;
+    return this.reviewerId === store.currentUser.id;
+  }
+
+  private _renderOsr() {
+    const subjects = this._osrSubjects();
+    return html`
+      <section class="wwft-osr-section">
+        <h4>Open Source Research</h4>
+        <p class="field-hint">
+          Handmatig onderzoeksinstrument met voorgedefinieerde zoekopdrachten. Een hit
+          is nog geen risicofactor: pas een bevestigde, relevante integriteit-bevinding
+          wordt onderbouwd als negatieve berichtgeving (RF_ADVERSE) vastgelegd. Valideer
+          altijd eerst of het om hetzelfde subject gaat (identiteitsmatch).
+        </p>
+        ${this.osrError
+          ? html`<p class="field-error" role="alert">${this.osrError}</p>`
+          : ''}
+        ${
+          this.osr.research
+            ? html`
+                <div class="wwft-grid wwft-osr-status">
+                  <div class="form-group">
+                    <label for="wwft-osr-status">Status onderzoek</label>
+                    <select
+                      id="wwft-osr-status"
+                      .value=${this.osr.research.status}
+                      @change=${(e: Event) =>
+                        this._osrResearchStatusChanged((e.target as HTMLSelectElement).value as WwftOsrResearch['status'])}
+                    >
+                      ${Object.entries(OSR_STATUS_LABELS).map(([value, meta]) => html`
+                        <option value=${value}>${meta.label}</option>
+                      `)}
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="wwft-osr-next">Heronderzoek uiterlijk</label>
+                    <input
+                      id="wwft-osr-next"
+                      type="date"
+                      .value=${this.osr.research.nextSearchAt ?? ''}
+                      @change=${(e: Event) =>
+                        this._saveOsrResearch(this.osr.research?.status ?? 'IN_PROGRESS', (e.target as HTMLInputElement).value || null)}
+                    />
+                  </div>
+                </div>
+              `
+            : html`
+                <div class="wwft-actions">
+                  <button
+                    class="btn-sm"
+                    type="button"
+                    @click=${() => this._saveOsrResearch('IN_PROGRESS', null)}
+                  >
+                    Start onderzoek
+                  </button>
+                </div>
+              `
+        }
+        ${subjects.length === 0
+          ? html`<p class="field-hint">Geen onderwerpen beschikbaar voor dit dossier.</p>`
+          : ''}
+        ${subjects.map((subject) => {
+          const subjectKey = `${subject.type}:${subject.id}`;
+          return html`
+            <details class="wwft-osr-subject" data-osr-subject=${subjectKey}>
+              <summary>
+                <strong>${OSR_SUBJECT_LABELS[subject.type]}: ${subject.label}</strong>
+              </summary>
+              <div class="wwft-osr-subject-actions">
+                <a
+                  class="btn-sm"
+                  href=${osrSearchUrl('google', buildOsrCombinedQuery(subject))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Brede zoekopdracht met alle categorie-trefwoorden in één keer"
+                >
+                  Alle categorieën in Google
+                </a>
+                <a
+                  class="btn-sm"
+                  href=${osrSearchUrl('opensanctions', subject.label)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  OpenSanctions
+                </a>
+              </div>
+              <div class="wwft-osr-query-list">
+                ${OSR_CATEGORIES.map((category) => {
+                  const hit = this._osrHitFor(subject, category.key);
+                  const q = buildOsrQuery(subject, category.key);
+                  const outcomeMeta = OSR_OUTCOME_LABELS[hit.outcome];
+                  return html`
+                    <div class="wwft-osr-query-row">
+                      <div class="wwft-osr-query-meta">
+                        <strong>${category.label}</strong>
+                        <span class="w-badge ${outcomeMeta.cls}">${outcomeMeta.label}</span>
+                      </div>
+                      <code class="wwft-osr-query">${q}</code>
+                      <div class="wwft-osr-query-actions">
+                        <a
+                          class="btn-sm"
+                          href=${osrSearchUrl('google', q)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Zoek in Google
+                        </a>
+                        <button class="btn-sm" type="button" @click=${() => this._logOsrSearch(subject, category.key)}>
+                          Zoekopdracht geregistreerd
+                        </button>
+                      </div>
+                      <fieldset class="wwft-osr-hit-form">
+                        <legend>Bevinding (optioneel)</legend>
+                        <div class="wwft-grid">
+                          <label class="form-group">Bron (naam)
+                            <input type="text" maxlength="255" .value=${hit.sourceName} @input=${(e: Event) => this._setOsrHitDraft(subject, category.key, { sourceName: (e.target as HTMLInputElement).value } as Partial<WwftOsrHit>)} />
+                          </label>
+                          <label class="form-group">URL
+                            <input type="url" maxlength="1024" .value=${hit.url ?? ''} @change=${(e: Event) => this._setOsrHitDraft(subject, category.key, { url: (e.target as HTMLInputElement).value || null } as Partial<WwftOsrHit>)} />
+                          </label>
+                          <label class="form-group">Identiteitsmatch
+                            <select .value=${hit.identityMatch} @change=${(e: Event) => this._setOsrHitDraft(subject, category.key, { identityMatch: (e.target as HTMLSelectElement).value as WwftOsrHit['identityMatch'] } as Partial<WwftOsrHit>)}>
+                              <option value="">—</option>
+                              ${Object.entries(OSR_IDENTITY_MATCH_LABELS)
+                                .filter(([k]) => k !== '')
+                                .map(([value, label]) => html`<option value=${value}>${label}</option>`)}
+                            </select>
+                          </label>
+                          <label class="form-group">Brontype
+                            <select .value=${hit.sourceType} @change=${(e: Event) => this._setOsrHitDraft(subject, category.key, { sourceType: (e.target as HTMLSelectElement).value as WwftOsrHit['sourceType'] } as Partial<WwftOsrHit>)}>
+                              <option value="">—</option>
+                              ${Object.entries(OSR_SOURCE_TYPE_LABELS)
+                                .filter(([k]) => k !== '')
+                                .map(([value, label]) => html`<option value=${value}>${label}</option>`)}
+                            </select>
+                          </label>
+                          <label class="form-group">Bronbetrouwbaarheid
+                            <select .value=${hit.sourceReliability} @change=${(e: Event) => this._setOsrHitDraft(subject, category.key, { sourceReliability: (e.target as HTMLSelectElement).value as WwftOsrHit['sourceReliability'] } as Partial<WwftOsrHit>)}>
+                              <option value="">—</option>
+                              ${Object.entries(OSR_SOURCE_RELIABILITY_LABELS)
+                                .filter(([k]) => k !== '')
+                                .map(([value, label]) => html`<option value=${value}>${label}</option>`)}
+                            </select>
+                          </label>
+                          <label class="form-group">Relevantie
+                            <select .value=${hit.wwftRelevance} @change=${(e: Event) => this._setOsrHitDraft(subject, category.key, { wwftRelevance: (e.target as HTMLSelectElement).value as WwftOsrHit['wwftRelevance'] } as Partial<WwftOsrHit>)}>
+                              <option value="">—</option>
+                              ${Object.entries(OSR_RELEVANCE_LABELS)
+                                .filter(([k]) => k !== '')
+                                .map(([value, label]) => html`<option value=${value}>${label}</option>`)}
+                            </select>
+                          </label>
+                          <label class="form-group">Risicocategorie
+                            <select .value=${hit.riskFactorCategory} @change=${(e: Event) => this._setOsrHitDraft(subject, category.key, { riskFactorCategory: (e.target as HTMLSelectElement).value as WwftOsrHit['riskFactorCategory'] } as Partial<WwftOsrHit>)}>
+                              <option value="">Geen risicofactor</option>
+                              <option value="integriteit">Integriteit</option>
+                            </select>
+                          </label>
+                          <label class="form-group wwft-osr-full">Toelichting
+                            <textarea maxlength="4000" rows="2" .value=${hit.relevanceNote ?? ''} @input=${(e: Event) => this._setOsrHitDraft(subject, category.key, { relevanceNote: (e.target as HTMLTextAreaElement).value } as Partial<WwftOsrHit>)}></textarea>
+                          </label>
+                        </div>
+                        <div class="wwft-actions">
+                          <button class="btn-sm" type="button" @click=${() => this._saveOsrHit(this._osrHitFor(subject, category.key), subject)}>
+                            Bevinding opslaan
+                          </button>
+                        </div>
+                        ${this._canReviewOsr() && hit.id != null
+                          ? html`
+                              <div class="wwft-actions">
+                                <button class="btn-sm" type="button" @click=${() => this._reviewOsrHit(hit, 'HIT')}>Bevestig als bevinding</button>
+                                <button class="btn-sm" type="button" @click=${() => this._reviewOsrHit(hit, 'CLEAR')}>CLEAR (false positive)</button>
+                                <button class="btn-sm" type="button" @click=${() => this._reviewOsrHit(hit, 'INCONCLUSIVE')}>Onbeslist</button>
+                              </div>
+                            `
+                          : hit.confirmedAt
+                            ? html`<p class="field-hint">Bevestigd op ${formatDateTimeNL(hit.confirmedAt)}.</p>`
+                            : hit.id != null
+                              ? html`<p class="field-hint">Alleen de reviewer of beheerder kan deze bevinding bevestigen.</p>`
+                              : ''}
+                        ${hit.relevanceNote
+                          ? html`<p class="field-hint wwft-osr-note">
+                              ${hit.title ? html`<strong>${hit.title}</strong> — ` : ''}${hit.relevanceNote}
+                            </p>`
+                          : ''}
+                      </fieldset>
+                    </div>
+                  `;
+                })}
+              </div>
+            </details>
+          `;
+        })}
+      </section>
+    `;
   }
 
   /**
@@ -2362,6 +2761,8 @@ ${this._renderWorkflow(d)}
             ${this._renderSteps(d, currentStep)}
 
             ${this._renderIdentities()}
+
+            ${this._renderOsr()}
 
             <section class="wwft-retention-section">
               <details>

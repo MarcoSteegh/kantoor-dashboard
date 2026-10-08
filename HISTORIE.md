@@ -25,6 +25,25 @@ vastgesteld; de releaseversie wordt daarom niet vooruitgezet.
   canoniek af en voorkomt dat clientvervanging ze verwijdert of afzwakt.
 - PDF/DOCX bevat uitgebreidere dossier- en auditgegevens; verdenkingen worden
   alleen als metadata geëxporteerd, zonder meldingsbeschrijving.
+- **Mappenstructuur/WWFT-map** (2026-10-08, nog niet vastgesteld als release): de
+  WWFT-map is één eigen permanente map `P0 - WWFT` geworden (vóór
+  `P1 - Basisgegevens`), zonder T1–T8-submappen, voor zowel zakelijke als
+  particuliere klanten. Bewijsstukken worden in die ene map opgeslagen met de
+  vaste naamgeving `<stapnummer> - <onderwerp> - <subject> - <datum>`; het
+  dossierdetail toont per stap de voorgeschreven bestandsnaam. Het veld
+  `reference_folder` blijft bestaan met de vaste waarde `P0 - WWFT`.
+- **Mappenstructuur-telling gecorrigeerd** (2026-10-08): `getExpandedPaths()` telde
+  de permanente `Permanent dossier/…`-mappen één keer per jaar mee, waardoor de
+  teller "Preview (N mappen)" te hoog was en afweek van de preview-boom. De
+  expansie is nu gededupliceerd (jaarmappen per jaar, permanente mappen één keer)
+  en afgesplitst als pure functie `expandFolderPaths()`. De teller telt nu álle
+  mappen in de preview — inclusief tussenmappen en de bovenste klantmap — zodat
+  het getal exact overeenkomt met de getoonde boom en met wat er op schijf wordt
+  aangemaakt (`countFolderNodes()`; zakelijk 2 jaar = 46, particulier = 24). Zowel
+  de expansie als de telling is met regressietests vastgelegd. De ZIP- en
+  genereerstatus gebruiken dezelfde telling: de generator houdt bij welke mappen
+  daadwerkelijk zijn aangemaakt (`Set`, incl. tussenmappen en de klantmap) en dat
+  aantal komt overeen met de preview; ook de foutenlijst is gededupliceerd.
 - Auditcorrecties van 3 oktober 2026 (F1–F8), alle met regressietests:
   - **F1** inhouds-gate: een dossier zonder volledige stappen, openstaande
     verplichte maatregelen, openstaande CDD-fouten of een openstaande reviewdatum
@@ -54,10 +73,11 @@ vastgesteld; de releaseversie wordt daarom niet vooruitgezet.
     1 jaar. De termijnberekening loopt in UTC zodat de datum niet met de
     lokale tijdzone schuift; de termijnen zijn in tests vastgepind. De datum
     blijft een vrij invulbaar veld en wordt nog niet server-side afgedwongen.
-- Laatste verificatie: 697 Vitest-tests (wwft-detail nu 53) en 701 HTTP-integratiechecks.
-  Playwright: 64 tests totaal; laatste volledige run 64 geslaagd.
-  PHPStan, eslint, typecheck en het API-contract zijn groen.
-  Dit is technische verificatie, geen complianceverklaring.
+- Laatste verificatie: 723 Vitest-tests (42 bestanden, incl. nieuwe
+  `tests/mappenstructuur.test.ts`) en 697 HTTP-integratiechecks tegen een echte
+  MySQL-testdatabase (lokaal gedraaid op 2026-10-08). Playwright: 64 tests totaal;
+  laatste volledige run 64 geslaagd. PHPStan, eslint, typecheck en het API-contract
+  zijn groen. Dit is technische verificatie, geen complianceverklaring.
 - **Identificatie en verificatie als eigen dossieronderdeel** (2026-10-06, nog niet
   vastgesteld als release): migratie 052 voegt `wwft_identity_verifications` toe
   (rol, personalia, woon- en contactgegevens, verificatiewijze, bewijsgegevens,

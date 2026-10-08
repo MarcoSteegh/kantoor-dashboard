@@ -4,6 +4,7 @@ import { RiskFactorRegistry } from './wwft-registries.js';
 import { riskAssessmentEngine } from './wwft-workflow-engine.js';
 import { rulesetEngine } from './wwft-ruleset-engine.js';
 import { DossierTeam } from './wwft-domain.js';
+import type { WwftOsrHit, WwftOsrResearch } from './wwft-osr.ts';
 
 export type WwftDossierStatus =
   | 'nieuw'
@@ -444,7 +445,7 @@ export const WWFT_STEPS: WwftStepDef[] = [
       'Stel een organogram op van de eigendoms- en zeggenschapsstructuur en wijzigingen daarin.',
     extraLabel: 'Inhoud organogram',
     extraPlaceholder:
-      'Structuur en zeggenschap in het kort; het bewijs ligt in de map Organogrammen.',
+      'Structuur en zeggenschap in het kort; bewaar het organogram als 02 - Organogram - <naam> - JJJJ-MM-DD.pdf.',
   },
   {
     number: 3,
@@ -479,7 +480,7 @@ export const WWFT_STEPS: WwftStepDef[] = [
     number: 6,
     title: 'Risico\u2019s beoordelen',
     description:
-      'Loop de risico-indicatoren na en bepaal de risicoklasse. Het systeem doet een voorstel; u kunt dat aanpassen.',
+      'Loop de risico-indicatoren na en bepaal de risicoklasse. Het systeem doet een voorstel; je kunt dat aanpassen.',
     amlr: 'AMLR: vereenvoudigd, standaard of verscherpt cliëntenonderzoek afhankelijk van de risicoklasse.',
     extraLabel: 'Risico-onderbouwing',
     extraPlaceholder:
@@ -506,24 +507,27 @@ export const WWFT_STEPS: WwftStepDef[] = [
   },
 ];
 
-/** Submappen onder "Permanent dossier\\P12 - WWFT" in de mappenstructuur. */
-export interface WwftFolderDef {
-  code: string;
-  label: string;
-  description: string;
-}
+/**
+ * Eén vaste, platte opslagmap voor al het WWFT-bewijs in het permanente dossier.
+ * Er zijn bewust géén submappen per stap; de stap orden je via de bestandsnaam.
+ */
+export const WWFT_STORAGE_FOLDER = 'Permanent dossier/P0 - WWFT';
 
-export const WWFT_FOLDERS: WwftFolderDef[] = [
-  { code: 'T1', label: 'T1 - KvK-controle', description: 'KvK-uittreksel en controlebevindingen' },
-  { code: 'T2', label: 'T2 - Organogram', description: 'Organogram en wijzigingen daarin' },
-  { code: 'T3', label: 'T3 - Tekenbevoegden', description: 'Identiteitsgegevens en machtigingen van tekenbevoegden' },
-  { code: 'T4', label: 'T4 - UBO\u2019s', description: 'UBO-gegevens, uittreksel en verklaringen' },
-  { code: 'T5', label: 'T5 - Documenten en vragen', description: 'Statuten, vragen en correspondentie' },
-  { code: 'T6', label: 'T6 - Risico\u2019s', description: 'Risicoanalyse en onderbouwing risicoklasse' },
-  { code: 'T7', label: 'T7 - Dossier en conclusie', description: 'Conclusie, beslissing en vastlegging' },
-  { code: 'T8', label: 'T8 - Reviews', description: 'Periodieke herbeoordelingen en reviewmomenten' },
-  { code: 'anders', label: 'Anders', description: 'Eigen keuze binnen of buiten het WWFT-dossier' },
-];
+/**
+ * Verkorte code die als `reference_folder` in de database wordt opgeslagen
+ * (moet binnen de kolombreedte `VARCHAR(10)` passen).
+ */
+export const WWFT_STORAGE_CODE = 'P0 - WWFT';
+
+/**
+ * Vaste bestandsnaamconventie: `NN - <onderwerp> - <subject> - <YYYY-MM-DD>`,
+ * waarin `NN` het tweecijferige stapnummer is (01-08). `99` is gereserveerd
+ * voor overige stukken.
+ */
+export function wwftFileNameHint(stepNumber: number, title: string): string {
+  const nn = String(stepNumber).padStart(2, '0');
+  return `${nn} - ${title} - <onderwerp> - JJJJ-MM-DD`;
+}
 
 export type WwftRiskGroup = 'integriteit' | 'organisatie' | 'geografisch' | 'verlagend';
 
@@ -859,6 +863,117 @@ export async function saveWwftRiskFactors(
     action: 'risk_factors',
     dossier_id: dossierId,
     factors,
+  });
+}
+
+export async function fetchWwftOsrResearch(
+  dossierId: number,
+): Promise<{ research: WwftOsrResearch | null; hits: WwftOsrHit[] }> {
+  const params = new URLSearchParams({
+    action: 'open_source_research',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<{ research?: Record<string, unknown> | null; hits?: Array<Record<string, unknown>> } | null | undefined>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  const data = res.data ?? {};
+  const research = data.research;
+  const hits = Array.isArray(data.hits) ? data.hits : [];
+  return {
+    research:
+      research && typeof research === 'object'
+        ? {
+            id: research.id == null ? undefined : Number(research.id),
+            dossierId: Number(research.dossier_id ?? 0),
+            status: String(research.status ?? 'NOT_STARTED') as WwftOsrResearch['status'],
+            nextSearchAt: research.next_search_at == null ? null : String(research.next_search_at),
+            lastRunAt: research.last_run_at == null ? null : String(research.last_run_at),
+            lastRunBy: research.last_run_by == null ? null : String(research.last_run_by),
+            reviewedBy: research.reviewed_by == null ? null : Number(research.reviewed_by),
+            reviewedAt: research.reviewed_at == null ? null : String(research.reviewed_at),
+            hits: [],
+          }
+        : null,
+    hits: hits
+      .map(normalizeOsrHit)
+      .filter((h): h is WwftOsrHit => h !== null),
+  };
+}
+
+function normalizeOsrHit(row: Record<string, unknown>): WwftOsrHit | null {
+  const id = row.id == null ? undefined : Number(row.id);
+  const category = String(row.category ?? '');
+  const validCategories = new Set(['identiteit', 'financieel', 'strafrechtelijk', 'insolventie', 'toezicht', 'internationaal']);
+  const validSubjectTypes = new Set(['CLIENT', 'UBO', 'AUTHORIZED_PERSON']);
+  const validOutcome = new Set(['PENDING', 'CLEAR', 'INCONCLUSIVE', 'HIT']);
+  if (!validCategories.has(category)) return null;
+  if (!validSubjectTypes.has(String(row.subject_type ?? ''))) return null;
+  if (!validOutcome.has(String(row.outcome ?? 'PENDING'))) return null;
+  return {
+    id,
+    dossierId: Number(row.dossier_id ?? 0),
+    subjectType: String(row.subject_type ?? '') as WwftOsrHit['subjectType'],
+    subjectId: String(row.subject_id ?? ''),
+    subjectLabel: String(row.subject_label ?? ''),
+    category: category as WwftOsrHit['category'],
+    query: String(row.query ?? ''),
+    sourceName: String(row.source_name ?? ''),
+    url: row.url == null ? null : String(row.url),
+    title: row.title == null ? null : String(row.title),
+    foundAt: row.found_at == null ? null : String(row.found_at),
+    foundByName: '',
+    identityMatch: (row.identity_match ?? '') as WwftOsrHit['identityMatch'],
+    sourceType: (row.source_type ?? '') as WwftOsrHit['sourceType'],
+    sourceReliability: (row.source_reliability ?? '') as WwftOsrHit['sourceReliability'],
+    wwftRelevance: (row.wwft_relevance ?? '') as WwftOsrHit['wwftRelevance'],
+    relevanceNote: row.relevance_note == null ? null : String(row.relevance_note),
+    riskFactorCategory: (row.risk_factor_category ?? '') as WwftOsrHit['riskFactorCategory'],
+    outcome: (row.outcome ?? 'PENDING') as WwftOsrHit['outcome'],
+    confirmedBy: row.confirmed_by == null ? null : Number(row.confirmed_by),
+    confirmedAt: row.confirmed_at == null ? null : String(row.confirmed_at),
+  };
+}
+
+export async function saveWwftOsrResearch(
+  dossierId: number,
+  status: WwftOsrResearch['status'],
+  nextSearchAt: string | null,
+  logEntry?: Record<string, unknown>,
+): Promise<number> {
+  const body: Record<string, unknown> = {
+    action: 'open_source_research',
+    dossier_id: dossierId,
+    status,
+    nextSearchAt,
+  };
+  if (logEntry) body.logEntry = logEntry;
+  const res = await apiRequest<{ id?: number }>('POST', `${API_BASE}/api/wwft.php`, body);
+  return Number(res.data?.id ?? 0);
+}
+
+export async function saveWwftOsrHit(
+  dossierId: number,
+  hit: WwftOsrHit,
+): Promise<number> {
+  const res = await apiRequest<{ id?: number }>('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'osr_hits',
+    dossier_id: dossierId,
+    hit,
+  });
+  return Number(res.data?.id ?? 0);
+}
+
+export async function reviewWwftOsrHit(
+  dossierId: number,
+  hitId: number,
+  outcome: 'CLEAR' | 'INCONCLUSIVE' | 'HIT',
+): Promise<void> {
+  await apiRequest('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'osr_review',
+    dossier_id: dossierId,
+    hit_id: hitId,
+    outcome,
   });
 }
 

@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-const VALID_USAGE_MODES = ['dashboard', 'planning', 'dossiers', 'mappenstructuur', 'templates', 'credentials'];
+const VALID_USAGE_MODES = ['dashboard', 'planning', 'dossiers', 'mappenstructuur', 'templates', 'credentials', 'ai', 'wwft'];
 
 /**
  * Tel modulebezoeken van de afgelopen `$days` dagen.

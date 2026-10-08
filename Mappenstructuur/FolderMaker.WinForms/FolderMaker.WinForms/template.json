@@ -13,6 +13,7 @@
     "{year}/02 - IB-dossier/I5 - Overige",
     "{year}/03 - Aantekeningen",
     "{year}/04 - Advies",
+    "Permanent dossier/P0 - WWFT",
     "Permanent dossier/P1 - Basisgegevens",
     "Permanent dossier/P2 - Onroerende zaken",
     "Permanent dossier/P3 - Financiering",
@@ -23,15 +24,7 @@
     "Permanent dossier/P8 - Huwelijksgoederen en erfrecht",
     "Permanent dossier/P9 - Salarissen",
     "Permanent dossier/P10 - Auto",
-    "Permanent dossier/P11 - Diversen",
-    "Permanent dossier/P12 - WWFT/T1 - KvK-controle",
-    "Permanent dossier/P12 - WWFT/T2 - Organogram",
-    "Permanent dossier/P12 - WWFT/T3 - Tekenbevoegden",
-    "Permanent dossier/P12 - WWFT/T4 - UBO's",
-    "Permanent dossier/P12 - WWFT/T5 - Documenten en vragen",
-    "Permanent dossier/P12 - WWFT/T6 - Risico's",
-    "Permanent dossier/P12 - WWFT/T7 - Dossier en conclusie",
-    "Permanent dossier/P12 - WWFT/T8 - Reviews"
+    "Permanent dossier/P11 - Diversen"
   ],
   "private": [
     "{year}/I1 - IB man",
@@ -39,6 +32,7 @@
     "{year}/I3 - Gezamenlijke vermogensbestanddelen",
     "{year}/I4 - Inkomensafhankelijke toeslagen",
     "{year}/I5 - Overige",
+    "Permanent dossier/P0 - WWFT",
     "Permanent dossier/P1 - Basisgegevens",
     "Permanent dossier/P2 - Onroerende zaken",
     "Permanent dossier/P3 - Financiering",
