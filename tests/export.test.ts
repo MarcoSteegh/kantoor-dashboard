@@ -14,7 +14,7 @@ vi.mock('../assets/config.ts', () => ({
   configReady: Promise.resolve(),
 }));
 
-import { exportPlanning, exportPlanningICS } from '../assets/export.ts';
+import { exportPlanning, exportPlanningICS, exportClients } from '../assets/export.ts';
 import { store } from '../assets/store.ts';
 
 describe('escapeIcsText', () => {
@@ -311,5 +311,18 @@ describe('exportPlanningICS / exportPlanning (actieve filters)', () => {
     exportPlanning();
     const content = await blobText(captured as Blob);
     expect(content).toContain("'\tgescheiden");
+  });
+
+  it('exporteert klanten als CSV met type- en adresopbouw', async () => {
+    store.planningClients = [
+      { id: 10, name: 'Brouwer BV', client_number: '1001', type: 'organization', email: 'info@brouwer.nl', phone: '030-123', street: 'Dorpsstraat', house_number: '1', addition: 'A', postcode: '1234AB', city: 'Utrecht' },
+      { id: 20, name: 'De Wit', type: 'person' },
+    ] as never[] as never;
+    exportClients();
+    const content = await blobText(captured as Blob);
+    expect(content).toContain('Brouwer BV');
+    expect(content).toContain('Organisatie');
+    expect(content).toContain('Dorpsstraat 1 A');
+    expect(content).toContain('Persoon');
   });
 });

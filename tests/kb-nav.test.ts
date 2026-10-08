@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { moveKbFocus, isKbMoveKey, isEditableTarget } from '../assets/kb-nav.ts';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { moveKbFocus, isKbMoveKey, isEditableTarget, registerGlobalShortcuts } from '../assets/kb-nav.ts';
 
 const rows = [2, 1, 3]; // 3 kolommen met 2, 1 en 3 kaarten
 
@@ -78,5 +78,123 @@ describe('isEditableTarget', () => {
     expect(isEditableTarget(document.getElementById('d'))).toBe(true);
     expect(isEditableTarget(document.getElementById('sp'))).toBe(false);
     expect(isEditableTarget(null)).toBe(false);
+  });
+});
+
+describe('registerGlobalShortcuts', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  function setup() {
+    const actions = {
+      newDossier: vi.fn(),
+      saveDossier: vi.fn(),
+      goToDossiers: vi.fn(),
+      goToClients: vi.fn(),
+      goToPlanning: vi.fn(),
+    };
+    const cleanup = registerGlobalShortcuts(actions);
+    return { actions, cleanup };
+  }
+
+  function press(init: KeyboardEventInit, target: EventTarget = document): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  it('Ctrl+N opent een nieuw dossier en voorkomt de browserdefault', () => {
+    const { actions, cleanup } = setup();
+    const event = press({ key: 'n', ctrlKey: true });
+    expect(actions.newDossier).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+    cleanup();
+  });
+
+  it('Cmd+S slaat op', () => {
+    const { actions, cleanup } = setup();
+    press({ key: 's', metaKey: true });
+    expect(actions.saveDossier).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('negeert toetscombinaties met shift of alt', () => {
+    const { actions, cleanup } = setup();
+    press({ key: 'n', ctrlKey: true, shiftKey: true });
+    press({ key: 's', ctrlKey: true, altKey: true });
+    expect(actions.newDossier).not.toHaveBeenCalled();
+    expect(actions.saveDossier).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('negeert andere toetsen met een modifier', () => {
+    const { actions, cleanup } = setup();
+    press({ key: 'x', ctrlKey: true });
+    press({ key: 'y', altKey: true });
+    expect(actions.goToDossiers).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('navigeert met g + d/k/p', () => {
+    const { actions, cleanup } = setup();
+    press({ key: 'g' });
+    press({ key: 'd' });
+    press({ key: 'g' });
+    press({ key: 'k' });
+    press({ key: 'g' });
+    press({ key: 'p' });
+    expect(actions.goToDossiers).toHaveBeenCalledTimes(1);
+    expect(actions.goToClients).toHaveBeenCalledTimes(1);
+    expect(actions.goToPlanning).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('negeert een onbekende tweede toets van de g-reeks', () => {
+    const { actions, cleanup } = setup();
+    press({ key: 'g' });
+    press({ key: 'z' });
+    expect(actions.goToDossiers).not.toHaveBeenCalled();
+    expect(actions.goToClients).not.toHaveBeenCalled();
+    expect(actions.goToPlanning).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('laat de g-reeks verlopen na de time-out', () => {
+    vi.useFakeTimers();
+    const { actions, cleanup } = setup();
+    press({ key: 'g' });
+    vi.advanceTimersByTime(2000);
+    press({ key: 'd' });
+    expect(actions.goToDossiers).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('negeert toetsen in invoervelden', () => {
+    const { actions, cleanup } = setup();
+    document.body.innerHTML = '<input id="field">';
+    press({ key: 'n', ctrlKey: true }, document.getElementById('field')!);
+    press({ key: 'g' }, document.getElementById('field')!);
+    press({ key: 'd' }, document.getElementById('field')!);
+    expect(actions.newDossier).not.toHaveBeenCalled();
+    expect(actions.goToDossiers).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('verwijdert de listener bij cleanup', () => {
+    const { actions, cleanup } = setup();
+    cleanup();
+    press({ key: 'g' });
+    press({ key: 'd' });
+    expect(actions.goToDossiers).not.toHaveBeenCalled();
+  });
+
+  it('negeert een gewone toets zonder reeks', () => {
+    const { actions, cleanup } = setup();
+    press({ key: 'q' });
+    expect(actions.newDossier).not.toHaveBeenCalled();
+    expect(actions.saveDossier).not.toHaveBeenCalled();
+    cleanup();
   });
 });

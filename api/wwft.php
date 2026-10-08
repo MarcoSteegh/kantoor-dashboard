@@ -591,7 +591,7 @@ handleApiRequest(function($method, $query, $body) {
             $status = (string)($body['status'] ?? 'IN_PROGRESS');
             if (!in_array($status, WWFT_OSR_STATUSES, true)) return error('Ongeldige status.');
             $nextSearchAt = null;
-            if (isset($body['nextSearchAt']) && $body['nextSearchAt'] !== null && $body['nextSearchAt'] !== '') {
+            if (isset($body['nextSearchAt']) && $body['nextSearchAt'] !== '') {
                 $nextSearchAt = (string)$body['nextSearchAt'];
                 $nextSearchAtTs = strtotime($nextSearchAt);
                 if ($nextSearchAtTs === false) return error('Ongeldige nextSearchAt.');

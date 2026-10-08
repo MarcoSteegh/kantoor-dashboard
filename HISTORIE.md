@@ -73,9 +73,15 @@ vastgesteld; de releaseversie wordt daarom niet vooruitgezet.
     1 jaar. De termijnberekening loopt in UTC zodat de datum niet met de
     lokale tijdzone schuift; de termijnen zijn in tests vastgepind. De datum
     blijft een vrij invulbaar veld en wordt nog niet server-side afgedwongen.
-- Laatste verificatie: 723 Vitest-tests (42 bestanden, incl. nieuwe
-  `tests/mappenstructuur.test.ts`) en 697 HTTP-integratiechecks tegen een echte
-  MySQL-testdatabase (lokaal gedraaid op 2026-10-08). Playwright: 64 tests totaal;
+- **DOM-dekking mappenstructuur** (2026-10-08): `tests/mappenstructuur-dom.test.ts`
+  dekt de interactieflus van `assets/mappenstructuur.ts` (templates laden, preview,
+  IB-uitsluiting, klantnummercontrole, Directory-Picker, ZIP-download en het
+  aanmaken van mappen, inclusief foutpaden). Branch-dekking van dat bestand steeg
+  van 11% naar 73% en de globale branch-dekking van 67,1% naar 70,6%, zodat de
+  CI-drempel (70% branches) weer gehaald wordt. Aanvullend: `registerGlobalShortcuts`
+  in `tests/kb-nav.test.ts` en `exportClients` in `tests/export.test.ts`.
+- Laatste verificatie: 760 Vitest-tests (43 bestanden) en 697 HTTP-integratiechecks
+  tegen een echte MySQL-testdatabase (lokaal gedraaid op 2026-10-08). Playwright: 64 tests totaal;
   laatste volledige run 64 geslaagd. PHPStan, eslint, typecheck en het API-contract
   zijn groen. Dit is technische verificatie, geen complianceverklaring.
 - **Identificatie en verificatie als eigen dossieronderdeel** (2026-10-06, nog niet
