@@ -54,7 +54,7 @@ test('PEP-maatregel doorloopt seniorbesluit en dossiergoedkeuring in de UI', asy
   const steps = Array.from({ length: 8 }, (_, index) => ({
     step_number: index + 1,
     status: 'gereed',
-    reference_folder: `T${index + 1}`,
+    reference_folder: 'P0 - WWFT',
   }));
   const stepsResponse = await api(page, 'PUT', `wwft.php?id=${dossierId}`, { steps });
   expect(stepsResponse.status).toBe(200);
