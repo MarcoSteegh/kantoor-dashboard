@@ -1,0 +1,456 @@
+/**
+ * Het WWFT/AMLR-domeinmodel: alle types en interfaces van een dossier, de
+ * bijbehorende bevindingen, de UBO-structuur en de workflow-snapshot.
+ */
+import type { DossierTeam } from './wwft-domain.js';
+
+export type WwftDossierStatus =
+  | 'nieuw'
+  | 'in_onderzoek'
+  | 'goedgekeurd'
+  | 'geweigerd'
+  | 'verlopen'
+  | 'herbeoordeling';
+
+export type WwftRiskClass = 'laag' | 'standaard' | 'hoog';
+
+export type WwftStepStatus = 'open' | 'in_progress' | 'gereed';
+
+export interface WwftStep {
+  id?: number;
+  step_number: number;
+  status: WwftStepStatus;
+  completed_by?: number | null;
+  completed_at?: string | null;
+  reference_folder?: string | null;
+  reference_detail?: string | null;
+  notes?: string | null;
+  data?: Record<string, unknown> | null;
+}
+
+export interface WwftDossier {
+  id: number;
+  client_id: number;
+  client_name: string;
+  /** Klanttype ('organization'/'person') voor de klanttypefilter in de lijst. */
+  client_type?: string | null;
+  client_number?: string | null;
+  dossier_status: WwftDossierStatus;
+  risk_class: WwftRiskClass;
+  risk_override: boolean;
+  risk_reason?: string | null;
+  risk_factors: string[];
+  kvk_number?: string | null;
+  legal_form?: string | null;
+  purpose?: string | null;
+  conclusion?: string | null;
+  decision?: string | null;
+  next_review_date?: string | null;
+  /** Laatste vastgelegde actualisatie; anker voor de afgeleide reviewtermijn. */
+  last_review_date?: string | null;
+  relationship_ended_at?: string | null;
+  relationship_refused_at?: string | null;
+  regime?: 'WWFT' | 'AMLR';
+  regime_effective_date?: string | null;
+  applicable_ruleset_version?: string | null;
+  created_at: string;
+  updated_at: string;
+  handler_id?: number | null;
+  reviewer_id?: number | null;
+  steps_total?: number;
+  steps_done?: number;
+}
+
+export interface WwftDossierDetail extends WwftDossier {
+  steps: WwftStep[];
+  workflow?: WwftWorkflowSnapshot;
+  screening_findings?: WwftScreeningFinding[];
+  cdd_failures?: WwftCddFailure[];
+  suspicions?: WwftSuspicion[];
+  ubo_structure?: WwftStoredUboStructure;
+  regulatory_context?: WwftStoredRegulatoryContext;
+  team?: DossierTeam;
+}
+
+export interface WwftScreeningFinding {
+  findingId?: string;
+  type: string;
+  status?: string;
+  details: string;
+  source?: string;
+  screenedAt?: string;
+  reviewedAt?: string;
+  reviewedBy?: number;
+  resolution?: string;
+  linkedMandatoryMeasures?: string[];
+  regulatorySource?: string;
+  legalBasis?: string;
+}
+
+export interface WwftCddFailure {
+  failureId?: string;
+  type: string;
+  details?: string;
+  status?: string;
+  investigationSteps: Array<{ stepId?: string; description: string; performedAt?: string; performedBy?: number; result?: string }>;
+  consequence?: string;
+  resolution?: string;
+}
+
+export interface WwftMandatoryMeasure {
+  id?: number;
+  measureId: string;
+  type: string;
+  legalBasis: string;
+  label: string;
+  description: string;
+  blocksCompletion: boolean;
+  prohibitsRelationship: boolean;
+  requiresSeniorApproval: boolean;
+  appliesToProfiles: string[];
+  requiredActions: string[];
+  completed: boolean;
+  status: 'PENDING' | 'COMPLETED' | 'WAIVED';
+  completedAt?: string | null;
+  completedBy?: number | null;
+  evidenceDocId?: number | null;
+  seniorApproval?: {
+    approvedBy: number;
+    approvedAt: string;
+    note: string;
+  } | null;
+}
+
+export interface WwftSuspicion {
+  suspicionId?: string;
+  type: string;
+  description: string;
+  status?: string;
+  strReportedAt?: string;
+  strReference?: string;
+  legalBasis?: string;
+}
+
+export interface WwftUboNode {
+  id: string;
+  type: 'PERSON' | 'ENTITY' | 'CONSTRUCTION';
+  name: string;
+  isUbo?: boolean;
+  ownershipPct?: number;
+  controlPct?: number;
+  controlType?: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  identifiers?: WwftUboIdentifier[];
+  address?: WwftUboAddress | null;
+  nationality?: string | null;
+  fin?: string | null;
+  dateOfBirth?: string | null;
+  dataQuality?: 'VERIFIED' | 'SELF_DECLARED' | 'UNVERIFIED';
+  legalBasis?: string | null;
+}
+
+export interface WwftUboIdentifier {
+  type: string;
+  value: string;
+  issuingAuthority?: string;
+}
+
+export interface WwftUboAddress {
+  street?: string;
+  houseNumber?: string;
+  addition?: string;
+  postcode?: string;
+  city?: string;
+  country?: string;
+}
+
+export interface WwftUboEdge {
+  from: string;
+  to: string;
+  ownershipPct: number;
+  controlPct: number;
+  controlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  evidence?: { note?: string } | null;
+  legalBasis?: string | null;
+}
+
+export interface WwftUboAssessment {
+  uboIdentified: boolean;
+  gaps: Array<{ type: string; description: string; affectedNodeIds?: string[]; severity: string }>;
+  complexStructure: boolean;
+  determinationStatus: string;
+  legalBasis: string[];
+  lastAssessedAt?: string;
+  assessedBy?: number;
+}
+
+export interface WwftStoredUboStructure {
+  nodes: WwftUboNode[];
+  edges: WwftUboEdge[];
+  rootNodeId: string;
+  determinationStatus?: string;
+  assessment?: WwftUboAssessment;
+}
+
+export interface WwftStoredRegulatoryContext {
+  assessmentDate?: string;
+  framework?: 'WWFT' | 'AMLR';
+  applicableRulesetVersion?: string;
+  applicableArticles?: string[];
+}
+
+/**
+ * Werkstroom-snapshot zoals de server die levert bij de dossiersdetails.
+ * De server is de enige bron van waarheid; de UI spiegelt uitsluitend wat
+ * hier staat (geen tweede state machine in de UI).
+ */
+export interface WwftWorkflowSnapshot {
+  allowed_statuses: WwftDossierStatus[];
+  approval_ready: boolean;
+  approval_blocked_reasons: string[];
+  missing_steps: number[];
+  /**
+   * Categorie van de cliënt die bepaalt welke onderzoeksstappen van toepassing
+   * zijn (cliëntenonderzoek voor natuurlijke personen): 'rechtspersoon'
+   * (alle 8 stappen), 'eenmanszaak' (KvK + kernstappen 5-8) of 'particulier'
+   * (kernstappen 5-8). De server is de enige bron van waarheid; zonder deze
+   * velden geldt de volledige stappenreeks.
+   */
+  client_category?: 'rechtspersoon' | 'eenmanszaak' | 'particulier';
+  /** Nummers van de onderzoeksstappen die voor dit dossier van toepassing zijn. */
+  applicable_steps?: number[];
+  blocking_measures: Array<{
+    measure_id?: string;
+    type?: string;
+    label?: string;
+    status?: string;
+  }>;
+  open_cdd_failures: Array<{
+    failure_id?: string;
+    type?: string;
+    details?: string;
+    status?: string;
+  }>;
+  /**
+   * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
+   * Samenvatting in het workflow-snapshot; de volledige gegevens staan in de
+   * lijst die via `fetchWwftIdentityVerifications` wordt opgehaald. Minstens
+   * één registratie is vereist om een dossier goed te keuren.
+   */
+  identity_verifications?: WwftWorkflowIdentity[];
+  review_due: boolean;
+  next_review_date: string | null;
+  /**
+   * Reviewbeleid (AMLR art. 26 lid 2). De server leidt de volgende reviewdatum
+   * hieruit af; de UI toont alleen wat de server heeft berekend en verstuurt
+   * `next_review_date` niet meer mee.
+   */
+  last_review_date: string | null;
+  review_interval_months: number;
+  review_anchor_date: string;
+  derived_review_date: string;
+  /** False als de opgeslagen datum afwijkt van het afgeleide beleid. */
+  review_in_policy: boolean;
+  /**
+   * Bewaartermijn (F7). De server levert dit mee zodat de UI geen eigen
+   * datum berekent. Er wordt niets verwijderd; `overdue` betekent alleen dat de
+   * termijn verstreken is en dat de compliancefunctionaris een besluit moet
+   * nemen.
+   */
+  retention?: WwftRetention;
+}
+
+/** Samenvatting van één identificatieregistratie in het workflow-snapshot. */
+export interface WwftWorkflowIdentity {
+  person_key: string;
+  full_name: string;
+  role: string;
+  document_type: string;
+  document_valid_until: string | null;
+  /** Afgeleid door de server: het identiteitsbewijs is verlopen. */
+  document_expired: boolean;
+}
+
+export type WwftIdentityRole = 'CLIENT' | 'REPRESENTATIVE' | 'UBO' | 'CONTACT';
+
+export type WwftIdentityDocumentType =
+  | 'PASSPORT'
+  | 'ID_CARD'
+  | 'DRIVERS_LICENSE'
+  | 'RESIDENCE_PERMIT'
+  | 'OTHER';
+
+export type WwftIdentityGender = 'M' | 'V' | 'OVERIG' | 'ONBEKEND';
+
+/**
+ * Identificatie en verificatie van één natuurlijk persoon (Wwft art. 10-13).
+ * 
+ * `personKey` is een dossier-lokale sleutel die de server heeft toegekend. Die
+ * moet ongewijzigd worden teruggestuurd bij een volgende opslag: zo blijft
+ * onderscheidbaar of een persoon wordt bijgewerkt of nieuw is, en blijft
+ * vastgelegd wie de identificatie heeft uitgevoerd.
+ */
+export interface WwftIdentityVerification {
+  id?: number;
+  personKey?: string;
+  role: WwftIdentityRole;
+  fullName: string;
+  addressLine?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  phoneFixed?: string | null;
+  phoneMobile?: string | null;
+  email?: string | null;
+  verificationMethod?: string | null;
+  documentType: WwftIdentityDocumentType;
+  documentNumber: string;
+  documentIssueDate?: string | null;
+  documentIssuePlace?: string | null;
+  /** Verplicht door de server zodat een verlopen bewijs de gate kan blokkeren. */
+  documentValidUntil: string | null;
+  /** Afgeleid door de server; niet door de client te sturen. */
+  documentExpired?: boolean;
+  birthDate?: string | null;
+  birthPlace?: string | null;
+  gender?: WwftIdentityGender | null;
+  nationality?: string | null;
+  evidenceReference?: string | null;
+  /** Bronformulier en versie; server-canoniek en niet door de client te sturen. */
+  sourceForm?: string;
+  sourceFormVersion?: string | null;
+  /** Verplicht door de server; de gate telt vanaf deze datum. */
+  identifiedAt: string | null;
+  identifiedBy?: number | null;
+}
+
+export interface WwftRetention {
+  policy_years: number;
+  base_date: string | null;
+  basis: 'relationship_ended_at' | 'relationship_refused_at' | null;
+  retention_until: string | null;
+  eligible: boolean;
+  overdue: boolean;
+  days_remaining: number | null;
+  next_review_date: string | null;
+}
+
+export interface WwftRetentionOverview {
+  policy_years: number;
+  total: number;
+  eligible: number;
+  overdue: number;
+  dossiers: Array<{
+    dossier_id: number;
+    client_name: string;
+    dossier_status: string;
+    risk_class: string;
+    handler_id: number | null;
+    next_review_date: string | null;
+    base_date: string | null;
+    basis: 'relationship_ended_at' | 'relationship_refused_at' | null;
+    retention_until: string | null;
+    eligible: boolean;
+    overdue: boolean;
+    days_remaining: number | null;
+  }>;
+}
+
+export interface WwftClient {
+  id: number;
+  name: string;
+  client_number?: string | null;
+  legal_form?: string | null;
+  type?: string | null;
+}
+
+export interface WwftStepDef {
+  number: number;
+  title: string;
+  description: string;
+  amlr?: string;
+  /** Label boven het vrije "wat is er gevonden" veld; valt terug op "Extra gegevens". */
+  extraLabel?: string;
+  /** Invulvoorbeeld dat verduidelijkt wat het veld voor deze stap oplevert. */
+  extraPlaceholder?: string;
+}
+
+export type WwftRiskGroup = 'integriteit' | 'organisatie' | 'geografisch' | 'verlagend';
+
+export interface WwftRiskFactor {
+  code: string;
+  group: WwftRiskGroup;
+  label: string;
+  weight: 'hoog' | 'middel' | 'verlagend';
+  description?: string;
+}
+
+/**
+ * Toepasselijk wettelijk regime + regelset voor een beoordelingsdatum.
+ * Centraal geregeld via RulesetEngine; geen hardcoded artikelen in de UI.
+ */
+export interface WwftRegulatoryContext {
+  framework: 'WWFT' | 'AMLR';
+  rulesetVersion: string;
+  applicableArticles: string[];
+  amlrEffectiveDate: string;
+  pendingReviews: string[];
+  transitionRuleVersion?: string;
+}
+
+export interface WwftSimplicateInfo {
+  kvk_number: string | null;
+  legal_form: string | null;
+}
+
+export interface WwftDossierPayload {
+  dossier_status?: WwftDossierStatus;
+  risk_class?: WwftRiskClass;
+  risk_override?: boolean;
+  risk_reason?: string | null;
+  risk_factors?: string[];
+  kvk_number?: string | null;
+  legal_form?: string | null;
+  purpose?: string | null;
+  conclusion?: string | null;
+  decision?: string | null;
+  next_review_date?: string | null;
+  last_review_date?: string | null;
+  relationship_ended_at?: string | null;
+  relationship_refused_at?: string | null;
+  handler_id?: number | null;
+  reviewer_id?: number | null;
+  steps?: WwftStep[];
+}
+
+export interface WwftRiskFactorRecord {
+  factorId: string;
+  category: string;
+  code: string;
+  label: string;
+  description?: string;
+  impact: string;
+  value?: unknown;
+  source?: string;
+  assessedBy?: number;
+  legalBasis?: string;
+  version?: string;
+}
+
+/** Audit trail entry. */
+export interface WwftAuditTrailEntry {
+  id: number;
+  dossier_id: number | null;
+  timestamp: string;
+  user_id: number;
+  action: string;
+  entity: string;
+  entity_id: string;
+  field: string | null;
+  old_value_json: unknown | null;
+  new_value_json: unknown | null;
+  source: string;
+  regime: string;
+  workflow_version: string;
+  calculation_version: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+}

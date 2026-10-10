@@ -24,6 +24,35 @@ SPECIAL_ENDPOINTS = {
     '/api/sse.php': {'GET'},
 }
 
+# An endpoint may be split across support modules (e.g. wwft.php ->
+# wwft-routes.php, wwft-services.php, wwft-persistence.php, wwft-constants.php).
+# Such modules are not endpoints themselves, but implement part of the parent
+# endpoint's contract; their HTTP methods and action enums are attributed to it.
+SUPPORT_MODULE_SUFFIXES = ('-routes', '-services', '-persistence', '-constants')
+
+
+def _support_target(fname):
+    """Return the parent endpoint filename for a support module, or None."""
+    base = fname[:-4] if fname.endswith('.php') else fname
+    for suffix in SUPPORT_MODULE_SUFFIXES:
+        if base.endswith(suffix):
+            return base[:-len(suffix)] + '.php'
+    return None
+
+
+def _endpoint_exists(api_dir, target):
+    """True only if `target` really is a handleApiRequest-endpoint.
+
+    Guards against a support module attributing methods/actions to a parent
+    that does not exist or is itself not an endpoint (phantom endpoint).
+    """
+    fpath = os.path.join(api_dir, target)
+    if not os.path.isfile(fpath):
+        return False
+    with open(fpath, 'r', encoding=READ_ENCODING) as f:
+        return 'handleApiRequest(' in f.read()
+
+
 def load_spec():
     with open(os.path.join(ROOT, 'openapi.yaml'), 'r', encoding=READ_ENCODING) as f:
         return yaml.safe_load(f)
@@ -50,17 +79,27 @@ def collect_implemented_endpoints(api_dir):
         fpath = os.path.join(api_dir, fname)
         with open(fpath, 'r', encoding=READ_ENCODING) as f:
             content = f.read()
-        if 'handleApiRequest(' not in content:
-            continue
 
         guards = set(re.findall(r"\$method\s*!==\s*'([A-Z]+)'", content))
         positives = set(re.findall(r"\$method\s*===\s*'([A-Z]+)'", content))
+
+        target = _support_target(fname)
+        if target:
+            # Support module: attribute explicit methods to the parent endpoint,
+            # but only when that parent really is an endpoint.
+            if _endpoint_exists(api_dir, target):
+                endpoints.setdefault('/api/' + target, set()).update(guards | positives)
+            continue
+
+        if 'handleApiRequest(' not in content:
+            continue
+
         if guards:
             methods = guards | positives
         else:
             # Fallthrough handler: GET is implicitly supported when not checked
             methods = positives | {'GET'}
-        endpoints[path] = methods
+        endpoints.setdefault(path, set()).update(methods)
     return endpoints
 
 def get_required_fields(detail):
@@ -293,10 +332,14 @@ def collect_php_actions(api_dir):
     for fname in sorted(os.listdir(api_dir)):
         if not fname.endswith('.php'):
             continue
+        target = _support_target(fname)
+        if target and not _endpoint_exists(api_dir, target):
+            continue
+        path = '/api/' + (target or fname)
         with open(os.path.join(api_dir, fname), 'r', encoding=READ_ENCODING) as f:
             raw_lines = f.read().splitlines()
         for method, actions in extract_actions_per_method(raw_lines).items():
-            found.setdefault(f'/api/{fname}', {})[method] = actions
+            found.setdefault(path, {}).setdefault(method, set()).update(actions)
     return found
 
 
