@@ -130,7 +130,7 @@ describe('wwft-export', () => {
           dossier: dossier({
             client_number: null,
             dossier_status: 'nieuw' as WwftDossierDetail['dossier_status'],
-            risk_class: 'standaard',
+            risk_class: 'normaal',
             kvk_number: null,
             legal_form: null,
             purpose: null,

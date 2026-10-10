@@ -12,7 +12,7 @@ export type WwftDossierStatus =
   | 'verlopen'
   | 'herbeoordeling';
 
-export type WwftRiskClass = 'laag' | 'standaard' | 'hoog';
+export type WwftRiskClass = 'laag' | 'normaal' | 'hoog';
 
 export type WwftStepStatus = 'open' | 'in_progress' | 'gereed';
 

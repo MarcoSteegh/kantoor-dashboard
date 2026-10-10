@@ -10,7 +10,7 @@ const VALID_PLANNING_TYPES = ['jaarrekening','deponering','ib','vpb','btw_q1','b
 const VALID_PLANNING_STATUSES = ['open','bezig','concept','wacht','gereed'];
 
 const VALID_WWFT_STATUSES = ['nieuw', 'in_onderzoek', 'goedgekeurd', 'geweigerd', 'verlopen', 'herbeoordeling'];
-const VALID_WWFT_RISK_CLASSES = ['laag', 'standaard', 'hoog'];
+const VALID_WWFT_RISK_CLASSES = ['laag', 'normaal', 'hoog'];
 const VALID_WWFT_STEP_STATUSES = ['open', 'in_progress', 'gereed'];
 const VALID_WWFT_FOLDERS = ['P0 - WWFT', 'anders'];
 const WWFT_MAX_STEP = 8;

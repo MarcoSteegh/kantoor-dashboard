@@ -1753,7 +1753,7 @@ components:
 
     WwftRiskClass:
       type: string
-      enum: [laag, standaard, hoog]
+      enum: [laag, normaal, hoog]
 
     WwftStepStatus:
       type: string

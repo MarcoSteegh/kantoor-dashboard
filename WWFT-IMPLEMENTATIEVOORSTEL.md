@@ -94,9 +94,14 @@ KRA (art. 2b) en schriftelijk risicobeleid (art. 2c) zijn **altijd** verplicht.
 - **Tests**: integratie + Vitest voor het paneel.
 
 ### 1.2 P0-2 Volledige entiteitsgegevens (art. 33 lid 2)
+**Besluit 10-10-2026**: de gegevens staan ook in het fysieke dossier, maar worden **alsnog
+hier vastgelegd**, als gestructureerde velden met bronverwijzing. **Geen documentupload in
+deze app** - dus geen gescande uittreksels of bijlagen; de app bevat de gegevens, niet de
+documenten. Zo blijft het dossier zelf-contained en is de export volledig.
+
 - **Migratie 056**: kolommen op `wwft_dossiers`:
   `statutory_name`, `trade_name`, `entity_address_line`, `entity_postal_code`,
-  `entity_city`, `entity_country`, `seat_country`.
+  `entity_city`, `entity_country`, `seat_country`, `entity_data_source`.
 - **API**:
   - PUT-validatie uitbreiden (alleen verplicht wanneer `client_category = rechtspersoon`).
   - `wwftWorkflowSnapshot()` levert de velden (of ze staan al in het dossierdetail).
@@ -124,7 +129,7 @@ KRA (art. 2b) en schriftelijk risicobeleid (art. 2c) zijn **altijd** verplicht.
 
 ### 1.4 P0-3 Vorm cliëntenonderzoek + hoog-risico-goedkeuring
 
-**Risicoclassificatie (beslist)**: we houden de **3 klassen** laag/standaard/hoog, omdat die
+**Risicoclassificatie (beslist)**: we houden de **3 klassen** laag/normaal/hoog, omdat die
 1-op-1 op de wet mappen (art. 9 vereenvoudigd / art. 8 standaard / art. 11 verscherpt). We voegen
 **geen** "vrijstelling/n.v.t." of "sterk verhoogd" toe. De CDD-intensiteit wordt **expliciet**
 opgeslagen als `cdd_form`, niet alleen afgeleid.
@@ -222,7 +227,7 @@ meldplicht, bewaren) zijn dan aantoonbaar gedekt.
 ### 3.2 P2-2 Wijze van identificatie
 - **Migratie 062**: `wwft_identity_verifications.identification_mode`
   `'in_person'|'remote'|'taken_over'` + `mode_reason`.
-- **Servervalidering**: `remote` alleen toestaan bij `risk_class` laag/standaard; `taken_over`
+- **Servervalidering**: `remote` alleen toestaan bij `risk_class` laag/normaal; `taken_over`
   vereist reden. UI-select in `_renderIdentityRow()`; export bij de persoonsgegevens.
 
 ### 3.3 P2-3 Cliëntinformatie (art. 34a)
@@ -237,8 +242,11 @@ Deze punten zijn kantoorverplichtingen; de app kan ze **registreren/documenteren
 afdwingen:
 
 - Verantwoordelijk dagelijks beleidsbepaler (art. 2d lid 1).
-- Compliance-/auditfunctie: of, en zo nee waarom niet (proportioneel; praktisch vanaf 50
-  medewerkers of >75% hoogrisico) - vastleggen in `office_compliance`/`wwft_office_documents`.
+- Compliance-/auditfunctie (art. 2d lid 2/4) - **besluit 10-10-2026: klein kantoor (10
+  medewerkers), de directeur vervult de compliancefunctie.** Dat zit binnen "voor zover
+  passend"; vast te leggen zijn wie het is, de beschikbare tijd, de bevoegdheid en de
+  onafhankelijke controlemomenten (auditfunctie). In `office_compliance`/`wwft_office_documents`
+  als referentievelden vastleggen, zodat het toetsbaar is zonder in de app te worden afgedwongen.
 - Opleiding/doorlichting van medewerkers; klokkenluiders/meldpunt; VOG-status.
 - Sanctiescreening als gedateerd proces.
 
@@ -311,12 +319,16 @@ Elke nieuwe action: toevoegen aan `openapi.yaml` GET-enum (L469) en/of POST-enum
 - **Client-vertrouwen**: alle nieuwe velden en artikelen server-side afleiden/valideren,
   consistent met het bestaande PEP- en actorveldpatroon.
 
-## Open beslissingen (eerst vaststellen)
+## Open beslissingen
+
+De vier ontwerpkeuzes hieronder zijn besloten. De vier interpretatievragen uit
+[`WWFT-GAPNOTITIE-TOETSING.md` §7](WWFT-GAPNOTITIE-TOETSING.md#7-interpretatievragen--beantwoord) zijn
+eveneens beantwoord (10 oktober 2026) en verwerkt in fase 0/1 en fase 4.
 
 1. ~~Worden de gate-eisen ook op bestaande dossiers toegepast of alleen op nieuwe?~~
    **Beslist**: app is pre-productie, geen bestaande onderzoeken -> gate geldt op alle dossiers.
 2. ~~Risicoclassificatie uitbreiden naar "vrijstelling/n.v.t." en "sterk verhoogd"?~~
-   **Beslist**: 3 klassen laag/standaard/hoog houden (wettelijke 1-op-1-mapping), `cdd_form`
+   **Beslist**: 3 klassen `laag` / **`normaal`** / `hoog` (wettelijke 1-op-1-mapping), `cdd_form`
    expliciet opslaan, en "onacceptabel" als **aparte acceptatiebeslissing** (`acceptance_decision`),
    niet als risicoklasse. "Vrijstelling/n.v.t." en "sterk verhoogd" niet toevoegen.
 3. ~~Onveranderlijkheid (art. 77) nu oplossen of uitstellen?~~
@@ -325,3 +337,17 @@ Elke nieuwe action: toevoegen aan `openapi.yaml` GET-enum (L469) en/of POST-enum
 4. ~~Intern meldpunt (klokkenluiders, art. 20a) in deze app of elders?~~
    **Beslist**: niet in de app. Organisatorische voorziening buiten de app; app registreert
    (governance, fase 4) alleen dát er een voorziening is. FIU-meldplicht blijft wel in de app.
+
+## Nog uit te voeren besluiten / technisch werk
+
+- **Risicoklasse hernoemen `standaard` -> `normaal`** (besluit 4 hierboven). Opslagwaarde,
+   labels, CSS-klasse `w-risk-standaard` -> `w-risk-normaal`, `VALID_WWFT_RISK_CLASSES`, de
+   reviewinterval-tak `case 'standaard'`, het dossier-INSERT-default, `openapi.yaml` en de
+   fixtures in `tests/`, `e2e/` en `scripts/api-integration-sections-*.php`. Vergt migratie
+   (`UPDATE wwft_dossiers SET risk_class='normaal' WHERE risk_class='standaard'`).
+   De engine-identifiers `LOW`/`STANDARD`/`HIGH` blijven ongewijzigd.
+- **P0-1**: het kantoorrisicobeleid en de KRA moeten bestaan voordat er een dossier kan
+   lopen; de app legt beide vast inclusief de besluitvorming uit vraag 3 hierboven.
+- **Fase 4**: de functie-invulling (directeur als compliancefunctionaris, 10 medewerkers)
+   vastleggen; de nog ontbrekende velden daarvoor zijn `wwft_office_documents` plus
+   governance-refs in `office_compliance`.

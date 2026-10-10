@@ -212,7 +212,7 @@ export function renderStepSpecificContent(host: WwftDetailHost, stepNumber: numb
               <p class="field-hint">
                 Wordt door het systeem bepaald: ${wf?.review_interval_months ?? 0} maanden
                 na ${wf?.review_anchor_date ? formatDateNL(wf.review_anchor_date) : '—'} volgens het kantoorbeleid
-                (hoog risico 1 jaar, standaard 2 jaar, laag 5 jaar).
+                (hoog risico 1 jaar, normaal 2 jaar, laag 5 jaar).
                 ${wf && !wf.review_in_policy
                   ? html`De opgeslagen datum (${wf?.next_review_date ? formatDateNL(wf.next_review_date) : 'geen'}) wijkt hiervan af
                       en wordt bij het opslaan gecorrigeerd.`

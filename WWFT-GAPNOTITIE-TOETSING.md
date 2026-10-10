@@ -106,7 +106,7 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
   Vereenvoudigd mag **alleen bij aantoonbaar laag risico**; verscherpt is verplicht bij o.a.
   hoog-risicoland, PEP en complexe/ongebruikelijk grote transacties, met **voorafgaande
   goedkeuring van het hoger leidinggevend personeel** (art. 8/9).
-- **Nu**: de app kent alleen `laag/standaard/hoog` en de risicofactoren; er is geen expliciete
+- **Nu**: de app kent alleen `laag/normaal/hoog` en de risicofactoren; er is geen expliciete
   registratie "vorm cliëntenonderzoek + motivering", geen "vrijstelling Wwft" en geen
   "zeer/sterk verhoogd". PEP-maatregel en senior-goedkeuringsgate bestaan wel.
 - **Aanpassen**:
@@ -154,7 +154,7 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
 
 ### P2-2. Wijze van identificatie en overige bijzonderheden
 - **Eis**: identificatie van de cliënt in beginsel **in persoon**; "op afstand" is
-  uitzondering bij laag/standaard risico en moet worden onderbouwd. Vastlegging van
+  uitzondering bij laag/normaal risico en moet worden onderbouwd. Vastlegging van
   afwijkende verificatie (o.a. hergebruik van een andere professional) met reden.
 - **Nu**: vrij tekstveld "Wijze van verificatie". **Aanpassen**: expliciete keuze
   in persoon / op afstand / overgenomen + reden; resterende bijzonderheden (checklist 9)
@@ -220,15 +220,32 @@ audittrail.
 3. **P2**: derden/overname, identificatiewijze, cliëntinformatie.
 4. **Kantoor**: beleid, functies, opleiding, klokkenluiders, VOG, sanctiescreening (§4).
 
-## 7. Open interpretatievragen
+## 7. Interpretatievragen - beantwoord
 
-- Valt al het werk van dit kantoor onder de Wwft, of deels onder de vrijstelling
-  rechtsbijstand (rechtspositie/rechtsgeding)? Bepaalt de reikwijdte van de dossierplicht.
-- Wordt het cliëntdossier (deels) in CRM/urenregistratie bijgehouden? Zo ja, welke
-  verplichte gegevens staan daar al en hoeven hier niet dubbel.
-- Is de compliance-/auditfunctie verplicht gelet op aard/omvang en cliëntenportefeuille?
-- Is de kantoorbeleidsmatige risico-inschatting (KRA) de basis voor de risicoklassen in de
-  app; zo niet, dan moeten die worden afgestemd.
+Beantwoord door het kantoor op 10 oktober 2026. Alle vier de vragen zijn af.
+
+1. **Reikwijdte: valt al het werk onder de Wwft?** - **Ja**, het gehele werk valt onder de
+   Wwft; de vrijstelling rechtsbijstand speelt hier geen rol. Gevolg: voor
+   `rechtspersoon` gelden alle acht onderzoeksstappen, en de volledige reikwijdte van
+   art. 9 (voorafgaande goedkeuring) geldt zonder inhoudelijke uitsluiting.
+2. **Cliëntdossier wordt apart bijgehouden.** De verplichte gegevens van art. 33 lid 2
+   staan in het fysieke dossier. **Besluit: ze worden alsnog in deze app vastgelegd**, in
+   gestructureerde velden met een bronverwijzing. **Uitdrukkelijk geen documentupload** in
+   deze app: geen gescande uittreksels, geen bijlagen. De app bevat de *gegevens*, niet de
+   *documenten*.
+3. **Compliance-/auditfunctie (art. 2d): klein kantoor, thans 10 medewerkers. Besluit: de
+   directeur vervult de compliancefunctie.** Dat is binnen de evenredigheidsruimte van
+   "voor zover passend" (ruim onder de 50- medewerkerdrempel). Te documenteren in het
+   kantoorrisicobeleid: wie, hoeveel tijd, welke bevoegdheid, en welke onafhankelijke
+   controlemomenten (auditfunctie) er zijn. Zie fase 4.
+4. **Risicoklassen: `laag` / `normaal` / `hoog`.** Dit is de standaard in de Nederlandse
+   accountancypraktijk en volgt de NBA-richtsnoeren WWFT ("in de praktijk werken
+   instellingen vaak met drie categorieën risicoprofielen voor hun cliënten: laag, normaal en
+   hoog") en de NOB-handreiking ("standaard cliëntenonderzoek (normaal risico)"). **Besluit:
+   de risicoklasse heet `normaal`, niet `standaard`.** Het woord *standaard* hoort
+   uitsluitend bij de **vorm** van het cliëntenonderzoek (vereenvoudigd / standaard /
+   verscherpt), niet bij het risiconiveau. De intern gebruikte engine-identifiers
+   `LOW`/`STANDARD`/`HIGH` blijven ongewijzigd; die zijn taalneutraal en geen dossierwaarde.
 
 > Bij wijziging van Wwft/AMLR-teksten, richtsnoeren of BFT-leidraden moet deze notitie
 > opnieuw worden getoetst. De AMLR-eisen gelden pas vanaf 10 juli 2027.

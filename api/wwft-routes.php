@@ -823,7 +823,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             try {
                 $stmt = $pdo->prepare("
                     INSERT INTO wwft_dossiers (client_id, regime, regime_effective_date, applicable_ruleset_version, dossier_status, risk_class, kvk_number, legal_form, created_by, handler_id, reviewer_id)
-                    VALUES (?, 'WWFT', CURRENT_DATE, 'WWFT-2023', 'nieuw', 'standaard', ?, ?, ?, ?, ?)
+                    VALUES (?, 'WWFT', CURRENT_DATE, 'WWFT-2023', 'nieuw', 'normaal', ?, ?, ?, ?, ?)
                 ");
                 $stmt->execute([
                     $clientId,

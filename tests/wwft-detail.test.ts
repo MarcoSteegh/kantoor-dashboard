@@ -28,7 +28,7 @@ function detail(overrides: Partial<WwftDossierDetail> = {}): WwftDossierDetail {
     client_name: 'Test BV',
     client_number: '1024',
     dossier_status: 'nieuw',
-    risk_class: 'standaard',
+    risk_class: 'normaal',
     risk_override: false,
     risk_reason: null,
     risk_factors: [],
@@ -98,7 +98,7 @@ describe('KcWwftDetail', () => {
     const el = await makeDetail(detail());
     expect(el.textContent).toContain('Test BV');
     expect(el.textContent).toContain('Nieuw');
-    expect(el.textContent).toContain('Standaard');
+    expect(el.textContent).toContain('Normaal');
     expect(el.querySelector('.wwft-save-bar button[type="submit"]')?.textContent).toContain('Opslaan');
     const steps = Array.from(el.querySelectorAll('details.wwft-step'));
     expect(steps).toHaveLength(8);
@@ -261,7 +261,7 @@ describe('KcWwftDetail', () => {
   it('past het risicovoorstel aan op basis van een vinkje', async () => {
     const el = await makeDetail(detail());
     const result = el.querySelector<HTMLElement>('.wwft-risk-result')!;
-    expect(result.textContent).toContain('Standaard');
+    expect(result.textContent).toContain('Normaal');
 
     el.factors = ['sanctie'];
     el.requestUpdate();
@@ -333,7 +333,7 @@ describe('KcWwftDetail', () => {
     el.requestUpdate();
     await el.updateComplete;
     const result = el.querySelector<HTMLElement>('.wwft-risk-result')!;
-    expect(result.textContent).toContain('Standaard');
+    expect(result.textContent).toContain('Normaal');
   });
 
   it('wijst afwijking aan als de klasse verschilt van het voorstel', async () => {
@@ -381,7 +381,7 @@ describe('KcWwftDetail', () => {
 
     const payload = putCall![2] as Record<string, unknown>;
     expect(payload.dossier_status).toBe('nieuw');
-    expect(payload.risk_class).toBe('standaard');
+    expect(payload.risk_class).toBe('normaal');
     expect(payload.risk_override).toBe(false);
     expect(payload.relationship_ended_at).toBe('2026-09-30');
     expect(payload.relationship_refused_at).toBe('2026-09-29');

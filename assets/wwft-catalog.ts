@@ -217,7 +217,7 @@ export const WWFT_STATUS_LABELS: Record<WwftDossierStatus, { label: string; cls:
 
 export const WWFT_RISK_LABELS: Record<WwftRiskClass, { label: string; cls: string }> = {
   laag: { label: 'Laag', cls: 'w-risk-laag' },
-  standaard: { label: 'Standaard', cls: 'w-risk-standaard' },
+  normaal: { label: 'Normaal', cls: 'w-risk-normaal' },
   hoog: { label: 'Hoog', cls: 'w-risk-hoog' },
 };
 
@@ -249,9 +249,9 @@ export function suggestRiskClass(factors: string[]): WwftRiskClass {
   const res = riskAssessmentEngine.assess(weighted);
   const toClass: Record<string, WwftRiskClass> = {
     LOW: 'laag',
-    STANDARD: 'standaard',
+    STANDARD: 'normaal',
     HIGH: 'hoog',
-    UNDETERMINED: 'standaard',
+    UNDETERMINED: 'normaal',
   };
   return toClass[res.profile];
 }

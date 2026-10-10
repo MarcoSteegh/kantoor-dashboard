@@ -172,7 +172,7 @@ export class KcWwftDetail extends LitElement {
     this.dossierId = 0;
     this.draft = null;
     this.factors = [];
-    this.riskClassDraft = 'standaard';
+    this.riskClassDraft = 'normaal';
     this.loading = true;
     this.saving = false;
     this.loadError = null;

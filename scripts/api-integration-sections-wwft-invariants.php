@@ -132,7 +132,7 @@ function section_reviewtermuijn_afgeleid_uit_risicoklasse(TestContext $ctx): voi
     extract($ctx->bind());
 
     // ========== REVIEWTERMUIJN AFGELEID UIT RISICOKLASSE (AMLR art. 26 lid 2) ==========
-    // Kantoorbeleid: hoog 1 jaar, standaard 2 jaar, laag 5 jaar. De server leidt
+    // Kantoorbeleid: hoog 1 jaar, normaal 2 jaar, laag 5 jaar. De server leidt
     // de datum af vanaf het anker (laatste reviewdatum, anders created_at) en
     // weigert een clientwaarde die daarvan afwijkt.
     $t->section('Reviewtermijn uit risicoklasse');
@@ -195,13 +195,13 @@ function section_reviewtermuijn_afgeleid_uit_risicoklasse(TestContext $ctx): voi
         $expectedReview('2026-03-15', 60)
     );
 
-    $r = $admin->request('PUT', '/api/wwft.php?id=' . $rv1, ['risk_class' => 'standaard']);
-    $t->eq('PUT risicoklasse standaard = 200', $r['httpCode'], 200);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $rv1, ['risk_class' => 'normaal']);
+    $t->eq('PUT risicoklasse normaal = 200', $r['httpCode'], 200);
     $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $rv1);
     $wf = $r['json']['data']['workflow'] ?? [];
-    $t->eq('snapshot review_interval_months = 24 bij standaard risico', $wf['review_interval_months'] ?? null, 24);
+    $t->eq('snapshot review_interval_months = 24 bij normaal risico', $wf['review_interval_months'] ?? null, 24);
     $t->eq(
-        'next_review_date = laatste review + 24 maanden (standaard risico)',
+        'next_review_date = laatste review + 24 maanden (normaal risico)',
         $wf['next_review_date'] ?? null,
         $expectedReview('2026-03-15', 24)
     );

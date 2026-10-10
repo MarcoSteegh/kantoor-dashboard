@@ -1498,7 +1498,7 @@ kc-wwft-detail {
 .w-status-geweigerd { background: rgba(229, 62, 62, 0.16); color: var(--error); }
 .w-status-verlopen { background: rgba(128, 128, 128, 0.12); color: var(--muted); }
 .w-risk-laag { background: rgba(56, 161, 105, 0.16); color: var(--success); }
-.w-risk-standaard { background: rgba(66, 153, 225, 0.15); color: #2b6cb0; }
+.w-risk-normaal { background: rgba(66, 153, 225, 0.15); color: #2b6cb0; }
 .w-risk-hoog { background: rgba(229, 62, 62, 0.16); color: var(--error); }
 .w-risk-onbekend { background: rgba(113, 128, 150, 0.18); color: var(--muted); }
 

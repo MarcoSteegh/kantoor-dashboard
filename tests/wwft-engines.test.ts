@@ -37,8 +37,8 @@ describe('Risicobeoordeling — PEP', () => {
     expect(measure.appliesToProfiles).toContain('HIGH');
   });
 
-  it('PEP-blokkade geldt óók bij een standaard-profiel tot de maatregel is voltooid (Art. 42)', () => {
-    // "standaard" betekent níet dat PEP verder zonder aanvullende maatregelen
+  it('PEP-blokkade geldt óók bij een normaal-profiel tot de maatregel is voltooid (Art. 42)', () => {
+    // Risicoklasse "normaal" betekent níet dat PEP verder zonder aanvullende maatregelen
     // kan: zelfs zonder profielsprong blijft de Art. 42-maatregel actief en
     // blokkeert de afronding van het dossier (senior approval + herkomst).
     const applicable = MandatoryMeasureRegistry.getApplicableMeasures('STANDARD').map((m) => m.measureId);

@@ -500,7 +500,7 @@ function wwftValidateStatusTransition(string $from, string $to): ?string
 
 /**
  * Reviewtermijn per risicoklasse (kantoorbeleid, AMLR art. 26 lid 2):
- * hoog risico jaarlijks, standaard risico elke twee jaar, laag risico elke vijf
+ * hoog risico jaarlijks, normaal risico elke twee jaar, laag risico elke vijf
  * jaar. Een ontbrekende of onbekende risicoklasse valt terug op het korte
  * interval: zolang de risico's niet zijn vastgesteld, blijft het jaarlijkse
  * interval gelden.
@@ -510,7 +510,7 @@ function wwftReviewIntervalMonths(?string $riskClass): int
     switch (strtolower(trim((string)$riskClass))) {
         case 'laag':
             return 60;
-        case 'standaard':
+        case 'normaal':
             return 24;
         case 'hoog':
             return 12;

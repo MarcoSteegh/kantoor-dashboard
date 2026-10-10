@@ -207,7 +207,7 @@ export class WorkflowEngine {
  * Review Engine — Art. 26 lid 5-6
  *
  * Kantoorbeleid (AFM): de actualisatietermijn volgt de risicoklasse —
- * hoog risico jaarlijks, standaard (midden) risico elke twee jaar, laag risico
+ * hoog risico jaarlijks, normaal (midden) risico elke twee jaar, laag risico
  * elke vijf jaar. Onbepaald risico blijft op jaarlijks: zolang de risicoklasse
  * niet is vastgesteld, blijft het korte interval gelden.
  */
@@ -329,7 +329,7 @@ export class RiskAssessmentEngine {
       reasoning = `Verlagende factor(en) aanwezig: ${factors.filter(f => this.LOWER_RISK_FACTORS.includes(f.code)).map(f => f.code).join(', ')}`;
     } else {
       profile = 'STANDARD';
-      reasoning = 'Geen dominerende risicofactoren; standaard profiel toegepast';
+      reasoning = 'Geen dominerende risicofactoren; normaal profiel toegepast';
     }
 
     const hasSufficientInfo = factorCodes.length > 0 || mandatoryMeasureTriggers.length > 0;
