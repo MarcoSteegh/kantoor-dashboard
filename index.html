@@ -377,7 +377,56 @@
       <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">Beheer medewerkers, rollen en extensies.</p>
       <button data-on="users">Medewerkers beheren</button>
     </div>
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section" id="settings-wwft-compliance" style="display:none">
+      <h3>WWFT/AMLR</h3>
+      <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">Kantoorbrede compliance-instellingen: bewaartermijn, verplichte tweede beoordeling en de standaard-reviewer.</p>
+      <button data-on="open-wwft-compliance">Kantoorbeleid beheren</button>
+    </div>
     <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-settings">Sluiten</button></div>
+  </div>
+</div>
+
+<div id="wwft-compliance-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="wwft-compliance-title">
+  <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="wwft-compliance-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="wwft-compliance-title">Kantoorcompliance (WWFT/AMLR)</h2>
+    <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 12px">
+      Kantoorbrede instellingen. Alleen de rol beheerder kan deze wijzigen.
+    </p>
+    <div id="wwft-compliance-error" class="field-error" role="alert" style="display:none;margin-bottom:12px"></div>
+
+    <div class="settings-section">
+      <h3>Bewaartermijn</h3>
+      <div class="form-group">
+        <label for="wwft-compliance-retention">Jaren na het einde van de cliëntrelatie</label>
+        <input type="number" id="wwft-compliance-retention" min="1" max="50" step="1" style="max-width:160px">
+        <p class="field-hint">Bepaalt per dossier wanneer de termijn verloopt. Er wordt niets automatisch gewist.</p>
+      </div>
+    </div>
+
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section">
+      <h3>Tweede beoordeling</h3>
+      <div class="form-group">
+        <label class="setting-check">
+          <input type="checkbox" id="wwft-compliance-second-review">
+          <span>Verplicht een tweede beoordeling bij risicoklasse hoog</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-reviewer">Standaard-reviewer voor hoog-risicodossiers</label>
+        <select id="wwft-compliance-reviewer">
+          <option value="">Geen standaard-reviewer</option>
+        </select>
+        <p class="field-hint">Vooringevuld bij dossiers met risicoklasse hoog; per dossier aanpasbaar.</p>
+      </div>
+    </div>
+
+    <div class="actions" style="margin-top:var(--space-lg)">
+      <button data-on="save-wwft-compliance">Opslaan</button>
+      <button class="cancel" data-on="close-wwft-compliance">Annuleren</button>
+    </div>
   </div>
 </div>
 

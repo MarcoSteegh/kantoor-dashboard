@@ -1789,12 +1789,31 @@ components:
 
     OfficeComplianceSettings:
       type: object
-      description: Kantoorbrede compliance-instellingen (POST/GET action=office_compliance)
+      description: >-
+        Kantoorbrede compliance-instellingen (POST/GET action=office_compliance).
+        Alleen rol `beheerder` mag deze wijzigen; de GET levert de grenzen van
+        de bewaartermijn mee zodat de UI ze niet hoeft te dupliceren.
       properties:
         requireSecondReviewForHigh:
           type: boolean
           description: Tweede beoordeling verplicht bij risicoklasse hoog
-        defaultReviewerId: { type: integer, nullable: true }
+        defaultReviewerId:
+          type: integer
+          nullable: true
+          description: Standaard-reviewer voor hoog-risicodossiers; null betekent geen
+        retentionYears:
+          type: integer
+          description: >-
+            Bewaartermijn in jaren vanaf het einde van de cliëntrelatie. Wordt
+            door de server gevalideerd tegen retentionYearsMin/Max.
+        retentionYearsMin:
+          type: integer
+          readOnly: true
+          description: Ondergrens van retentionYears, meegeleverd door de GET
+        retentionYearsMax:
+          type: integer
+          readOnly: true
+          description: Bovengrens van retentionYears, meegeleverd door de GET
 
     WwftRiskFactorRecord:
       type: object

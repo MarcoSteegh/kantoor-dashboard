@@ -53,17 +53,6 @@ export interface DossierTeam {
   reviewerId?: number;
 }
 
-/**
- * Kantoorbrede compliance-instellingen.
- * Wordt één keer per kantoor geconfigureerd.
- */
-export interface OfficeComplianceSettings {
-  /** Standaard reviewer voor HIGH-risico dossiers (optioneel) */
-  defaultReviewerId?: number;
-  /** Of een tweede beoordeling verplicht is bij risicoklasse HIGH */
-  requireSecondReviewForHigh: boolean;
-}
-
 // ============================================
 // RISICOFACTOREN
 // ============================================

@@ -14,6 +14,7 @@ import {
 } from '../wwft.ts';
 import type { WwftDossier, WwftClient, WwftRetentionOverview } from '../wwft.ts';
 import { store } from '../store.ts';
+import { openWwftComplianceModal } from '../wwft-compliance-admin.ts';
 
 export class KcWwftOverview extends LitElement {
   static properties = {
@@ -120,6 +121,9 @@ export class KcWwftOverview extends LitElement {
         <h4>Bewaartermijn <span class="wwft-retention-hint">(na einde cliëntrelatie)</span></h4>
         <button class="btn-sm" @click=${this._onToggleRetention}>
           ${this.retentionOpen ? 'Verberg overzicht' : 'Toon overzicht'}
+        </button>
+        <button class="btn-sm" @click=${() => void openWwftComplianceModal()}>
+          Instellingen aanpassen
         </button>
         ${this.retentionOpen
           ? html`

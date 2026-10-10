@@ -601,6 +601,10 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .batch-types-fieldset { border: 0; padding: 0; margin: 0; }
 .batch-types-fieldset legend { display: block; padding: 0; margin-bottom: var(--space-xs); font-weight: 600; }
 .batch-type-checkbox { display: flex; align-items: center; gap: var(--space-sm); flex: 0 0 auto; cursor: pointer; margin-bottom: 0; }
+/* Instelling met een vinkje: vakje links, bescheiden tekst ernaast. De globale
+   `label`-regel maakt labels vet en block; voor een checkboxrij wil je dat niet. */
+.setting-check { display: flex; align-items: center; gap: var(--space-sm); cursor: pointer; margin-bottom: 0; font-weight: 400; }
+.setting-check input[type="checkbox"] { width: 15px; height: 15px; flex: 0 0 auto; margin: 0; cursor: pointer; }
 .actions { display: flex; justify-content: flex-end; gap: var(--space-sm); flex-wrap: wrap; }
 #health-modal .actions { margin-top: var(--space-lg); }
 .cancel { background: transparent; color: var(--muted); border: none; }

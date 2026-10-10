@@ -371,11 +371,17 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         }
 
         if ($action === 'office_compliance') {
+            // De grenzen van de bewaartermijn gaan mee in het antwoord, zodat de
+            // UI ze niet hoeft te dupliceren. De server blijft de enige bron.
+            $bounds = [
+                'retentionYearsMin' => WWFT_RETENTION_YEARS_MIN,
+                'retentionYearsMax' => WWFT_RETENTION_YEARS_MAX,
+            ];
             $stmt = $pdo->prepare("SELECT setting_value FROM office_compliance_settings WHERE setting_key = 'compliance'");
             $stmt->execute();
             $row = $stmt->fetch();
             if (!$row) {
-                return ok([
+                return ok($bounds + [
                     'requireSecondReviewForHigh' => false,
                     'defaultReviewerId' => null,
                     'retentionYears' => WWFT_RETENTION_YEARS_DEFAULT,
@@ -383,7 +389,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             }
             $settings = json_decode($row['setting_value'], true);
             if (!is_array($settings)) $settings = [];
-            return ok([
+            return ok($bounds + [
                 'requireSecondReviewForHigh' => $settings['requireSecondReviewForHigh'] ?? false,
                 'defaultReviewerId' => $settings['defaultReviewerId'] ?? null,
                 'retentionYears' => wwftRetentionYears($pdo),

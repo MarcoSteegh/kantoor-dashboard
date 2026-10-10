@@ -20,6 +20,11 @@ import {
 } from './modal.ts';
 import { resolveConfirm, askConfirm } from './confirm.ts';
 import {
+  openWwftComplianceModal,
+  saveWwftComplianceSettings,
+  syncWwftComplianceSectionVisibility,
+} from './wwft-compliance-admin.ts';
+import {
   closeAuditModal,
   openAuditModal,
   clearAuditLog,
@@ -101,6 +106,7 @@ export function closeModalById(modalId: string): void {
     'import-modal': () => hideModal('import-modal'),
     'type-detail-modal': () => hideModal('type-detail-modal'),
     'settings-modal': () => hideModal('settings-modal'),
+    'wwft-compliance-modal': () => hideModal('wwft-compliance-modal'),
     'template-upload-modal': () => hideModal('template-upload-modal'),
     'template-edit-modal': () => hideModal('template-edit-modal'),
     'template-preview-modal': () => hideModal('template-preview-modal'),
@@ -354,8 +360,13 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'open-settings': () => {
     showModal('settings-modal');
     if (['beheerder', 'senior_goedkeurder'].includes(store.currentUser?.role ?? '')) void loadMfaSettings();
+    syncWwftComplianceSectionVisibility();
   },
   'close-settings': () => closeModalById('settings-modal'),
+
+  'open-wwft-compliance': () => void openWwftComplianceModal(),
+  'close-wwft-compliance': () => closeModalById('wwft-compliance-modal'),
+  'save-wwft-compliance': () => void saveWwftComplianceSettings(),
 
   'mfa-enable': () => void startMfaEnrollment(),
   'mfa-activate': () => void activateMfa(),

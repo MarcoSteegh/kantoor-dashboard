@@ -13,6 +13,7 @@ import type {
   WwftDossierPayload,
   WwftIdentityVerification,
   WwftMandatoryMeasure,
+  WwftOfficeCompliance,
   WwftRetentionOverview,
   WwftRiskFactorRecord,
   WwftScreeningFinding,
@@ -525,6 +526,49 @@ export async function fetchWwftRetentionOverview(): Promise<WwftRetentionOvervie
       overdue: Boolean(row.overdue),
       days_remaining: row.days_remaining == null ? null : Number(row.days_remaining),
     })),
+  };
+}
+
+/**
+ * Kantoorbrede compliance-instellingen ophalen. De grenzen van de bewaartermijn
+ * reizen mee zodat de UI ze niet hoeft te dupliceren.
+ */
+export async function fetchWwftOfficeCompliance(): Promise<WwftOfficeCompliance> {
+  const params = new URLSearchParams({ action: 'office_compliance' });
+  const res = await apiRequest<Partial<WwftOfficeCompliance> | null>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  const raw = res.data ?? {};
+  return {
+    requireSecondReviewForHigh: Boolean(raw.requireSecondReviewForHigh ?? false),
+    defaultReviewerId: raw.defaultReviewerId == null ? null : Number(raw.defaultReviewerId),
+    retentionYears: Number(raw.retentionYears ?? 5),
+    retentionYearsMin: Number(raw.retentionYearsMin ?? 1),
+    retentionYearsMax: Number(raw.retentionYearsMax ?? 50),
+  };
+}
+
+/**
+ * Kantoorbrede compliance-instellingen opslaan. Alleen de rol `beheerder` mag dit
+ * (de server weigert het voor anderen); de server valideert en merged de waarden.
+ */
+export async function saveWwftOfficeCompliance(
+  settings: Partial<WwftOfficeCompliance>,
+): Promise<WwftOfficeCompliance> {
+  // De dispatcher leest `action` uit de body, niet uit de querystring.
+  const res = await apiRequest<Partial<WwftOfficeCompliance>>(
+    'POST',
+    `${API_BASE}/api/wwft.php`,
+    { action: 'office_compliance', ...settings },
+  );
+  const raw = res.data ?? {};
+  return {
+    requireSecondReviewForHigh: Boolean(raw.requireSecondReviewForHigh ?? false),
+    defaultReviewerId: raw.defaultReviewerId == null ? null : Number(raw.defaultReviewerId),
+    retentionYears: Number(raw.retentionYears ?? 5),
+    retentionYearsMin: Number(raw.retentionYearsMin ?? 1),
+    retentionYearsMax: Number(raw.retentionYearsMax ?? 50),
   };
 }
 

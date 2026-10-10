@@ -454,3 +454,21 @@ export interface WwftAuditTrailEntry {
   ip_address: string | null;
   user_agent: string | null;
 }
+
+/**
+ * Kantoorbrede compliance-instellingen: één keer per kantoor ingesteld en
+ * beheerd door de rol `beheerder`. Vervangt de dode `OfficeComplianceSettings`
+ * uit `wwft-domain.ts`, waar `retentionYears` nog ontbrak.
+ */
+export interface WwftOfficeCompliance {
+  /** Verplicht een tweede beoordeling bij risicoklasse hoog. */
+  requireSecondReviewForHigh: boolean;
+  /** Standaard-reviewer voor hoog-risicodossiers; null betekent: geen. */
+  defaultReviewerId: number | null;
+  /** Bewaartermijn in jaren, vanaf het einde van de cliëntrelatie. */
+  retentionYears: number;
+  /** Ondergrens van `retentionYears`, meegeleverd door de server. */
+  retentionYearsMin: number;
+  /** Bovengrens van `retentionYears`, meegeleverd door de server. */
+  retentionYearsMax: number;
+}

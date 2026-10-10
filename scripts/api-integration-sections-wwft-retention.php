@@ -25,6 +25,21 @@ function section_bewaartermijn_f7(TestContext $ctx): void
     // omdat het kantoorbrede dossierdata toont.
     $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
     $t->eq('F7 office_compliance levert retentionYears', $r['json']['data']['retentionYears'] ?? null, 5);
+
+    // De grenzen reizen mee zodat de UI ze niet hoeft te dupliceren.
+    $t->eq('F7 office_compliance levert retentionYearsMin', $r['json']['data']['retentionYearsMin'] ?? null, 1);
+    $t->eq('F7 office_compliance levert retentionYearsMax', $r['json']['data']['retentionYearsMax'] ?? null, 50);
+
+    // Alleen de beheerder schrijft; de server blijft de enige die afdwingt.
+    $t->status(
+        $f5Worker->request('POST', '/api/wwft.php', [
+            'action' => 'office_compliance',
+            'retentionYears' => 9,
+        ]),
+        'F7 medewerker mag office_compliance niet schrijven -> 403',
+        403
+    );
+
     $t->status(
         $f5Worker->request('GET', '/api/wwft.php?action=retention_overview'),
         'F7 medewerker mag retention_overview niet lezen -> 403',

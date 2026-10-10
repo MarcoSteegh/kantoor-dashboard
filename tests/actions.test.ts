@@ -519,4 +519,35 @@ describe('actions: closeModalById', () => {
     expect(modalMocks.hideModal).not.toHaveBeenCalled();
     expect(confirmMocks.askConfirm).not.toHaveBeenCalled();
   });
+
+  it('kent elke modal uit index.html in de closeMap', () => {
+    // Regressie: een modal die niet in de closeMap staat sluit stilletjes niet, waardoor
+    // het kruisje en Annuleren niets doen zonder foutmelding. Sommige modals sluiten via
+    // een eigen functie, dus we tellen elke slotactie. `login-modal` is het
+    // inlogvenster en wordt terecht niet afgesloten.
+    modalMocks.isModalDirty.mockReturnValue(false);
+    const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+    const ids = [...new Set([...html.matchAll(/id="([a-z-]*modal)"/g)].map((m) => m[1]))]
+      .filter((id) => id !== 'login-modal');
+    expect(ids.length).toBeGreaterThan(0);
+
+    const closesSomething = (): boolean =>
+      modalMocks.hideModal.mock.calls.length > 0 ||
+      modalMocks.closeModal.mock.calls.length > 0 ||
+      modalMocks.closeUsersModal.mock.calls.length > 0 ||
+      modalMocks.closeAboutModal.mock.calls.length > 0 ||
+      auditMocks.closeAuditModal.mock.calls.length > 0 ||
+      healthMocks.closeHealthModal.mock.calls.length > 0 ||
+      confirmMocks.resolveConfirm.mock.calls.length > 0 ||
+      planningMocks.resolveSimilar.mock.calls.length > 0 ||
+      shortcutsMocks.closeKeyboardHelp.mock.calls.length > 0;
+
+    const unknown = ids.filter((id) => {
+      vi.clearAllMocks();
+      modalMocks.isModalDirty.mockReturnValue(false);
+      closeModalById(id);
+      return !closesSomething();
+    });
+    expect(unknown).toEqual([]);
+  });
 });
