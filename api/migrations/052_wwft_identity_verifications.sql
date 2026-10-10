@@ -10,7 +10,7 @@
 -- Bewust NIET opgenomen: het BSN-nummer. Het formulier P1-02 vraagt daarom
 -- "ten behoeve van de salarisadministratie of verzorgen IB-plicht", en dat is
 -- geen WWFT-identificatie-eis. Een BSN is een nationaal identificatienummer
--- (gevoelige persoonsgegeven) waarop de AVG geen bijzondere categorie
+-- (gevoelig persoonsgegeven) waarop de AVG geen bijzondere categorie
 -- kent -- de art. 9-categorieën zijn o.a. ras, gezondheid en geaardheid --
 -- maar dat op grond van art. 5 lid 1 sub c (dataminimalisatie) en de
 -- beveiligingseisen van Wwft art. 46 niet in een CDD-dossier hoort. Wie het
