@@ -370,6 +370,18 @@ export class KcWwftDetail extends LitElement {
     return (this.draft?.workflow?.client_category ?? 'rechtspersoon') === 'particulier';
   }
 
+  /**
+   * Entiteitsgegevens (art. 33 lid 2) zijn alleen van toepassing op een
+   * rechtspersoon. Een eenmanszaak is een ondernemende natuurlijke persoon en
+   * heeft geen statutaire naam, handelsnaam of land van statutaire zetel; een
+   * particulier evenmin. De rechtsvorm bepaalt dat, omdat de server die
+   * classificatie uitsluitend uit de rechtsvorm afleidt.
+   */
+  private get _hasEntityData(): boolean {
+    const form = (this.draft?.legal_form ?? '').trim().toLowerCase();
+    return form !== '' && form !== 'eenmanszaak';
+  }
+
   /** Retourneer een duidelijke weergave van de geselecteerde factoren met hun labels. */
   private _selectedFactorsDisplay(): string {
     const selected = this.factors.filter((code) =>
@@ -498,6 +510,18 @@ export class KcWwftDetail extends LitElement {
         dossier_status: this.draft.dossier_status,
         kvk_number: this.draft.kvk_number?.trim() || null,
         legal_form: this.draft.legal_form?.trim() || null,
+        ...(this._hasEntityData
+          ? {
+              statutory_name: this.draft.statutory_name?.trim() || null,
+              trade_name: this.draft.trade_name?.trim() || null,
+              entity_address_line: this.draft.entity_address_line?.trim() || null,
+              entity_postal_code: this.draft.entity_postal_code?.trim() || null,
+              entity_city: this.draft.entity_city?.trim() || null,
+              entity_country: this.draft.entity_country?.trim() || null,
+              seat_country: this.draft.seat_country?.trim() || null,
+              entity_data_source: this.draft.entity_data_source || null,
+            }
+          : {}),
         purpose: this.draft.purpose?.trim() || null,
         last_review_date: this.draft.last_review_date || null,
         relationship_ended_at: this.draft.relationship_ended_at || null,
@@ -974,6 +998,116 @@ export class KcWwftDetail extends LitElement {
                   </p>
                 </div>
               </div>
+              ${this._hasEntityData ? html`
+                    <div class="wwft-entity-fields">
+                      <div class="form-group">
+                        <label for="wwft-statutory-name">Statutaire naam</label>
+                        <input
+                          id="wwft-statutory-name"
+                          type="text"
+                          maxlength="200"
+                          .value=${d.statutory_name ?? ''}
+                          @input=${(e: Event) =>
+                            this._setDraftField('statutory_name', (e.target as HTMLInputElement).value)}
+                        />
+                        <p class="field-hint">Exact zoals in de statuten. Een kleine afwijking maakt de identificatie nietig.</p>
+                      </div>
+                      <div class="form-group">
+                        <label for="wwft-trade-name">Handelsnaam</label>
+                        <input
+                          id="wwft-trade-name"
+                          type="text"
+                          maxlength="200"
+                          .value=${d.trade_name ?? ''}
+                          @input=${(e: Event) =>
+                            this._setDraftField('trade_name', (e.target as HTMLInputElement).value)}
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="wwft-entity-address">Vestigingsadres</label>
+                        <input
+                          id="wwft-entity-address"
+                          type="text"
+                          maxlength="255"
+                          placeholder="Straat 12"
+                          .value=${d.entity_address_line ?? ''}
+                          @input=${(e: Event) =>
+                            this._setDraftField('entity_address_line', (e.target as HTMLInputElement).value)}
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="wwft-entity-postal">Postcode</label>
+                        <input
+                          id="wwft-entity-postal"
+                          type="text"
+                          maxlength="20"
+                          placeholder="1234 AB"
+                          .value=${d.entity_postal_code ?? ''}
+                          @input=${(e: Event) =>
+                            this._setDraftField('entity_postal_code', (e.target as HTMLInputElement).value)}
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="wwft-entity-city">Plaats van vestiging</label>
+                        <input
+                          id="wwft-entity-city"
+                          type="text"
+                          maxlength="120"
+                          .value=${d.entity_city ?? ''}
+                          @input=${(e: Event) =>
+                            this._setDraftField('entity_city', (e.target as HTMLInputElement).value)}
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="wwft-entity-country">Land van vestiging</label>
+                        <input
+                          id="wwft-entity-country"
+                          type="text"
+                          maxlength="120"
+                          .value=${d.entity_country ?? ''}
+                          @input=${(e: Event) =>
+                            this._setDraftField('entity_country', (e.target as HTMLInputElement).value)}
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="wwft-seat-country">Land van statutaire zetel</label>
+                        <input
+                          id="wwft-seat-country"
+                          type="text"
+                          maxlength="120"
+                          .value=${d.seat_country ?? ''}
+                          @input=${(e: Event) =>
+                            this._setDraftField('seat_country', (e.target as HTMLInputElement).value)}
+                        />
+                      </div>
+                    </div>
+                  `
+                : ''}
+              ${this._hasEntityData ? html`
+                    <div class="form-group full">
+                      <label for="wwft-entity-source">Bron van de entiteitsgegevens</label>
+                      <select
+                        id="wwft-entity-source"
+                        .value=${d.entity_data_source ?? ''}
+                        @change=${(e: Event) =>
+                          this._setDraftField(
+                            'entity_data_source',
+                            (e.target as HTMLSelectElement).value,
+                          )}
+                      >
+                        <option value="">—</option>
+                        <option value="kantoor">App / kantoorstelsel</option>
+                        <option value="ubo-register">UBO-registeruittreksel</option>
+                        <option value="bron">Bron (brondocument)</option>
+                        <option value="ander">Andere bron</option>
+                      </select>
+                      <p class="field-hint">
+                        Waar de gegevens vandaan kwamen. De app slaat de gegevens op,
+                        niet de documenten.
+                      </p>
+                    </div>
+                  `
+                : ''}
             </section>
 
 ${this._renderWorkflow(d)}

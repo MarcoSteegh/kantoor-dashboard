@@ -107,6 +107,85 @@ function wwftApplicableFramework(?string $assessmentDatum): string
 }
 
 /**
+ * De vastgelegde artikelcatalogus, 1-op-1 met RulesetEngine.config in
+ * assets/wwft-ruleset-engine.ts. De server is de enige bron van de artikelen;
+ * de client bepaalt niet meer welke vastlegging bij een regime hoort.
+ */
+function wwftLegalArticles(): array
+{
+    $article = static function (
+        string $id,
+        string $regime,
+        string $number,
+        string $title,
+        string $effectiveFrom = '2023-01-01',
+    ): array {
+        return ['id' => $id, 'regime' => $regime, 'number' => $number, 'title' => $title, 'effective_from' => $effectiveFrom];
+    };
+
+    return [
+        // AMLR (vanaf 2027-07-10)
+        $article('AMLR_ART_19', 'AMLR', 'Art. 19', 'Application of customer due diligence measures', '2027-07-10'),
+        $article('AMLR_ART_20', 'AMLR', 'Art. 20', 'Customer due diligence measures', '2027-07-10'),
+        $article('AMLR_ART_21', 'AMLR', 'Art. 21', 'Cases where customer due diligence cannot be carried out', '2027-07-10'),
+        $article('AMLR_ART_22', 'AMLR', 'Art. 22', 'Identification and verification of the customer, the beneficial owner and the representative', '2027-07-10'),
+        $article('AMLR_ART_23', 'AMLR', 'Art. 23', 'Timing of verification', '2027-07-10'),
+        $article('AMLR_ART_24', 'AMLR', 'Art. 24', 'Discrepancies in beneficial ownership registers', '2027-07-10'),
+        $article('AMLR_ART_25', 'AMLR', 'Art. 25', 'Information on the purpose and intended nature of the business relationship or occasional transaction', '2027-07-10'),
+        $article('AMLR_ART_26', 'AMLR', 'Art. 26', 'Ongoing monitoring of the business relationship and monitoring of transactions', '2027-07-10'),
+        $article('AMLR_ART_27', 'AMLR', 'Art. 27', 'Temporary measures for customers subject to UN financial sanctions', '2027-07-10'),
+        $article('AMLR_ART_33', 'AMLR', 'Art. 33', 'Simplified due diligence', '2027-07-10'),
+        $article('AMLR_ART_34', 'AMLR', 'Art. 34', 'Enhanced due diligence', '2027-07-10'),
+        $article('AMLR_ART_42', 'AMLR', 'Art. 42', 'Specific provisions regarding politically exposed persons', '2027-07-10'),
+        $article('AMLR_ART_51', 'AMLR', 'Art. 51', 'Beneficial ownership transparency - scope and definitions', '2027-07-10'),
+        $article('AMLR_ART_52', 'AMLR', 'Art. 52', 'Ownership interest', '2027-07-10'),
+        $article('AMLR_ART_53', 'AMLR', 'Art. 53', 'Control', '2027-07-10'),
+        $article('AMLR_ART_57', 'AMLR', 'Art. 57', 'Senior managing official', '2027-07-10'),
+        $article('AMLR_ART_69', 'AMLR', 'Art. 69', 'Reporting of suspicions', '2027-07-10'),
+        // WWFT (tot 2027-07-10)
+        $article('WWFT_ART_3', 'WWFT', 'Art. 3', 'CDD verplichting'),
+        $article('WWFT_ART_8', 'WWFT', 'Art. 8', 'Onmogelijk CDD uitvoeren'),
+    ];
+}
+
+function wwftArticleId(string $regime): string
+{
+    return $regime === 'AMLR' ? 'AMLR-2024.1' : 'WWFT-2023';
+}
+
+/**
+ * De wettelijke basis afleiden uit de beoordelingsdatum, net als
+ * {@see RulesetEngine::createRegulatoryContext()} aan de frontend-kant. Dit is de
+ * serverversie van dezelfde afgeleide, zodat de opgeslagen artikelen
+ * toetsbaar zijn en niet uit de request hoeven te komen.
+ */
+function wwftDerivedRegulatoryContext(?string $assessmentDatum): array
+{
+    $framework = wwftApplicableFramework($assessmentDatum);
+    $ruleSet = wwftArticleId($framework);
+    $ts = $assessmentDatum === null ? false : strtotime($assessmentDatum);
+    $cutoff = strtotime('2027-07-10');
+
+    $applicable = [];
+    foreach (wwftLegalArticles() as $article) {
+        if ($article['regime'] !== $framework) {
+            continue;
+        }
+        if ($ts !== false && $ts < strtotime($article['effective_from'])) {
+            continue;
+        }
+        $applicable[] = $article['id'];
+    }
+
+    return [
+        'assessmentDate' => $assessmentDatum,
+        'framework' => $framework,
+        'applicableRulesetVersion' => $ruleSet,
+        'applicableArticles' => $applicable,
+    ];
+}
+
+/**
  *zet een DB-rij om naar het camelContract van WwftMandatoryMeasure.
  */
 /**

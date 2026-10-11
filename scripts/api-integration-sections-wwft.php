@@ -294,6 +294,16 @@ function section_wwft_amlr(TestContext $ctx): void
         'purpose' => 'Integratietest: doel en aard van de zakelijke relatie.',
         'conclusion' => 'Integratietest: conclusie van het cliëntonderzoek.',
         'decision' => 'Integratietest: besluit over het aangaan van de relatie.',
+        // De entiteitsgegevens (art. 33 lid 2) horen bij een volledig dossier,
+        // zodat de goedkeuringsgate niet op ontbrekende gegevens afvangt.
+        'statutory_name' => 'WWFT PEP Test BV',
+        'trade_name' => 'WWFT PEP Test',
+        'entity_address_line' => 'Testlaan 1',
+        'entity_postal_code' => '1234 AB',
+        'entity_city' => 'Teststad',
+        'entity_country' => 'Nederland',
+        'seat_country' => 'Nederland',
+        'entity_data_source' => 'kantoor',
     ]);
     $t->status($r, 'alle stappen gereed zetten', 200);
     $t->ok('stappen gereed zetten ok', ($r['json']['ok'] ?? null) === true);

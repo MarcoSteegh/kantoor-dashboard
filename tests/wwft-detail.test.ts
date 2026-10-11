@@ -1349,6 +1349,44 @@ describe('KcWwftDetail', () => {
     });
   });
 
+  describe('entiteitsgegevens (art. 33 lid 2)', () => {
+    it('toont de entiteitsvelden alleen voor een organisatie', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      expect(el.textContent).toContain('Statutaire naam');
+      expect(el.textContent).toContain('Handelsnaam');
+      expect(el.textContent).toContain('Vestigingsadres');
+      expect(el.textContent).toContain('Land van statutaire zetel');
+      expect(el.textContent).toContain('Bron van de entiteitsgegevens');
+    });
+
+    it('verbergt de entiteitsvelden voor een particulier of eenmanszaak', async () => {
+      const el = await makeDetail(detail({ legal_form: 'eenmanszaak' }));
+      expect(el.textContent).not.toContain('Statutaire naam');
+      expect(el.textContent).not.toContain('Vestigingsadres');
+    });
+
+    it('slaat de entiteitsgegevens op in de save-payload', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      const statutory = el.querySelector<HTMLInputElement>('#wwft-statutory-name');
+      statutory.value = 'Acme B.V.';
+      statutory.dispatchEvent(new Event('input', { bubbles: true }));
+      const address = el.querySelector<HTMLInputElement>('#wwft-entity-address');
+      address.value = 'Herengracht 1';
+      address.dispatchEvent(new Event('input', { bubbles: true }));
+      const source = el.querySelector<HTMLSelectElement>('#wwft-entity-source');
+      source.value = 'ubo-register';
+      source.dispatchEvent(new Event('change', { bubbles: true }));
+
+      await (el as unknown as { _save: (e: Event) => Promise<void> })._save(new Event('submit'));
+      const saveBody = vi.mocked(apiRequest).mock.calls.find(
+        ([method, url]) => method === 'PUT' && String(url).includes('wwft.php'),
+      )?.[2] as Record<string, unknown>;
+      expect(saveBody.statutory_name).toBe('Acme B.V.');
+      expect(saveBody.entity_address_line).toBe('Herengracht 1');
+      expect(saveBody.entity_data_source).toBe('ubo-register');
+    });
+  });
+
   describe('open source research', () => {
     const osrRow = {
       id: 11,

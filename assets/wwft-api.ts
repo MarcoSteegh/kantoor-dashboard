@@ -477,9 +477,10 @@ export async function saveWwftRegulatoryContext(
     action: 'regulatory_context',
     dossier_id: dossierId,
     context: {
-      // `framework` wordt bewust niet meegestuurd: de server leidt het
-      // toepasselijke regime af uit `assessmentDate` (grensdatum 2027-07-10).
-      // Een clientwaarde zou de enige bron van waarheid kunnen ondermijnen.
+      // `framework` én `applicableArticles` worden bewust niet overgenomen: de server
+      // leidt het regime en de toepasselijke artikelen af uit `assessmentDate`
+      // (grensdatum 2027-07-10). Clientwaardes zouden de enige bron van waarheid
+      // kunnen ondermijnen.
       assessmentDate: context.assessmentDate ?? new Date().toISOString().slice(0, 10),
       applicableRulesetVersion: context.applicableRulesetVersion ?? null,
       applicableArticles: context.applicableArticles ?? [],

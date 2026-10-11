@@ -369,6 +369,52 @@ function wwftDossierApplicableSteps(PDO $pdo, int $dossierId, ?string $legalForm
  *
  * @return list<string>
  */
+/**
+ * Welke wettelijke minimumgegevens (art. 33 lid 2) ontbreken voor een
+ * rechtspersoon. Alleen van toepassing bij client_category = 'rechtspersoon';
+ * een eenmanszaak of particulier heeft geen statutaire naam, handelsnaam of
+ * land van statutaire zetel.
+ *
+ * @return list<string> leesbare labels van ontbrekende gegevens
+ */
+function wwftMissingEntityData(PDO $pdo, int $dossierId): array
+{
+    $category = wwftDossierClientCategory($pdo, $dossierId);
+    if ($category !== 'rechtspersoon') {
+        return [];
+    }
+    $stmt = $pdo->prepare("
+        SELECT statutory_name, trade_name, entity_address_line, entity_postal_code,
+               entity_city, entity_country, seat_country, entity_data_source
+        FROM wwft_dossiers
+        WHERE id = ?
+    ");
+    $stmt->execute([$dossierId]);
+    $row = $stmt->fetch() ?: [];
+
+    $missing = [];
+    foreach ([
+        'statutory_name' => 'statutaire naam',
+        'trade_name' => 'handelsnaam',
+        'entity_address_line' => 'vestigingsadres',
+        'entity_postal_code' => 'postcode van vestiging',
+        'entity_city' => 'plaats van vestiging',
+        'entity_country' => 'land van vestiging',
+        'seat_country' => 'land van statutaire zetel',
+    ] as $column => $label) {
+        if (!isset($row[$column]) || trim((string)$row[$column]) === '') {
+            $missing[] = $label;
+        }
+    }
+    // De bron van de gegevens hoort bij de vastlegging; zonder bron is de
+    // herkomst van de gegevens niet toetsbaar.
+    if (!isset($row['entity_data_source']) || trim((string)$row['entity_data_source']) === '') {
+        $missing[] = 'bron van de gegevens';
+    }
+
+    return $missing;
+}
+
 function wwftApprovalBlockers(
     PDO $pdo,
     int $dossierId,
@@ -405,6 +451,14 @@ function wwftApprovalBlockers(
         } elseif ($handlerId !== null && $handlerId !== 0 && $reviewerId === $handlerId) {
             $reasons[] = 'De reviewer mag niet dezelfde persoon zijn als de behandelaar.';
         }
+    }
+
+    // Wettelijke minimumgegevens (art. 33 lid 2): bij een rechtspersoon moeten de
+    // statutaire naam, handelsnaam en het volledige vestigingsadres bekend zijn
+    // voordat het dossier kan worden goedgekeurd.
+    $missingEntity = wwftMissingEntityData($pdo, $dossierId);
+    foreach ($missingEntity as $label) {
+        $reasons[] = 'Onvolledige entiteitsgegevens: ' . $label . '.';
     }
 
     return $reasons;
@@ -558,6 +612,16 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
         'applicable_steps' => $applicableSteps,
         'blocking_measures' => $blockingMeasures,
         'open_cdd_failures' => $openCddFailures,
+        // Wettelijke minimumgegevens (art. 33 lid 2) meeleveren zodat de UI ze
+        // kan tonen zonder de dossierkolommen apart uit te lezen.
+        'statutory_name' => ($dossier['statutory_name'] ?? '') !== '' ? (string)$dossier['statutory_name'] : null,
+        'trade_name' => ($dossier['trade_name'] ?? '') !== '' ? (string)$dossier['trade_name'] : null,
+        'entity_address_line' => ($dossier['entity_address_line'] ?? '') !== '' ? (string)$dossier['entity_address_line'] : null,
+        'entity_postal_code' => ($dossier['entity_postal_code'] ?? '') !== '' ? (string)$dossier['entity_postal_code'] : null,
+        'entity_city' => ($dossier['entity_city'] ?? '') !== '' ? (string)$dossier['entity_city'] : null,
+        'entity_country' => ($dossier['entity_country'] ?? '') !== '' ? (string)$dossier['entity_country'] : null,
+        'seat_country' => ($dossier['seat_country'] ?? '') !== '' ? (string)$dossier['seat_country'] : null,
+        'entity_data_source' => ($dossier['entity_data_source'] ?? '') !== '' ? (string)$dossier['entity_data_source'] : null,
         'identity_verifications' => $identityVerifications,
         'review_due' => $reviewDue,
         // De datum waarop review_due is gebaseerd meeleveren, zodat de UI dit

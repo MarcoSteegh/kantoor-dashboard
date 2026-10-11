@@ -207,6 +207,18 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   writeHeading('Algemene gegevens', 2);
   writeKeyValue('KvK-nummer', dossier.kvk_number ?? 'niet ingevuld');
   writeKeyValue('Rechtsvorm', dossier.legal_form ?? 'niet ingevuld');
+  // Wettelijke minimumgegevens (art. 33 lid 2) onder de rechtsvorm, want die
+  // maken de entiteit herkenbaar voor een toetsing.
+  if (dossier.legal_form) {
+    writeKeyValue('Statutaire naam', dossier.statutory_name ?? 'niet ingevuld');
+    writeKeyValue('Handelsnaam', dossier.trade_name ?? 'niet ingevuld');
+    writeKeyValue('Vestigingsadres', dossier.entity_address_line ?? 'niet ingevuld');
+    writeKeyValue('Postcode', dossier.entity_postal_code ?? 'niet ingevuld');
+    writeKeyValue('Plaats van vestiging', dossier.entity_city ?? 'niet ingevuld');
+    writeKeyValue('Land van vestiging', dossier.entity_country ?? 'niet ingevuld');
+    writeKeyValue('Land van statutaire zetel', dossier.seat_country ?? 'niet ingevuld');
+    writeKeyValue('Bron van de gegevens', dossier.entity_data_source ?? 'niet vastgelegd');
+  }
   writeKeyValue('Doel en aard', dossier.purpose ?? 'niet ingevuld');
   writeKeyValue('Einde zakelijke relatie', dossier.relationship_ended_at ?? 'niet vastgelegd');
   writeKeyValue('Weigering zakelijke relatie', dossier.relationship_refused_at ?? 'niet vastgelegd');
@@ -445,6 +457,16 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
   addHeading('Algemene gegevens');
   addKeyValue('KvK-nummer', dossier.kvk_number ?? 'niet ingevuld');
   addKeyValue('Rechtsvorm', dossier.legal_form ?? 'niet ingevuld');
+  if (dossier.legal_form) {
+    addKeyValue('Statutaire naam', dossier.statutory_name ?? 'niet ingevuld');
+    addKeyValue('Handelsnaam', dossier.trade_name ?? 'niet ingevuld');
+    addKeyValue('Vestigingsadres', dossier.entity_address_line ?? 'niet ingevuld');
+    addKeyValue('Postcode', dossier.entity_postal_code ?? 'niet ingevuld');
+    addKeyValue('Plaats van vestiging', dossier.entity_city ?? 'niet ingevuld');
+    addKeyValue('Land van vestiging', dossier.entity_country ?? 'niet ingevuld');
+    addKeyValue('Land van statutaire zetel', dossier.seat_country ?? 'niet ingevuld');
+    addKeyValue('Bron van de gegevens', dossier.entity_data_source ?? 'niet vastgelegd');
+  }
   addKeyValue('Doel en aard', dossier.purpose ?? 'niet ingevuld');
   addKeyValue('Einde zakelijke relatie', dossier.relationship_ended_at ?? 'niet vastgelegd');
   addKeyValue('Weigering zakelijke relatie', dossier.relationship_refused_at ?? 'niet vastgelegd');

@@ -91,6 +91,17 @@ function validateInArray(mixed $value, array $allowed, string $name): ?string {
     return null;
 }
 
+/** Controleer de lengte van een tekenreeks; null betekent "in orde". */
+function maxLength(mixed $value, int $max, string $name): ?string {
+    if (!is_string($value)) {
+        return "$name moet een tekenreeks zijn.";
+    }
+    if (mb_strlen($value) > $max) {
+        return "$name mag maximaal $max tekens bevatten.";
+    }
+    return null;
+}
+
 function validateDateFormat(mixed $value, string $format = 'Y-m-d', string $name = 'Datum'): ?string {
     if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
         return "$name moet formaat YYYY-MM-DD hebben.";

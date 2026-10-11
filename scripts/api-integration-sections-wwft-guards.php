@@ -77,12 +77,22 @@ function section_negatieve_api_tests(TestContext $ctx): void
         }
         // Kern van het cliëntonderzoek vastleggen, zodat de goedkeuringsgate
         // voor $freshDossier(8) alleen door de te testen invariant wordt
-        // geblokkeerd en niet door ontbrekende dossierinhoud.
+        // geblokkeerd en niet door ontbrekende dossierinhoud. De entiteitsgegevens
+        // (art. 33 lid 2) horen daar ook bij, zodat de gate die test niet
+        // per ongeluk afvangt.
         $c = $admin->request('PUT', '/api/wwft.php?id=' . $dossierId, [
             'purpose' => 'Advies en dienstverlening voor de negatieve testfixture.',
             'conclusion' => 'Geen verhoogd risico vastgesteld in de negatieve testfixture.',
             'decision' => 'Relatie mag worden aangegaan volgens de negatieve testfixture.',
             'kvk_number' => '12345678',
+            'statutory_name' => 'Negatieve Testfixture BV',
+            'trade_name' => 'Negatieve Testfixture',
+            'entity_address_line' => 'Teststraat 1',
+            'entity_postal_code' => '1234 AB',
+            'entity_city' => 'Teststad',
+            'entity_country' => 'Nederland',
+            'seat_country' => 'Nederland',
+            'entity_data_source' => 'kantoor',
         ]);
         if (($c['json']['ok'] ?? null) !== true) {
             $t->ok("dossierinhoud vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
@@ -181,6 +191,71 @@ function section_negatieve_api_tests(TestContext $ctx): void
 
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $d4, ['dossier_status' => 'goedgekeurd']);
     $t->eq('goedgekeurd met WAIVED measure → 200', $r['httpCode'], 200);
+
+// 8. Wettelijke minimumgegevens (art. 33 lid 2): een rechtspersoon zonder
+    // statutaire naam, handelsnaam of vestigingsgegevens mag niet worden
+    // goedgekeurd. De server weigert; de client kan de gegevens wel opslaan.
+    // De fixture levert de entiteitsgegevens standaard mee, dus die worden
+    // hier eerst gewist om de gate zelf te testen.
+    [, $d8] = $freshDossier(8);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d8, [
+        'statutory_name' => '',
+        'trade_name' => '',
+        'entity_address_line' => '',
+        'entity_postal_code' => '',
+        'entity_city' => '',
+        'entity_country' => '',
+        'seat_country' => '',
+        'entity_data_source' => '',
+    ]);
+    $t->ok('entiteitsgegevens wissen', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d8, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('goedgekeurd zonder entiteitsgegevens → 400', $r['httpCode'], 400);
+    $t->matches('blokkade meldt statutaire naam', (string)($r['json']['error'] ?? ''), '/statutaire naam/i');
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d8, [
+        'statutory_name' => 'Test BV',
+        'trade_name' => 'Test',
+        'entity_address_line' => 'Keizersgracht 1',
+        'entity_postal_code' => '1015 AA',
+        'entity_city' => 'Amsterdam',
+        'entity_country' => 'Nederland',
+        'seat_country' => 'Nederland',
+        'entity_data_source' => 'kantoor',
+    ]);
+    $t->ok('entiteitsgegevens opslaan', ($r['json']['ok'] ?? null) === true);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $d8);
+    $wf = $r['json']['data']['workflow'] ?? [];
+    $t->ok('snapshot approval_ready na entiteitsgegevens', ($wf['approval_ready'] ?? null) === true);
+    $t->eq('snapshot bevat statutaire naam', $wf['statutory_name'] ?? null, 'Test BV');
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d8, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('goedgekeurd met entiteitsgegevens → 200', $r['httpCode'], 200);
+
+// 9. Een eenmanszaak heeft geen statutaire naam of land van statutaire zetel;
+    // de gate geldt alleen voor rechtspersonen. Een volledig eenmanszaakdossier
+    // (stappen 1 + 5-8 gereed, inhoud en identificatie vastgelegd) moet dus
+    // goedkeurbaar zijn zonder entiteitsgegevens.
+    [, $d9] = $freshDossier(0);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d9, ['legal_form' => 'eenmanszaak']);
+    $t->ok('rechtsvorm eenmanszaak zetten', ($r['json']['ok'] ?? null) === true);
+    $ezSteps = [];
+    foreach ([1, 5, 6, 7, 8] as $n) {
+        $ezSteps[] = [
+            'step_number' => $n,
+            'status' => 'gereed',
+            'reference_folder' => 'P0 - WWFT',
+            'notes' => "Stap $n onderzocht en vastgelegd (eenmanszaakfixture).",
+        ];
+    }
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d9, ['steps' => $ezSteps]);
+    $t->ok('eenmanszaakstappen gereed zetten', ($r['json']['ok'] ?? null) === true);
+    saveIdentityVerification($admin, $d9);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d9, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('eenmanszaak mag zonder entiteitsgegevens', $r['httpCode'], 200);
+    $t->ok('eenmanszaak goedgekeurd', ($r['json']['ok'] ?? null) === true);
 
     // 7. CDD failure UBO_CANNOT_BE_ESTABLISHED zonder investigationSteps → 400
     [, $d5] = $freshDossier(0);
@@ -344,6 +419,26 @@ function section_negatieve_api_tests(TestContext $ctx): void
     $r = $admin->request('GET', '/api/wwft.php?action=regulatory_context&dossier_id=' . $d7);
     $t->eq('framework AMLR vanaf 2027-07-10', $r['json']['data']['framework'] ?? null, 'AMLR');
     $t->eq('regime-kolom volgt afgeleid framework', $r['json']['data']['regime'] ?? null, 'AMLR');
+
+    // De artikelen worden server-side afgeleid. Een client die andere artikelen
+    // opstuurt, mag dat niet kunnen doorschuiven naar de opslag: dat zou de
+    // toetsbaarheid van art. 2a/2c ondermijnen.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'regulatory_context',
+        'dossier_id' => $d7,
+        'context' => [
+            'assessmentDate' => '2027-07-09',
+            'applicableArticles' => [['article' => 'NIET_VAN_TOEPASSING']],
+            'regulatoryContext' => [],
+        ],
+    ]);
+    $t->ok('opslaan met afwijkende clientartikelen', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=regulatory_context&dossier_id=' . $d7);
+    $stored = $r['json']['data']['applicable_articles'] ?? [];
+    $t->ok('clientartikel is niet opgeslagen', !in_array('NIET_VAN_TOEPASSING', $stored, true));
+    $t->ok('WWFT-artikelen afgeleid opgeslagen', count(array_intersect(['WWFT_ART_3', 'WWFT_ART_8'], $stored)) === 2);
+    $t->ok('AMLR-artikelen vallen buiten WWFT', count(array_intersect(['AMLR_ART_19', 'AMLR_ART_42'], $stored)) === 0);
+
     $r = $admin->request('GET', '/api/wwft.php?action=audit_trail&dossier_id=' . $d7);
     $regulatoryAudit = null;
     foreach (($r['json']['data'] ?? []) as $auditRow) {

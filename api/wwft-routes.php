@@ -1606,12 +1606,13 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 SET regime = ?, regime_effective_date = ?, applicable_ruleset_version = ?, transition_rule_version = ?, applicable_articles_json = ?, regulatory_context_json = ?
                 WHERE id = ?
             ");
-            // De server leidt het regime af uit de beoordelingsdatum; het
-            // clientveld `framework` wordt niet blind overgenomen. De
+            // De artikelen worden server-side afgeleid uit de beoordelingsdatum; het
+            // clientveld `applicableArticles` wordt niet overgenomen. De
             // assessmentDate wordt daarnaast in de context opgeslagen zodat de
             // afleiding reproduceerbaar blijft.
             $assessmentDate = $context['assessmentDate'] ?? null;
             $framework = wwftApplicableFramework(is_string($assessmentDate) ? $assessmentDate : null);
+            $derived = wwftDerivedRegulatoryContext(is_string($assessmentDate) ? $assessmentDate : null);
             if (!is_array($context['regulatoryContext'] ?? null)) {
                 $context['regulatoryContext'] = [];
             }
@@ -1619,15 +1620,17 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 $context['regulatoryContext']['assessmentDate'] = $assessmentDate;
             }
             $context['regulatoryContext']['framework'] = $framework;
+            $context['applicableRulesetVersion'] = $derived['applicableRulesetVersion'];
+            $applicableArticles = $derived['applicableArticles'];
 
             $pdo->beginTransaction();
             try {
                 $stmt->execute([
                     $framework,
                     $assessmentDate,
-                    $context['applicableRulesetVersion'] ?? null,
+                    $derived['applicableRulesetVersion'],
                     $context['transitionRuleVersion'] ?? null,
-                    json_encode($context['applicableArticles'] ?? []),
+                    json_encode($applicableArticles),
                     json_encode($context['regulatoryContext']),
                     $dossierId,
                 ]);
@@ -1637,9 +1640,9 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                     'new' => [
                         'regime' => $framework,
                         'regime_effective_date' => $assessmentDate,
-                        'applicable_ruleset_version' => $context['applicableRulesetVersion'] ?? null,
-                        'transition_rule_version' => $context['transitionRuleVersion'] ?? null,
-                        'applicable_articles' => $context['applicableArticles'] ?? [],
+'applicable_ruleset_version' => $derived['applicableRulesetVersion'],
+                    'transition_rule_version' => $context['transitionRuleVersion'] ?? null,
+                    'applicable_articles' => $applicableArticles,
                         'regulatory_context' => $context['regulatoryContext'],
                     ],
                 ], (int)$user['id'], ['source' => 'REGULATORY', 'regime' => $framework]);
@@ -1742,7 +1745,10 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         $auditNew = [];
         $auditFields = [
             'dossier_status', 'risk_class', 'risk_override', 'risk_reason',
-            'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision',
+            'kvk_number', 'legal_form', 'statutory_name', 'trade_name',
+            'entity_address_line', 'entity_postal_code', 'entity_city',
+            'entity_country', 'seat_country', 'entity_data_source',
+            'purpose', 'conclusion', 'decision',
             'last_review_date', 'next_review_date',
             'relationship_ended_at', 'relationship_refused_at',
             'handler_id', 'reviewer_id',
@@ -1773,6 +1779,17 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             isset($body['dossier_status']) ? validateInArray($body['dossier_status'], VALID_WWFT_STATUSES, 'Status dossier') : null,
             isset($body['risk_class']) && $body['risk_class'] !== '' ? validateInArray($body['risk_class'], VALID_WWFT_RISK_CLASSES, 'Risicoklasse') : null,
             isset($body['kvk_number']) ? wwftValidateKvk($body['kvk_number']) : null,
+            // Wettelijke minimumgegevens (art. 33 lid 2): bij een rechtspersoon is de
+            // statutaire naam verplicht. De overige velden worden in de gate
+            // (wwftApprovalBlockers) afgedwongen; de PUT accepteert ze zodat de UI ze
+            // kan opslaan zonder een bevestigingspoging te blokkeren.
+            isset($body['statutory_name']) && $body['statutory_name'] !== '' && wwftDossierClientCategory($pdo, $id) === 'rechtspersoon' ? maxLength($body['statutory_name'], 200, 'Statutaire naam') : null,
+            isset($body['legal_form']) && $body['legal_form'] !== '' && wwftDossierClientCategory($pdo, $id) === 'rechtspersoon' ? maxLength($body['legal_form'], 120, 'Rechtsvorm') : null,
+            isset($body['entity_address_line']) && $body['entity_address_line'] !== '' ? maxLength($body['entity_address_line'], 255, 'Vestigingsadres') : null,
+            isset($body['entity_postal_code']) && $body['entity_postal_code'] !== '' ? maxLength($body['entity_postal_code'], 20, 'Postcode') : null,
+            isset($body['entity_city']) && $body['entity_city'] !== '' ? maxLength($body['entity_city'], 120, 'Plaats van vestiging') : null,
+            isset($body['entity_country']) && $body['entity_country'] !== '' ? maxLength($body['entity_country'], 120, 'Land van vestiging') : null,
+            isset($body['seat_country']) && $body['seat_country'] !== '' ? maxLength($body['seat_country'], 120, 'Land van statutaire zetel') : null,
             isset($body['next_review_date']) && $body['next_review_date'] !== '' ? validateDateFormat($body['next_review_date'], 'Y-m-d', 'Volgende reviewdatum') : null,
             isset($body['last_review_date']) && $body['last_review_date'] !== '' ? validateDateFormat($body['last_review_date'], 'Y-m-d', 'Laatste reviewdatum') : null,
             isset($body['relationship_ended_at']) && $body['relationship_ended_at'] !== '' ? validateDateFormat($body['relationship_ended_at'], 'Y-m-d', 'Datum einde zakelijke relatie') : null,
@@ -1809,7 +1826,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
         $fields = [];
         $params = [];
-        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'purpose', 'conclusion', 'decision', 'last_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
+        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country', 'seat_country', 'entity_data_source', 'purpose', 'conclusion', 'decision', 'last_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
             if (array_key_exists($f, $body)) {
                 $fields[] = "$f = ?";
                 $params[] = $body[$f] === '' && $f !== 'risk_class' ? null : $body[$f];

@@ -556,7 +556,31 @@ paths:
                   description: Optionele rechtsvorm (uit Simplicate of clients)
                 context:
                   type: object
-                  description: Verplicht bij actie regulatory_context
+                  description: >-
+                    Verplicht bij actie regulatory_context. De server leidt het
+                    regime én de toepasselijke artikelen af uit `assessmentDate`;
+                    de eventuele clientwaarden `framework`, `applicableRulesetVersion`
+                    en `applicableArticles` worden genegeerd.
+                  properties:
+                    assessmentDate:
+                      type: string
+                      format: date
+                      description: De datum waarop het regime wordt beoordeeld.
+                    applicableRulesetVersion:
+                      type: string
+                      nullable: true
+                      description: Clientwaarde; wordt door de server overschreven.
+                    applicableArticles:
+                      type: array
+                      items: { type: string }
+                      nullable: true
+                      description: Clientwaarde; wordt door de server overschreven.
+                    transitionRuleVersion:
+                      type: string
+                      nullable: true
+                    regulatoryContext:
+                      type: object
+                      description: Overige context, zoals assessmentDate.
                   properties:
                     framework:
                       type: string
@@ -1891,6 +1915,16 @@ components:
           items: { type: string }
         kvk_number: { type: string, nullable: true }
         legal_form: { type: string, nullable: true }
+        # Wettelijke minimumgegevens (art. 33 lid 2); alleen van toepassing bij een
+        # rechtspersoon. De server weigert goedkeuring zolang deze ontbreken.
+        statutory_name: { type: string, nullable: true }
+        trade_name: { type: string, nullable: true }
+        entity_address_line: { type: string, nullable: true }
+        entity_postal_code: { type: string, nullable: true }
+        entity_city: { type: string, nullable: true }
+        entity_country: { type: string, nullable: true }
+        seat_country: { type: string, nullable: true }
+        entity_data_source: { type: string, nullable: true }
         purpose: { type: string, nullable: true }
         conclusion: { type: string, nullable: true }
         decision: { type: string, nullable: true }

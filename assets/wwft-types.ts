@@ -42,6 +42,16 @@ export interface WwftDossier {
   risk_factors: string[];
   kvk_number?: string | null;
   legal_form?: string | null;
+  /** Wettelijke minimumgegevens (art. 33 lid 2); alleen van toepassing bij een rechtspersoon. */
+  statutory_name?: string | null;
+  trade_name?: string | null;
+  entity_address_line?: string | null;
+  entity_postal_code?: string | null;
+  entity_city?: string | null;
+  entity_country?: string | null;
+  seat_country?: string | null;
+  /** Waar de entiteitsgegevens vandaan kwamen. */
+  entity_data_source?: string | null;
   purpose?: string | null;
   conclusion?: string | null;
   decision?: string | null;
@@ -409,6 +419,14 @@ export interface WwftDossierPayload {
   risk_factors?: string[];
   kvk_number?: string | null;
   legal_form?: string | null;
+  statutory_name?: string | null;
+  trade_name?: string | null;
+  entity_address_line?: string | null;
+  entity_postal_code?: string | null;
+  entity_city?: string | null;
+  entity_country?: string | null;
+  seat_country?: string | null;
+  entity_data_source?: string | null;
   purpose?: string | null;
   conclusion?: string | null;
   decision?: string | null;
