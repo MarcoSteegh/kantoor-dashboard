@@ -22,6 +22,7 @@ import { resolveConfirm, askConfirm } from './confirm.ts';
 import {
   openWwftComplianceModal,
   saveWwftComplianceSettings,
+  saveWwftOfficeDocument,
   syncWwftComplianceSectionVisibility,
 } from './wwft-compliance-admin.ts';
 import {
@@ -367,6 +368,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'open-wwft-compliance': () => void openWwftComplianceModal(),
   'close-wwft-compliance': () => closeModalById('wwft-compliance-modal'),
   'save-wwft-compliance': () => void saveWwftComplianceSettings(),
+  'save-wwft-office-document': () => void saveWwftOfficeDocument(),
 
   'mfa-enable': () => void startMfaEnrollment(),
   'mfa-activate': () => void activateMfa(),

@@ -485,8 +485,30 @@ export interface WwftOfficeCompliance {
   defaultReviewerId: number | null;
   /** Bewaartermijn in jaren, vanaf het einde van de cliëntrelatie. */
   retentionYears: number;
-  /** Ondergrens van `retentionYears`, meegeleverd door de server. */
+/** Ondergrens van `retentionYears`, meegeleverd door de server. */
   retentionYearsMin: number;
   /** Bovengrens van `retentionYears`, meegeleverd door de server. */
   retentionYearsMax: number;
+}
+
+/**
+ * Eén versie van de kantoorbrede risicoanalyse (KRA) of het schriftelijke
+ * risicobeleid (Wwft art. 2b/2c). Versies worden toegevoegd, niet vervangen.
+ */
+export interface WwftOfficeDocument {
+  id: number;
+  doc_type: 'risk_assessment' | 'policy';
+  version: string;
+  title: string;
+  summary: string | null;
+  approved_by: number | null;
+  approved_at: string | null;
+  effective_date: string | null;
+  review_due_date: string | null;
+  evidence_reference: string | null;
+  created_at: string | null;
+  /** Nieuwste versie van dit type. */
+  is_current: boolean;
+  /** De reviewdatum is verstreken; signaal, geen blokkade. */
+  is_overdue: boolean;
 }

@@ -423,6 +423,54 @@
       </div>
     </div>
 
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section">
+      <h3>Risicoanalyse en risicobeleid</h3>
+      <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">
+        De kantoorbrede risicoanalyse (art. 2b) en het schriftelijke risicobeleid
+        (art. 2c). Versies worden toegevoegd, niet vervangen.
+      </p>
+      <div id="wwft-compliance-documents"></div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-type">Soort document</label>
+        <select id="wwft-compliance-doc-type">
+          <option value="risk_assessment">Kantoorbrede risicoanalyse</option>
+          <option value="policy">Schriftelijk risicobeleid</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-version">Versie</label>
+        <input type="text" id="wwft-compliance-doc-version" maxlength="40" placeholder="2026.1" style="max-width:160px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-title">Titel</label>
+        <input type="text" id="wwft-compliance-doc-title" maxlength="200">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-summary">Samenvatting</label>
+        <textarea id="wwft-compliance-doc-summary" rows="3"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-approved">Vastgesteld op</label>
+        <input type="date" id="wwft-compliance-doc-approved">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-effective">Geldig vanaf</label>
+        <input type="date" id="wwft-compliance-doc-effective">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-review">Herzien uiterlijk</label>
+        <input type="date" id="wwft-compliance-doc-review">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-doc-evidence">Verwijzing naar het bewijsstuk</label>
+        <input type="text" id="wwft-compliance-doc-evidence" maxlength="255" placeholder="Map of document in het dossier">
+      </div>
+      <div class="actions">
+        <button data-on="save-wwft-office-document">Versie vastleggen</button>
+      </div>
+    </div>
+
     <div class="actions" style="margin-top:var(--space-lg)">
       <button data-on="save-wwft-compliance">Opslaan</button>
       <button class="cancel" data-on="close-wwft-compliance">Annuleren</button>

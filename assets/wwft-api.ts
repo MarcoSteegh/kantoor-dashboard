@@ -14,6 +14,7 @@ import type {
   WwftIdentityVerification,
   WwftMandatoryMeasure,
   WwftOfficeCompliance,
+  WwftOfficeDocument,
   WwftRetentionOverview,
   WwftRiskFactorRecord,
   WwftScreeningFinding,
@@ -544,10 +545,44 @@ export async function fetchWwftOfficeCompliance(): Promise<WwftOfficeCompliance>
   return {
     requireSecondReviewForHigh: Boolean(raw.requireSecondReviewForHigh ?? false),
     defaultReviewerId: raw.defaultReviewerId == null ? null : Number(raw.defaultReviewerId),
-    retentionYears: Number(raw.retentionYears ?? 5),
+retentionYears: Number(raw.retentionYears ?? 5),
     retentionYearsMin: Number(raw.retentionYearsMin ?? 1),
     retentionYearsMax: Number(raw.retentionYearsMax ?? 50),
   };
+}
+
+/**
+ * KRA en risicobeleid ophalen. De server markeert de nieuwste versie per type
+ * en of de reviewdatum is verstreken.
+ */
+export async function fetchWwftOfficeDocuments(): Promise<WwftOfficeDocument[]> {
+  const params = new URLSearchParams({ action: 'office_documents' });
+  const res = await apiRequest<{ documents?: WwftOfficeDocument[] }>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return Array.isArray(res.data?.documents) ? res.data.documents : [];
+}
+
+/**
+ * Een nieuwe versie van de KRA of het risicobeleid vastleggen. Alleen de rol
+ * `beheerder` mag dit; `approved_by` komt uit de sessie, niet uit de request.
+ */
+export async function saveWwftOfficeDocument(input: {
+  doc_type: WwftOfficeDocument['doc_type'];
+  version: string;
+  title: string;
+  summary?: string | null;
+  approved_at?: string | null;
+  effective_date?: string | null;
+  review_due_date?: string | null;
+  evidence_reference?: string | null;
+}): Promise<{ id: number }> {
+  const res = await apiRequest<{ id?: number }>('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'office_documents',
+    ...input,
+  });
+  return { id: Number(res.data?.id ?? 0) };
 }
 
 /**

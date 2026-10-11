@@ -168,6 +168,55 @@ function section_bewaartermijn_f7(TestContext $ctx): void
     $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
     $t->eq('F7 instelling teruggezet op 5 jaar', $r['json']['data']['retentionYears'] ?? null, 5);
 
+    // KRA + risicobeleid (art. 2b/2c): versies worden toegevoegd, niet vervangen.
+    $r = $admin->request('GET', '/api/wwft.php?action=office_documents');
+    $t->status($r, 'F7 office_documents ophalen', 200);
+    $t->ok('F7 office_documents levert een lijst', is_array($r['json']['data']['documents'] ?? null));
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_documents',
+        'doc_type' => 'risk_assessment',
+        'version' => 'TEST-1',
+        'title' => 'Test-KRA',
+    ]);
+    $t->status($r, 'F7 KRA-versie vastleggen', 200);
+    $t->ok('F7 KRA-versie krijgt een id', ($r['json']['data']['id'] ?? 0) > 0);
+
+    $r = $f5Worker->request('POST', '/api/wwft.php', [
+        'action' => 'office_documents',
+        'doc_type' => 'policy',
+        'version' => 'TEST-1',
+        'title' => 'Test-beleid',
+    ]);
+    $t->status($r, 'F7 medewerker mag geen kantoordocument vastleggen -> 403', 403);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_documents',
+        'doc_type' => 'onbekend',
+        'version' => 'TEST-X',
+        'title' => 'Test',
+    ]);
+    $t->status($r, 'F7 onbekend doc_type geweigerd', 400);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_documents',
+        'doc_type' => 'policy',
+        'version' => '',
+        'title' => 'Test',
+    ]);
+    $t->status($r, 'F7 versie zonder nummer geweigerd', 400);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=office_documents');
+    $docs = $r['json']['data']['documents'] ?? [];
+    $kra = null;
+    foreach ($docs as $doc) {
+        if (($doc['doc_type'] ?? null) === 'risk_assessment' && ($doc['version'] ?? null) === 'TEST-1') {
+            $kra = $doc;
+        }
+    }
+    $t->ok('F7 KRA-versie staat in de lijst', is_array($kra));
+    $t->eq('F7 KRA-versie is actueel', $kra['is_current'] ?? null, true);
+
 
     $ctx->absorb(get_defined_vars());
 }

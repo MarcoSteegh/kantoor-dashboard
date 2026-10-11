@@ -10,8 +10,10 @@ patronen te introduceren:
 - **Server is de enige waarheid** voor de werkstroom: `wwftWorkflowSnapshot()`,
   `wwftApprovalBlockers()`, `wwftDossierClientCategory()`/`wwftDossierApplicableSteps()` en
   `wwftRetentionStatus()` in `api/wwft.php`. De UI spiegelt alleen.
-- **Migrations** in `api/migrations/NNN_snake_case.sql`; hoogste nu **054**, dus we starten
-  op **055**. Uitgerold via `scripts/migrate.php` (met back-up) en in CI via
+- **Migrations** in `api/migrations/NNN_snake_case.sql`; hoogste was **054**. Inmiddels
+  uitgevoerd: **055** (risicoklasse `normaal`), **056** (entiteitsgegevens) en **057**
+  (kantoordocumenten). Resterend werk start op **058**. Uitgerold via
+  `scripts/migrate.php` (met back-up) en in CI via
   `scripts/api-integration-setup.php`.
 - **Nieuwe actie toevoegen** = één `if ($action === '…')` in het juiste
   `$method ===`-blok van `api/wwft.php` (GET 38 / POST 517 / PUT 1730 / DELETE 2038)
@@ -32,13 +34,13 @@ patronen te introduceren:
 
 ## Faseringsvoorstel
 
-| Fase | Inhoud | Migraties | Omvang |
-| --- | --- | --- | --- |
-| 0 | Fundament: kantoorinstellingen-UI + server-afgeleide artikelen | 055 | M |
-| 1 | P0: entiteitsgegevens, UBO-register, vorm cliëntenonderzoek | 056-058 | L |
-| 2 | P1: actualisatie/monitoring, meldplicht compleet, bewaar-/wisbeweging | 059-061 | L |
-| 3 | P2: derden/overname, identificatiewijze, cliëntinformatie | 062 | M |
-| 4 | Kantoor-governance buiten de app (documentatie/beleid) | 063 (optioneel) | S |
+| Fase | Inhoud | Migraties | Omvang | Status |
+| --- | --- | --- | --- | --- |
+| 0 | Fundament: kantoorinstellingen-UI + server-afgeleide artikelen | — (geen schema) | M | **klaar** |
+| 1 | P0: entiteitsgegevens, UBO-register, vorm cliëntenonderzoek | 056-059 | L | deels: 056 (entiteit) en 057 (kantoordocumenten) klaar |
+| 2 | P1: actualisatie/monitoring, meldplicht compleet, bewaar-/wisbeweging | 060-062 | L | open |
+| 3 | P2: derden/overname, identificatiewijze, cliëntinformatie | 063 | M | open |
+| 4 | Kantoor-governance buiten de app (documentatie/beleid) | 064 (optioneel) | S | open |
 
 Per fase: migratie → API + gate → snapshot → `assets/wwft.ts` types/wrappers → UI →
 export → openapi → tests → docs.
@@ -81,7 +83,7 @@ server-afgeleid; `npm run validate:api` PASS; integratiesectie "Kantoorinstellin
 ### 1.1 P0-1 Kantoorbrede risicoanalyse (KRA) + risicobeleid
 KRA (art. 2b) en schriftelijk risicobeleid (art. 2c) zijn **altijd** verplicht.
 
-- **Migratie 055**: nieuwe tabel `wwft_office_documents`
+- **Migratie 057** (uitgevoerd): nieuwe tabel `wwft_office_documents`
   (`id`, `doc_type` `'risk_assessment'|'policy'`, `version`, `title`, `summary`,
   `approved_by`, `approved_at`, `effective_date`, `review_due_date`, `evidence_reference`,
   `created_at`). Versieerbaar en met reviewdatum.
@@ -99,7 +101,7 @@ hier vastgelegd**, als gestructureerde velden met bronverwijzing. **Geen documen
 deze app** - dus geen gescande uittreksels of bijlagen; de app bevat de gegevens, niet de
 documenten. Zo blijft het dossier zelf-contained en is de export volledig.
 
-- **Migratie 056**: kolommen op `wwft_dossiers`:
+- **Migratie 056** (uitgevoerd): kolommen op `wwft_dossiers`:
   `statutory_name`, `trade_name`, `entity_address_line`, `entity_postal_code`,
   `entity_city`, `entity_country`, `seat_country`, `entity_data_source`.
 - **API**:
@@ -114,7 +116,7 @@ documenten. Zo blijft het dossier zelf-contained en is de export volledig.
 - **openapi**: `WwftDossier`/`WwftDossierDetail` + PUT-body.
 
 ### 1.3 P0-2b UBO-register: raadpleging/uittreksel + terugmelding
-- **Migratie 057**: `wwft_ubo_register_checks`
+- **Migratie 058**: `wwft_ubo_register_checks`
   (`id`, `dossier_id`, `checked_at`, `checked_by`, `method` `'raadpleging'|'uittreksel'|'bevestigingsbrief'`,
   `source`, `outcome` `'match'|'no_registration'|'discrepancy'`, `discrepancy_details`,
   `reported_to_kvk_at`, `kvk_reference`, `notes`).
@@ -136,7 +138,7 @@ opgeslagen als `cdd_form`, niet alleen afgeleid.
 
 **Acceptatiebeslissing (beslist)**: "onacceptabel" is geen risicoklasse maar een
 acceptatie-/risicobereidheidsbesluit. Dat leggen we **apart** vast, niet in `risk_class`:
-- **Migratie 058 (deel A)**: op `wwft_dossiers` een gestructureerd
+- **Migratie 059 (deel A)**: op `wwft_dossiers` een gestructureerd
   `acceptance_decision` enum `'accepteren'|'accepteren_met_maatregelen'|'weigeren'|'beeindigen'`.
   Het bestaande vrije-tekstveld `decision` (nu ongestructureerd,
   `wwft-detail.ts:1116-1123`) blijft de **schriftelijke motivering**.
@@ -146,7 +148,7 @@ acceptatie-/risicobereidheidsbesluit. Dat leggen we **apart** vast, niet in `ris
 - **UI**: in stap 7 naast de bestaande "Beslissing"-textarea een keuzelijst voor
   `acceptance_decision`.
 
-- **Migratie 058 (deel B)**: op `wwft_dossiers`: `cdd_form` `'standaard'|'vereenvoudigd'|'verscherpt'`,
+- **Migratie 059 (deel B)**: op `wwft_dossiers`: `cdd_form` `'standaard'|'vereenvoudigd'|'verscherpt'`,
   `cdd_form_reason` (text).
 - **Serverregels** (`wwftApprovalBlockers()`):
   - `vereenvoudigd` alleen toestaan bij `risk_class = laag` én geen `HIGHER`-factoren; anders 409.
@@ -170,7 +172,7 @@ punt + één Vitest per component + `validate:api` PASS.
 ## Fase 2 - P1 (hoog)
 
 ### 2.1 P1-1 Actualisatie + monitoring
-- **Migratie 059**: `wwft_monitoring_signals`
+- **Migratie 060**: `wwft_monitoring_signals`
   (`id`, `dossier_id`, `signal_date`, `type`, `description`, `action`, `recorded_by`,
   `created_at`) voor het aantoonbaar "voortdurend volgen".
 - Op `wwft_dossiers`: `last_review_reason` (waarom geactualiseerd).
@@ -182,7 +184,7 @@ punt + één Vitest per component + `validate:api` PASS.
   de app legt alleen de signalen/afwegingen vast.
 
 ### 2.2 P1-2 Meldplicht compleet
-- **Migratie 060**: `wwft_suspicions` uitbreiden met `trigger`
+- **Migratie 061**: `wwft_suspicions` uitbreiden met `trigger`
   `'unusual_transaction'|'failed_cdd'|'relationship_ended'|'other'` en optionele
   `linked_failure_id`/`linked_finding_id` (koppeling naar CDD-fout/bevinding).
 - **Geen in-app intern meldpunt (beslist)**: het klokkenluidersmeldpunt (art. 20a) is een
@@ -196,7 +198,7 @@ punt + één Vitest per component + `validate:api` PASS.
   vrije inhoud - dataminimalisatie blijft).
 
 ### 2.3 P1-3 Bewaren + gecontroleerd wissen
-- **Migratie 061**: op `office_compliance` extra `retentionPolicyReference`; nieuwe tabel
+- **Migratie 062**: op `office_compliance` extra `retentionPolicyReference`; nieuwe tabel
   `wwft_purge_log` (`dossier_id`, `purged_at`, `purged_by`, `scope_json`, `result`).
 - **API**: POST `action=retention_purge` (admin) met **dry-run** en expliciete bevestiging;
   verwijdert/anonimiseert PII na `retention_until` (`wwftRetentionStatus()`), laat de
@@ -219,19 +221,19 @@ meldplicht, bewaren) zijn dan aantoonbaar gedekt.
 ## Fase 3 - P2 (midden)
 
 ### 3.1 P2-1 Cliëntenonderzoek door derden / overnemen
-- **Migratie 062**: `wwft_dossiers.cdd_third_party_json` (of tabel
+- **Migratie 063**: `wwft_dossiers.cdd_third_party_json` (of tabel
   `wwft_third_party_cdd`): `type` `'outsourcing'|'reliance'`, `institution`, `date`,
   `motivation`, `responsible_id`.
 - **API**: veld in PUT + validatie; UI-sectie; export.
 
 ### 3.2 P2-2 Wijze van identificatie
-- **Migratie 062**: `wwft_identity_verifications.identification_mode`
+- **Migratie 063**: `wwft_identity_verifications.identification_mode`
   `'in_person'|'remote'|'taken_over'` + `mode_reason`.
 - **Servervalidering**: `remote` alleen toestaan bij `risk_class` laag/normaal; `taken_over`
   vereist reden. UI-select in `_renderIdentityRow()`; export bij de persoonsgegevens.
 
 ### 3.3 P2-3 Cliëntinformatie (art. 34a)
-- **Migratie 062**: `wwft_dossiers.client_informed_at`, `client_info_method`.
+- **Migratie 063**: `wwft_dossiers.client_informed_at`, `client_info_method`.
 - **UI**: veld + datum; **export**; optioneel in de gate (soft requirement).
 
 ---
@@ -250,7 +252,7 @@ afdwingen:
 - Opleiding/doorlichting van medewerkers; klokkenluiders/meldpunt; VOG-status.
 - Sanctiescreening als gedateerd proces.
 
-Voorstel: **migratie 063** breidt het `office_compliance`-JSON uit met deze velden en het
+Voorstel: **migratie 064** breidt het `office_compliance`-JSON uit met deze velden en het
 beheerpaneel toont de completeness. Geen per-dossier gate.
 
 ---

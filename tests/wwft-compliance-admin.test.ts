@@ -29,20 +29,27 @@ vi.mock('../assets/store.ts', () => ({ store: storeMocks }));
 
 const apiMocks = vi.hoisted(() => ({
   fetchWwftOfficeCompliance: vi.fn(),
+  fetchWwftOfficeDocuments: vi.fn(),
   fetchWwftUsers: vi.fn(),
+  notifyWwftChanged: vi.fn(),
   saveWwftOfficeCompliance: vi.fn(),
+  saveWwftOfficeDocument: vi.fn(),
 }));
 
 vi.mock('../assets/wwft-api.ts', () => ({
   fetchWwftOfficeCompliance: apiMocks.fetchWwftOfficeCompliance,
+  fetchWwftOfficeDocuments: apiMocks.fetchWwftOfficeDocuments,
   fetchWwftUsers: apiMocks.fetchWwftUsers,
+  notifyWwftChanged: apiMocks.notifyWwftChanged,
   saveWwftOfficeCompliance: apiMocks.saveWwftOfficeCompliance,
+  saveWwftOfficeDocument: apiMocks.saveWwftOfficeDocument,
 }));
 
 import {
   loadWwftComplianceSettings,
   openWwftComplianceModal,
   saveWwftComplianceSettings,
+  saveWwftOfficeDocument,
   syncWwftComplianceSectionVisibility,
 } from '../assets/wwft-compliance-admin.ts';
 
@@ -61,6 +68,18 @@ function renderForm(): void {
     <input type="number" id="wwft-compliance-retention" min="1" max="50" />
     <input type="checkbox" id="wwft-compliance-second-review" />
     <select id="wwft-compliance-reviewer"></select>
+    <div id="wwft-compliance-documents"></div>
+    <select id="wwft-compliance-doc-type">
+      <option value="risk_assessment">Kantoorbrede risicoanalyse</option>
+      <option value="policy">Schriftelijk risicobeleid</option>
+    </select>
+    <input type="text" id="wwft-compliance-doc-version" />
+    <input type="text" id="wwft-compliance-doc-title" />
+    <textarea id="wwft-compliance-doc-summary"></textarea>
+    <input type="date" id="wwft-compliance-doc-approved" />
+    <input type="date" id="wwft-compliance-doc-effective" />
+    <input type="date" id="wwft-compliance-doc-review" />
+    <input type="text" id="wwft-compliance-doc-evidence" />
   `;
 }
 
@@ -75,6 +94,8 @@ describe('wwft-compliance-admin', () => {
       { id: 9, name: 'Piet Piersma' },
     ]);
     apiMocks.saveWwftOfficeCompliance.mockImplementation(async (s: unknown) => s as typeof SETTINGS);
+    apiMocks.fetchWwftOfficeDocuments.mockResolvedValue([]);
+    apiMocks.saveWwftOfficeDocument.mockResolvedValue({ id: 3 });
   });
 
   it('vult het formulier met de opgehaalde instellingen', async () => {
@@ -149,6 +170,116 @@ describe('wwft-compliance-admin', () => {
     await openWwftComplianceModal();
     expect(modalMocks.showModal).toHaveBeenCalledWith('wwft-compliance-modal');
     expect(apiMocks.fetchWwftOfficeCompliance).toHaveBeenCalled();
+    expect(apiMocks.fetchWwftOfficeDocuments).toHaveBeenCalled();
+  });
+
+  describe('kantoordocumenten', () => {
+    const DOCS = [
+      {
+        id: 1,
+        doc_type: 'risk_assessment',
+        version: '2026.1',
+        title: 'KRA 2026',
+        summary: null,
+        approved_by: 1,
+        approved_at: '2026-01-15',
+        effective_date: '2026-01-15',
+        review_due_date: '2027-01-15',
+        evidence_reference: null,
+        created_at: '2026-01-15 10:00:00',
+        is_current: true,
+        is_overdue: false,
+      },
+      {
+        id: 2,
+        doc_type: 'policy',
+        version: '2024.1',
+        title: 'Oud beleid',
+        summary: null,
+        approved_by: 1,
+        approved_at: '2024-01-15',
+        effective_date: '2024-01-15',
+        review_due_date: '2020-01-15',
+        evidence_reference: null,
+        created_at: '2024-01-15 10:00:00',
+        is_current: true,
+        is_overdue: true,
+      },
+    ];
+
+    it('toont de huidige KRA en het beleid met status', async () => {
+      apiMocks.fetchWwftOfficeDocuments.mockResolvedValue(DOCS);
+      await loadWwftComplianceSettings();
+      const list = document.getElementById('wwft-compliance-documents') as HTMLElement;
+      expect(list.textContent).toContain('KRA 2026');
+      expect(list.textContent).toContain('Oud beleid');
+      expect(list.textContent).toContain('reviewdatum verstreken');
+    });
+
+    it('meldt een ontbrekend document als signaal', async () => {
+      apiMocks.fetchWwftOfficeDocuments.mockResolvedValue([]);
+      await loadWwftComplianceSettings();
+      const list = document.getElementById('wwft-compliance-documents') as HTMLElement;
+      expect(list.textContent).toContain('niet vastgelegd');
+    });
+
+    it('stuurt een nieuwe versie met alle velden', async () => {
+      await loadWwftComplianceSettings();
+      (document.getElementById('wwft-compliance-doc-type') as HTMLSelectElement).value = 'policy';
+      (document.getElementById('wwft-compliance-doc-version') as HTMLInputElement).value = '2026.2';
+      (document.getElementById('wwft-compliance-doc-title') as HTMLInputElement).value = 'Beleid 2026.2';
+      (document.getElementById('wwft-compliance-doc-summary') as HTMLTextAreaElement).value = 'Actualisatie';
+      (document.getElementById('wwft-compliance-doc-approved') as HTMLInputElement).value = '2026-10-01';
+      (document.getElementById('wwft-compliance-doc-review') as HTMLInputElement).value = '2027-10-01';
+      await saveWwftOfficeDocument();
+      expect(apiMocks.saveWwftOfficeDocument).toHaveBeenCalledWith({
+        doc_type: 'policy',
+        version: '2026.2',
+        title: 'Beleid 2026.2',
+        summary: 'Actualisatie',
+        approved_at: '2026-10-01',
+        effective_date: null,
+        review_due_date: '2027-10-01',
+        evidence_reference: null,
+      });
+    });
+
+    it('weigert zonder versie of titel', async () => {
+      await loadWwftComplianceSettings();
+      await saveWwftOfficeDocument();
+      expect(apiMocks.saveWwftOfficeDocument).not.toHaveBeenCalled();
+      const error = document.getElementById('wwft-compliance-error') as HTMLElement;
+      expect(error.style.display).toBe('block');
+    });
+
+    it('leegt het formulier na een geslaagde vastlegging', async () => {
+      await loadWwftComplianceSettings();
+      (document.getElementById('wwft-compliance-doc-version') as HTMLInputElement).value = '2026.2';
+      (document.getElementById('wwft-compliance-doc-title') as HTMLInputElement).value = 'Beleid 2026.2';
+      await saveWwftOfficeDocument();
+      expect((document.getElementById('wwft-compliance-doc-version') as HTMLInputElement).value).toBe('');
+      expect((document.getElementById('wwft-compliance-doc-title') as HTMLInputElement).value).toBe('');
+      expect(apiMocks.fetchWwftOfficeDocuments).toHaveBeenCalledTimes(2);
+    });
+
+    it('ververst het overzicht na een geslaagde vastlegging', async () => {
+      await loadWwftComplianceSettings();
+      (document.getElementById('wwft-compliance-doc-version') as HTMLInputElement).value = '2026.2';
+      (document.getElementById('wwft-compliance-doc-title') as HTMLInputElement).value = 'Beleid 2026.2';
+      await saveWwftOfficeDocument();
+      // Het overzicht leest de documenten één keer bij het laden; zonder dit
+      // signaal zou de banner de oude stand blijven tonen.
+      expect(apiMocks.notifyWwftChanged).toHaveBeenCalled();
+    });
+
+    it('ververst het overzicht niet als het vastleggen mislukt', async () => {
+      renderMocks.apiCall.mockImplementationOnce(async () => null);
+      await loadWwftComplianceSettings();
+      (document.getElementById('wwft-compliance-doc-version') as HTMLInputElement).value = '2026.2';
+      (document.getElementById('wwft-compliance-doc-title') as HTMLInputElement).value = 'Beleid 2026.2';
+      await saveWwftOfficeDocument();
+      expect(apiMocks.notifyWwftChanged).not.toHaveBeenCalled();
+    });
   });
 
   it('toont de sectie alleen aan de beheerder', () => {

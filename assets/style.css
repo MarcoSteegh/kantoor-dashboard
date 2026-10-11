@@ -610,6 +610,13 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .cancel { background: transparent; color: var(--muted); border: none; }
 .settings-section h3 { margin: 0 0 6px; }
 .settings-section input[type="text"] { max-width: 180px; }
+/* Het compliance-paneel hergebruikt .settings-section voor zijn subblokken, maar
+   de documentvelden (titel, verwijzing) zijn langer dan de compacte 180px van de
+   Instellingen. Zonder de cap gebruiken ze de volle breedte (zie regel 237). */
+#wwft-compliance-modal .settings-section input[type="text"],
+#wwft-compliance-modal .settings-section textarea {
+  max-width: none;
+}
 .date-hint { color: var(--muted); font-weight: 300; font-size: 0.8em; }
 
 /* ==================== Toast notifications ==================== */

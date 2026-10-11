@@ -396,6 +396,47 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             ]);
         }
 
+        if ($action === 'office_documents') {
+            // KRA + risicobeleid (art. 2b/2c): alle versies, nieuwste eerst.
+            // is_current markeert de laatste versie per type; is_overdue of de
+            // reviewdatum is verstreken. Geen per-dossier blokkade: dit is een
+            // kantoorsignaal, geen gate.
+            $stmt = $pdo->prepare("
+                SELECT id, doc_type, version, title, summary, approved_by,
+                       approved_at, effective_date, review_due_date,
+                       evidence_reference, created_at
+                FROM wwft_office_documents
+                ORDER BY doc_type, id DESC
+            ");
+            $stmt->execute();
+            $rows = $stmt->fetchAll();
+            $today = gmdate('Y-m-d');
+            $seen = [];
+            $documents = [];
+            foreach ($rows as $row) {
+                $type = (string)$row['doc_type'];
+                $isCurrent = !isset($seen[$type]);
+                $seen[$type] = true;
+                $due = $row['review_due_date'] ?? null;
+                $documents[] = [
+                    'id' => (int)$row['id'],
+                    'doc_type' => $type,
+                    'version' => (string)$row['version'],
+                    'title' => (string)$row['title'],
+                    'summary' => $row['summary'] !== null ? (string)$row['summary'] : null,
+                    'approved_by' => $row['approved_by'] !== null ? (int)$row['approved_by'] : null,
+                    'approved_at' => $row['approved_at'] ?? null,
+                    'effective_date' => $row['effective_date'] ?? null,
+                    'review_due_date' => $due,
+                    'evidence_reference' => $row['evidence_reference'] !== null ? (string)$row['evidence_reference'] : null,
+                    'created_at' => $row['created_at'] ?? null,
+                    'is_current' => $isCurrent,
+                    'is_overdue' => $due !== null && $due !== '' && $due < $today,
+                ];
+            }
+            return ok(['documents' => $documents]);
+        }
+
         // F7 - bewaartermijn-overzicht. Read-only: toont per dossier of de
         // termijn is verstreken. Er wordt niets verwijderd of geanonimiseerd;
         // die beslissing hoort bij de compliancefunctionaris en volgt uit een
@@ -1704,6 +1745,67 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
             logAudit($pdo, 'update', 'office_compliance_settings', 0, "Kantoorcompliance instellingen bijgewerkt", (int)$user['id']);
             return ok($settings);
+        }
+
+        if ($action === 'office_documents') {
+            // Alleen beheerder mag KRA/risicobeleid vastleggen. Versies worden
+            // toegevoegd, niet vervangen: de geschiedenis blijft toetsbaar.
+            // approved_by komt uit de sessie, niet uit de request.
+            $user = requireAdmin();
+            $docType = trim((string)($body['doc_type'] ?? ''));
+            if (!in_array($docType, ['risk_assessment', 'policy'], true)) {
+                return error("doc_type moet 'risk_assessment' of 'policy' zijn.");
+            }
+            $version = trim((string)($body['version'] ?? ''));
+            if ($version === '') {
+                return error('Elke versie heeft een versienummer nodig (bijv. 2026.1).');
+            }
+            if (mb_strlen($version) > 40) {
+                return error('Versie mag maximaal 40 tekens bevatten.');
+            }
+            $title = trim((string)($body['title'] ?? ''));
+            if ($title === '') {
+                return error('Elke versie heeft een titel nodig.');
+            }
+            if (mb_strlen($title) > 200) {
+                return error('Titel mag maximaal 200 tekens bevatten.');
+            }
+            $summary = trim((string)($body['summary'] ?? ''));
+            $summary = $summary === '' ? null : $summary;
+            $approvedAt = trim((string)($body['approved_at'] ?? ''));
+            if ($approvedAt !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $approvedAt)) {
+                return error('approved_at moet formaat YYYY-MM-DD hebben.');
+            }
+            $approvedAt = $approvedAt === '' ? null : $approvedAt;
+            $effectiveDate = trim((string)($body['effective_date'] ?? ''));
+            if ($effectiveDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $effectiveDate)) {
+                return error('effective_date moet formaat YYYY-MM-DD hebben.');
+            }
+            $effectiveDate = $effectiveDate === '' ? null : $effectiveDate;
+            $reviewDue = trim((string)($body['review_due_date'] ?? ''));
+            if ($reviewDue !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $reviewDue)) {
+                return error('review_due_date moet formaat YYYY-MM-DD hebben.');
+            }
+            $reviewDue = $reviewDue === '' ? null : $reviewDue;
+            $evidence = trim((string)($body['evidence_reference'] ?? ''));
+            if (mb_strlen($evidence) > 255) {
+                return error('Bewijsverwijzing mag maximaal 255 tekens bevatten.');
+            }
+            $evidence = $evidence === '' ? null : $evidence;
+
+            $stmt = $pdo->prepare("
+                INSERT INTO wwft_office_documents
+                    (doc_type, version, title, summary, approved_by, approved_at,
+                     effective_date, review_due_date, evidence_reference)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $stmt->execute([
+                $docType, $version, $title, $summary, (int)$user['id'],
+                $approvedAt, $effectiveDate, $reviewDue, $evidence,
+            ]);
+            $docId = (int)$pdo->lastInsertId();
+            logAudit($pdo, 'create', 'wwft_office_documents', $docId, "Kantoordocument $docType $version vastgelegd", (int)$user['id']);
+            return ok(['id' => $docId]);
         }
 
         return error('Onbekende action.');

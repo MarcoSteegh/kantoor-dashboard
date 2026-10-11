@@ -5,6 +5,7 @@ import './wwft-detail.ts';
 import {
   fetchWwftDossiers,
   fetchWwftClients,
+  fetchWwftOfficeDocuments,
   fetchWwftSimplicateInfo,
   fetchWwftRetentionOverview,
   createWwftDossier,
@@ -12,7 +13,7 @@ import {
   WWFT_STATUS_LABELS,
   wwftRiskBadge,
 } from '../wwft.ts';
-import type { WwftDossier, WwftClient, WwftRetentionOverview } from '../wwft.ts';
+import type { WwftDossier, WwftClient, WwftOfficeDocument, WwftRetentionOverview } from '../wwft.ts';
 import { store } from '../store.ts';
 import { openWwftComplianceModal } from '../wwft-compliance-admin.ts';
 
@@ -27,6 +28,7 @@ export class KcWwftOverview extends LitElement {
     retentionOpen: { type: Boolean },
     retentionLoading: { type: Boolean },
     retentionOverview: { type: Object },
+    officeDocuments: { type: Array },
   };
 
   declare dossiers: WwftDossier[];
@@ -39,6 +41,7 @@ export class KcWwftOverview extends LitElement {
   declare retentionOpen: boolean;
   declare retentionLoading: boolean;
   declare retentionOverview: WwftRetentionOverview | null;
+  declare officeDocuments: WwftOfficeDocument[];
 
   private _simplicatePromise: Promise<void> | null = null;
   private _simplicateKvk: string | null = null;
@@ -56,6 +59,7 @@ export class KcWwftOverview extends LitElement {
     this.retentionOpen = false;
     this.retentionLoading = false;
     this.retentionOverview = null;
+    this.officeDocuments = [];
   }
 
   createRenderRoot() {
@@ -79,12 +83,47 @@ export class KcWwftOverview extends LitElement {
       const result = await fetchWwftDossiers();
       this.dossiers = result.data;
       this.clients = await fetchWwftClients();
+      // Kantoorbeleid laden voor de beheerder-banner. Niet-blokkerend: als dit
+      // faalt, blijft het overzicht bruikbaar en toont het paneel de fout.
+      if (store.currentUser?.role === 'beheerder') {
+        try {
+          this.officeDocuments = await fetchWwftOfficeDocuments();
+        } catch {
+          this.officeDocuments = [];
+        }
+      }
     } catch (e) {
       showNotice(e instanceof Error ? e.message : 'Dossiers laden mislukt.', 'error');
     } finally {
       this.loading = false;
     }
   };
+
+  /**
+   * Kantoorstatus: ontbreekt de KRA of het risicobeleid, of is de reviewdatum
+   * verstreken, dan staat dat hier als signaal. Het blokkeert geen dossiers.
+   */
+  private _renderOfficeBanner() {
+    if (store.currentUser?.role !== 'beheerder') return nothing;
+    const current = (type: WwftOfficeDocument['doc_type']): WwftOfficeDocument | null =>
+      this.officeDocuments.find((d) => d.doc_type === type && d.is_current) ?? null;
+    const kra = current('risk_assessment');
+    const policy = current('policy');
+    const missing: string[] = [];
+    if (!kra) missing.push('kantoorbrede risicoanalyse');
+    else if (kra.is_overdue) missing.push(`risicoanalyse (reviewdatum ${kra.review_due_date} verstreken)`);
+    if (!policy) missing.push('schriftelijk risicobeleid');
+    else if (policy.is_overdue) missing.push(`risicobeleid (reviewdatum ${policy.review_due_date} verstreken)`);
+    if (missing.length === 0) return nothing;
+    return html`
+      <p class="field-error" role="alert">
+        Kantoorbeleid ontbreekt of is verlopen: ${missing.join('; ')}.
+        <button class="btn-sm" @click=${() => void openWwftComplianceModal()}>
+          Kantoorbeleid beheren
+        </button>
+      </p>
+    `;
+  }
 
   /**
    * Bewaartermijn-overzicht (F7) ophalen. Read-only: toont welke termijnen
@@ -309,6 +348,7 @@ export class KcWwftOverview extends LitElement {
 
       return html`
         <div class="wwft-overview">
+          ${this._renderOfficeBanner()}
           <div class="wwft-head">
             <h3>Cliëntenonderzoeken</h3>
             <div class="wwft-head-actions">
