@@ -968,6 +968,46 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 // OSR-bevindingen worden niet weggeveegd door deze replace-all:
                 // bevestigde HIT's leveren hun RF_ADVERSE-factor opnieuw toe.
                 wwftOsrReconcileFactors($pdo, $dossierId, (int)$user['id']);
+                // Hoog-risicoland activeert canoniek een blokkerende maatregel met
+                // senior-goedkeuring. Alleen toevoegen als hij er nog niet is;
+                // een afgehandelde of gewijzigde maatregel blijft onaangetast.
+                $savedCodes = [];
+                foreach ($factors as $savedFactor) {
+                    if (is_array($savedFactor)) {
+                        $savedCodes[] = (string)($savedFactor['code'] ?? '');
+                    }
+                }
+                foreach (wwftDerivedMeasuresFromFactors($savedCodes) as $derivedMeasure) {
+                    $existsStmt = $pdo->prepare("
+                        SELECT COUNT(*) FROM wwft_mandatory_measures
+                        WHERE dossier_id = ? AND measure_id = ?
+                    ");
+                    $existsStmt->execute([$dossierId, $derivedMeasure['measureId']]);
+                    if ((int)$existsStmt->fetchColumn() > 0) {
+                        continue;
+                    }
+                    $measureStmt = $pdo->prepare("
+                        INSERT INTO wwft_mandatory_measures
+                            (dossier_id, measure_id, type, legal_basis, label, description,
+                             blocks_completion, prohibits_relationship, requires_senior_approval,
+                             applies_to_profiles, required_actions, completed, status)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'PENDING')
+                    ");
+                    $measureStmt->execute([
+                        $dossierId,
+                        $derivedMeasure['measureId'],
+                        $derivedMeasure['type'],
+                        $derivedMeasure['legalBasis'],
+                        $derivedMeasure['label'],
+                        $derivedMeasure['description'],
+                        $derivedMeasure['blocksCompletion'] ? 1 : 0,
+                        $derivedMeasure['prohibitsRelationship'] ? 1 : 0,
+                        $derivedMeasure['requiresSeniorApproval'] ? 1 : 0,
+                        json_encode($derivedMeasure['appliesToProfiles']),
+                        json_encode($derivedMeasure['requiredActions']),
+                    ]);
+                    logAudit($pdo, 'create', 'wwft_mandatory_measures', $dossierId, "Blokkerende maatregel {$derivedMeasure['measureId']} afgeleid uit risicofactoren", (int)$user['id']);
+                }
                 $newStmt = $pdo->prepare("SELECT * FROM wwft_risk_factors WHERE dossier_id = ? ORDER BY id");
                 $newStmt->execute([$dossierId]);
                 $newFactors = $newStmt->fetchAll();
@@ -1949,7 +1989,8 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             'kvk_number', 'legal_form', 'statutory_name', 'trade_name',
             'entity_address_line', 'entity_postal_code', 'entity_city',
             'entity_country', 'seat_country', 'entity_data_source',
-            'purpose', 'conclusion', 'decision',
+            'purpose', 'conclusion', 'decision', 'acceptance_decision',
+            'cdd_form', 'cdd_form_reason',
             'last_review_date', 'next_review_date',
             'relationship_ended_at', 'relationship_refused_at',
             'handler_id', 'reviewer_id',
@@ -1979,6 +2020,8 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         $errors = collectErrors([
             isset($body['dossier_status']) ? validateInArray($body['dossier_status'], VALID_WWFT_STATUSES, 'Status dossier') : null,
             isset($body['risk_class']) && $body['risk_class'] !== '' ? validateInArray($body['risk_class'], VALID_WWFT_RISK_CLASSES, 'Risicoklasse') : null,
+            isset($body['acceptance_decision']) && $body['acceptance_decision'] !== '' ? validateInArray($body['acceptance_decision'], VALID_WWFT_ACCEPTANCE_DECISIONS, 'Acceptatiebeslissing') : null,
+            isset($body['cdd_form']) && $body['cdd_form'] !== '' ? validateInArray($body['cdd_form'], VALID_WWFT_CDD_FORMS, 'Vorm cliëntenonderzoek') : null,
             isset($body['kvk_number']) ? wwftValidateKvk($body['kvk_number']) : null,
             // Wettelijke minimumgegevens (art. 33 lid 2): bij een rechtspersoon is de
             // statutaire naam verplicht. De overige velden worden in de gate
@@ -2027,7 +2070,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
         $fields = [];
         $params = [];
-        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country', 'seat_country', 'entity_data_source', 'purpose', 'conclusion', 'decision', 'last_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
+        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country', 'seat_country', 'entity_data_source', 'purpose', 'conclusion', 'decision', 'acceptance_decision', 'cdd_form', 'cdd_form_reason', 'last_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
             if (array_key_exists($f, $body)) {
                 $fields[] = "$f = ?";
                 $params[] = $body[$f] === '' && $f !== 'risk_class' ? null : $body[$f];
@@ -2038,6 +2081,29 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         // termijn blijven staan.
         $fields[] = 'next_review_date = ?';
         $params[] = $derivedReview;
+
+        // Acceptatiebeslissing stuurt de levenscyclus: 'weigeren' en 'beeindigen'
+        // zetten de bijbehorende datum als die nog niet staat. Zo blijven de
+        // meldplicht- en bewaarlogica consistent met het besluit.
+        if (array_key_exists('acceptance_decision', $body)) {
+            $today = gmdate('Y-m-d');
+            if ($body['acceptance_decision'] === 'weigeren') {
+                $hasRefused = ($body['relationship_refused_at'] ?? '') !== ''
+                    || ($existing['relationship_refused_at'] ?? null) !== null;
+                if (!$hasRefused) {
+                    $fields[] = 'relationship_refused_at = ?';
+                    $params[] = $today;
+                }
+            }
+            if ($body['acceptance_decision'] === 'beeindigen') {
+                $hasEnded = ($body['relationship_ended_at'] ?? '') !== ''
+                    || ($existing['relationship_ended_at'] ?? null) !== null;
+                if (!$hasEnded) {
+                    $fields[] = 'relationship_ended_at = ?';
+                    $params[] = $today;
+                }
+            }
+        }
 
         // Behandelaar is verplicht; reviewer is optioneel maar moet een andere persoon zijn.
         if (array_key_exists('handler_id', $body) || array_key_exists('reviewer_id', $body)) {

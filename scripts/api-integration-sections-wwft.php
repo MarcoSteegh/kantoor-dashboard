@@ -304,9 +304,23 @@ function section_wwft_amlr(TestContext $ctx): void
         'entity_country' => 'Nederland',
         'seat_country' => 'Nederland',
         'entity_data_source' => 'kantoor',
+        'cdd_form' => 'standaard',
+        'cdd_form_reason' => 'Regulier onderzoek (integratietest).',
     ]);
     $t->status($r, 'alle stappen gereed zetten', 200);
     $t->ok('stappen gereed zetten ok', ($r['json']['ok'] ?? null) === true);
+
+    // UBO-registercontrole (art. 4 lid 2): zonder check-record blokkeert de
+    // gate voor een rechtspersoon, dus de flow legt er een vast.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'ubo_register_check',
+        'dossier_id' => $wwftId,
+        'method' => 'uittreksel',
+        'checked_at' => '2026-10-01',
+        'source' => 'Uittreksel via de cliënt (integratietest).',
+        'outcome' => 'match',
+    ]);
+    $t->status($r, 'registercontrole vastleggen voor goedkeuring', 200);
 
     // 2) Bevestigde PEP-screening activeert de server-afgeleide Art. 42-maatregel.
     $pepFinding = [
@@ -1009,6 +1023,78 @@ function section_wwft_amlr(TestContext $ctx): void
     ]));
     $t->status($r, 'nieuwe UBO-structuur voor eenmanszaak blokkeren', 409);
 
+    // 9b) UBO-registercontrole (art. 4 lid 2, 10c): vastleggen, ophalen en de
+    //     gate. Eén record per dossier; opslag vervangt de vorige stand.
+    //     Een vers dossier zonder controle geeft null terug.
+    $r = $admin->request('POST', '/api/clients.php', [
+        'name' => "WWFT Register $stamp",
+        'client_number' => 'RG-' . substr($stamp, -10),
+        'birthdate' => '1985-03-14',
+        'force' => true,
+    ]);
+    $regClientId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('register-testklant aanmaken', $regClientId > 0);
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'create', 'client_id' => $regClientId]);
+    $regDossierId = (int)($r['json']['data']['id'] ?? 0);
+    $t->ok('register-testdossier aanmaken', $regDossierId > 0);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=ubo_register_check&dossier_id=' . $regDossierId);
+    $t->status($r, 'UBO-registercontrole ophalen', 200);
+    $t->ok('UBO-registercontrole ontbreekt aanvankelijk', ($r['json']['data'] ?? null) === null);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'ubo_register_check',
+        'dossier_id' => $regDossierId,
+        'method' => 'uittreksel',
+        'checked_at' => '2026-10-01',
+        'source' => 'Uittreksel via de cliënt',
+        'outcome' => 'match',
+    ]);
+    $t->status($r, 'UBO-registercontrole opslaan', 200);
+    $t->ok('UBO-registercontrole krijgt een id', ($r['json']['data']['id'] ?? 0) > 0);
+
+    $r = $f5Worker->request('POST', '/api/wwft.php', [
+        'action' => 'ubo_register_check',
+        'dossier_id' => $regDossierId,
+        'method' => 'raadpleging',
+        'outcome' => 'match',
+    ]);
+    $t->status($r, 'UBO-registercontrole als medewerker opslaan', 200);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'ubo_register_check',
+        'dossier_id' => $regDossierId,
+        'method' => 'onbekend',
+        'outcome' => 'match',
+    ]);
+    $t->status($r, 'UBO-registercontrole met onbekende wijze geweigerd', 400);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'ubo_register_check',
+        'dossier_id' => $regDossierId,
+        'method' => 'raadpleging',
+        'outcome' => 'discrepancy',
+        'discrepancy_details' => 'Naam wijkt af van eigen onderzoek.',
+    ]);
+    $t->status($r, 'discrepantie zonder terugmelding geweigerd', 400);
+    $t->matches('terugmeldplicht genoemd', (string)($r['json']['error'] ?? ''), '/terugmeld/i');
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'ubo_register_check',
+        'dossier_id' => $regDossierId,
+        'method' => 'raadpleging',
+        'outcome' => 'discrepancy',
+        'discrepancy_details' => 'Naam wijkt af van eigen onderzoek.',
+        'reported_to_kvk_at' => '2026-10-05',
+        'kvk_reference' => 'KVK-2026-001',
+    ]);
+    $t->status($r, 'discrepantie met terugmelding opslaan', 200);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=ubo_register_check&dossier_id=' . $regDossierId);
+    $check = $r['json']['data'] ?? [];
+    $t->eq('registercontrole toont discrepantie', $check['outcome'] ?? null, 'discrepancy');
+    $t->eq('registercontrole toont terugmelding', $check['reported_to_kvk_at'] ?? null, '2026-10-05');
+
     // 10) RegulatoryContext wordt bij opslaan geregistreerd (wordt getriggerd door detail-save in UI,
     //     hier testen we de GET/POST direct).
     $regContext = [
@@ -1281,87 +1367,3 @@ function section_inhouds_gate_een_dossier_mag_niet_leeg_g(TestContext $ctx): voi
 
     $ctx->absorb(get_defined_vars());
 }
-    // UBO-registercontrole (art. 4 lid 2): zonder check-record blokkeert de
-    // gate voor een rechtspersoon, dus de flow legt er een vast.
-    $r = $admin->request('POST', '/api/wwft.php', [
-        'action' => 'ubo_register_check',
-        'dossier_id' => $wwftId,
-        'method' => 'uittreksel',
-        'checked_at' => '2026-10-01',
-        'source' => 'Uittreksel via de cliënt (integratietest).',
-        'outcome' => 'match',
-    ]);
-    $t->status($r, 'registercontrole vastleggen voor goedkeuring', 200);
-
-    // 9b) UBO-registercontrole (art. 4 lid 2, 10c): vastleggen, ophalen en de
-    //     gate. Eén record per dossier; opslag vervangt de vorige stand.
-    //     Een vers dossier zonder controle geeft null terug.
-    $r = $admin->request('POST', '/api/clients.php', [
-        'name' => "WWFT Register $stamp",
-        'client_number' => 'RG-' . substr($stamp, -10),
-        'birthdate' => '1985-03-14',
-        'force' => true,
-    ]);
-    $regClientId = (int)($r['json']['data']['id'] ?? 0);
-    $t->ok('register-testklant aanmaken', $regClientId > 0);
-    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'create', 'client_id' => $regClientId]);
-    $regDossierId = (int)($r['json']['data']['id'] ?? 0);
-    $t->ok('register-testdossier aanmaken', $regDossierId > 0);
-
-    $r = $admin->request('GET', '/api/wwft.php?action=ubo_register_check&dossier_id=' . $regDossierId);
-    $t->status($r, 'UBO-registercontrole ophalen', 200);
-    $t->ok('UBO-registercontrole ontbreekt aanvankelijk', ($r['json']['data'] ?? null) === null);
-
-    $r = $admin->request('POST', '/api/wwft.php', [
-        'action' => 'ubo_register_check',
-        'dossier_id' => $regDossierId,
-        'method' => 'uittreksel',
-        'checked_at' => '2026-10-01',
-        'source' => 'Uittreksel via de cliënt',
-        'outcome' => 'match',
-    ]);
-    $t->status($r, 'UBO-registercontrole opslaan', 200);
-    $t->ok('UBO-registercontrole krijgt een id', ($r['json']['data']['id'] ?? 0) > 0);
-
-    $r = $f5Worker->request('POST', '/api/wwft.php', [
-        'action' => 'ubo_register_check',
-        'dossier_id' => $regDossierId,
-        'method' => 'raadpleging',
-        'outcome' => 'match',
-    ]);
-    $t->status($r, 'UBO-registercontrole als medewerker opslaan', 200);
-
-    $r = $admin->request('POST', '/api/wwft.php', [
-        'action' => 'ubo_register_check',
-        'dossier_id' => $regDossierId,
-        'method' => 'onbekend',
-        'outcome' => 'match',
-    ]);
-    $t->status($r, 'UBO-registercontrole met onbekende wijze geweigerd', 400);
-
-    $r = $admin->request('POST', '/api/wwft.php', [
-        'action' => 'ubo_register_check',
-        'dossier_id' => $regDossierId,
-        'method' => 'raadpleging',
-        'outcome' => 'discrepancy',
-        'discrepancy_details' => 'Naam wijkt af van eigen onderzoek.',
-    ]);
-    $t->status($r, 'discrepantie zonder terugmelding geweigerd', 400);
-    $t->matches('terugmeldplicht genoemd', (string)($r['json']['error'] ?? ''), '/terugmeld/i');
-
-    $r = $admin->request('POST', '/api/wwft.php', [
-        'action' => 'ubo_register_check',
-        'dossier_id' => $regDossierId,
-        'method' => 'raadpleging',
-        'outcome' => 'discrepancy',
-        'discrepancy_details' => 'Naam wijkt af van eigen onderzoek.',
-        'reported_to_kvk_at' => '2026-10-05',
-        'kvk_reference' => 'KVK-2026-001',
-    ]);
-    $t->status($r, 'discrepantie met terugmelding opslaan', 200);
-
-    $r = $admin->request('GET', '/api/wwft.php?action=ubo_register_check&dossier_id=' . $regDossierId);
-    $check = $r['json']['data'] ?? [];
-    $t->eq('registercontrole toont discrepantie', $check['outcome'] ?? null, 'discrepancy');
-    $t->eq('registercontrole toont terugmelding', $check['reported_to_kvk_at'] ?? null, '2026-10-05');
-

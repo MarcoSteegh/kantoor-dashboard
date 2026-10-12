@@ -342,6 +342,8 @@ function section_toepasselijke_onderzoeksstappen_per_cli_(TestContext $ctx): voi
         'purpose' => 'Integratietest particulier: aangifte inkomstenbelasting.',
         'conclusion' => 'Integratietest particulier: geen verhoogd risico.',
         'decision' => 'Integratietest particulier: relatie aangegaan.',
+        'cdd_form' => 'standaard',
+        'cdd_form_reason' => 'Regulier onderzoek (integratietest particulier).',
     ]);
     $t->status($r, 'kernstappen particulier gereed zetten', 200);
     $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $catPersonId);
@@ -379,6 +381,8 @@ function section_toepasselijke_onderzoeksstappen_per_cli_(TestContext $ctx): voi
         'purpose' => 'Integratietest eenmanszaak.',
         'conclusion' => 'Integratietest eenmanszaak: laag risico.',
         'decision' => 'Integratietest eenmanszaak: relatie aangegaan.',
+        'cdd_form' => 'standaard',
+        'cdd_form_reason' => 'Regulier onderzoek (integratietest eenmanszaak).',
     ]);
     $t->status($r, 'eenmanszaak kernstappen gereed zetten', 200);
     $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $catEzId);

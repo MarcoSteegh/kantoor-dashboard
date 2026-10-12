@@ -178,6 +178,28 @@ export function renderStepSpecificContent(host: WwftDetailHost, stepNumber: numb
                   host._setDraftField('decision', (e.target as HTMLTextAreaElement).value)}
               ></textarea>
             </div>
+            <div class="form-group">
+              <label for="wwft-acceptance">Acceptatiebeslissing</label>
+              <select
+                id="wwft-acceptance"
+                .value=${host.draft?.acceptance_decision ?? ''}
+                @change=${(e: Event) =>
+                  host._setDraftField(
+                    'acceptance_decision',
+                    (e.target as HTMLSelectElement).value as NonNullable<WwftDossierDetail['acceptance_decision']>,
+                  )}
+              >
+                <option value="">Kies een besluit</option>
+                <option value="accepteren">Accepteren</option>
+                <option value="accepteren_met_maatregelen">Accepteren met maatregelen</option>
+                <option value="weigeren">Weigeren</option>
+                <option value="beeindigen">Beëindigen</option>
+              </select>
+              <p class="field-hint">
+                "Onacceptabel" is geen risicoklasse maar een besluit. Weigeren of
+                beëindigen zet de bijbehorende datum.
+              </p>
+            </div>
             <p class="field-hint">
               Dit dossier vormt het bewijsmateriaal voor de toezichthouder.
               Elke wijziging wordt daarnaast in het auditlog vastgelegd.
@@ -299,6 +321,38 @@ export function renderRiskAssessment(host: WwftDetailHost) {
                 </div>
               `
             : ''}
+          <div class="form-group">
+            <label for="wwft-cdd-form">Vorm cliëntenonderzoek</label>
+            <select
+              id="wwft-cdd-form"
+              .value=${host.draft?.cdd_form ?? ''}
+              @change=${(e: Event) =>
+                host._setDraftField(
+                  'cdd_form',
+                  (e.target as HTMLSelectElement).value as NonNullable<WwftDossierDetail['cdd_form']>,
+                )}
+            >
+              <option value="">Kies een vorm</option>
+              <option value="standaard">Standaard (art. 3 Wwft)</option>
+              <option value="vereenvoudigd">Vereenvoudigd (art. 6 Wwft, alleen bij laag risico)</option>
+              <option value="verscherpt">Verscherpt (art. 8 Wwft)</option>
+            </select>
+            <p class="field-hint">
+              De vorm staat los van de risicoklasse: leg vast hoe diep het onderzoek
+              ging. Vereenvoudigd mag alleen bij laag risico zonder verzwarende
+              factoren; bij een verzwarende factor is verscherpt verplicht.
+            </p>
+          </div>
+          <div class="form-group">
+            <label for="wwft-cdd-form-reason">Motivering vorm</label>
+            <textarea
+              id="wwft-cdd-form-reason"
+              rows="2"
+              .value=${host.draft?.cdd_form_reason ?? ''}
+              @input=${(e: Event) =>
+                host._setDraftField('cdd_form_reason', (e.target as HTMLTextAreaElement).value)}
+            ></textarea>
+          </div>
         </div>
       </div>
     `;

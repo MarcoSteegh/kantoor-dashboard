@@ -401,6 +401,63 @@ function wwftUboRegisterSnapshot(PDO $pdo, int $dossierId): ?array
 }
 
 /**
+ * Vorm van het cliëntenonderzoek (art. 3/6/8): de risicoklasse beschrijft het
+ * risiconiveau, maar de VORM (standaard/vereenvoudigd/verscherpt) met motivering
+ * moet expliciet zijn vastgelegd. Vereenvoudigd mag alleen bij laag risico
+ * zonder verzwarende factoren; verscherpt is verplicht bij een HIGHER-factor,
+ * hoogrisicoland, PEP, sanctie of complexe structuur.
+ *
+ * @return list<string> leesbare labels van ontbrekende of ongeldige vastlegging
+ */
+function wwftMissingCddForm(PDO $pdo, int $dossierId): array
+{
+    $stmt = $pdo->prepare("
+        SELECT risk_class, cdd_form, cdd_form_reason
+        FROM wwft_dossiers
+        WHERE id = ?
+    ");
+    $stmt->execute([$dossierId]);
+    $row = $stmt->fetch() ?: [];
+    $form = trim((string)($row['cdd_form'] ?? ''));
+    $riskClass = trim((string)($row['risk_class'] ?? ''));
+    $reason = trim((string)($row['cdd_form_reason'] ?? ''));
+
+    $factorStmt = $pdo->prepare("
+        SELECT code, impact
+        FROM wwft_risk_factors
+        WHERE dossier_id = ?
+    ");
+    $factorStmt->execute([$dossierId]);
+    $codes = [];
+    $hasHigher = false;
+    foreach ($factorStmt->fetchAll() as $factor) {
+        $codes[] = (string)($factor['code'] ?? '');
+        if (($factor['impact'] ?? '') === 'HIGHER') {
+            $hasHigher = true;
+        }
+    }
+    $hasHigher = $hasHigher
+        || in_array('hoogrisicoland', $codes, true)
+        || in_array('pep', $codes, true)
+        || in_array('sanctie', $codes, true)
+        || in_array('complex', $codes, true);
+
+    if ($form === '') {
+        return ['vorm cliëntenonderzoek (standaard/vereenvoudigd/verscherpt met motivering)'];
+    }
+    if ($reason === '') {
+        return ['motivering van de vorm van het cliëntenonderzoek'];
+    }
+    if ($form === 'vereenvoudigd' && ($riskClass !== 'laag' || $hasHigher)) {
+        return ['vereenvoudigd cliëntenonderzoek is alleen toegestaan bij laag risico zonder verzwarende factoren'];
+    }
+    if ($hasHigher && $form !== 'verscherpt') {
+        return ['verscherpt cliëntenonderzoek is verplicht bij een verzwarende factor (hoog-risicoland, PEP, sanctie, complexe structuur of HIGHER-indicator)'];
+    }
+
+    return [];
+}
+/**
  * Welke wettelijke minimumgegevens (art. 33 lid 2) ontbreken voor een
  * rechtspersoon. Alleen van toepassing bij client_category = 'rechtspersoon';
  * een eenmanszaak of particulier heeft geen statutaire naam, handelsnaam of
@@ -529,6 +586,12 @@ function wwftApprovalBlockers(
     $missingUboRegister = wwftMissingUboRegisterCheck($pdo, $dossierId);
     foreach ($missingUboRegister as $label) {
         $reasons[] = 'UBO-register: ' . $label . '.';
+    }
+    // Vorm van het cliëntenonderzoek (art. 3/6/8): expliciet vastgelegd met
+    // motivering, en verscherpt waar de factoren dat vereisen.
+    $missingCddForm = wwftMissingCddForm($pdo, $dossierId);
+    foreach ($missingCddForm as $label) {
+        $reasons[] = 'Cliëntenonderzoek: ' . $label . '.';
     }
 
     return $reasons;

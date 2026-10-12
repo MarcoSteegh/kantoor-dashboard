@@ -208,10 +208,14 @@ function section_bewaartermijn_f7(TestContext $ctx): void
 
     $r = $admin->request('GET', '/api/wwft.php?action=office_documents');
     $docs = $r['json']['data']['documents'] ?? [];
+    // De tabel is append-only, dus bij herhaalde runs staan er meerdere
+    // TEST-1 records. De nieuwste (hoogste id) is de actuele.
     $kra = null;
     foreach ($docs as $doc) {
         if (($doc['doc_type'] ?? null) === 'risk_assessment' && ($doc['version'] ?? null) === 'TEST-1') {
-            $kra = $doc;
+            if ($kra === null || ($doc['id'] ?? 0) > ($kra['id'] ?? 0)) {
+                $kra = $doc;
+            }
         }
     }
     $t->ok('F7 KRA-versie staat in de lijst', is_array($kra));

@@ -93,7 +93,25 @@ function section_negatieve_api_tests(TestContext $ctx): void
             'entity_country' => 'Nederland',
             'seat_country' => 'Nederland',
             'entity_data_source' => 'kantoor',
+            'cdd_form' => 'standaard',
+            'cdd_form_reason' => 'Regulier onderzoek zonder verzwarende factoren (negatieve testfixture).',
         ]);
+        if (($c['json']['ok'] ?? null) !== true) {
+            $t->ok("dossierinhoud vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
+        }
+        // UBO-registercontrole (art. 4 lid 2): zonder check-record blokkeert de
+        // gate voor een rechtspersoon, dus de fixture legt er een vast.
+        $c = $admin->request('POST', '/api/wwft.php', [
+            'action' => 'ubo_register_check',
+            'dossier_id' => $dossierId,
+            'method' => 'uittreksel',
+            'checked_at' => '2026-10-01',
+            'source' => 'Uittreksel via de cliënt (negatieve testfixture).',
+            'outcome' => 'match',
+        ]);
+        if (($c['json']['ok'] ?? null) !== true) {
+            $t->ok("registercontrole vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
+        }
         if (($c['json']['ok'] ?? null) !== true) {
             $t->ok("dossierinhoud vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
         }
@@ -256,6 +274,54 @@ function section_negatieve_api_tests(TestContext $ctx): void
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $d9, ['dossier_status' => 'goedgekeurd']);
     $t->eq('eenmanszaak mag zonder entiteitsgegevens', $r['httpCode'], 200);
     $t->ok('eenmanszaak goedgekeurd', ($r['json']['ok'] ?? null) === true);
+
+    // 10. Acceptatiebeslissing (geen risicoklasse): opslaan en de levenscyclus.
+    //     'weigeren' zet de weigerdatum als die nog niet staat.
+    [, $d10] = $freshDossier(8);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d10, ['acceptance_decision' => 'onbekend']);
+    $t->eq('acceptatiebeslissing met onbekende waarde → 400', $r['httpCode'], 400);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d10, ['acceptance_decision' => 'weigeren']);
+    $t->eq('acceptatiebeslissing weigeren opslaan', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $d10);
+    $t->eq('weigeren zet de weigerdatum', ($r['json']['data']['relationship_refused_at'] ?? null) !== null, true);
+    $t->eq('acceptatiebeslissing staat in het detail', $r['json']['data']['acceptance_decision'] ?? null, 'weigeren');
+
+    // 11. Vorm cliëntenonderzoek (art. 3/6/8): expliciet met motivering.
+    //     Vereenvoudigd mag alleen bij laag risico zonder verzwarende factoren.
+    [, $d11] = $freshDossier(8);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d11, [
+        'cdd_form' => 'vereenvoudigd',
+        'cdd_form_reason' => 'Laag risico, eenvoudige structuur.',
+    ]);
+    $t->eq('cdd_form vereenvoudigd opslaan', $r['httpCode'], 200);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d11, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('vereenvoudigd bij normaal risico → 400', $r['httpCode'], 400);
+    $t->matches('vereenvoudigd-blokkade genoemd', (string)($r['json']['error'] ?? ''), '/vereenvoudigd/i');
+
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d11, [
+        'cdd_form' => 'verscherpt',
+        'cdd_form_reason' => 'Toch verscherpt.',
+    ]);
+    $t->eq('cdd_form verscherpt opslaan', $r['httpCode'], 200);
+
+    // 12. Hoog-risicoland activeert canoniek een blokkerende maatregel met
+    //     senior-goedkeuring, net als een bevestigde PEP-match.
+    [, $d12] = $freshDossier(8);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'risk_factors',
+        'dossier_id' => $d12,
+        'factors' => [[
+            'factorId' => 'RF_HR_' . $stamp, 'category' => 'TEST', 'code' => 'hoogrisicoland',
+            'label' => 'Hoog-risicoland', 'impact' => 'HIGHER', 'source' => 'USER',
+            'version' => '1.0',
+        ]],
+    ]);
+    $t->ok('hoogrisicoland-factor opslaan', ($r['json']['ok'] ?? null) === true);
+    $r = $admin->request('GET', '/api/wwft.php?action=mandatory_measures&dossier_id=' . $d12);
+    $measureIds = array_column($r['json']['data'] ?? [], 'measureId');
+    $t->ok('THIRD_COUNTRY_MEASURES afgeleid', in_array('THIRD_COUNTRY_MEASURES', $measureIds, true));
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d12, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('goedkeuring geblokkeerd door afgeleide maatregel → 400', $r['httpCode'], 400);
 
     // 7. CDD failure UBO_CANNOT_BE_ESTABLISHED zonder investigationSteps → 400
     [, $d5] = $freshDossier(0);
@@ -562,19 +628,3 @@ function section_f4_actorvelden_server_side(TestContext $ctx): void
 
     $ctx->absorb(get_defined_vars());
 }
-        // UBO-registercontrole (art. 4 lid 2): zonder check-record blokkeert de
-        // gate voor een rechtspersoon, dus de fixture legt er een vast.
-        $c = $admin->request('POST', '/api/wwft.php', [
-            'action' => 'ubo_register_check',
-            'dossier_id' => $dossierId,
-            'method' => 'uittreksel',
-            'checked_at' => '2026-10-01',
-            'source' => 'Uittreksel via de cliënt (negatieve testfixture).',
-            'outcome' => 'match',
-        ]);
-        if (($c['json']['ok'] ?? null) !== true) {
-            $t->ok("registercontrole vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
-        }
-        if (($c['json']['ok'] ?? null) !== true) {
-            $t->ok("dossierinhoud vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
-        }

@@ -421,6 +421,9 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   writeHeading('Conclusie & Besluit', 2);
   if (dossier.conclusion) writeText(`Conclusie: ${dossier.conclusion}`, 9);
   if (dossier.decision) writeText(`Beslissing: ${dossier.decision}`, 9);
+  if (dossier.acceptance_decision) writeText(`Acceptatiebeslissing: ${dossier.acceptance_decision}`, 9);
+  if (dossier.cdd_form) writeText(`Vorm cliëntenonderzoek: ${dossier.cdd_form}`, 9);
+  if (dossier.cdd_form_reason) writeText(`Motivering vorm: ${dossier.cdd_form_reason}`, 9);
   if (dossier.next_review_date) writeText(`Volgende review: ${formatDateNL(dossier.next_review_date)}`, 9);
 
   return pdfDoc.save();
@@ -697,6 +700,9 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
   addHeading('Conclusie & Besluit');
   if (dossier.conclusion) rows.push(new Paragraph({ text: `Conclusie: ${dossier.conclusion}`, spacing: { after: 120 } }));
   if (dossier.decision) rows.push(new Paragraph({ text: `Beslissing: ${dossier.decision}`, spacing: { after: 120 } }));
+  if (dossier.acceptance_decision) rows.push(new Paragraph({ text: `Acceptatiebeslissing: ${dossier.acceptance_decision}`, spacing: { after: 120 } }));
+  if (dossier.cdd_form) rows.push(new Paragraph({ text: `Vorm cliëntenonderzoek: ${dossier.cdd_form}`, spacing: { after: 120 } }));
+  if (dossier.cdd_form_reason) rows.push(new Paragraph({ text: `Motivering vorm: ${dossier.cdd_form_reason}`, spacing: { after: 120 } }));
   if (dossier.next_review_date) rows.push(new Paragraph({ text: `Volgende review: ${formatDateNL(dossier.next_review_date)}`, spacing: { after: 120 } }));
 
   const doc = new Document({ sections: [{ properties: {}, children: rows }] });

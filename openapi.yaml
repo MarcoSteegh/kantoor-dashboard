@@ -1983,6 +1983,19 @@ components:
         purpose: { type: string, nullable: true }
         conclusion: { type: string, nullable: true }
         decision: { type: string, nullable: true }
+        acceptance_decision:
+          type: string
+          enum: [accepteren, accepteren_met_maatregelen, weigeren, beeindigen]
+          nullable: true
+          description: >-
+            Acceptatiebeslissing, apart van de risicoklasse. Weigeren en
+            beeindigen zetten de bijbehorende levenscyclusdatum.
+        cdd_form:
+          type: string
+          enum: [standaard, vereenvoudigd, verscherpt]
+          nullable: true
+          description: Vorm van het cliëntenonderzoek (art. 3/6/8), met motivering.
+        cdd_form_reason: { type: string, nullable: true }
         next_review_date: { type: string, format: date, nullable: true }
         relationship_ended_at: { type: string, format: date, nullable: true }
         relationship_refused_at: { type: string, format: date, nullable: true }
@@ -2012,6 +2025,19 @@ components:
         purpose: { type: string, nullable: true }
         conclusion: { type: string, nullable: true }
         decision: { type: string, nullable: true }
+        acceptance_decision:
+          type: string
+          enum: [accepteren, accepteren_met_maatregelen, weigeren, beeindigen]
+          nullable: true
+          description: >-
+            Acceptatiebeslissing, apart van de risicoklasse. Weigeren en
+            beeindigen zetten de bijbehorende levenscyclusdatum.
+        cdd_form:
+          type: string
+          enum: [standaard, vereenvoudigd, verscherpt]
+          nullable: true
+          description: Vorm van het cliëntenonderzoek (art. 3/6/8), met motivering.
+        cdd_form_reason: { type: string, nullable: true }
         next_review_date: { type: string, format: date, nullable: true }
         relationship_ended_at: { type: string, format: date, nullable: true }
         relationship_refused_at: { type: string, format: date, nullable: true }

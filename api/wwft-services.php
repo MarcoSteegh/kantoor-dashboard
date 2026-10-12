@@ -538,6 +538,40 @@ function wwftDerivedMeasures(array $finding): array
     return [];
 }
 
+/**
+ * Blokkerende maatregel uit de risicofactoren: een hoog-risicoland activeert
+ * canoniek THIRD_COUNTRY_MEASURES met senior-goedkeuring, net als een
+ * bevestigde PEP-match PEP_ENHANCED_CDD afdwingt. Alleen toevoegen als hij er
+ * nog niet is; bestaande maatregelen (ook afgehandelde) blijven onaangetast.
+ *
+ * @param list<string> $factorCodes
+ * @return list<array<string, mixed>>
+ */
+function wwftDerivedMeasuresFromFactors(array $factorCodes): array
+{
+    if (!in_array('hoogrisicoland', $factorCodes, true)) {
+        return [];
+    }
+
+    return [[
+        'measureId' => 'THIRD_COUNTRY_MEASURES',
+        'type' => 'THIRD_COUNTRY_MEASURES',
+        'legalBasis' => 'AMLR Art. 30/31',
+        'label' => 'Derde Landen Maatregelen',
+        'description' => 'Enhanced CDD voor derde landen met tekortkomingen',
+        'blocksCompletion' => true,
+        'prohibitsRelationship' => false,
+        'requiresSeniorApproval' => true,
+        'appliesToProfiles' => ['HIGH'],
+        'requiredActions' => [
+            'ADDITIONAL_VERIFICATION',
+            'SOURCE_OF_FUNDS_VERIFICATION',
+            'ENHANCED_MONITORING',
+        ],
+        'status' => 'PENDING',
+    ]];
+}
+
 /** KvK-nummer: leeg of 8 cijfers (tussenruimtes en punten toegestaan). */
 function wwftValidateKvk(mixed $value): ?string {
     if ($value === null || $value === '') return null;

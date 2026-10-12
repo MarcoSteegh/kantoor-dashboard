@@ -56,6 +56,7 @@ async function makeDetail(
   measures: WwftMandatoryMeasure[] = [],
   identities: unknown[] = [],
   osr: unknown = null,
+  registerCheck: unknown = null,
 ): Promise<KcWwftDetail> {
   vi.mocked(apiRequest).mockImplementation((async (
     method: string,
@@ -63,6 +64,9 @@ async function makeDetail(
   ) => {
     if (url.includes('action=ubo_structure')) {
       return { ok: true, data: ubo } as never;
+    }
+    if (url.includes('action=ubo_register_check') && method === 'GET') {
+      return { ok: true, data: registerCheck } as never;
     }
     if (url.includes('action=users')) {
       return { ok: true, data: [{ id: 1, name: 'Test User' }, { id: 2, name: 'Test User 2' }] } as never;
@@ -1387,6 +1391,100 @@ describe('KcWwftDetail', () => {
     });
   });
 
+  describe('UBO-registercontrole (art. 4 lid 2, 10c)', () => {
+    const register = {
+      id: 3,
+      method: 'uittreksel',
+      checked_at: '2026-10-01',
+      source: 'Uittreksel via de cliënt',
+      outcome: 'match',
+      discrepancy_details: null,
+      reported_to_kvk_at: null,
+      kvk_reference: null,
+      notes: null,
+    };
+    const uboFixture = {
+      nodes_json: [{ id: 'Test BV', type: 'ENTITY', name: 'Test BV', isUbo: false }],
+      edges_json: [],
+      root_node_id: 'Test BV',
+      determination_status: 'NOT_INVESTIGATED',
+    };
+
+    it('toont de registercontrole met werkwijze en uitkomst', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
+      expect(el.textContent).toContain('UBO-register (art. 4 lid 2, 10c Wwft)');
+      expect(el.textContent).toContain('Uittreksel via de cliënt');
+    });
+
+    it('toont de registercontrole ook zonder opgeslagen UBO-structuur', async () => {
+      // De controle staat los van de structuur en moet onafhankelijk
+      // vastgelegd kunnen worden.
+      const el = await makeDetail(detail({ legal_form: 'bv' }), null, [], [], null, register);
+      expect(el.textContent).toContain('UBO-register (art. 4 lid 2, 10c Wwft)');
+    });
+
+    it('toont de terugmeldvelden alleen bij een discrepantie', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
+      expect(el.textContent).not.toContain('Teruggemeld aan de KvK op');
+      const withDiscrepancy = { ...register, outcome: 'discrepancy' };
+      const el2 = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, withDiscrepancy);
+      expect(el2.textContent).toContain('Teruggemeld aan de KvK op');
+      expect(el2.textContent).toContain('Kenmerk terugmelding');
+    });
+
+    it('slaat de controle op via de register-action', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
+      await (el as unknown as { _saveUboRegister: (e: Event) => Promise<void> })._saveUboRegister(
+        new Event('submit'),
+      );
+      const postBody = vi
+        .mocked(apiRequest)
+        .mock.calls.find(
+          ([method, url, body]) =>
+            method === 'POST' &&
+            String(url).includes('wwft.php') &&
+            (body as Record<string, unknown>)?.action === 'ubo_register_check',
+        )?.[2] as Record<string, unknown>;
+      expect(postBody.method).toBe('uittreksel');
+      expect(postBody.outcome).toBe('match');
+      expect(postBody).not.toHaveProperty('checked_by');
+    });
+  });
+
+  describe('vorm cliëntenonderzoek en acceptatiebeslissing (fase 1.4)', () => {
+    it('toont de cdd-vorm met motivering in stap 6', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      expect(el.textContent).toContain('Vorm cliëntenonderzoek');
+      expect(el.textContent).toContain('Motivering vorm');
+    });
+
+    it('toont de acceptatiebeslissing in stap 7', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      expect(el.textContent).toContain('Acceptatiebeslissing');
+    });
+
+    it('slaat cdd-vorm en acceptatiebeslissing op in de save-payload', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      const form = el.querySelector<HTMLSelectElement>('#wwft-cdd-form');
+      form.value = 'verscherpt';
+      form.dispatchEvent(new Event('change', { bubbles: true }));
+      const reason = el.querySelector<HTMLTextAreaElement>('#wwft-cdd-form-reason');
+      reason.value = 'PEP aanwezig.';
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+      const acceptance = el.querySelector<HTMLSelectElement>('#wwft-acceptance');
+      acceptance.value = 'accepteren_met_maatregelen';
+      acceptance.dispatchEvent(new Event('change', { bubbles: true }));
+
+      await (el as unknown as { _save: (e: Event) => Promise<void> })._save(new Event('submit'));
+      const saveBody = vi.mocked(apiRequest).mock.calls.find(
+        ([method, url]) => method === 'PUT' && String(url).includes('wwft.php'),
+      )?.[2] as Record<string, unknown>;
+      expect(saveBody.cdd_form).toBe('verscherpt');
+      expect(saveBody.cdd_form_reason).toBe('PEP aanwezig.');
+      expect(saveBody.acceptance_decision).toBe('accepteren_met_maatregelen');
+    });
+  });
+
   describe('open source research', () => {
     const osrRow = {
       id: 11,
@@ -1532,66 +1630,3 @@ describe('KcWwftDetail', () => {
     });
   });
 });
-  registerCheck: unknown = null,
-    if (url.includes('action=ubo_register_check') && method === 'GET') {
-      return { ok: true, data: registerCheck } as never;
-    }
-  describe('UBO-registercontrole (art. 4 lid 2, 10c)', () => {
-    const register = {
-      id: 3,
-      method: 'uittreksel',
-      checked_at: '2026-10-01',
-      source: 'Uittreksel via de cliënt',
-      outcome: 'match',
-      discrepancy_details: null,
-      reported_to_kvk_at: null,
-      kvk_reference: null,
-      notes: null,
-    };
-    const uboFixture = {
-      nodes_json: [{ id: 'Test BV', type: 'ENTITY', name: 'Test BV', isUbo: false }],
-      edges_json: [],
-      root_node_id: 'Test BV',
-      determination_status: 'NOT_INVESTIGATED',
-    };
-
-    it('toont de registercontrole met werkwijze en uitkomst', async () => {
-      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
-      expect(el.textContent).toContain('UBO-register (art. 4 lid 2, 10c Wwft)');
-      expect(el.textContent).toContain('Uittreksel via de cliënt');
-    });
-
-    it('toont de registercontrole ook zonder opgeslagen UBO-structuur', async () => {
-      // De controle staat los van de structuur en moet onafhankelijk
-      // vastgelegd kunnen worden.
-      const el = await makeDetail(detail({ legal_form: 'bv' }), null, [], [], null, register);
-      expect(el.textContent).toContain('UBO-register (art. 4 lid 2, 10c Wwft)');
-    });
-
-    it('toont de terugmeldvelden alleen bij een discrepantie', async () => {
-      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
-      expect(el.textContent).not.toContain('Teruggemeld aan de KvK op');
-      const withDiscrepancy = { ...register, outcome: 'discrepancy' };
-      const el2 = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, withDiscrepancy);
-      expect(el2.textContent).toContain('Teruggemeld aan de KvK op');
-      expect(el2.textContent).toContain('Kenmerk terugmelding');
-    });
-
-    it('slaat de controle op via de register-action', async () => {
-      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
-      await (el as unknown as { _saveUboRegister: (e: Event) => Promise<void> })._saveUboRegister(
-        new Event('submit'),
-      );
-      const postBody = vi
-        .mocked(apiRequest)
-        .mock.calls.find(
-          ([method, url, body]) =>
-            method === 'POST' &&
-            String(url).includes('wwft.php') &&
-            (body as Record<string, unknown>)?.action === 'ubo_register_check',
-        )?.[2] as Record<string, unknown>;
-      expect(postBody.method).toBe('uittreksel');
-      expect(postBody.outcome).toBe('match');
-      expect(postBody).not.toHaveProperty('checked_by');
-    });
-  });

@@ -55,6 +55,11 @@ export interface WwftDossier {
   purpose?: string | null;
   conclusion?: string | null;
   decision?: string | null;
+  /** Acceptatiebeslissing: apart van de risicoklasse, want "onacceptabel" is een besluit, geen risiconiveau. */
+  acceptance_decision?: 'accepteren' | 'accepteren_met_maatregelen' | 'weigeren' | 'beeindigen' | null;
+  /** Vorm van het cliëntenonderzoek (art. 3/6/8); expliciet vastgelegd met motivering. */
+  cdd_form?: 'standaard' | 'vereenvoudigd' | 'verscherpt' | null;
+  cdd_form_reason?: string | null;
   next_review_date?: string | null;
   /** Laatste vastgelegde actualisatie; anker voor de afgeleide reviewtermijn. */
   last_review_date?: string | null;
@@ -201,6 +206,23 @@ export interface WwftStoredUboStructure {
   assessment?: WwftUboAssessment;
 }
 
+/**
+ * UBO-registercontrole (art. 4 lid 2, 10c Wwft): of het register is geraadpleegd,
+ * met welke uitkomst, en bij een discrepantie of is teruggemeld aan de KvK.
+ */
+export interface WwftUboRegisterCheck {
+  id?: number;
+  checked_at?: string | null;
+  checked_by?: number | null;
+  method?: 'raadpleging' | 'uittreksel' | 'bevestigingsbrief' | null;
+  source?: string | null;
+  outcome?: 'match' | 'no_registration' | 'discrepancy' | null;
+  discrepancy_details?: string | null;
+  reported_to_kvk_at?: string | null;
+  kvk_reference?: string | null;
+  notes?: string | null;
+}
+
 export interface WwftStoredRegulatoryContext {
   assessmentDate?: string;
   framework?: 'WWFT' | 'AMLR';
@@ -267,6 +289,11 @@ export interface WwftWorkflowSnapshot {
    * nemen.
    */
   retention?: WwftRetention;
+  /**
+   * UBO-registercontrole (art. 4 lid 2, 10c Wwft). Null als er nog geen controle is
+   * vastgelegd; voor een rechtspersoon blokkeert dat de goedkeuring.
+   */
+  ubo_register?: WwftUboRegisterCheck | null;
 }
 
 /** Samenvatting van één identificatieregistratie in het workflow-snapshot. */
@@ -430,6 +457,9 @@ export interface WwftDossierPayload {
   purpose?: string | null;
   conclusion?: string | null;
   decision?: string | null;
+  acceptance_decision?: 'accepteren' | 'accepteren_met_maatregelen' | 'weigeren' | 'beeindigen' | null;
+  cdd_form?: 'standaard' | 'vereenvoudigd' | 'verscherpt' | null;
+  cdd_form_reason?: string | null;
   next_review_date?: string | null;
   last_review_date?: string | null;
   relationship_ended_at?: string | null;
@@ -512,25 +542,3 @@ export interface WwftOfficeDocument {
   /** De reviewdatum is verstreken; signaal, geen blokkade. */
   is_overdue: boolean;
 }
-/**
- * UBO-registercontrole (art. 4 lid 2, 10c Wwft): of het register is geraadpleegd,
- * met welke uitkomst, en bij een discrepantie of is teruggemeld aan de KvK.
- */
-export interface WwftUboRegisterCheck {
-  id?: number;
-  checked_at?: string | null;
-  checked_by?: number | null;
-  method?: 'raadpleging' | 'uittreksel' | 'bevestigingsbrief' | null;
-  source?: string | null;
-  outcome?: 'match' | 'no_registration' | 'discrepancy' | null;
-  discrepancy_details?: string | null;
-  reported_to_kvk_at?: string | null;
-  kvk_reference?: string | null;
-  notes?: string | null;
-}
-
-  /**
-   * UBO-registercontrole (art. 4 lid 2, 10c Wwft). Null als er nog geen controle is
-   * vastgelegd; voor een rechtspersoon blokkeert dat de goedkeuring.
-   */
-  ubo_register?: WwftUboRegisterCheck | null;
