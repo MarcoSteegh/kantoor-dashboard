@@ -361,6 +361,7 @@ describe('KcWwftDetail export-acties', () => {
         str_reported_at: '2026-09-25 12:00:00',
         str_reference: 'FIU-REF-1',
         legal_basis: 'Wwft art. 16',
+        trigger: 'failed_cdd',
       }] } as never;
       if (url.includes('action=audit_trail')) {
         const offset = Number(new URL(url, 'http://test').searchParams.get('offset'));
@@ -405,6 +406,7 @@ describe('KcWwftDetail export-acties', () => {
     expect(data?.suspicions?.[0]).toMatchObject({
       strReference: 'FIU-REF-1',
       legalBasis: 'Wwft art. 16',
+      trigger: 'failed_cdd',
     });
     expect(data?.suspicions?.[0]).not.toHaveProperty('description');
     expect(data?.auditTrail).toHaveLength(101);

@@ -522,7 +522,20 @@ export function renderWorkflow(host: WwftDetailHost, d: WwftDossierDetail) {
                       (measure) => html`<li>${measure.label ?? measure.measure_id ?? measure.type} — ${measure.status ?? 'Open'}</li>`,
                     )}
                     ${wf.open_cdd_failures.map(
-                      (failure) => html`<li>Openstaand CDD-onderzoekspunt: ${failure.type ?? failure.failure_id ?? ''}</li>`,
+                      (failure) => html`<li>
+                        Openstaand CDD-onderzoekspunt: ${failure.type ?? failure.failure_id ?? ''}
+                        <button
+                          class="btn-sm"
+                          type="button"
+                          @click=${() =>
+                            void host._registerSuspicion(
+                              'failed_cdd',
+                              failure.failure_id ?? undefined,
+                            )}
+                        >
+                          Melding registreren
+                        </button>
+                      </li>`,
                     )}
                     ${wf.review_due
                       ? html`<li>De reviewdatum is verstreken; herbeoordeling is nodig.</li>`

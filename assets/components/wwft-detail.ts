@@ -20,6 +20,7 @@ import {
   approveWwftSeniorMeasure,
   fetchWwftAuditTrail,
   fetchWwftSuspicions,
+  saveWwftSuspicions,
   fetchWwftOsrResearch,
   regulatoryContextFor,
   WWFT_STEPS,
@@ -489,6 +490,42 @@ export class KcWwftDetail extends LitElement {
     }
   }
 
+  /**
+   * Eén verdenking registreren vanaf een CDD-fout of bij relatie-einde, zonder
+   * het meldpunt te openen: de route maakt direct een record met de juiste
+   * aanleiding en koppeling. Bestaande verdenkingen blijven behouden.
+   */
+  private async _registerSuspicion(
+    trigger: 'failed_cdd' | 'relationship_ended',
+    linkedFailureId?: string,
+  ): Promise<void> {
+    try {
+      const existing = await fetchWwftSuspicions(this.dossierId);
+      const suspicionId = `S_${Date.now().toString(36).toUpperCase()}_${Math.floor(Math.random() * 1296)
+        .toString(36)
+        .toUpperCase()
+        .padStart(2, '0')}`;
+      await saveWwftSuspicions(this.dossierId, [
+        ...existing,
+        {
+          suspicionId,
+          type: 'ML_SUSPICION',
+          trigger,
+          linkedFailureId: linkedFailureId ?? null,
+          description: '',
+          status: 'REPORTED',
+        },
+      ]);
+      notifyWwftChanged();
+      showNotice('Verdenking geregistreerd.', 'success');
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'Verdenking registreren mislukt.',
+        'error',
+      );
+    }
+  }
+
   private _toggleFactor(code: string): void {
     const set = new Set(this.factors);
     if (set.has(code)) set.delete(code);
@@ -666,6 +703,7 @@ export class KcWwftDetail extends LitElement {
         strReportedAt: item.strReportedAt,
         strReference: item.strReference,
         legalBasis: item.legalBasis,
+        trigger: item.trigger ?? null,
       })),
       auditTrail,
       identityVerifications: identities,

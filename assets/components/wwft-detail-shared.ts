@@ -141,6 +141,7 @@ export interface WwftDetailHost extends LitElement {
   _removeIdentity(index: number): void;
   _saveIdentities(): Promise<void>;
   _saveMonitoringSignal(signal: WwftMonitoringSignal): Promise<void>;
+  _registerSuspicion(trigger: 'failed_cdd' | 'relationship_ended', linkedFailureId?: string): Promise<void>;
   _renderIdentityRow(
     person: WwftIdentityVerification,
     index: number,

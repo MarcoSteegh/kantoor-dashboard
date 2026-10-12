@@ -629,6 +629,27 @@ function section_wwft_amlr(TestContext $ctx): void
     $r = $f2Post([$f2Valid(['suspicionId' => '   '])]);
     $t->status($r, 'F2 lege suspicionId geweigerd', 400);
 
+    // Aanleiding (art. 16-subjectief): ook een mislukt onderzoek of beëindigde
+    // relatie, met koppeling naar het onderliggende feit.
+    $r = $f2Post([$f2Valid(['trigger' => 'onbekend'])]);
+    $t->status($r, 'F2 onbekende trigger geweigerd', 400);
+    $t->matches('F2 noemt de toegestane triggers', (string)($r['json']['error'] ?? ''), '/unusual_transaction/');
+
+    $r = $f2Post([$f2Base, $f2Valid([
+        'trigger' => 'failed_cdd',
+        'linkedFailureId' => 'PEP_EDD',
+    ])]);
+    $t->status($r, 'F2 melding met trigger en koppeling opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=suspicions&dossier_id=' . $f2DossierId);
+    $stored = null;
+    foreach (($r['json']['data'] ?? []) as $row) {
+        if (($row['suspicion_id'] ?? null) === $f2Base['suspicionId']) continue;
+        if (($row['trigger'] ?? null) === 'failed_cdd') $stored = $row;
+    }
+    $t->ok('F2 melding met trigger terug te lezen', is_array($stored));
+    $t->eq('F2 trigger bewaard', $stored['trigger'] ?? null, 'failed_cdd');
+    $t->eq('F2 koppeling bewaard', $stored['linked_failure_id'] ?? null, 'PEP_EDD');
+
     $r = $f2Post([$f2Valid(['type' => 'ml_suspicion'])]);
     $t->status($r, 'F2 onbekend type geweigerd', 400);
     $t->matches('F2 noemt de toegestane types', (string)($r['json']['error'] ?? ''), '/ML_SUSPICION/');
@@ -661,10 +682,14 @@ function section_wwft_amlr(TestContext $ctx): void
     $r = $admin->request('GET', '/api/wwft.php?action=suspicions&dossier_id=' . $f2DossierId);
     $t->status($r, 'F2 verdenkingen ophalen', 200);
     $f2Stored = $r['json']['data'] ?? [];
-    $t->eq('F2 afgewezen lijsten laten bestaande melding intact', count($f2Stored), 1);
-    $t->eq('F2 basis-melding ongewijzigd', (string)($f2Stored[0]['suspicion_id'] ?? ''), (string)$f2Base['suspicionId']);
-    $t->eq('F2 beschrijving wordt getrimd opgeslagen', (string)($f2Stored[0]['description'] ?? ''), 'Basis-melding met spaties');
-    $t->eq('F2 STR-referentie opgeslagen', (string)($f2Stored[0]['str_reference'] ?? ''), 'F2-REF-1');
+    $t->eq('F2 afgewezen lijsten laten bestaande melding intact', count($f2Stored), 2);
+    $f2BaseRow = null;
+    foreach ($f2Stored as $row) {
+        if (($row['suspicion_id'] ?? null) === $f2Base['suspicionId']) $f2BaseRow = $row;
+    }
+    $t->ok('F2 basis-melding aanwezig', is_array($f2BaseRow));
+    $t->eq('F2 beschrijving wordt getrimd opgeslagen', (string)($f2BaseRow['description'] ?? ''), 'Basis-melding met spaties');
+    $t->eq('F2 STR-referentie opgeslagen', (string)($f2BaseRow['str_reference'] ?? ''), 'F2-REF-1');
 
     // Metadata-only melding zonder inhoud blijft toegestaan.
     $r = $f2Post([$f2Valid(['description' => '', 'strReference' => 'F2-REF-2', 'legalBasis' => 'Wwft Art. 16'])]);

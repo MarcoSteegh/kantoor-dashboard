@@ -98,6 +98,7 @@ export interface WwftExportData {
   suspicions?: Array<{
     suspicionId?: string;
     type: string;
+    trigger?: string | null;
     status?: string;
     strReportedAt?: string;
     strReference?: string;
@@ -400,6 +401,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
     for (const suspicion of suspicions) {
       writeText(`- ${suspicion.type} [${suspicion.status ?? 'niet vastgelegd'}]`, 9, boldFont);
       if (suspicion.strReportedAt) writeText(`  Meldmoment: ${formatDateTimeNL(suspicion.strReportedAt)}`, 8);
+      if (suspicion.trigger) writeText(`  Aanleiding: ${suspicion.trigger}`, 8);
       if (suspicion.strReference) writeText(`  Referentie: ${suspicion.strReference}`, 8);
       if (suspicion.legalBasis) writeText(`  Juridische basis: ${suspicion.legalBasis}`, 8);
     }
@@ -675,6 +677,7 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
     for (const suspicion of suspicions) {
       rows.push(new Paragraph({ text: `- ${suspicion.type} [${suspicion.status ?? 'niet vastgelegd'}]`, spacing: { after: 80 } }));
       if (suspicion.strReportedAt) rows.push(new Paragraph({ text: `  Meldmoment: ${formatDateTimeNL(suspicion.strReportedAt)}`, spacing: { after: 60 } }));
+      if (suspicion.trigger) rows.push(new Paragraph({ text: `  Aanleiding: ${suspicion.trigger}`, spacing: { after: 60 } }));
       if (suspicion.strReference) rows.push(new Paragraph({ text: `  Referentie: ${suspicion.strReference}`, spacing: { after: 60 } }));
       if (suspicion.legalBasis) rows.push(new Paragraph({ text: `  Juridische basis: ${suspicion.legalBasis}`, spacing: { after: 60 } }));
     }

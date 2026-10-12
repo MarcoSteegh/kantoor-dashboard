@@ -706,6 +706,42 @@ describe('KcWwftDetail', () => {
     expect(el.textContent).toContain('Openstaande punten (4)');
   });
 
+  it('biedt bij een open CDD-punt direct een melding met aanleiding aan', async () => {
+    const el = await makeDetail(
+      detail({
+        dossier_status: 'nieuw',
+        workflow: {
+          allowed_statuses: ['in_onderzoek'],
+          approval_ready: false,
+          approval_blocked_reasons: ['CDD-onderzoek loopt nog.'],
+          missing_steps: [],
+          blocking_measures: [],
+          open_cdd_failures: [{ failure_id: 'PEP_EDD', type: 'PEP Enhanced Due Diligence' }],
+          review_due: false,
+        },
+      }),
+    );
+    const knop = [...el.querySelectorAll<HTMLButtonElement>('.wwft-workflow-blockers button')]
+      .find((b) => (b.textContent ?? '').includes('Melding registreren'));
+    expect(knop).toBeTruthy();
+    knop!.click();
+    await settle(el);
+
+    const post = vi.mocked(apiRequest).mock.calls.find(
+      (call) =>
+        call[0] === 'POST' &&
+        (call[2] as Record<string, unknown>)?.action === 'suspicions',
+    );
+    const payload = post![2] as { suspicions: Array<Record<string, unknown>> };
+    expect(payload.suspicions).toHaveLength(1);
+    expect(payload.suspicions[0]).toMatchObject({
+      type: 'ML_SUSPICION',
+      trigger: 'failed_cdd',
+      linkedFailureId: 'PEP_EDD',
+    });
+    expect(showNotice).toHaveBeenCalledWith('Verdenking geregistreerd.', 'success');
+  });
+
   it('laadt de gedeeltelijke gebeurtenislog pas bij openen en verbergt netwerkmetadata', async () => {
     const el = await makeDetail(detail());
     expect(

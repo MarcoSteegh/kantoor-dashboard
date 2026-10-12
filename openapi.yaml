@@ -608,7 +608,11 @@ paths:
                   items: { type: object }
                 suspicions:
                   type: array
-                  description: Verplicht bij actie suspicions
+                  description: >-
+                    Verplicht bij actie suspicions. Elke verdenking heeft een
+                    trigger (unusual_transaction, failed_cdd, relationship_ended,
+                    other; default unusual_transaction) en optioneel
+                    linkedFailureId/linkedFindingId naar het onderliggende feit.
                   items: { type: object }
                 persons:
                   type: array

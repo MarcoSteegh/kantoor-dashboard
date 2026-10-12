@@ -141,6 +141,10 @@ export interface WwftMandatoryMeasure {
 export interface WwftSuspicion {
   suspicionId?: string;
   type: string;
+  /** Aanleiding: ook een mislukt onderzoek of beëindigde relatie (subjectieve indicator). */
+  trigger?: 'unusual_transaction' | 'failed_cdd' | 'relationship_ended' | 'other';
+  linkedFailureId?: string | null;
+  linkedFindingId?: string | null;
   description: string;
   status?: string;
   strReportedAt?: string;

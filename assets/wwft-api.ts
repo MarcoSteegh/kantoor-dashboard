@@ -335,6 +335,9 @@ export async function fetchWwftSuspicions(
     strReportedAt: String(row.str_reported_at ?? ''),
     strReference: String(row.str_reference ?? ''),
     legalBasis: String(row.legal_basis ?? ''),
+    trigger: (row.trigger as WwftSuspicion['trigger']) ?? undefined,
+    linkedFailureId: (row.linked_failure_id as string | null) ?? null,
+    linkedFindingId: (row.linked_finding_id as string | null) ?? null,
   }));
 }
 

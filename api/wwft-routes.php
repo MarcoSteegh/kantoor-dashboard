@@ -367,7 +367,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         if ($action === 'suspicions') {
             $dossierId = (int)($query['dossier_id'] ?? 0);
             if ($dossierId <= 0) return error('Ongeldig dossier_id.');
-            $stmt = $pdo->prepare("SELECT * FROM wwft_suspicions WHERE dossier_id = ? ORDER BY detected_at DESC");
+            $stmt = $pdo->prepare("SELECT *, suspicion_trigger AS `trigger` FROM wwft_suspicions WHERE dossier_id = ? ORDER BY detected_at DESC");
             $stmt->execute([$dossierId]);
             return ok($stmt->fetchAll());
         }
@@ -1490,6 +1490,28 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 $err = validateInArray($legalBasis, VALID_WWFT_SUSPICION_LEGAL_BASES, "$label legalBasis");
                 if ($err !== null) return error($err);
 
+                // Aanleiding van de melding: niet alleen een ongebruikelijke
+                // transactie, maar ook een mislukt cliëntenonderzoek of een
+                // beëindigde relatie (subjectieve indicator).
+                $trigger = $suspicion['trigger'] ?? 'unusual_transaction';
+                $err = validateInArray($trigger, VALID_WWFT_SUSPICION_TRIGGERS, "$label trigger");
+                if ($err !== null) return error($err);
+
+                $linkedFailureId = trim((string)($suspicion['linkedFailureId'] ?? ''));
+                if ($linkedFailureId !== '') {
+                    $err = validateString($linkedFailureId, "$label linkedFailureId", 120);
+                    if ($err !== null) return error($err);
+                } else {
+                    $linkedFailureId = null;
+                }
+                $linkedFindingId = trim((string)($suspicion['linkedFindingId'] ?? ''));
+                if ($linkedFindingId !== '') {
+                    $err = validateString($linkedFindingId, "$label linkedFindingId", 120);
+                    if ($err !== null) return error($err);
+                } else {
+                    $linkedFindingId = null;
+                }
+
                 $description = $suspicion['description'] ?? '';
                 if (!is_string($description)) return error("$label description moet tekst zijn.");
                 $description = trim($description);
@@ -1505,6 +1527,9 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 $validatedSuspicious[] = [
                     'suspicionId' => $suspicionId,
                     'type' => $type,
+                    'trigger' => $trigger,
+                    'linkedFailureId' => $linkedFailureId,
+                    'linkedFindingId' => $linkedFindingId,
                     'description' => $description,
                     'status' => $status,
                     'legalBasis' => $legalBasis,
@@ -1516,7 +1541,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
             $pdo->beginTransaction();
             try {
-                $suspicionSnapshotColumns = 'id, suspicion_id, type, detected_at, detected_by, status, str_reported_at, str_reference, legal_basis';
+                $suspicionSnapshotColumns = 'id, suspicion_id, type, suspicion_trigger, linked_failure_id, linked_finding_id, detected_at, detected_by, status, str_reported_at, str_reference, legal_basis';
                 $oldStmt = $pdo->prepare("SELECT $suspicionSnapshotColumns FROM wwft_suspicions WHERE dossier_id = ? ORDER BY id");
                 $oldStmt->execute([$dossierId]);
                 $oldSuspicions = $oldStmt->fetchAll();
@@ -1530,8 +1555,8 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 $stmt = $pdo->prepare("DELETE FROM wwft_suspicions WHERE dossier_id = ?");
                 $stmt->execute([$dossierId]);
                 $stmt = $pdo->prepare("
-                    INSERT INTO wwft_suspicions (dossier_id, suspicion_id, type, description, detected_at, detected_by, status, str_reported_at, str_reference, legal_basis)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO wwft_suspicions (dossier_id, suspicion_id, type, suspicion_trigger, linked_failure_id, linked_finding_id, description, detected_at, detected_by, status, str_reported_at, str_reference, legal_basis)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 foreach ($validatedSuspicious as $suspicion) {
                     // detected_at is feitelijk; detected_by is een actorveld en
@@ -1543,6 +1568,9 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                         $dossierId,
                         $suspicion['suspicionId'],
                         $suspicion['type'],
+                        $suspicion['trigger'],
+                        $suspicion['linkedFailureId'],
+                        $suspicion['linkedFindingId'],
                         $suspicion['description'],
                         $detectedAt,
                         $detectedBy,
