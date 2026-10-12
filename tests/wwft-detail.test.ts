@@ -1030,7 +1030,7 @@ describe('KcWwftDetail', () => {
 
     it('toont determinatie, eigendom én controle apart', async () => {
       const el = await makeDetail(bv, struktuur);
-      expect(el.textContent).toContain('UBO-structuur (Art. 51-60)');
+      expect(el.textContent).toContain('UBO-structuur (art. 51-60 AMLR)');
       expect(el.textContent).toContain('Determinatie:');
       expect(el.textContent).toContain('Jan Jansen');
       expect(el.textContent).toContain('eigendom 60%');
@@ -1223,7 +1223,7 @@ describe('KcWwftDetail', () => {
 
     it('verbergt de UBO-sectie bij een eenmanszaak en biedt auditbare legacy-opschoning', async () => {
       const el = await makeDetail(detail({ legal_form: 'eenmanszaak' }), struktuur);
-      expect(el.textContent).not.toContain('UBO-structuur (Art. 51-60)');
+      expect(el.textContent).not.toContain('UBO-structuur (art. 51-60 AMLR)');
       expect(el.querySelector('.wwft-ubo-legacy')).not.toBeNull();
 
       const clearButton = el.querySelector<HTMLButtonElement>(
@@ -1532,3 +1532,66 @@ describe('KcWwftDetail', () => {
     });
   });
 });
+  registerCheck: unknown = null,
+    if (url.includes('action=ubo_register_check') && method === 'GET') {
+      return { ok: true, data: registerCheck } as never;
+    }
+  describe('UBO-registercontrole (art. 4 lid 2, 10c)', () => {
+    const register = {
+      id: 3,
+      method: 'uittreksel',
+      checked_at: '2026-10-01',
+      source: 'Uittreksel via de cliënt',
+      outcome: 'match',
+      discrepancy_details: null,
+      reported_to_kvk_at: null,
+      kvk_reference: null,
+      notes: null,
+    };
+    const uboFixture = {
+      nodes_json: [{ id: 'Test BV', type: 'ENTITY', name: 'Test BV', isUbo: false }],
+      edges_json: [],
+      root_node_id: 'Test BV',
+      determination_status: 'NOT_INVESTIGATED',
+    };
+
+    it('toont de registercontrole met werkwijze en uitkomst', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
+      expect(el.textContent).toContain('UBO-register (art. 4 lid 2, 10c Wwft)');
+      expect(el.textContent).toContain('Uittreksel via de cliënt');
+    });
+
+    it('toont de registercontrole ook zonder opgeslagen UBO-structuur', async () => {
+      // De controle staat los van de structuur en moet onafhankelijk
+      // vastgelegd kunnen worden.
+      const el = await makeDetail(detail({ legal_form: 'bv' }), null, [], [], null, register);
+      expect(el.textContent).toContain('UBO-register (art. 4 lid 2, 10c Wwft)');
+    });
+
+    it('toont de terugmeldvelden alleen bij een discrepantie', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
+      expect(el.textContent).not.toContain('Teruggemeld aan de KvK op');
+      const withDiscrepancy = { ...register, outcome: 'discrepancy' };
+      const el2 = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, withDiscrepancy);
+      expect(el2.textContent).toContain('Teruggemeld aan de KvK op');
+      expect(el2.textContent).toContain('Kenmerk terugmelding');
+    });
+
+    it('slaat de controle op via de register-action', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }), uboFixture, [], [], null, register);
+      await (el as unknown as { _saveUboRegister: (e: Event) => Promise<void> })._saveUboRegister(
+        new Event('submit'),
+      );
+      const postBody = vi
+        .mocked(apiRequest)
+        .mock.calls.find(
+          ([method, url, body]) =>
+            method === 'POST' &&
+            String(url).includes('wwft.php') &&
+            (body as Record<string, unknown>)?.action === 'ubo_register_check',
+        )?.[2] as Record<string, unknown>;
+      expect(postBody.method).toBe('uittreksel');
+      expect(postBody.outcome).toBe('match');
+      expect(postBody).not.toHaveProperty('checked_by');
+    });
+  });

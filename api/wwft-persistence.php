@@ -370,6 +370,37 @@ function wwftDossierApplicableSteps(PDO $pdo, int $dossierId, ?string $legalForm
  * @return list<string>
  */
 /**
+ * De laatste stand van de UBO-registercontrole voor de snapshot. Null als er
+ * nog geen controle is vastgelegd.
+ *
+ * @return array<string, mixed>|null
+ */
+function wwftUboRegisterSnapshot(PDO $pdo, int $dossierId): ?array
+{
+    $stmt = $pdo->prepare("
+        SELECT checked_at, checked_by, method, source, outcome,
+               discrepancy_details, reported_to_kvk_at, kvk_reference, notes
+        FROM wwft_ubo_register_checks
+        WHERE dossier_id = ?
+    ");
+    $stmt->execute([$dossierId]);
+    $row = $stmt->fetch();
+    if (!$row) return null;
+
+    return [
+        'checked_at' => $row['checked_at'] ?? null,
+        'checked_by' => $row['checked_by'] !== null ? (int)$row['checked_by'] : null,
+        'method' => $row['method'] ?? null,
+        'source' => $row['source'] ?? null,
+        'outcome' => $row['outcome'] ?? null,
+        'discrepancy_details' => $row['discrepancy_details'] ?? null,
+        'reported_to_kvk_at' => $row['reported_to_kvk_at'] ?? null,
+        'kvk_reference' => $row['kvk_reference'] ?? null,
+        'notes' => $row['notes'] ?? null,
+    ];
+}
+
+/**
  * Welke wettelijke minimumgegevens (art. 33 lid 2) ontbreken voor een
  * rechtspersoon. Alleen van toepassing bij client_category = 'rechtspersoon';
  * een eenmanszaak of particulier heeft geen statutaire naam, handelsnaam of
@@ -413,6 +444,39 @@ function wwftMissingEntityData(PDO $pdo, int $dossierId): array
     }
 
     return $missing;
+}
+
+/**
+ * UBO-registercontrole (art. 4 lid 2, 10c): een rechtspersoon heeft een
+ * check-record nodig voordat het dossier kan worden goedgekeurd. Bij een
+ * discrepantie is bovendien de terugmelding aan de KvK verplicht, omdat de
+ * terugmeldplicht gesanctioneerd is.
+ *
+ * @return list<string> leesbare labels van ontbrekende vastlegging
+ */
+function wwftMissingUboRegisterCheck(PDO $pdo, int $dossierId): array
+{
+    $category = wwftDossierClientCategory($pdo, $dossierId);
+    if ($category !== 'rechtspersoon') {
+        return [];
+    }
+    $stmt = $pdo->prepare("
+        SELECT outcome, reported_to_kvk_at
+        FROM wwft_ubo_register_checks
+        WHERE dossier_id = ?
+    ");
+    $stmt->execute([$dossierId]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        return ['UBO-registercontrole (raadpleging, uittreksel of bevestigingsbrief)'];
+    }
+    if (($row['outcome'] ?? '') === 'discrepancy'
+        && (!isset($row['reported_to_kvk_at']) || trim((string)$row['reported_to_kvk_at']) === '')
+    ) {
+        return ['terugmelding van de discrepantie aan de KvK'];
+    }
+
+    return [];
 }
 
 function wwftApprovalBlockers(
@@ -459,6 +523,12 @@ function wwftApprovalBlockers(
     $missingEntity = wwftMissingEntityData($pdo, $dossierId);
     foreach ($missingEntity as $label) {
         $reasons[] = 'Onvolledige entiteitsgegevens: ' . $label . '.';
+    }
+    // UBO-registercontrole (art. 4 lid 2, 10c): bij een rechtspersoon moet zijn
+    // vastgelegd dát is geraadpleegd, en bij een discrepantie dat is teruggemeld.
+    $missingUboRegister = wwftMissingUboRegisterCheck($pdo, $dossierId);
+    foreach ($missingUboRegister as $label) {
+        $reasons[] = 'UBO-register: ' . $label . '.';
     }
 
     return $reasons;
@@ -623,6 +693,10 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
         'seat_country' => ($dossier['seat_country'] ?? '') !== '' ? (string)$dossier['seat_country'] : null,
         'entity_data_source' => ($dossier['entity_data_source'] ?? '') !== '' ? (string)$dossier['entity_data_source'] : null,
         'identity_verifications' => $identityVerifications,
+        // UBO-registercontrole (art. 4 lid 2, 10c) meeleveren zodat de UI de
+        // stand kan tonen zonder een aparte aanroep. Null als er nog geen
+        // controle is vastgelegd.
+        'ubo_register' => wwftUboRegisterSnapshot($pdo, $id),
         'review_due' => $reviewDue,
         // De datum waarop review_due is gebaseerd meeleveren, zodat de UI dit
         // snapshot niet naast de dossierkolom hoeft te lezen.

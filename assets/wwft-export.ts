@@ -2,7 +2,7 @@ import { PDFDocument, rgb, StandardFonts, PDFPage } from 'pdf-lib';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType, AlignmentType } from 'docx';
 import { formatDateNL, formatDateTimeNL } from './utils.js';
 import { WWFT_STATUS_LABELS, wwftRiskBadge, WWFT_UBO_STATUS_LABELS, WWFT_IDENTITY_ROLE_LABELS, WWFT_IDENTITY_DOCUMENT_TYPE_LABELS, WWFT_IDENTITY_GENDER_LABELS } from './wwft.js';
-import type { WwftAuditTrailEntry, WwftDossierDetail, WwftIdentityVerification, WwftStep } from './wwft.js';
+import type { WwftAuditTrailEntry, WwftDossierDetail, WwftIdentityVerification, WwftStep, WwftUboRegisterCheck } from './wwft.js';
 
 /**
  * Splits de stappen in de stappen die voor dit dossier van toepassing zijn en
@@ -104,6 +104,8 @@ export interface WwftExportData {
     legalBasis?: string;
   }> | null;
   auditTrail?: WwftAuditTrailEntry[] | null;
+  /** UBO-registercontrole (art. 4 lid 2, 10c Wwft); null als er geen is vastgelegd. */
+  uboRegister?: WwftUboRegisterCheck | null;
   /**
    * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
    * Eigen onderdeel naast de onderzoeksstappen; niet meer afgeleid uit de
@@ -149,7 +151,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   const pageSize: [number, number] = [595.28, 841.89]; // A4
   const margin = 40;
 
-  const { dossier, steps, team, uboStructure, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
+  const { dossier, steps, team, uboStructure, uboRegister, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
 
   let currentPage: PDFPage = pdfDoc.addPage(pageSize);
   let y = pageSize[1] - margin;
@@ -207,7 +209,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   writeHeading('Algemene gegevens', 2);
   writeKeyValue('KvK-nummer', dossier.kvk_number ?? 'niet ingevuld');
   writeKeyValue('Rechtsvorm', dossier.legal_form ?? 'niet ingevuld');
-  // Wettelijke minimumgegevens (art. 33 lid 2) onder de rechtsvorm, want die
+  // Wettelijke minimumgegevens (art. 33 lid 2 Wwft) onder de rechtsvorm, want die
   // maken de entiteit herkenbaar voor een toetsing.
   if (dossier.legal_form) {
     writeKeyValue('Statutaire naam', dossier.statutory_name ?? 'niet ingevuld');
@@ -331,6 +333,20 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
     y -= 6;
   }
 
+  // --- UBO-register ---
+  if (uboRegister) {
+    writeHeading('UBO-register', 2);
+    writeText(`Wijze: ${uboRegister.method ?? 'niet vastgelegd'}`, 9);
+    writeText(`Geraadpleegd op: ${uboRegister.checked_at ?? 'niet vastgelegd'}`, 9);
+    if (uboRegister.source) writeText(`Bron: ${uboRegister.source}`, 9);
+    writeText(`Uitkomst: ${uboRegister.outcome ?? 'niet vastgelegd'}`, 9);
+    if (uboRegister.discrepancy_details) writeText(`Verschil: ${uboRegister.discrepancy_details}`, 9);
+    if (uboRegister.reported_to_kvk_at) writeText(`Teruggemeld aan de KvK op: ${uboRegister.reported_to_kvk_at}`, 9);
+    if (uboRegister.kvk_reference) writeText(`Kenmerk terugmelding: ${uboRegister.kvk_reference}`, 9);
+    if (uboRegister.notes) writeText(`Notitie: ${uboRegister.notes}`, 9);
+    y -= 6;
+  }
+
   // --- Screening ---
   if (screeningFindings && screeningFindings.length > 0) {
     writeHeading('Screening-bevindingen', 2);
@@ -414,7 +430,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
  * Genereert een Word-document (.docx) van het WWFT/AMLR-dossier.
  */
 export async function generateDocx(data: WwftExportData): Promise<Blob> {
-  const { dossier, steps, team, uboStructure, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
+  const { dossier, steps, team, uboStructure, uboRegister, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
   const rows: Array<Paragraph | Table> = [];
 
   const addHeading = (text: string, level: 1 | 2 | 3 = 2): void => {
@@ -600,6 +616,18 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
       if (e.evidence?.note) rows.push(new Paragraph({ text: `    Bewijsnotitie: ${e.evidence.note}`, spacing: { after: 60 } }));
       if (e.legalBasis) rows.push(new Paragraph({ text: `    Juridische basis: ${e.legalBasis}`, spacing: { after: 60 } }));
     }
+  }
+
+  if (uboRegister) {
+    addHeading('UBO-register');
+    rows.push(new Paragraph({ text: `Wijze: ${uboRegister.method ?? 'niet vastgelegd'}`, spacing: { after: 60 } }));
+    rows.push(new Paragraph({ text: `Geraadpleegd op: ${uboRegister.checked_at ?? 'niet vastgelegd'}`, spacing: { after: 60 } }));
+    if (uboRegister.source) rows.push(new Paragraph({ text: `Bron: ${uboRegister.source}`, spacing: { after: 60 } }));
+    rows.push(new Paragraph({ text: `Uitkomst: ${uboRegister.outcome ?? 'niet vastgelegd'}`, spacing: { after: 60 } }));
+    if (uboRegister.discrepancy_details) rows.push(new Paragraph({ text: `Verschil: ${uboRegister.discrepancy_details}`, spacing: { after: 60 } }));
+    if (uboRegister.reported_to_kvk_at) rows.push(new Paragraph({ text: `Teruggemeld aan de KvK op: ${uboRegister.reported_to_kvk_at}`, spacing: { after: 60 } }));
+    if (uboRegister.kvk_reference) rows.push(new Paragraph({ text: `Kenmerk terugmelding: ${uboRegister.kvk_reference}`, spacing: { after: 60 } }));
+    if (uboRegister.notes) rows.push(new Paragraph({ text: `Notitie: ${uboRegister.notes}`, spacing: { after: 60 } }));
   }
 
   if (screeningFindings?.length) addHeading('Screening-bevindingen');

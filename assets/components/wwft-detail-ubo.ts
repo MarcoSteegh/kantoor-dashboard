@@ -4,6 +4,8 @@ import { UboGraphEngine } from '../wwft-ubo-engine.js';
 import {
   notifyWwftChanged,
   saveWwftUboStructure,
+  fetchWwftUboRegisterCheck,
+  saveWwftUboRegisterCheck,
   WWFT_UBO_STATUS_LABELS,
   WWFT_UBO_TYPE_LABELS,
   WWFT_UBO_CONTROL_LABELS,
@@ -13,6 +15,7 @@ import type {
   WwftUboNode,
   WwftUboIdentifier,
   WwftUboAssessment,
+  WwftUboRegisterCheck,
 } from '../wwft.ts';
 import { CONTROL_TYPES, EMPTY_UBO_FORM, toNumber } from './wwft-detail-shared.ts';
 import type { UboForm, WwftDetailHost } from './wwft-detail-shared.ts';
@@ -180,8 +183,32 @@ export async function uboSave(host: WwftDetailHost, e: Event): Promise<void> {
       host.ubo = structure;
       showNotice('UBO-structuur opgeslagen.', 'success');
     } catch (err) {
-      showNotice(
+showNotice(
         err instanceof Error ? err.message : 'UBO-structuur opslaan mislukt.',
+        'error',
+      );
+    }
+  }
+
+/**
+ * UBO-registercontrole opslaan (art. 4 lid 2, 10c Wwft). Leest de conceptwaarden
+ * uit `host.uboRegister`, dat het formulier via `_setUboRegister` bijwerkt.
+ * Na het opslaan wordt de vastgelegde stand opnieuw opgehaald, zodat de UI
+ * toont wat de server heeft bewaard en niet wat er is verstuurd.
+ */
+export async function saveUboRegister(host: WwftDetailHost, e: Event): Promise<void> {
+    e.preventDefault();
+    // `checked_by` komt uit de sessie; meesturen zou de server toch negeren.
+    // (rest-sibling, dus geen ongebruikte-variabele-waarschuwing.)
+    const { checked_by: _ignored, ...draft } = host.uboRegister ?? {};
+    try {
+      await saveWwftUboRegisterCheck(host.dossierId, draft);
+      host.uboRegister = await fetchWwftUboRegisterCheck(host.dossierId);
+      notifyWwftChanged();
+      showNotice('UBO-registercontrole opgeslagen.', 'success');
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'UBO-registercontrole opslaan mislukt.',
         'error',
       );
     }
@@ -227,7 +254,15 @@ export async function clearLegacySoleProprietorUbo(host: WwftDetailHost): Promis
   }
 
 export function renderUbo(host: WwftDetailHost) {
-    if (!host.ubo) return nothing;
+    if (!host.ubo) {
+      // Nog geen structuur opgeslagen: toon alleen de registercontrole, zodat
+      // die onafhankelijk van de structuur kan worden vastgelegd. Voor een
+      // eenmanszaak is er geen registercontrole nodig. Let op: _uboVisible
+      // geeft zelf false terug zonder structuur, dus de rechtsvorm staat hier
+      // expliciet.
+      const legalForm = (host.draft?.legal_form ?? '').trim().toLowerCase();
+      return legalForm !== 'eenmanszaak' ? renderUboRegister(host) : nothing;
+    }
     if (!host._uboVisible) {
       if (!host._hasLegacySoleProprietorUbo()) return nothing;
       return html`
@@ -259,7 +294,7 @@ export function renderUbo(host: WwftDetailHost) {
 
     return html`
       <div class="wwft-step-module wwft-ubo-structure">
-        <h5>UBO-structuur (Art. 51-60)</h5>
+        <h5>UBO-structuur (art. 51-60 AMLR)</h5>
         <p class="field-hint">
           Eigendom (minimaal 25%) en feitelijke zeggenschap worden afzonderlijk
           vastgelegd. De beoordeling wordt bij iedere opslag opnieuw uit de keten
@@ -652,6 +687,126 @@ export function renderUbo(host: WwftDetailHost) {
         <div class="wwft-actions">
           <button class="btn-sm" type="button" @click=${host._uboSave}>
             UBO-structuur opslaan
+          </button>
+        </div>
+
+        ${renderUboRegister(host)}
+      </div>
+    `;
+  }
+
+/**
+ * UBO-registercontrole (art. 4 lid 2, 10c Wwft): of het register is geraadpleegd,
+ * met welke uitkomst, en bij een discrepantie of is teruggemeld aan de KvK.
+ * Zonder controle blokkeert de goedkeuring voor een rechtspersoon.
+ */
+function renderUboRegister(host: WwftDetailHost) {
+    const check = host.uboRegister ?? {};
+    const outcome = check.outcome ?? '';
+    return html`
+      <div class="wwft-step-module wwft-ubo-register">
+        <h5>UBO-register (art. 4 lid 2, 10c Wwft)</h5>
+        <p class="field-hint">
+          Leg vast of het UBO-register is geraadpleegd en met welke uitkomst. Bij een
+          discrepantie hoort de terugmelding aan de KvK; zonder is de vastlegging
+          onvolledig. Het eigen onderzoek blijft leidend.
+        </p>
+        <div class="wwft-grid">
+          <div class="form-group">
+            <label>Wijze van raadpleging</label>
+            <select
+              .value=${check.method ?? ''}
+              @change=${(e: Event) =>
+                host._setUboRegister({ method: (e.target as HTMLSelectElement).value as WwftUboRegisterCheck['method'] })}
+            >
+              <option value="">Kies een wijze</option>
+              <option value="raadpleging">Raadpleging</option>
+              <option value="uittreksel">Uittreksel via de cliënt</option>
+              <option value="bevestigingsbrief">Bevestigingsbrief</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Geraadpleegd op</label>
+            <input
+              type="date"
+              .value=${check.checked_at ?? ''}
+              @input=${(e: Event) =>
+                host._setUboRegister({ checked_at: (e.target as HTMLInputElement).value || null })}
+            />
+          </div>
+          <div class="form-group">
+            <label>Bron</label>
+            <input
+              type="text"
+              maxlength="255"
+              placeholder="KvK-register, uittreksel van …"
+              .value=${check.source ?? ''}
+              @input=${(e: Event) =>
+                host._setUboRegister({ source: (e.target as HTMLInputElement).value })}
+            />
+          </div>
+          <div class="form-group">
+            <label>Uitkomst</label>
+            <select
+              .value=${outcome}
+              @change=${(e: Event) =>
+                host._setUboRegister({ outcome: (e.target as HTMLSelectElement).value as WwftUboRegisterCheck['outcome'] })}
+            >
+              <option value="">Kies een uitkomst</option>
+              <option value="match">Overeenkomst met eigen onderzoek</option>
+              <option value="no_registration">Geen registratie gevonden</option>
+              <option value="discrepancy">Discrepantie met eigen onderzoek</option>
+            </select>
+          </div>
+          ${outcome === 'discrepancy'
+            ? html`
+                <div class="form-group">
+                  <label>Verschil met eigen onderzoek</label>
+                  <textarea
+                    rows="2"
+                    .value=${check.discrepancy_details ?? ''}
+                    @input=${(e: Event) =>
+                      host._setUboRegister({
+                        discrepancy_details: (e.target as HTMLTextAreaElement).value,
+                      })}
+                  ></textarea>
+                </div>
+                <div class="form-group">
+                  <label>Teruggemeld aan de KvK op</label>
+                  <input
+                    type="date"
+                    .value=${check.reported_to_kvk_at ?? ''}
+                    @input=${(e: Event) =>
+                      host._setUboRegister({
+                        reported_to_kvk_at: (e.target as HTMLInputElement).value || null,
+                      })}
+                  />
+                </div>
+                <div class="form-group">
+                  <label>Kenmerk terugmelding</label>
+                  <input
+                    type="text"
+                    maxlength="120"
+                    .value=${check.kvk_reference ?? ''}
+                    @input=${(e: Event) =>
+                      host._setUboRegister({ kvk_reference: (e.target as HTMLInputElement).value })}
+                  />
+                </div>
+              `
+            : ''}
+          <div class="form-group">
+            <label>Notitie</label>
+            <input
+              type="text"
+              maxlength="255"
+              .value=${check.notes ?? ''}
+              @input=${(e: Event) => host._setUboRegister({ notes: (e.target as HTMLInputElement).value })}
+            />
+          </div>
+        </div>
+        <div class="wwft-actions">
+          <button class="btn-sm" type="button" @click=${host._saveUboRegister}>
+            Registercontrole opslaan
           </button>
         </div>
       </div>

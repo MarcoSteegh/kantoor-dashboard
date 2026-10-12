@@ -6,6 +6,7 @@ import type {
   WwftUboNode,
   WwftUboIdentifier,
   WwftUboAssessment,
+  WwftUboRegisterCheck,
   WwftIdentityVerification,
   WwftIdentityRole,
   WwftIdentityDocumentType,
@@ -84,6 +85,7 @@ export interface WwftDetailHost extends LitElement {
   draft: WwftDossierDetail | null;
   ubo: WwftStoredUboStructure | null;
   uboForm: UboForm;
+  uboRegister: WwftUboRegisterCheck | null;
   identities: WwftIdentityVerification[];
   identityLoadError: boolean;
   identitySaving: boolean;
@@ -107,6 +109,8 @@ export interface WwftDetailHost extends LitElement {
   _addUboIdentifier(nodeId: string): void;
   _removeUboIdentifier(nodeId: string, index: number): void;
   _uboSave(e: Event): Promise<void>;
+  _setUboRegister(patch: Partial<WwftUboRegisterCheck>): void;
+  _saveUboRegister(e: Event): Promise<void>;
   _hasLegacySoleProprietorUbo(): boolean;
   _clearLegacySoleProprietorUbo(): Promise<void>;
 

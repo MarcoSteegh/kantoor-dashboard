@@ -250,6 +250,37 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             return ok($measures);
         }
 
+        if ($action === 'ubo_register_check') {
+            // UBO-registercontrole (art. 4 lid 2, 10c): één record per dossier,
+            // de laatste stand. checked_by komt uit de sessie, niet uit de request.
+            $dossierId = (int)($query['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $stmt = $pdo->prepare("
+                SELECT id, dossier_id, checked_at, checked_by, method, source,
+                       outcome, discrepancy_details, reported_to_kvk_at,
+                       kvk_reference, notes, created_at
+                FROM wwft_ubo_register_checks
+                WHERE dossier_id = ?
+            ");
+            $stmt->execute([$dossierId]);
+            $row = $stmt->fetch();
+            if (!$row) return ok(null);
+            return ok([
+                'id' => (int)$row['id'],
+                'dossier_id' => (int)$row['dossier_id'],
+                'checked_at' => $row['checked_at'] ?? null,
+                'checked_by' => $row['checked_by'] !== null ? (int)$row['checked_by'] : null,
+                'method' => $row['method'] ?? null,
+                'source' => $row['source'] ?? null,
+                'outcome' => $row['outcome'] ?? null,
+                'discrepancy_details' => $row['discrepancy_details'] ?? null,
+                'reported_to_kvk_at' => $row['reported_to_kvk_at'] ?? null,
+                'kvk_reference' => $row['kvk_reference'] ?? null,
+                'notes' => $row['notes'] ?? null,
+                'created_at' => $row['created_at'] ?? null,
+            ]);
+        }
+
         if ($action === 'screening_findings') {
             $dossierId = (int)($query['dossier_id'] ?? 0);
             if ($dossierId <= 0) return error('Ongeldig dossier_id.');
@@ -1806,6 +1837,74 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $docId = (int)$pdo->lastInsertId();
             logAudit($pdo, 'create', 'wwft_office_documents', $docId, "Kantoordocument $docType $version vastgelegd", (int)$user['id']);
             return ok(['id' => $docId]);
+        }
+
+        if ($action === 'ubo_register_check') {
+            // UBO-registercontrole vastleggen (art. 4 lid 2, 10c). Eén record per
+            // dossier: opslag vervangt de vorige stand in één transactie met audit,
+            // zoals de andere WWFT-subentiteiten. checked_by komt uit de sessie.
+            $dossierId = (int)($body['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $method = trim((string)($body['method'] ?? ''));
+            if (!in_array($method, ['raadpleging', 'uittreksel', 'bevestigingsbrief'], true)) {
+                return error("method moet 'raadpleging', 'uittreksel' of 'bevestigingsbrief' zijn.");
+            }
+            $outcome = trim((string)($body['outcome'] ?? ''));
+            if (!in_array($outcome, ['match', 'no_registration', 'discrepancy'], true)) {
+                return error("outcome moet 'match', 'no_registration' of 'discrepancy' zijn.");
+            }
+            $checkedAt = trim((string)($body['checked_at'] ?? ''));
+            if ($checkedAt !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkedAt)) {
+                return error('checked_at moet formaat YYYY-MM-DD hebben.');
+            }
+            $checkedAt = $checkedAt === '' ? null : $checkedAt;
+            $reportedAt = trim((string)($body['reported_to_kvk_at'] ?? ''));
+            if ($reportedAt !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $reportedAt)) {
+                return error('reported_to_kvk_at moet formaat YYYY-MM-DD hebben.');
+            }
+            $reportedAt = $reportedAt === '' ? null : $reportedAt;
+            $source = trim((string)($body['source'] ?? ''));
+            $source = $source === '' ? null : (mb_strlen($source) > 255 ? mb_substr($source, 0, 255) : $source);
+            $discrepancy = trim((string)($body['discrepancy_details'] ?? ''));
+            $discrepancy = $discrepancy === '' ? null : $discrepancy;
+            $kvkRef = trim((string)($body['kvk_reference'] ?? ''));
+            $kvkRef = $kvkRef === '' ? null : (mb_strlen($kvkRef) > 120 ? mb_substr($kvkRef, 0, 120) : $kvkRef);
+            $notes = trim((string)($body['notes'] ?? ''));
+            $notes = $notes === '' ? null : $notes;
+            // Bij een discrepantie hoort een terugmelding; zonder is de
+            // vastlegging onvolledig en weigert de server.
+            if ($outcome === 'discrepancy' && $reportedAt === null) {
+                return error('Bij een discrepantie hoort de datum van terugmelding aan de KvK (terugmeldplicht).');
+            }
+
+            $pdo->beginTransaction();
+            try {
+                $oldStmt = $pdo->prepare("SELECT * FROM wwft_ubo_register_checks WHERE dossier_id = ?");
+                $oldStmt->execute([$dossierId]);
+                $old = $oldStmt->fetch() ?: null;
+                $pdo->prepare("DELETE FROM wwft_ubo_register_checks WHERE dossier_id = ?")->execute([$dossierId]);
+                $insStmt = $pdo->prepare("
+                    INSERT INTO wwft_ubo_register_checks
+                        (dossier_id, checked_at, checked_by, method, source, outcome,
+                         discrepancy_details, reported_to_kvk_at, kvk_reference, notes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                $insStmt->execute([
+                    $dossierId, $checkedAt, (int)$user['id'], $method, $source,
+                    $outcome, $discrepancy, $reportedAt, $kvkRef, $notes,
+                ]);
+                $checkId = (int)$pdo->lastInsertId();
+                logAudit($pdo, 'update', 'wwft_ubo_register_checks', $dossierId, "UBO-registercontrole vastgelegd", (int)$user['id']);
+                wwftAudit($pdo, $dossierId, 'update', 'wwft_ubo_register_checks', "dossier:$dossierId", [
+                    'old' => $old,
+                    'new' => ['id' => $checkId, 'outcome' => $outcome, 'reported_to_kvk_at' => $reportedAt],
+                ], (int)$user['id']);
+                $pdo->commit();
+                return ok(['id' => $checkId]);
+            } catch (\Throwable $e) {
+                $pdo->rollBack();
+                return error($e->getMessage());
+            }
         }
 
         return error('Onbekende action.');

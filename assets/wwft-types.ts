@@ -512,3 +512,25 @@ export interface WwftOfficeDocument {
   /** De reviewdatum is verstreken; signaal, geen blokkade. */
   is_overdue: boolean;
 }
+/**
+ * UBO-registercontrole (art. 4 lid 2, 10c Wwft): of het register is geraadpleegd,
+ * met welke uitkomst, en bij een discrepantie of is teruggemeld aan de KvK.
+ */
+export interface WwftUboRegisterCheck {
+  id?: number;
+  checked_at?: string | null;
+  checked_by?: number | null;
+  method?: 'raadpleging' | 'uittreksel' | 'bevestigingsbrief' | null;
+  source?: string | null;
+  outcome?: 'match' | 'no_registration' | 'discrepancy' | null;
+  discrepancy_details?: string | null;
+  reported_to_kvk_at?: string | null;
+  kvk_reference?: string | null;
+  notes?: string | null;
+}
+
+  /**
+   * UBO-registercontrole (art. 4 lid 2, 10c Wwft). Null als er nog geen controle is
+   * vastgelegd; voor een rechtspersoon blokkeert dat de goedkeuring.
+   */
+  ubo_register?: WwftUboRegisterCheck | null;

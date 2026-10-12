@@ -562,3 +562,19 @@ function section_f4_actorvelden_server_side(TestContext $ctx): void
 
     $ctx->absorb(get_defined_vars());
 }
+        // UBO-registercontrole (art. 4 lid 2): zonder check-record blokkeert de
+        // gate voor een rechtspersoon, dus de fixture legt er een vast.
+        $c = $admin->request('POST', '/api/wwft.php', [
+            'action' => 'ubo_register_check',
+            'dossier_id' => $dossierId,
+            'method' => 'uittreksel',
+            'checked_at' => '2026-10-01',
+            'source' => 'Uittreksel via de cliënt (negatieve testfixture).',
+            'outcome' => 'match',
+        ]);
+        if (($c['json']['ok'] ?? null) !== true) {
+            $t->ok("registercontrole vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
+        }
+        if (($c['json']['ok'] ?? null) !== true) {
+            $t->ok("dossierinhoud vastleggen op dossier $seq", false, substr($c['raw'], 0, 300));
+        }

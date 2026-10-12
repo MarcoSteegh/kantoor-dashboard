@@ -8,6 +8,7 @@ import {
   suggestRiskClass,
   fetchWwftUsers,
   fetchWwftUboStructure,
+  fetchWwftUboRegisterCheck,
   saveWwftRegulatoryContext,
   saveWwftRiskFactors,
   fetchWwftScreeningFindings,
@@ -49,6 +50,7 @@ import type {
   WwftUboNode,
   WwftUboIdentifier,
   WwftUboAssessment,
+  WwftUboRegisterCheck,
   WwftMandatoryMeasure,
   WwftWorkflowSnapshot,
   WwftIdentityVerification,
@@ -72,6 +74,7 @@ import {
   uboEngine,
   uboRemoveNode,
   uboSave,
+  saveUboRegister,
   updateUboIdentifier,
   updateUboNode,
 } from './wwft-detail-ubo.ts';
@@ -114,6 +117,7 @@ export class KcWwftDetail extends LitElement {
     saving: { type: Boolean },
     loadError: { type: String },
     ubo: { type: Object },
+    uboRegister: { state: true },
     uboForm: { state: true },
     users: { state: true },
     userLoadError: { state: true },
@@ -141,12 +145,14 @@ export class KcWwftDetail extends LitElement {
   declare saving: boolean;
   declare loadError: string | null;
   declare ubo: WwftStoredUboStructure | null;
+  /** UBO-registercontrole (art. 4 lid 2, 10c Wwft); null als er nog geen is vastgelegd. */
+  declare uboRegister: WwftUboRegisterCheck | null;
   declare private uboForm: UboForm;
   declare private users: Array<{ id: number; name: string }>;
   declare private userLoadError: boolean;
   declare private mandatoryMeasures: WwftMandatoryMeasure[];
   /**
-   * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
+   * Identificatie en verificatie van natuurlijke personen (art. 10-13 Wwft).
    * Eigen onderdeel naast de onderzoeksstappen; de gegevens staan niet in de
    * data van een stap.
    */
@@ -276,6 +282,14 @@ export class KcWwftDetail extends LitElement {
       this.reviewerId = detail.reviewer_id ?? null;
 
       this.ubo = await fetchWwftUboStructure(this.dossierId);
+      try {
+        this.uboRegister = await fetchWwftUboRegisterCheck(this.dossierId);
+      } catch (e) {
+        // Niet-blokkerend: zonder controle lijkt het dossier onvolledig
+        // terwijl de UBO-structuur er wel is. De gate meldt het ontbreken.
+        this.uboRegister = null;
+        console.error('WWFT: ophalen UBO-registercontrole mislukt', e);
+      }
       this.uboForm = { ...EMPTY_UBO_FORM };
       this.mandatoryMeasures = await fetchWwftMandatoryMeasures(this.dossierId);
 
@@ -371,7 +385,7 @@ export class KcWwftDetail extends LitElement {
   }
 
   /**
-   * Entiteitsgegevens (art. 33 lid 2) zijn alleen van toepassing op een
+   * Entiteitsgegevens (art. 33 lid 2 Wwft) zijn alleen van toepassing op een
    * rechtspersoon. Een eenmanszaak is een ondernemende natuurlijke persoon en
    * heeft geen statutaire naam, handelsnaam of land van statutaire zetel; een
    * particulier evenmin. De rechtsvorm bepaalt dat, omdat de server die
@@ -601,6 +615,7 @@ export class KcWwftDetail extends LitElement {
             determinationStatus: this.ubo.assessment?.determinationStatus,
           }
         : null,
+      uboRegister: this.uboRegister ?? null,
       screeningFindings,
       cddFailures,
       mandatoryMeasures,
@@ -738,6 +753,14 @@ export class KcWwftDetail extends LitElement {
 
   private async _uboSave(e: Event): Promise<void> {
     return uboSave(this as unknown as WwftDetailHost, e);
+  }
+
+  private _setUboRegister(patch: Partial<WwftUboRegisterCheck>): void {
+    this.uboRegister = { ...(this.uboRegister ?? {}), ...patch };
+  }
+
+  private async _saveUboRegister(e: Event): Promise<void> {
+    return saveUboRegister(this as unknown as WwftDetailHost, e);
   }
 
   private _hasLegacySoleProprietorUbo(): boolean {

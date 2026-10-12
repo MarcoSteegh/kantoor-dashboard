@@ -20,10 +20,11 @@ import type {
   WwftScreeningFinding,
   WwftSimplicateInfo,
   WwftStoredRegulatoryContext,
-  WwftStoredUboStructure,
+WwftStoredUboStructure,
   WwftSuspicion,
   WwftUboEdge,
   WwftUboNode,
+  WwftUboRegisterCheck,
 } from './wwft-types.ts';
 
 export async function fetchWwftDossiers(
@@ -374,6 +375,40 @@ export async function fetchWwftUboStructure(
     rootNodeId: (raw.root_node_id as string | undefined) ?? '',
     ...(determinationStatus ? { determinationStatus } : {}),
   };
+}
+
+/**
+ * UBO-registercontrole ophalen (art. 4 lid 2, 10c). Null als er nog geen
+ * controle is vastgelegd.
+ */
+export async function fetchWwftUboRegisterCheck(
+  dossierId: number,
+): Promise<WwftUboRegisterCheck | null> {
+  const params = new URLSearchParams({
+    action: 'ubo_register_check',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<WwftUboRegisterCheck | null>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return res.data ?? null;
+}
+
+/**
+ * UBO-registercontrole vastleggen. Vervangt de vorige stand in één transactie
+ * met audit. Alleen een medewerker of beheerder; `checked_by` komt uit de sessie.
+ */
+export async function saveWwftUboRegisterCheck(
+  dossierId: number,
+  check: WwftUboRegisterCheck,
+): Promise<{ id: number }> {
+  const res = await apiRequest<{ id?: number }>('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'ubo_register_check',
+    dossier_id: dossierId,
+    ...check,
+  });
+  return { id: Number(res.data?.id ?? 0) };
 }
 
 /** Haal screening-bevindingen op. */
