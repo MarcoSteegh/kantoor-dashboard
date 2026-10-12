@@ -370,6 +370,16 @@ function wwftDossierApplicableSteps(PDO $pdo, int $dossierId, ?string $legalForm
  * @return list<string>
  */
 /**
+ * Aantal vastgelegde monitoringsignalen voor de snapshot.
+ */
+function wwftMonitoringSignalsCount(PDO $pdo, int $dossierId): int
+{
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM wwft_monitoring_signals WHERE dossier_id = ?");
+    $stmt->execute([$dossierId]);
+    return (int)$stmt->fetchColumn();
+}
+
+/**
  * De laatste stand van de UBO-registercontrole voor de snapshot. Null als er
  * nog geen controle is vastgelegd.
  *
@@ -760,6 +770,9 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
         // stand kan tonen zonder een aparte aanroep. Null als er nog geen
         // controle is vastgelegd.
         'ubo_register' => wwftUboRegisterSnapshot($pdo, $id),
+        // Aantal monitoringsignalen meeleveren zodat de UI kan tonen of er
+        // activiteit is, zonder de lijst op te halen.
+        'monitoring_signals_count' => wwftMonitoringSignalsCount($pdo, $id),
         'review_due' => $reviewDue,
         // De datum waarop review_due is gebaseerd meeleveren, zodat de UI dit
         // snapshot niet naast de dossierkolom hoeft te lezen.

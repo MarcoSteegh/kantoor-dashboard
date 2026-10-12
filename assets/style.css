@@ -1096,6 +1096,8 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .btn-sm:hover { background: var(--surface); }
 .btn-danger { color: var(--error); border-color: var(--error); }
 .btn-danger:hover { background: var(--error); color: #fff; }
+.btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn-primary:hover { background: var(--accent); opacity: 0.92; }
 
 /* ==================== Import modal ==================== */
 .import-upload-area {

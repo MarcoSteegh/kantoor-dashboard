@@ -63,6 +63,8 @@ export interface WwftDossier {
   next_review_date?: string | null;
   /** Laatste vastgelegde actualisatie; anker voor de afgeleide reviewtermijn. */
   last_review_date?: string | null;
+  /** Waarom is geactualiseerd; zonder reden is een actualisatie niet toetsbaar. */
+  last_review_reason?: string | null;
   relationship_ended_at?: string | null;
   relationship_refused_at?: string | null;
   regime?: 'WWFT' | 'AMLR';
@@ -294,6 +296,8 @@ export interface WwftWorkflowSnapshot {
    * vastgelegd; voor een rechtspersoon blokkeert dat de goedkeuring.
    */
   ubo_register?: WwftUboRegisterCheck | null;
+  /** Aantal vastgelegde monitoringsignalen; de lijst zelf via fetchWwftMonitoringSignals. */
+  monitoring_signals_count?: number;
 }
 
 /** Samenvatting van één identificatieregistratie in het workflow-snapshot. */
@@ -462,6 +466,8 @@ export interface WwftDossierPayload {
   cdd_form_reason?: string | null;
   next_review_date?: string | null;
   last_review_date?: string | null;
+  /** Waarom is geactualiseerd; zonder reden is een actualisatie niet toetsbaar. */
+  last_review_reason?: string | null;
   relationship_ended_at?: string | null;
   relationship_refused_at?: string | null;
   handler_id?: number | null;
@@ -541,4 +547,18 @@ export interface WwftOfficeDocument {
   is_current: boolean;
   /** De reviewdatum is verstreken; signaal, geen blokkade. */
   is_overdue: boolean;
+}
+
+/**
+ * Eén monitoringsignaal (art. 3 lid 10/11): wat is waargenomen, wat is ermee
+ * gedaan en door wie. Signalen worden toegevoegd, niet vervangen.
+ */
+export interface WwftMonitoringSignal {
+  id?: number;
+  signal_date?: string | null;
+  type?: string | null;
+  description?: string | null;
+  /** Vervolgactie. Heet zo omdat `action` de dispatch-sleutel van de API is. */
+  follow_up?: string | null;
+  recorded_by?: number | null;
 }

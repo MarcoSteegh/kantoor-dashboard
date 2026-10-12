@@ -9,12 +9,14 @@ import {
   fetchWwftUsers,
   fetchWwftUboStructure,
   fetchWwftUboRegisterCheck,
+  saveWwftMonitoringSignal,
   saveWwftRegulatoryContext,
   saveWwftRiskFactors,
   fetchWwftScreeningFindings,
   fetchWwftCddFailures,
   fetchWwftMandatoryMeasures,
   fetchWwftIdentityVerifications,
+  fetchWwftMonitoringSignals,
   approveWwftSeniorMeasure,
   fetchWwftAuditTrail,
   fetchWwftSuspicions,
@@ -54,6 +56,7 @@ import type {
   WwftMandatoryMeasure,
   WwftWorkflowSnapshot,
   WwftIdentityVerification,
+  WwftMonitoringSignal,
   WwftIdentityRole,
   WwftIdentityDocumentType,
   WwftIdentityGender,
@@ -160,6 +163,9 @@ export class KcWwftDetail extends LitElement {
   declare private identityLoadError: boolean;
   declare private identitySaving: boolean;
   declare private seniorApprovalNotes: Record<string, string>;
+  /** Monitoringsignalen (art. 3 lid 10/11); worden toegevoegd, niet vervangen. */
+  declare private monitoringSignals: WwftMonitoringSignal[];
+  declare private monitoringLoadError: boolean;
   declare private auditTrail: WwftAuditTrailEntry[];
   declare private auditTrailLoading: boolean;
   declare private auditTrailHasMore: boolean;
@@ -302,6 +308,17 @@ export class KcWwftDetail extends LitElement {
         this.identities = [];
         this.identityLoadError = true;
         console.error('WWFT: ophalen identificatie en verificatie mislukt', e);
+      }
+
+      try {
+        this.monitoringSignals = await fetchWwftMonitoringSignals(this.dossierId);
+        this.monitoringLoadError = false;
+      } catch (e) {
+        // Niet-blokkerend: de signalen zijn een aanvulling op het dossier,
+        // geen voorwaarde. Zonder lijst lijkt er alleen geen activiteit.
+        this.monitoringSignals = [];
+        this.monitoringLoadError = true;
+        console.error('WWFT: ophalen monitoringsignalen mislukt', e);
       }
 
       try {
@@ -453,6 +470,25 @@ export class KcWwftDetail extends LitElement {
     return saveIdentities(this as unknown as WwftDetailHost);
   }
 
+  /**
+   * Eén monitoringsignaal vastleggen en de lijst verversen. Signalen worden
+   * toegevoegd, niet vervangen.
+   */
+  private async _saveMonitoringSignal(signal: WwftMonitoringSignal): Promise<void> {
+    try {
+      await saveWwftMonitoringSignal(this.dossierId, signal);
+      this.monitoringSignals = await fetchWwftMonitoringSignals(this.dossierId);
+      this.monitoringLoadError = false;
+      notifyWwftChanged();
+      showNotice('Monitoringsignaal vastgelegd.', 'success');
+    } catch (err) {
+      showNotice(
+        err instanceof Error ? err.message : 'Monitoringsignaal opslaan mislukt.',
+        'error',
+      );
+    }
+  }
+
   private _toggleFactor(code: string): void {
     const set = new Set(this.factors);
     if (set.has(code)) set.delete(code);
@@ -538,6 +574,7 @@ export class KcWwftDetail extends LitElement {
           : {}),
         purpose: this.draft.purpose?.trim() || null,
         last_review_date: this.draft.last_review_date || null,
+        last_review_reason: this.draft.last_review_reason?.trim() || null,
         relationship_ended_at: this.draft.relationship_ended_at || null,
         relationship_refused_at: this.draft.relationship_refused_at || null,
         conclusion: this.draft.conclusion?.trim() || null,
@@ -1237,7 +1274,7 @@ ${formatAuditValue(entry.new_value_json)}</pre>`
               <button class="btn-sm" type="button" @click=${this._onBack}>
                 ← Terug
               </button>
-              <button type="submit" ?disabled=${this.saving}>
+              <button class="btn-sm btn-primary" type="submit" ?disabled=${this.saving}>
                 ${this.saving ? 'Bezig met opslaan...' : 'Opslaan'}
               </button>
             </div>

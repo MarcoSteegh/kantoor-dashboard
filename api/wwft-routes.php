@@ -372,6 +372,35 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             return ok($stmt->fetchAll());
         }
 
+        if ($action === 'monitoring_signals') {
+            // Actualisatie- en monitoringsignalen (art. 3 lid 10/11): wat is
+            // waargenomen, wat is ermee gedaan en door wie. Nieuwste eerst.
+            $dossierId = (int)($query['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $stmt = $pdo->prepare("
+                SELECT id, dossier_id, signal_date, type, description, follow_up,
+                       recorded_by, created_at
+                FROM wwft_monitoring_signals
+                WHERE dossier_id = ?
+                ORDER BY signal_date DESC, id DESC
+            ");
+            $stmt->execute([$dossierId]);
+            $signals = [];
+            foreach ($stmt->fetchAll() as $row) {
+                $signals[] = [
+                    'id' => (int)$row['id'],
+                    'dossier_id' => (int)$row['dossier_id'],
+                    'signal_date' => $row['signal_date'] ?? null,
+                    'type' => $row['type'] ?? null,
+                    'description' => $row['description'] ?? null,
+                    'follow_up' => $row['follow_up'] ?? null,
+                    'recorded_by' => $row['recorded_by'] !== null ? (int)$row['recorded_by'] : null,
+                    'created_at' => $row['created_at'] ?? null,
+                ];
+            }
+            return ok($signals);
+        }
+
         if ($action === 'ubo_structure') {
             $dossierId = (int)($query['dossier_id'] ?? 0);
             if ($dossierId <= 0) return error('Ongeldig dossier_id.');
@@ -1947,6 +1976,44 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             }
         }
 
+        if ($action === 'monitoring_signals') {
+            // Eén signaal vastleggen. Signalen zijn gebeurtenissen en worden
+            // toegevoegd, niet vervangen: de geschiedenis blijft toetsbaar.
+            // recorded_by komt uit de sessie, niet uit de request.
+            $dossierId = (int)($body['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $signalDate = trim((string)($body['signal_date'] ?? ''));
+            if ($signalDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $signalDate)) {
+                return error('signal_date moet formaat YYYY-MM-DD hebben.');
+            }
+            $signalDate = $signalDate === '' ? null : $signalDate;
+            $type = trim((string)($body['type'] ?? ''));
+            if (mb_strlen($type) > 120) {
+                return error('Type mag maximaal 120 tekens bevatten.');
+            }
+            $type = $type === '' ? null : $type;
+            $description = trim((string)($body['description'] ?? ''));
+            $description = $description === '' ? null : $description;
+            $followUp = trim((string)($body['follow_up'] ?? ''));
+            if (mb_strlen($followUp) > 255) {
+                return error('Actie mag maximaal 255 tekens bevatten.');
+            }
+            $followUp = $followUp === '' ? null : $followUp;
+            if ($type === null && $description === null) {
+                return error('Een signaal heeft een type of een beschrijving nodig.');
+            }
+
+            $stmt = $pdo->prepare("
+                INSERT INTO wwft_monitoring_signals
+                    (dossier_id, signal_date, type, description, follow_up, recorded_by)
+                VALUES (?, ?, ?, ?, ?, ?)
+            ");
+            $stmt->execute([$dossierId, $signalDate, $type, $description, $followUp, (int)$user['id']]);
+            $signalId = (int)$pdo->lastInsertId();
+            logAudit($pdo, 'create', 'wwft_monitoring_signals', $dossierId, "Monitoringsignaal vastgelegd", (int)$user['id']);
+            return ok(['id' => $signalId]);
+        }
+
         return error('Onbekende action.');
     }
 
@@ -1991,7 +2058,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             'entity_country', 'seat_country', 'entity_data_source',
             'purpose', 'conclusion', 'decision', 'acceptance_decision',
             'cdd_form', 'cdd_form_reason',
-            'last_review_date', 'next_review_date',
+            'last_review_date', 'last_review_reason', 'next_review_date',
             'relationship_ended_at', 'relationship_refused_at',
             'handler_id', 'reviewer_id',
         ];
@@ -2070,7 +2137,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
         $fields = [];
         $params = [];
-        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country', 'seat_country', 'entity_data_source', 'purpose', 'conclusion', 'decision', 'acceptance_decision', 'cdd_form', 'cdd_form_reason', 'last_review_date', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
+        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country', 'seat_country', 'entity_data_source', 'purpose', 'conclusion', 'decision', 'acceptance_decision', 'cdd_form', 'cdd_form_reason', 'last_review_date', 'last_review_reason', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
             if (array_key_exists($f, $body)) {
                 $fields[] = "$f = ?";
                 $params[] = $body[$f] === '' && $f !== 'risk_class' ? null : $body[$f];

@@ -433,8 +433,8 @@ describe('KcWwftDetail', () => {
     name.dispatchEvent(new Event('input', { bubbles: true }));
     await el.updateComplete;
 
-    const form = el.querySelector<HTMLButtonElement>(
-      '.wwft-identity-actions button.btn',
+    const form = [...el.querySelectorAll<HTMLButtonElement>('.wwft-identity-actions button')].find(
+      (b) => (b.textContent ?? '').includes('Identificatie opslaan'),
     )!;
     form.click();
     await settle(el);
@@ -477,7 +477,9 @@ describe('KcWwftDetail', () => {
     docNumber.dispatchEvent(new Event('input', { bubbles: true }));
     await el.updateComplete;
 
-    el.querySelector<HTMLButtonElement>('.wwft-identity-actions button.btn')!.click();
+    [...el.querySelectorAll<HTMLButtonElement>('.wwft-identity-actions button')]
+      .find((b) => (b.textContent ?? '').includes('Identificatie opslaan'))!
+      .click();
     await settle(el);
 
     const post = vi.mocked(apiRequest).mock.calls.find(
@@ -551,7 +553,9 @@ describe('KcWwftDetail', () => {
 
     expect(el.querySelector('.wwft-identity-section .field-error')).not.toBeNull();
     expect(
-      el.querySelector<HTMLButtonElement>('.wwft-identity-actions button.btn')!.disabled,
+      [...el.querySelectorAll<HTMLButtonElement>('.wwft-identity-actions button')].find((b) =>
+        (b.textContent ?? '').includes('Identificatie opslaan'),
+      )!.disabled,
     ).toBe(true);
   });
 
@@ -1482,6 +1486,28 @@ describe('KcWwftDetail', () => {
       expect(saveBody.cdd_form).toBe('verscherpt');
       expect(saveBody.cdd_form_reason).toBe('PEP aanwezig.');
       expect(saveBody.acceptance_decision).toBe('accepteren_met_maatregelen');
+    });
+  });
+
+  describe('actualisatie en monitoring (stap 8)', () => {
+    it('toont het redenveld en de signalenlijst', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      expect(el.textContent).toContain('Reden van actualisatie');
+      expect(el.textContent).toContain('Monitoring (0)');
+      expect(el.textContent).toContain('Nog geen signalen vastgelegd.');
+    });
+
+    it('slaat de actualisatiereden op in de save-payload', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      const reason = el.querySelector<HTMLTextAreaElement>('#wwft-last-review-reason');
+      reason.value = 'Jaarlijkse herbeoordeling.';
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+
+      await (el as unknown as { _save: (e: Event) => Promise<void> })._save(new Event('submit'));
+      const saveBody = vi.mocked(apiRequest).mock.calls.find(
+        ([method, url]) => method === 'PUT' && String(url).includes('wwft.php'),
+      )?.[2] as Record<string, unknown>;
+      expect(saveBody.last_review_reason).toBe('Jaarlijkse herbeoordeling.');
     });
   });
 

@@ -111,7 +111,7 @@ export function renderIdentities(host: WwftDetailHost) {
           </button>
           <button
             type="button"
-            class="btn"
+            class="btn-sm btn-primary"
             ?disabled=${host.identitySaving || host.identityLoadError}
             @click=${() => void host._saveIdentities()}
           >

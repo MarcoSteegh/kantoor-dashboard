@@ -1,4 +1,4 @@
-/**
+﻿/**
  * API-service voor het WWFT/AMLR-dossier: alle communicatie met wwft.php.
  */
 import { apiRequest } from './api.ts';
@@ -20,11 +20,12 @@ import type {
   WwftScreeningFinding,
   WwftSimplicateInfo,
   WwftStoredRegulatoryContext,
-WwftStoredUboStructure,
+  WwftStoredUboStructure,
   WwftSuspicion,
   WwftUboEdge,
   WwftUboNode,
   WwftUboRegisterCheck,
+  WwftMonitoringSignal,
 } from './wwft-types.ts';
 
 export async function fetchWwftDossiers(
@@ -218,7 +219,8 @@ export async function fetchWwftOsrResearch(
             reviewedBy: research.reviewed_by == null ? null : Number(research.reviewed_by),
             reviewedAt: research.reviewed_at == null ? null : String(research.reviewed_at),
             hits: [],
-          }
+}
+
         : null,
     hits: hits
       .map(normalizeOsrHit)
@@ -407,6 +409,39 @@ export async function saveWwftUboRegisterCheck(
     action: 'ubo_register_check',
     dossier_id: dossierId,
     ...check,
+  });
+  return { id: Number(res.data?.id ?? 0) };
+}
+
+/**
+ * Monitoringsignalen ophalen (art. 3 lid 10/11). Nieuwste eerst.
+ */
+export async function fetchWwftMonitoringSignals(
+  dossierId: number,
+): Promise<WwftMonitoringSignal[]> {
+  const params = new URLSearchParams({
+    action: 'monitoring_signals',
+    dossier_id: String(dossierId),
+  });
+  const res = await apiRequest<WwftMonitoringSignal[] | null>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+/**
+ * Eén monitoringsignaal vastleggen. Signalen worden toegevoegd, niet vervangen.
+ * Alleen een medewerker of beheerder; `recorded_by` komt uit de sessie.
+ */
+export async function saveWwftMonitoringSignal(
+  dossierId: number,
+  signal: WwftMonitoringSignal,
+): Promise<{ id: number }> {
+  const res = await apiRequest<{ id?: number }>('POST', `${API_BASE}/api/wwft.php`, {
+    action: 'monitoring_signals',
+    dossier_id: dossierId,
+    ...signal,
   });
   return { id: Number(res.data?.id ?? 0) };
 }

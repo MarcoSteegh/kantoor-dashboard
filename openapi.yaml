@@ -470,7 +470,7 @@ paths:
               [list, detail, clients, users, simplicate, risk_factors,
                mandatory_measures, screening_findings, cdd_failures,
                suspicions, ubo_structure, ubo_register_check, identity_verifications,
-               open_source_research, office_compliance, office_documents,
+               open_source_research, office_compliance, office_documents, monitoring_signals,
                audit_trail, regulatory_context, retention_overview]
           default: list
         - name: id
@@ -532,7 +532,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, ubo_register_check, identity_verifications, open_source_research, osr_hits, osr_review, regulatory_context, office_compliance, office_documents]
+                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, ubo_register_check, identity_verifications, open_source_research, osr_hits, osr_review, regulatory_context, office_compliance, office_documents, monitoring_signals]
                 client_id:
                   type: integer
                   description: Verplicht bij actie create
@@ -1894,6 +1894,20 @@ components:
         kvk_reference: { type: string, nullable: true }
         notes: { type: string, nullable: true }
 
+    WwftMonitoringSignal:
+      type: object
+      description: >-
+        Monitoringsignaal (GET/POST action=monitoring_signals). Wat is
+        waargenomen, wat is ermee gedaan en door wie. Signalen worden
+        toegevoegd, niet vervangen. `recorded_by` komt uit de sessie.
+      properties:
+        id: { type: integer }
+        signal_date: { type: string, format: date, nullable: true }
+        type: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        follow_up: { type: string, nullable: true }
+        recorded_by: { type: integer, nullable: true, readOnly: true }
+
     WwftRiskFactorRecord:
       type: object
       description: >-
@@ -2130,6 +2144,9 @@ components:
                 Laatste stand van de UBO-registercontrole (art. 4 lid 2, 10c Wwft).
                 Null als er nog geen controle is vastgelegd; voor een
                 rechtspersoon blokkeert dat de goedkeuring.
+            monitoring_signals_count:
+              type: integer
+              description: Aantal vastgelegde monitoringsignalen; de lijst via monitoring_signals.
             review_due: { type: boolean }
             next_review_date: { type: string, format: date, nullable: true }
             last_review_date: { type: string, format: date, nullable: true }

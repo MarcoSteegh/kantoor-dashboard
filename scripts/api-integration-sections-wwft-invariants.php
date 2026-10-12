@@ -237,6 +237,54 @@ function section_reviewtermuijn_afgeleid_uit_risicoklasse(TestContext $ctx): voi
     }
     $t->ok('afgeleide reviewdatumverschuiving staat in de audittrail', $reviewShift);
 
+    // Actualisatiereden (art. 3 lid 10/11): zonder reden is een actualisatie
+    // niet toetsbaar. De reden wordt opgeslagen naast de datum.
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $rv1, [
+        'last_review_reason' => 'Jaarlijkse herbeoordeling: geen wijzigingen.',
+    ]);
+    $t->eq('PUT actualisatiereden = 200', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $rv1);
+    $t->eq(
+        'actualisatiereden wordt opgeslagen',
+        $r['json']['data']['last_review_reason'] ?? null,
+        'Jaarlijkse herbeoordeling: geen wijzigingen.'
+    );
+
+    // Monitoringsignalen (art. 3 lid 10/11): wat is waargenomen, wat is ermee
+    // gedaan en door wie. Signalen worden toegevoegd, niet vervangen.
+    $r = $admin->request('GET', '/api/wwft.php?action=monitoring_signals&dossier_id=' . $rv1);
+    $t->status($r, 'monitoringsignalen ophalen', 200);
+    $t->ok('monitoringsignalen aanvankelijk leeg', ($r['json']['data'] ?? null) === []);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'monitoring_signals',
+        'dossier_id' => $rv1,
+        'signal_date' => '2026-10-01',
+        'type' => 'transactieafwijking',
+        'description' => 'Ongebruikelijk hoge overboeking waargenomen.',
+        'follow_up' => 'Herbeoordeling ingepland.',
+    ]);
+    $t->status($r, 'monitoringsignaal vastleggen', 200);
+    $t->ok('monitoringsignaal krijgt een id', ($r['json']['data']['id'] ?? 0) > 0);
+
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'monitoring_signals',
+        'dossier_id' => $rv1,
+    ]);
+    $t->status($r, 'signaal zonder type én beschrijving geweigerd', 400);
+
+    $r = $admin->request('GET', '/api/wwft.php?action=monitoring_signals&dossier_id=' . $rv1);
+    $signals = $r['json']['data'] ?? [];
+    $t->eq('één signaal in de lijst', count($signals), 1);
+    $t->eq('signaaltype bewaard', $signals[0]['type'] ?? null, 'transactieafwijking');
+
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $rv1);
+    $t->eq(
+        'snapshot telt de signalen',
+        $r['json']['data']['workflow']['monitoring_signals_count'] ?? null,
+        1
+    );
+
 
     $ctx->absorb(get_defined_vars());
 }

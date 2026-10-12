@@ -224,6 +224,20 @@ export function renderStepSpecificContent(host: WwftDetailHost, stepNumber: numb
               </p>
             </div>
             <div class="form-group">
+              <label for="wwft-last-review-reason">Reden van actualisatie</label>
+              <textarea
+                id="wwft-last-review-reason"
+                rows="2"
+                placeholder="Waarom zijn de gegevens geactualiseerd?"
+                .value=${host.draft?.last_review_reason ?? ''}
+                @input=${(e: Event) =>
+                  host._setDraftField('last_review_reason', (e.target as HTMLTextAreaElement).value)}
+              ></textarea>
+              <p class="field-hint">
+                Zonder reden is een actualisatie niet toetsbaar.
+              </p>
+            </div>
+            <div class="form-group">
               <label for="wwft-next-review">Volgende review</label>
               <input
                 id="wwft-next-review"
@@ -242,10 +256,87 @@ export function renderStepSpecificContent(host: WwftDetailHost, stepNumber: numb
               </p>
             </div>
           </div>
+          ${renderMonitoringSignals(host)}
         `;
-      default:
+default:
         return nothing;
     }
+  }
+
+/**
+ * Monitoringsignalen (art. 3 lid 10/11): wat is waargenomen, wat is ermee
+ * gedaan en door wie. Signalen worden toegevoegd, niet vervangen.
+ */
+function renderMonitoringSignals(host: WwftDetailHost) {
+    const signals = host.monitoringSignals ?? [];
+    const count = host.draft?.workflow?.monitoring_signals_count ?? signals.length;
+    return html`
+      <div class="wwft-step-module wwft-monitoring">
+        <h5>Monitoring (${count})</h5>
+        <p class="field-hint">
+          Voortdurend volgen van het risicoprofiel. Leg signalen en afwegingen
+          vast, ook als niet wordt gemeld.
+        </p>
+        ${host.monitoringLoadError
+          ? html`<p class="field-error" role="alert">
+              Signalen konden niet worden geladen. Herlaad de pagina voordat u
+              een conclusie trekt.
+            </p>`
+          : ''}
+        ${signals.length === 0
+          ? html`<p class="field-hint">Nog geen signalen vastgelegd.</p>`
+          : html`
+              <ul class="wwft-monitoring-list">
+                ${signals.map(
+                  (s) => html`
+                    <li>
+                      <strong>${s.signal_date ?? 'onbekende datum'}</strong>
+                      ${s.type ? html` — ${s.type}` : ''}
+                      ${s.description ? html`<p>${s.description}</p>` : ''}
+                      ${s.follow_up ? html`<p class="field-hint">Actie: ${s.follow_up}</p>` : ''}
+                    </li>
+                  `,
+                )}
+              </ul>
+            `}
+        <form
+          class="wwft-grid"
+          @submit=${(e: Event) => {
+            e.preventDefault();
+            const form = e.target as HTMLFormElement;
+            const data = new FormData(form);
+            const signal = {
+              signal_date: String(data.get('signal_date') ?? '') || null,
+              type: String(data.get('type') ?? '').trim() || null,
+              description: String(data.get('description') ?? '').trim() || null,
+              follow_up: String(data.get('follow_up') ?? '').trim() || null,
+            };
+            if (!signal.type && !signal.description) return;
+            void host._saveMonitoringSignal(signal).then(() => form.reset());
+          }}
+        >
+          <div class="form-group">
+            <label>Datum</label>
+            <input type="date" name="signal_date" />
+          </div>
+          <div class="form-group">
+            <label>Type</label>
+            <input type="text" name="type" maxlength="120" placeholder="Bijv. transactieafwijking" />
+          </div>
+          <div class="form-group">
+            <label>Beschrijving</label>
+            <textarea name="description" rows="2"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Actie</label>
+            <input type="text" name="follow_up" maxlength="255" placeholder="Bijv. herbeoordeling ingepland" />
+          </div>
+          <div class="wwft-actions form-group full">
+            <button class="btn-sm" type="submit">Signaal vastleggen</button>
+          </div>
+        </form>
+      </div>
+    `;
   }
 
 export function renderRiskAssessment(host: WwftDetailHost) {

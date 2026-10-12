@@ -7,7 +7,8 @@ import type {
   WwftUboIdentifier,
   WwftUboAssessment,
   WwftUboRegisterCheck,
-  WwftIdentityVerification,
+WwftIdentityVerification,
+  WwftMonitoringSignal,
   WwftIdentityRole,
   WwftIdentityDocumentType,
   WwftIdentityGender,
@@ -89,6 +90,8 @@ export interface WwftDetailHost extends LitElement {
   identities: WwftIdentityVerification[];
   identityLoadError: boolean;
   identitySaving: boolean;
+  monitoringSignals: WwftMonitoringSignal[];
+  monitoringLoadError: boolean;
   reviewerId: number | null;
   osr: { research: WwftOsrResearch | null; hits: WwftOsrHit[] };
   osrError: string | null;
@@ -137,6 +140,7 @@ export interface WwftDetailHost extends LitElement {
   _addIdentity(): void;
   _removeIdentity(index: number): void;
   _saveIdentities(): Promise<void>;
+  _saveMonitoringSignal(signal: WwftMonitoringSignal): Promise<void>;
   _renderIdentityRow(
     person: WwftIdentityVerification,
     index: number,
