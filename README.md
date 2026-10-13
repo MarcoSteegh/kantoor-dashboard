@@ -228,7 +228,9 @@ pwsh .\scripts\register-scheduled-tasks.ps1
 
 Dit maakt `KantoorDashboard_SimplicateSync` (dagelijks 19:00) en
 `KantoorDashboard_AlertCheck` (elke 10 minuten, incl. deadline-mails).
-
+Hetzelfde script registreert ook `KantoorDashboard_Backup` (dagelijks 23:00)
+en `KantoorDashboard_RestoreTest` (wekelijks zondag 06:00) via hun eigen
+`-Schedule`-modus.
 Opties:
 - `php api/sync-cron.php` — incrementele sync (sinds laatste succesvolle sync)
 - `php api/sync-cron.php --full` — volledige sync (alles)

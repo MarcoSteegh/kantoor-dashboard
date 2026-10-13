@@ -8,6 +8,11 @@
       KantoorDashboard_SimplicateSync - dagelijks 19:00, incrementele debiteurensync
       KantoorDashboard_AlertCheck     - elke 10 minuten, alert-controle
                                        (deadline-mails liften hierop mee)
+      KantoorDashboard_Backup        - dagelijks 23:00, database-backup
+      KantoorDashboard_RestoreTest   - wekelijks zondag 06:00, restore-test
+    De laatste twee worden via hun eigen -Schedule-modus geregistreerd, zodat
+    het tijdstip op één plek gedefinieerd blijft (backup.ps1 resp.
+    test_restore.ps1).
     Uitvoeren in een ELEVATED PowerShell. Paden zijn aanpasbaar voor de
     kantooromgeving, waar XAMPP of het project elders kan staan.
 
@@ -64,3 +69,20 @@ Register-ScheduledTask -TaskName 'KantoorDashboard_AlertCheck' `
     -Action $alertAction -Trigger $alertTrigger -Settings $settings `
     -Description 'KantoorDashboard: alert-controle elke 10 minuten (incl. deadline-mails).' -Force
 Write-Output "Taak 'KantoorDashboard_AlertCheck' geregistreerd (elke 10 minuten)."
+
+# Backup en restore-test via hun eigen -Schedule-modus: het tijdstip blijft
+# gedefinieerd in backup.ps1 (dagelijks 23:00) resp. test_restore.ps1
+# (wekelijks zondag 06:00).
+$backupScript = Join-Path $ProjectDir 'backup.ps1'
+if (-not (Test-Path $backupScript)) {
+    Write-Error "backup.ps1 niet gevonden onder $ProjectDir."
+    exit 1
+}
+& $backupScript -Schedule
+
+$restoreScript = Join-Path $ProjectDir 'scripts\test_restore.ps1'
+if (-not (Test-Path $restoreScript)) {
+    Write-Error "test_restore.ps1 niet gevonden onder $ProjectDir."
+    exit 1
+}
+& $restoreScript -Schedule
