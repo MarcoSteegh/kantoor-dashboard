@@ -397,6 +397,38 @@ export interface WwftRetentionOverview {
     overdue: boolean;
     days_remaining: number | null;
   }>;
+  /**
+   * Verwijzing naar het vastgestelde bewaarbeleid; null als er geen
+   * verwijzing is vastgelegd. Alleen informatief in het overzicht.
+   */
+  policy_reference?: string | null;
+}
+
+/**
+ * Omvang van een bewaartermijn-purge (POST action=retention_purge). Alleen
+ * aantallen, nooit inhoud: de server verwijdert rijen en maakt kolommen leeg,
+ * maar het dossier, de meldreferenties, de audit trail en het purge-logboek
+ * blijven bewaard.
+ */
+export interface WwftPurgeScope {
+  dossier_id: number;
+  retention_until: string;
+  policy_years: number;
+  basis: 'relationship_ended_at' | 'relationship_refused_at' | null;
+  /** Te verwijderen rijen per dossiertabel. */
+  tables: Record<string, number>;
+  /** Meldingen waarvan alleen de beschrijving wordt leeggemaakt. */
+  suspicions_anonymized: number;
+  /** Dossierkolommen die op NULL worden gezet. */
+  dossier_columns_cleared: string[];
+}
+
+/** Antwoord op POST action=retention_purge (dry-run of echte purge). */
+export interface WwftPurgeResult {
+  dry_run: boolean;
+  purged: boolean;
+  purge_id: number | null;
+  scope: WwftPurgeScope;
 }
 
 export interface WwftClient {
@@ -529,6 +561,11 @@ export interface WwftOfficeCompliance {
   retentionYearsMin: number;
   /** Bovengrens van `retentionYears`, meegeleverd door de server. */
   retentionYearsMax: number;
+  /**
+   * Verwijzing naar het vastgestelde bewaarbeleid (vrije tekst); null als er
+   * geen verwijzing is vastgelegd.
+   */
+  retentionPolicyReference: string | null;
 }
 
 /**

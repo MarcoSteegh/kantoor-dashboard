@@ -445,6 +445,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                     'requireSecondReviewForHigh' => false,
                     'defaultReviewerId' => null,
                     'retentionYears' => WWFT_RETENTION_YEARS_DEFAULT,
+                    'retentionPolicyReference' => null,
                 ]);
             }
             $settings = json_decode($row['setting_value'], true);
@@ -453,6 +454,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 'requireSecondReviewForHigh' => $settings['requireSecondReviewForHigh'] ?? false,
                 'defaultReviewerId' => $settings['defaultReviewerId'] ?? null,
                 'retentionYears' => wwftRetentionYears($pdo),
+                'retentionPolicyReference' => $settings['retentionPolicyReference'] ?? null,
             ]);
         }
 
@@ -550,6 +552,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             });
             return ok([
                 'policy_years' => $years,
+                'policy_reference' => wwftRetentionPolicyReference($pdo),
                 'total' => count($rows),
                 'eligible' => $eligible,
                 'overdue' => $overdue,
@@ -1846,6 +1849,16 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 }
             }
 
+            // Fase 2.3: verwijzing naar het vastgestelde bewaarbeleid (vrije
+            // tekst, bijvoorbeeld documenttitel + versie). Lege invoer wist
+            // de verwijzing.
+            $retentionPolicyReference = null;
+            if (isset($body['retentionPolicyReference']) && trim((string)$body['retentionPolicyReference']) !== '') {
+                $err = validateString($body['retentionPolicyReference'], 'retentionPolicyReference', 200);
+                if ($err !== null) return error($err);
+                $retentionPolicyReference = trim((string)$body['retentionPolicyReference']);
+            }
+
             // Bestaande sleutels behouden: dit endpoint overschrijft de hele
             // JSON, dus een merge voorkomt dat een andere instelling stilzwijgend
             // verdwijnt wanneer deze wordt opgeslagen.
@@ -1862,6 +1875,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 'requireSecondReviewForHigh' => (bool)$requireSecondReview,
                 'defaultReviewerId' => $defaultReviewerId,
                 'retentionYears' => $retentionYears,
+                'retentionPolicyReference' => $retentionPolicyReference,
             ]);
 
             $stmt = $pdo->prepare("
@@ -2040,6 +2054,131 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $signalId = (int)$pdo->lastInsertId();
             logAudit($pdo, 'create', 'wwft_monitoring_signals', $dossierId, "Monitoringsignaal vastgelegd", (int)$user['id']);
             return ok(['id' => $signalId]);
+        }
+
+        if ($action === 'retention_purge') {
+            // Gecontroleerd wissen na de bewaartermijn (fase 2.3, P1-3).
+            // Alleen beheerder; alleen voor dossiers waarvan de termijn is
+            // verstreken. Standaard dry-run: de client ziet vooraf exact wat
+            // er zou verdwijnen. Een echte purge vereist confirm=true plus de
+            // retention_until uit de preview, zodat nooit op basis van een
+            // verouderde preview wordt gewist. De audit trail en het
+            // purge-logboek blijven altijd intact; persoons- en inhoudsgegevens
+            // daarin worden niet opnieuw weggeschreven.
+            $admin = requireAdmin();
+            $dossierId = (int)($body['dossier_id'] ?? 0);
+            if ($dossierId <= 0) return error('Ongeldig dossier_id.');
+            $stmt = $pdo->prepare("SELECT * FROM wwft_dossiers WHERE id = ?");
+            $stmt->execute([$dossierId]);
+            $dossier = $stmt->fetch();
+            if (!$dossier) return error('Dossier niet gevonden.', 404);
+            $years = wwftRetentionYears($pdo);
+            $status = wwftRetentionStatus($dossier, $years);
+            if (!$status['eligible']) {
+                return error('Voor dit dossier loopt geen bewaartermijn: er is geen eind- of weigeringsdatum vastgelegd.');
+            }
+            if (!$status['overdue'] || $status['retention_until'] === null) {
+                return error('De bewaartermijn is nog niet verstreken (tot ' . ($status['retention_until'] ?? 'onbekend') . ').');
+            }
+            $retentionUntil = $status['retention_until'];
+
+            // Omvang bepalen: aantallen per tabel, zonder inhoud te lezen.
+            // UBO-nodes en -edges hebben geen dossier_id; die hangen via
+            // structure_id aan de structuur van dit dossier.
+            $purgeCountRows = static function (PDO $pdo, string $table, int $dossierId): int {
+                if ($table === 'wwft_ubo_nodes' || $table === 'wwft_ubo_edges') {
+                    $stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table` t JOIN `wwft_ubo_structure` s ON s.id = t.structure_id WHERE s.dossier_id = ?");
+                } else {
+                    $stmt = $pdo->prepare("SELECT COUNT(*) FROM `$table` WHERE dossier_id = ?");
+                }
+                $stmt->execute([$dossierId]);
+                return (int)$stmt->fetchColumn();
+            };
+            $scopeTables = [];
+            foreach (WWFT_PURGE_DELETE_TABLES as $table) {
+                $scopeTables[$table] = $purgeCountRows($pdo, $table, $dossierId);
+            }
+            $suspStmt = $pdo->prepare("SELECT COUNT(*) FROM wwft_suspicions WHERE dossier_id = ? AND description <> ''");
+            $suspStmt->execute([$dossierId]);
+            $suspicionsAnonymized = (int)$suspStmt->fetchColumn();
+            $scope = [
+                'dossier_id' => $dossierId,
+                'retention_until' => $retentionUntil,
+                'policy_years' => $years,
+                'basis' => $status['basis'],
+                'tables' => $scopeTables,
+                'suspicions_anonymized' => $suspicionsAnonymized,
+                'dossier_columns_cleared' => WWFT_PURGE_DOSSIER_COLUMNS,
+            ];
+
+            $dryRun = !isset($body['dry_run']) || (bool)$body['dry_run'];
+            if ($dryRun) {
+                return ok(['dry_run' => true, 'purged' => false, 'scope' => $scope]);
+            }
+            if (($body['confirm'] ?? false) !== true) {
+                return error('Bevestig het wissen expliciet met confirm=true.');
+            }
+            if (trim((string)($body['retention_until'] ?? '')) !== $retentionUntil) {
+                return error('De bevestigde termijn komt niet overeen met de berekende termijn; vraag een nieuwe preview op.');
+            }
+
+            $scopeJson = json_encode($scope);
+            $pdo->beginTransaction();
+            try {
+                $deleted = [];
+                foreach (WWFT_PURGE_DELETE_TABLES as $table) {
+                    if ($table === 'wwft_ubo_nodes' || $table === 'wwft_ubo_edges') {
+                        $delStmt = $pdo->prepare("DELETE t FROM `$table` t JOIN `wwft_ubo_structure` s ON s.id = t.structure_id WHERE s.dossier_id = ?");
+                    } else {
+                        $delStmt = $pdo->prepare("DELETE FROM `$table` WHERE dossier_id = ?");
+                    }
+                    $delStmt->execute([$dossierId]);
+                    $deleted[$table] = $delStmt->rowCount();
+                }
+                // Verdenkingen: alleen de inhoud legen (de kolom is NOT NULL).
+                // De melding zelf met referenties blijft bewaard.
+                $suspUpd = $pdo->prepare("UPDATE wwft_suspicions SET description = '' WHERE dossier_id = ?");
+                $suspUpd->execute([$dossierId]);
+                $setClause = implode(', ', array_map(static fn($c) => "`$c` = NULL", WWFT_PURGE_DOSSIER_COLUMNS));
+                $dosUpd = $pdo->prepare("UPDATE wwft_dossiers SET $setClause WHERE id = ?");
+                $dosUpd->execute([$dossierId]);
+                $scope['tables'] = $deleted;
+                $logStmt = $pdo->prepare("
+                    INSERT INTO wwft_purge_log (dossier_id, purged_by, scope_json, result)
+                    VALUES (?, ?, ?, 'completed')
+                ");
+                $logStmt->execute([$dossierId, (int)$admin['id'], json_encode($scope)]);
+                $purgeId = (int)$pdo->lastInsertId();
+                // Audit zonder inhoud: alleen aantallen, nooit persoonsgegevens,
+                // anders zou de purge zichzelf ongedaan maken via het spoor.
+                wwftAudit($pdo, $dossierId, 'purge', 'wwft_dossier', (string)$dossierId, [
+                    'old' => null,
+                    'new' => [
+                        'retention_until' => $retentionUntil,
+                        'policy_years' => $years,
+                        'tables' => $deleted,
+                        'suspicions_anonymized' => $suspicionsAnonymized,
+                        'purge_log_id' => $purgeId,
+                    ],
+                ], (int)$admin['id']);
+                logAudit($pdo, 'wwft_retention_purge', 'wwft_dossier', $dossierId, "Bewaartermijn-purge uitgevoerd voor dossier $dossierId (termijn tot $retentionUntil)", (int)$admin['id']);
+                $pdo->commit();
+                return ok(['dry_run' => false, 'purged' => true, 'purge_id' => $purgeId, 'scope' => $scope]);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                // De mislukking zelf vastleggen, buiten de teruggedraaide
+                // transactie, zodat een falende purge toetsbaar blijft.
+                try {
+                    $failStmt = $pdo->prepare("
+                        INSERT INTO wwft_purge_log (dossier_id, purged_by, scope_json, result, error_message)
+                        VALUES (?, ?, ?, 'failed', ?)
+                    ");
+                    $failStmt->execute([$dossierId, (int)$admin['id'], $scopeJson, mb_substr($e->getMessage(), 0, 500)]);
+                } catch (Throwable) {
+                    // Loggen mag het wissen nooit breken.
+                }
+                return error('Opschonen mislukt; er is niets verwijderd.');
+            }
         }
 
         return error('Onbekende action.');

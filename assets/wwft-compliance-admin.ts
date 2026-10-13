@@ -60,6 +60,9 @@ export async function loadWwftComplianceSettings(): Promise<void> {
     retention.value = String(settings.retentionYears);
   }
 
+  const policyRef = byId<HTMLInputElement>('wwft-compliance-policy-ref');
+  if (policyRef) policyRef.value = settings.retentionPolicyReference ?? '';
+
   const second = byId<HTMLInputElement>('wwft-compliance-second-review');
   if (second) second.checked = settings.requireSecondReviewForHigh;
 
@@ -168,6 +171,7 @@ export async function saveWwftComplianceSettings(): Promise<void> {
   const retentionEl = byId<HTMLInputElement>('wwft-compliance-retention');
   const secondEl = byId<HTMLInputElement>('wwft-compliance-second-review');
   const reviewerEl = byId<HTMLSelectElement>('wwft-compliance-reviewer');
+  const policyRefEl = byId<HTMLInputElement>('wwft-compliance-policy-ref');
 
   const retentionYears = Number(retentionEl?.value ?? NaN);
   const min = Number(retentionEl?.min ?? 1);
@@ -180,6 +184,7 @@ export async function saveWwftComplianceSettings(): Promise<void> {
 
   const reviewerRaw = reviewerEl?.value ?? '';
   const defaultReviewerId = reviewerRaw === '' ? null : Number(reviewerRaw);
+  const retentionPolicyReference = (policyRefEl?.value ?? '').trim() || null;
 
   const saved = await apiCall(
     () =>
@@ -187,6 +192,7 @@ export async function saveWwftComplianceSettings(): Promise<void> {
         requireSecondReviewForHigh: Boolean(secondEl?.checked),
         defaultReviewerId,
         retentionYears,
+        retentionPolicyReference,
       }),
     'opslaan van kantoorcompliance',
     'Kantoorcompliance opgeslagen.',

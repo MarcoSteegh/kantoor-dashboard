@@ -532,13 +532,13 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, ubo_register_check, identity_verifications, open_source_research, osr_hits, osr_review, regulatory_context, office_compliance, office_documents, monitoring_signals]
+                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, ubo_register_check, identity_verifications, open_source_research, osr_hits, osr_review, regulatory_context, office_compliance, office_documents, monitoring_signals, retention_purge]
                 client_id:
                   type: integer
                   description: Verplicht bij actie create
                 dossier_id:
                   type: integer
-                  description: Verplicht bij acties risk_factors t/m regulatory_context
+                  description: Verplicht bij acties risk_factors t/m regulatory_context, monitoring_signals en retention_purge
                 measure_id:
                   type: string
                   description: Verplicht bij actie senior_approval
@@ -1842,6 +1842,14 @@ components:
           type: integer
           readOnly: true
           description: Bovengrens van retentionYears, meegeleverd door de GET
+        retentionPolicyReference:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: >-
+            Verwijzing naar het vastgestelde bewaarbeleid (vrije tekst,
+            bijvoorbeeld documenttitel + versie). Lege invoer wist de
+            verwijzing.
 
     WwftOfficeDocument:
       type: object
@@ -1911,6 +1919,31 @@ components:
         description: { type: string, nullable: true }
         follow_up: { type: string, nullable: true }
         recorded_by: { type: integer, nullable: true, readOnly: true }
+
+    WwftPurgeScope:
+      type: object
+      description: >-
+        Omvang van een bewaartermijn-purge (POST action=retention_purge,
+        alleen rol `beheerder`). Alleen aantallen, nooit inhoud: de audit
+        trail en het purge-logboek blijven intact. `tables` telt de te
+        verwijderen rijen per dossiertabel; `suspicions_anonymized` telt de
+        meldingen waarvan alleen de beschrijving wordt leeggemaakt (de
+        meldreferenties blijven bewaard); `dossier_columns_cleared` noemt de
+        dossierkolommen die op NULL worden gezet. Standaard dry-run
+        (`dry_run` weg of true): er verandert niets en er wordt geen logrij
+        geschreven. Een echte purge vereist `confirm: true` plus de
+        `retention_until` uit de preview.
+      properties:
+        dossier_id: { type: integer }
+        retention_until: { type: string, format: date }
+        policy_years: { type: integer }
+        basis: { type: string, enum: [relationship_ended_at, relationship_refused_at] }
+        tables: { type: object, additionalProperties: { type: integer } }
+        suspicions_anonymized: { type: integer }
+        dossier_columns_cleared: { type: array, items: { type: string } }
+        dry_run: { type: boolean }
+        confirm: { type: boolean }
+        purge_id: { type: integer, readOnly: true }
 
     WwftRiskFactorRecord:
       type: object

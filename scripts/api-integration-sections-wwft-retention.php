@@ -168,6 +168,209 @@ function section_bewaartermijn_f7(TestContext $ctx): void
     $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
     $t->eq('F7 instelling teruggezet op 5 jaar', $r['json']['data']['retentionYears'] ?? null, 5);
 
+    // Verwijzing naar het vastgestelde bewaarbeleid (fase 2.3): vrije tekst,
+    // leeg wist. Reist mee in het overzicht als context bij een purge.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => false,
+        'retentionYears' => 5,
+        'retentionPolicyReference' => 'TEST-BELEID v1',
+    ]);
+    $t->status($r, 'F7 retentionPolicyReference opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $t->eq('F7 retentionPolicyReference terug te lezen', $r['json']['data']['retentionPolicyReference'] ?? null, 'TEST-BELEID v1');
+    $r = $admin->request('GET', '/api/wwft.php?action=retention_overview');
+    $t->eq('F7 overview levert de beleidsverwijzing', $r['json']['data']['policy_reference'] ?? null, 'TEST-BELEID v1');
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => false,
+        'retentionYears' => 5,
+        'retentionPolicyReference' => str_repeat('x', 201),
+    ]);
+    $t->status($r, 'F7 te lange beleidsverwijzing geweigerd', 400);
+    $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => false,
+        'retentionYears' => 5,
+        'retentionPolicyReference' => '',
+    ]);
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $t->eq(
+        'F7 lege beleidsverwijzing wist de verwijzing',
+        array_key_exists('retentionPolicyReference', $r['json']['data'] ?? []) ? $r['json']['data']['retentionPolicyReference'] : 'sleutel ontbreekt',
+        null
+    );
+
+    // Gecontroleerd wissen (fase 2.3, P1-3): alleen beheerder, alleen na een
+    // verstreken termijn, standaard dry-run.
+    $t->status(
+        $f5Worker->request('POST', '/api/wwft.php', ['action' => 'retention_purge', 'dossier_id' => $f7d2]),
+        'F7 medewerker mag niet purgen -> 403',
+        403
+    );
+    $t->status(
+        $admin->request('POST', '/api/wwft.php', ['action' => 'retention_purge', 'dossier_id' => 999999999]),
+        'F7 purge van onbekend dossier -> 404',
+        404
+    );
+    $t->status(
+        $admin->request('POST', '/api/wwft.php', ['action' => 'retention_purge', 'dossier_id' => $f7d1]),
+        'F7 purge zonder einddatum geweigerd',
+        400
+    );
+    $t->status(
+        $admin->request('POST', '/api/wwft.php', ['action' => 'retention_purge', 'dossier_id' => $f7d3]),
+        'F7 purge voor het verstrijken van de termijn geweigerd',
+        400
+    );
+
+    // Fixture met persoons- en inhoudsgegevens op een dossier met verstreken
+    // termijn (einddatum 2015 + 5 jaar = 2020-06-15).
+    [, $purgeDossier] = $freshDossier(0);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $purgeDossier, [
+        'relationship_ended_at' => '2015-06-15',
+        'kvk_number' => '12345678',
+        'statutory_name' => 'Purge Test BV',
+        'purpose' => 'Testdoel dat moet verdwijnen',
+        'conclusion' => 'Testconclusie die moet verdwijnen',
+    ]);
+    $t->status($r, 'F7 purge-fixture: dossiervelden vastleggen', 200);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'identity_verifications',
+        'dossier_id' => $purgeDossier,
+        'persons' => [[
+            'role' => 'CLIENT',
+            'fullName' => 'Purge Persoon',
+            'documentType' => 'PASSPORT',
+            'documentNumber' => 'PP1234567',
+            'documentValidUntil' => '2030-01-01',
+            'identifiedAt' => '2020-01-01',
+        ]],
+    ]);
+    $t->status($r, 'F7 purge-fixture: persoon vastleggen', 200);
+    $purgeSuspicionId = 'PURGE_' . $stamp;
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'suspicions',
+        'dossier_id' => $purgeDossier,
+        'suspicions' => [[
+            'suspicionId' => $purgeSuspicionId,
+            'type' => 'ML_SUSPICION',
+            'description' => 'Te wissen meldingsinhoud',
+            'status' => 'REPORTED',
+            'strReference' => 'PURGE-REF-1',
+        ]],
+    ]);
+    $t->status($r, 'F7 purge-fixture: verdenking vastleggen', 200);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'monitoring_signals',
+        'dossier_id' => $purgeDossier,
+        'type' => 'testsignaal',
+        'description' => 'Te wissen signaal',
+    ]);
+    $t->status($r, 'F7 purge-fixture: signaal vastleggen', 200);
+
+    // Droge run: preview met aantallen, zonder iets te wijzigen of te loggen.
+    $purgeCount = static function (string $table) use ($integrationPdo, $purgeDossier): int {
+        return (int)$integrationPdo->query("SELECT COUNT(*) FROM `$table` WHERE dossier_id = $purgeDossier")->fetchColumn();
+    };
+    $t->ok('F7 fixture: persoon staat klaar', $purgeCount('wwft_identity_verifications') === 1);
+    $t->ok('F7 fixture: signaal staat klaar', $purgeCount('wwft_monitoring_signals') === 1);
+    $logCountBefore = (int)$integrationPdo->query('SELECT COUNT(*) FROM wwft_purge_log')->fetchColumn();
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'retention_purge', 'dossier_id' => $purgeDossier, 'dry_run' => true]);
+    $t->status($r, 'F7 purge dry-run lukt', 200);
+    $preview = $r['json']['data'] ?? [];
+    $t->eq('F7 dry-run verwijdert niets (flag)', $preview['purged'] ?? null, false);
+    $scope = $preview['scope'] ?? [];
+    $t->eq('F7 dry-run noemt de termijn', $scope['retention_until'] ?? null, '2020-06-15');
+    $t->eq('F7 dry-run telt de persoon', $scope['tables']['wwft_identity_verifications'] ?? null, 1);
+    $t->eq('F7 dry-run telt het signaal', $scope['tables']['wwft_monitoring_signals'] ?? null, 1);
+    $t->eq('F7 dry-run telt de te anonimiseren verdenking', $scope['suspicions_anonymized'] ?? null, 1);
+    $t->ok('F7 dry-run laat de persoon staan', $purgeCount('wwft_identity_verifications') === 1);
+    $t->eq(
+        'F7 dry-run schrijft geen logrij',
+        (int)$integrationPdo->query('SELECT COUNT(*) FROM wwft_purge_log')->fetchColumn(),
+        $logCountBefore
+    );
+
+    // Zonder expliciete bevestiging en met een verouderde termijn weigert de
+    // server: nooit wissen op basis van een oude preview.
+    $t->status(
+        $admin->request('POST', '/api/wwft.php', ['action' => 'retention_purge', 'dossier_id' => $purgeDossier, 'dry_run' => false]),
+        'F7 purge zonder confirm geweigerd',
+        400
+    );
+    $t->status(
+        $admin->request('POST', '/api/wwft.php', [
+            'action' => 'retention_purge',
+            'dossier_id' => $purgeDossier,
+            'dry_run' => false,
+            'confirm' => true,
+            'retention_until' => '2000-01-01',
+        ]),
+        'F7 purge met verouderde termijn geweigerd',
+        400
+    );
+    $t->ok('F7 geweigerde purge laat de persoon staan', $purgeCount('wwft_identity_verifications') === 1);
+
+    // Echte purge met bevestiging op de actuele preview.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'retention_purge',
+        'dossier_id' => $purgeDossier,
+        'dry_run' => false,
+        'confirm' => true,
+        'retention_until' => '2020-06-15',
+    ]);
+    $t->status($r, 'F7 purge met bevestiging lukt', 200);
+    $t->eq('F7 purge rapporteert purged', $r['json']['data']['purged'] ?? null, true);
+    $purgeId = (int)($r['json']['data']['purge_id'] ?? 0);
+    $t->ok('F7 purge levert een log-id', $purgeId > 0);
+
+    // Persoons- en inhoudsgegevens zijn weg; compliance-metadata blijft staan.
+    $t->eq('F7 purge wist personen', $purgeCount('wwft_identity_verifications'), 0);
+    $t->eq('F7 purge wist signalen', $purgeCount('wwft_monitoring_signals'), 0);
+    $purged = $integrationPdo->query("SELECT kvk_number, statutory_name, purpose, conclusion, relationship_ended_at, risk_class, dossier_status FROM wwft_dossiers WHERE id = $purgeDossier")->fetch();
+    foreach (['kvk_number', 'statutory_name', 'purpose', 'conclusion'] as $cleared) {
+        $t->eq(
+            "F7 purge wist dossierveld $cleared",
+            array_key_exists($cleared, $purged) ? $purged[$cleared] : 'kolom ontbreekt',
+            null
+        );
+    }
+    $t->eq('F7 purge bewaart de einddatum (termijnbasis)', $purged['relationship_ended_at'] ?? null, '2015-06-15');
+    $t->ok('F7 purge bewaart de risicoklasse', ($purged['risk_class'] ?? null) !== null);
+    $purgedSuspicion = $integrationPdo->query("SELECT suspicion_id, description, str_reference, status FROM wwft_suspicions WHERE dossier_id = $purgeDossier")->fetch();
+    // De beschrijving is NOT NULL en wordt daarom leeggemaakt, niet op NULL
+    // gezet; de melding met referenties blijft bewaard.
+    $t->eq('F7 purge anonimiseert de meldingsinhoud', $purgedSuspicion['description'] ?? 'rij verdwenen', '');
+    $t->eq('F7 purge bewaart de meldreferentie', $purgedSuspicion['str_reference'] ?? null, 'PURGE-REF-1');
+    $t->ok(
+        'F7 audit trail blijft intact',
+        (int)$integrationPdo->query("SELECT COUNT(*) FROM wwft_audit_trail WHERE dossier_id = $purgeDossier")->fetchColumn() > 0
+    );
+
+    // Het purge-logboek legt de uitvoering vast met aantallen, nooit inhoud.
+    $log = $integrationPdo->query("SELECT dossier_id, purged_by, scope_json, result FROM wwft_purge_log WHERE id = $purgeId")->fetch();
+    $t->eq('F7 purge-log bewaart het dossier', (int)($log['dossier_id'] ?? 0), $purgeDossier);
+    $t->eq('F7 purge-log resultaat completed', $log['result'] ?? null, 'completed');
+    $t->ok('F7 purge-log bewaart de uitvoerder', ((int)($log['purged_by'] ?? 0)) > 0);
+    $loggedScope = json_decode((string)($log['scope_json'] ?? ''), true);
+    $t->ok('F7 purge-log bevat de scope', is_array($loggedScope) && ($loggedScope['retention_until'] ?? null) === '2020-06-15');
+
+    // Idempotent: opnieuw purgen lukt en vindt niets meer te wissen.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'retention_purge',
+        'dossier_id' => $purgeDossier,
+        'dry_run' => false,
+        'confirm' => true,
+        'retention_until' => '2020-06-15',
+    ]);
+    $t->status($r, 'F7 herhaalde purge lukt (idempotent)', 200);
+    $t->eq(
+        'F7 herhaalde purge vindt geen personen meer',
+        $r['json']['data']['scope']['tables']['wwft_identity_verifications'] ?? null,
+        0
+    );
+
     // KRA + risicobeleid (art. 2b/2c): versies worden toegevoegd, niet vervangen.
     $r = $admin->request('GET', '/api/wwft.php?action=office_documents');
     $t->status($r, 'F7 office_documents ophalen', 200);

@@ -269,7 +269,96 @@ describe('KcWwftOverview bewaartermijn (F7)', () => {
     // Alleen dossiers met een einddatum hebben een bewaartermijn.
     expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(table.querySelector('tr.is-overdue')?.textContent).toContain('verstreken');
-    expect(el.querySelector('.wwft-retention-meta')?.textContent).toContain('Er wordt niets verwijderd');
+    expect(el.querySelector('.wwft-retention-meta')?.textContent).toContain('Er wordt niets automatisch verwijderd');
     expect(el.textContent).not.toContain('Verwijderen');
+  });
+
+  async function openRetention(el: KcWwftOverview) {
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockResolvedValueOnce(apiOk(overview));
+    el.querySelector('.wwft-retention-overview button')!.dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+    return api;
+  }
+
+  const purgeScope = {
+    dossier_id: 8,
+    retention_until: '2020-06-15',
+    policy_years: 5,
+    basis: 'relationship_ended_at',
+    tables: { wwft_identity_verifications: 1, wwft_steps: 0 },
+    suspicions_anonymized: 1,
+    dossier_columns_cleared: ['kvk_number'],
+  };
+
+  it('biedt alleen bij een verstreken termijn een purge-preview met bevestiging', async () => {
+    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+    const el = await makeOverview();
+    const api = await openRetention(el);
+
+    // Alleen het verstreken dossier krijgt een Opschonen-knop.
+    const purgeButtons = [...el.querySelectorAll('.wwft-retention-table button')].filter((b) =>
+      (b.textContent ?? '').includes('Opschonen'),
+    );
+    expect(purgeButtons).toHaveLength(1);
+
+    api.mockResolvedValueOnce(apiOk({ dry_run: true, purged: false, purge_id: null, scope: purgeScope }));
+    purgeButtons[0].dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+
+    const lastPost = api.mock.calls.at(-1)?.[2] as Record<string, unknown>;
+    expect(lastPost).toMatchObject({ action: 'retention_purge', dossier_id: 8, dry_run: true });
+    const preview = el.querySelector('.wwft-purge-preview')!;
+    expect(preview.textContent).toContain('Bakkerij B.V.');
+    expect(preview.textContent).toContain('nog niets verwijderd');
+
+    // Bevestigen stuurt de termijn uit de preview mee, zodat de server een
+    // verouderde bevestiging kan weigeren.
+    api.mockResolvedValueOnce(apiOk({ dry_run: false, purged: true, purge_id: 7, scope: purgeScope }));
+    api.mockResolvedValueOnce(apiOk(overview));
+    api.mockResolvedValueOnce(apiOk({ data: [], pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 } }));
+    api.mockResolvedValueOnce(apiOk(clients));
+    api.mockResolvedValueOnce(apiOk([]));
+    [...preview.querySelectorAll('button')]
+      .find((b) => (b.textContent ?? '').includes('Definitief'))!
+      .dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+    await settle(el);
+
+    const confirmPost = api.mock.calls
+      .map((c) => c[2] as Record<string, unknown>)
+      .find((body) => body?.action === 'retention_purge' && body?.dry_run === false);
+    expect(confirmPost).toMatchObject({ dossier_id: 8, confirm: true, retention_until: '2020-06-15' });
+    expect(el.querySelector('.wwft-purge-preview')).toBeNull();
+  });
+
+  it('verwerpt de preview bij Annuleren zonder iets te wissen', async () => {
+    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+    const el = await makeOverview();
+    const api = await openRetention(el);
+    const callsBefore = api.mock.calls.length;
+
+    api.mockResolvedValueOnce(apiOk({ dry_run: true, purged: false, purge_id: null, scope: purgeScope }));
+    [...el.querySelectorAll('.wwft-retention-table button')]
+      .find((b) => (b.textContent ?? '').includes('Opschonen'))!
+      .dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+    expect(el.querySelector('.wwft-purge-preview')).not.toBeNull();
+
+    [...el.querySelectorAll('.wwft-purge-preview button')]
+      .find((b) => (b.textContent ?? '').includes('Annuleren'))!
+      .dispatchEvent(new Event('click'));
+    await settle(el);
+
+    expect(el.querySelector('.wwft-purge-preview')).toBeNull();
+    expect(
+      api.mock.calls.slice(callsBefore).some(
+        (c) => (c[2] as Record<string, unknown>)?.action === 'retention_purge' && (c[2] as Record<string, unknown>)?.dry_run === false,
+      ),
+    ).toBe(false);
   });
 });

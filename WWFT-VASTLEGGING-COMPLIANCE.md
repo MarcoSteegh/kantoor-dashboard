@@ -382,5 +382,28 @@ op 6 oktober 2026 zijn daar de server-afgeleide toepasselijke stappen per cliën
 (particulier/eenmanszaak) bij gekomen; op 7 oktober 2026 zijn HTTP-foutafhandeling,
 bundle-splitting, toegankelijke navigatie, E2E-in-CI en npm-audit-fix toegevoegd;
 de juridische bronanalyse is niet opnieuw beoordeeld.
+
+## 10. Addendum 12 oktober 2026: gecontroleerd wissen (fase 2.3)
+
+Sinds migratie `062_wwft_purge_log.sql` wist POST `action=retention_purge`
+(alleen rol `beheerder`) persoons- en inhoudsgegevens van dossiers waarvan de
+bewaartermijn is verstreken: rijen in de veertien dossiertabellen
+(`WWFT_PURGE_DELETE_TABLES`, FK-veilig geordend), de beschrijving van
+verdenkingen en veertien dossierkolommen (`WWFT_PURGE_DOSSIER_COLUMNS`).
+Standaard dry-run met preview; een echte purge vereist `confirm: true` plus de
+`retention_until` uit de preview. Het dossier zelf, de meldreferenties, de
+audit trail (`wwft_audit_trail`) en het purge-logboek (`wwft_purge_log`, met
+aantallen per tabel, nooit inhoud) blijven intact; de purge-audit bevat
+uitsluitend metadata. Het CRM-cliëntrecord valt buiten de purge: dat is de
+eigen relatieadministratie van het kantoor met een eigen bewaarregime. De
+verwijzing naar het vastgestelde bewaarbeleid (`retentionPolicyReference`) is
+als kantoorinstelling vastgelegd.
+
+**Onveranderlijkheid (AMLR art. 77): uitgesteld, beslist.** Subentiteiten
+blijven vervangbaar via delete+insert met behoud van de audit trail; volledige
+onveranderlijkheid (append-only/soft-delete met `valid_from`/`valid_to`, te
+beginnen bij de identiteitsverificaties) is nog niet aangetoond. Een latere
+fase voert dat in; de geautoriseerde `retention_purge` moet daarbij mogelijk
+blijven.
 Bij een wijziging in de WWFT/AMLR-teksten of in de genoemde richtsnoeren moet dit document
 opnieuw worden getoetst; de AMLR-eisen in §3.3 gelden pas vanaf 10 juli 2027.

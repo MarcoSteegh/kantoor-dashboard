@@ -59,6 +59,7 @@ const SETTINGS = {
   retentionYears: 7,
   retentionYearsMin: 1,
   retentionYearsMax: 50,
+  retentionPolicyReference: 'Beleid v1',
 };
 
 function renderForm(): void {
@@ -66,6 +67,7 @@ function renderForm(): void {
     <div id="settings-wwft-compliance"></div>
     <div id="wwft-compliance-error" style="display:none"></div>
     <input type="number" id="wwft-compliance-retention" min="1" max="50" />
+    <input type="text" id="wwft-compliance-policy-ref" />
     <input type="checkbox" id="wwft-compliance-second-review" />
     <select id="wwft-compliance-reviewer"></select>
     <div id="wwft-compliance-documents"></div>
@@ -103,9 +105,11 @@ describe('wwft-compliance-admin', () => {
     const retention = document.getElementById('wwft-compliance-retention') as HTMLInputElement;
     const second = document.getElementById('wwft-compliance-second-review') as HTMLInputElement;
     const reviewer = document.getElementById('wwft-compliance-reviewer') as HTMLSelectElement;
+    const policyRef = document.getElementById('wwft-compliance-policy-ref') as HTMLInputElement;
     expect(retention.value).toBe('7');
     expect(second.checked).toBe(true);
     expect(reviewer.value).toBe('7');
+    expect(policyRef.value).toBe('Beleid v1');
   });
 
   it('neemt de grenzen van de bewaartermijn over van de server', async () => {
@@ -128,11 +132,13 @@ describe('wwft-compliance-admin', () => {
     (document.getElementById('wwft-compliance-retention') as HTMLInputElement).value = '9';
     (document.getElementById('wwft-compliance-second-review') as HTMLInputElement).checked = false;
     (document.getElementById('wwft-compliance-reviewer') as HTMLSelectElement).value = '';
+    (document.getElementById('wwft-compliance-policy-ref') as HTMLInputElement).value = '  Nieuw beleid  ';
     await saveWwftComplianceSettings();
     expect(apiMocks.saveWwftOfficeCompliance).toHaveBeenCalledWith({
       requireSecondReviewForHigh: false,
       defaultReviewerId: null,
       retentionYears: 9,
+      retentionPolicyReference: 'Nieuw beleid',
     });
   });
 

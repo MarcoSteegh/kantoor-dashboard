@@ -8,12 +8,14 @@ import {
   fetchWwftOfficeDocuments,
   fetchWwftSimplicateInfo,
   fetchWwftRetentionOverview,
+  previewWwftRetentionPurge,
+  executeWwftRetentionPurge,
   createWwftDossier,
   notifyWwftChanged,
   WWFT_STATUS_LABELS,
   wwftRiskBadge,
 } from '../wwft.ts';
-import type { WwftDossier, WwftClient, WwftOfficeDocument, WwftRetentionOverview } from '../wwft.ts';
+import type { WwftDossier, WwftClient, WwftOfficeDocument, WwftPurgeResult, WwftRetentionOverview } from '../wwft.ts';
 import { store } from '../store.ts';
 import { openWwftComplianceModal } from '../wwft-compliance-admin.ts';
 
@@ -28,6 +30,9 @@ export class KcWwftOverview extends LitElement {
     retentionOpen: { type: Boolean },
     retentionLoading: { type: Boolean },
     retentionOverview: { type: Object },
+    purgeDossierId: { type: Number },
+    purgeLoading: { type: Boolean },
+    purgePreview: { type: Object },
     officeDocuments: { type: Array },
   };
 
@@ -41,6 +46,10 @@ export class KcWwftOverview extends LitElement {
   declare retentionOpen: boolean;
   declare retentionLoading: boolean;
   declare retentionOverview: WwftRetentionOverview | null;
+  /** Dossier waarvoor een purge-preview is opgevraagd; null betekent geen. */
+  declare purgeDossierId: number | null;
+  declare purgeLoading: boolean;
+  declare purgePreview: WwftPurgeResult | null;
   declare officeDocuments: WwftOfficeDocument[];
 
   private _simplicatePromise: Promise<void> | null = null;
@@ -59,6 +68,9 @@ export class KcWwftOverview extends LitElement {
     this.retentionOpen = false;
     this.retentionLoading = false;
     this.retentionOverview = null;
+    this.purgeDossierId = null;
+    this.purgeLoading = false;
+    this.purgePreview = null;
     this.officeDocuments = [];
   }
 
@@ -147,9 +159,70 @@ export class KcWwftOverview extends LitElement {
   };
 
   /**
-   * Bewaartermijn-paneel (F7), alleen zichtbaar voor de rol beheerder. Er wordt
-   * niets verwijderd: het overzicht is een signaal om een bewaarbesluit te
-   * nemen, niet een opruimactie.
+   * Droge run voor één dossier: toont vooraf exact wat een purge zou
+   * verwijderen. Verandert niets; de server schrijft geen logrij.
+   */
+  private _onPurgePreview = async (dossierId: number): Promise<void> => {
+    this.purgeDossierId = dossierId;
+    this.purgePreview = null;
+    try {
+      this.purgeLoading = true;
+      this.purgePreview = await previewWwftRetentionPurge(dossierId);
+    } catch (e) {
+      showNotice(
+        e instanceof Error ? e.message : 'Purge-preview laden mislukt.',
+        'error',
+      );
+      this.purgeDossierId = null;
+    } finally {
+      this.purgeLoading = false;
+    }
+  };
+
+  private _onPurgeCancel = (): void => {
+    this.purgeDossierId = null;
+    this.purgePreview = null;
+  };
+
+  /**
+   * Echte purge, pas na de preview. De retention_until uit de preview gaat
+   * mee als bewijs dat de bevestiging op een actuele preview slaat; de
+   * server weigert een verouderde bevestiging.
+   */
+  private _onPurgeConfirm = async (): Promise<void> => {
+    const preview = this.purgePreview;
+    if (!preview || this.purgeDossierId == null) return;
+    try {
+      this.purgeLoading = true;
+      const result = await executeWwftRetentionPurge(
+        preview.scope.dossier_id,
+        preview.scope.retention_until,
+      );
+      const removed = Object.values(result.scope.tables).reduce((a, b) => a + b, 0);
+      showNotice(
+        `Dossier opgeschoond: ${removed} rijen verwijderd, ` +
+          `${result.scope.suspicions_anonymized} meldingen geanonimiseerd.`,
+        'success',
+      );
+      this.purgeDossierId = null;
+      this.purgePreview = null;
+      // Overzicht verversen: de aantallen in een nieuwe preview zijn nu nul.
+      this.retentionOverview = await fetchWwftRetentionOverview();
+      notifyWwftChanged();
+    } catch (e) {
+      showNotice(
+        e instanceof Error ? e.message : 'Opschonen mislukt.',
+        'error',
+      );
+    } finally {
+      this.purgeLoading = false;
+    }
+  };
+
+  /**
+   * Bewaartermijn-paneel (F7), alleen zichtbaar voor de rol beheerder. Het
+   * overzicht zelf verwijdert niets; per dossier met verstreken termijn kan
+   * de beheerder via een preview expliciet een purge bevestigen (fase 2.3).
    */
   private _renderRetentionOverview() {
     if (store.currentUser?.role !== 'beheerder') return nothing;
@@ -172,9 +245,10 @@ export class KcWwftOverview extends LitElement {
                   ? html`
                       <p class="wwft-retention-meta">
                         Bewaartermijn: ${data.policy_years} jaar na het einde van de
-                        relatie. ${data.eligible} van ${data.total} dossiers hebben
+                        relatie${data.policy_reference ? html` (beleid: ${data.policy_reference})` : ''}.
+                        ${data.eligible} van ${data.total} dossiers hebben
                         een einddatum; ${data.overdue} daarvan hebben een verstreken
-                        termijn. Er wordt niets verwijderd.
+                        termijn. Er wordt niets automatisch verwijderd.
                       </p>
                       <table class="wwft-retention-table">
                         <thead>
@@ -184,12 +258,13 @@ export class KcWwftOverview extends LitElement {
                             <th>Einddatum relatie</th>
                             <th>Termijn verloopt</th>
                             <th>Resterend</th>
+                            <th>Actie</th>
                           </tr>
                         </thead>
                         <tbody>
                           ${rows.length === 0
                             ? html`<tr>
-                                <td colspan="5">
+                                <td colspan="6">
                                   <p class="empty-state">
                                     Geen dossiers met een vastgelegde einddatum.
                                   </p>
@@ -218,15 +293,80 @@ export class KcWwftOverview extends LitElement {
                                       ? '—'
                                       : `${row.days_remaining ?? 0} ${row.days_remaining === 1 ? 'dag' : 'dagen'}`}
                                   </td>
+                                  <td>
+                                    ${row.overdue
+                                      ? html`<button
+                                          class="btn-sm"
+                                          type="button"
+                                          ?disabled=${this.purgeLoading}
+                                          @click=${() => void this._onPurgePreview(row.dossier_id)}
+                                        >
+                                          Opschonen
+                                        </button>`
+                                      : nothing}
+                                  </td>
                                 </tr>`;
                               })}
                         </tbody>
                       </table>
+                      ${this._renderPurgePreview(data)};
                     `
                   : html`<p class="empty-state">Overzicht niet beschikbaar.</p>`}
             `
           : nothing}
       </section>
+    `;
+  }
+
+  /**
+   * Preview van een purge (fase 2.3): wat verdwijnt er, wat blijft er. Pas na
+   * expliciete bevestiging wist de server echt; de preview zelf verandert
+   * niets.
+   */
+  private _renderPurgePreview(data: WwftRetentionOverview) {
+    if (this.purgeDossierId == null) return nothing;
+    if (this.purgeLoading && !this.purgePreview) {
+      return html`<p class="wwft-retention-meta">Preview laden…</p>`;
+    }
+    const preview = this.purgePreview;
+    if (!preview) return nothing;
+    const scope = preview.scope;
+    const row = data.dossiers.find((d) => d.dossier_id === scope.dossier_id);
+    const nonEmpty = Object.entries(scope.tables).filter(([, count]) => count > 0);
+    const total = nonEmpty.reduce((sum, [, count]) => sum + count, 0);
+    return html`
+      <div class="wwft-purge-preview" role="group" aria-label="Purge-preview">
+        <h5>
+          Opschonen: ${row?.client_name ?? `dossier ${scope.dossier_id}`}
+          (termijn tot ${formatDateNL(scope.retention_until)})
+        </h5>
+        <p class="wwft-retention-meta">
+          Dit is een preview: er is nog niets verwijderd. Bij bevestiging
+          verdwijnen ${total} rijen
+          ${nonEmpty.length > 0 ? html`(${nonEmpty.map(([table, count]) => `${table}: ${count}`).join(', ')})` : nothing},
+          worden ${scope.suspicions_anonymized} meldingen geanonimiseerd
+          (alleen de beschrijving; referenties blijven) en worden
+          ${scope.dossier_columns_cleared.length} dossiervelden leeggemaakt.
+          Het dossier zelf, de meldreferenties, de audit trail en dit
+          purge-logboek blijven bewaard.
+        </p>
+        <button
+          class="btn-sm btn-danger"
+          type="button"
+          ?disabled=${this.purgeLoading}
+          @click=${() => void this._onPurgeConfirm()}
+        >
+          Definitief opschonen
+        </button>
+        <button
+          class="btn-sm"
+          type="button"
+          ?disabled=${this.purgeLoading}
+          @click=${this._onPurgeCancel}
+        >
+          Annuleren
+        </button>
+      </div>
     `;
   }
 

@@ -620,8 +620,7 @@ function wwftRequiresSecondReview(PDO $pdo): bool
 
 /** Kantoorbrede bewaartermijn (F7), uit de compliance-instellingen. */
 function wwftRetentionYears(PDO $pdo): int
-{
-    $stmt = $pdo->prepare("SELECT setting_value FROM office_compliance_settings WHERE setting_key = 'compliance'");
+{    $stmt = $pdo->prepare("SELECT setting_value FROM office_compliance_settings WHERE setting_key = 'compliance'");
     $stmt->execute();
     $row = $stmt->fetch();
     if (!$row) return WWFT_RETENTION_YEARS_DEFAULT;
@@ -632,6 +631,19 @@ function wwftRetentionYears(PDO $pdo): int
         return WWFT_RETENTION_YEARS_DEFAULT;
     }
     return $years;
+}
+
+/** Verwijzing naar het vastgestelde bewaarbeleid (fase 2.3); null als leeg. */
+function wwftRetentionPolicyReference(PDO $pdo): ?string
+{
+    $stmt = $pdo->prepare("SELECT setting_value FROM office_compliance_settings WHERE setting_key = 'compliance'");
+    $stmt->execute();
+    $row = $stmt->fetch();
+    if (!$row) return null;
+    $settings = json_decode((string)$row['setting_value'], true);
+    if (!is_array($settings)) return null;
+    $ref = trim((string)($settings['retentionPolicyReference'] ?? ''));
+    return $ref === '' ? null : $ref;
 }
 
 /**

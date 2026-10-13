@@ -15,6 +15,8 @@ import type {
   WwftMandatoryMeasure,
   WwftOfficeCompliance,
   WwftOfficeDocument,
+  WwftPurgeResult,
+  WwftPurgeScope,
   WwftRetentionOverview,
   WwftRiskFactorRecord,
   WwftScreeningFinding,
@@ -584,6 +586,10 @@ export async function fetchWwftRetentionOverview(): Promise<WwftRetentionOvervie
   const dossiers = Array.isArray(raw.dossiers) ? raw.dossiers : [];
   return {
     policy_years: Number(raw.policy_years ?? 0),
+    policy_reference:
+      raw.policy_reference == null || String(raw.policy_reference).trim() === ''
+        ? null
+        : String(raw.policy_reference),
     total: Number(raw.total ?? dossiers.length),
     eligible: Number(raw.eligible ?? 0),
     overdue: Number(raw.overdue ?? 0),
@@ -605,6 +611,71 @@ export async function fetchWwftRetentionOverview(): Promise<WwftRetentionOvervie
 }
 
 /**
+ * Bewaartermijn-purge (fase 2.3, P1-3). Alleen rol `beheerder`; de server
+ * weigert dossiers waarvan de termijn niet is verstreken.
+ */
+function mapWwftPurgeResult(raw: Record<string, unknown>): WwftPurgeResult {
+  const scope = (raw.scope ?? {}) as Record<string, unknown>;
+  const tables: Record<string, number> = {};
+  const rawTables = (scope.tables ?? {}) as Record<string, unknown>;
+  for (const [key, value] of Object.entries(rawTables)) {
+    tables[key] = Number(value ?? 0);
+  }
+  const mappedScope: WwftPurgeScope = {
+    dossier_id: Number(scope.dossier_id ?? 0),
+    retention_until: String(scope.retention_until ?? ''),
+    policy_years: Number(scope.policy_years ?? 0),
+    basis: (scope.basis ?? null) as WwftPurgeScope['basis'],
+    tables,
+    suspicions_anonymized: Number(scope.suspicions_anonymized ?? 0),
+    dossier_columns_cleared: Array.isArray(scope.dossier_columns_cleared)
+      ? scope.dossier_columns_cleared.map(String)
+      : [],
+  };
+  return {
+    dry_run: Boolean(raw.dry_run ?? false),
+    purged: Boolean(raw.purged ?? false),
+    purge_id: raw.purge_id == null ? null : Number(raw.purge_id),
+    scope: mappedScope,
+  };
+}
+
+/**
+ * Droge run: toont vooraf exact wat een purge zou verwijderen. Verandert
+ * niets en schrijft geen logrij.
+ */
+export async function previewWwftRetentionPurge(dossierId: number): Promise<WwftPurgeResult> {
+  const res = await apiRequest<Record<string, unknown>>(
+    'POST',
+    `${API_BASE}/api/wwft.php`,
+    { action: 'retention_purge', dossier_id: dossierId, dry_run: true },
+  );
+  return mapWwftPurgeResult((res.data ?? {}) as Record<string, unknown>);
+}
+
+/**
+ * Echte purge. Vereist de `retention_until` uit de preview, zodat nooit op
+ * basis van een verouderde preview wordt gewist.
+ */
+export async function executeWwftRetentionPurge(
+  dossierId: number,
+  retentionUntil: string,
+): Promise<WwftPurgeResult> {
+  const res = await apiRequest<Record<string, unknown>>(
+    'POST',
+    `${API_BASE}/api/wwft.php`,
+    {
+      action: 'retention_purge',
+      dossier_id: dossierId,
+      dry_run: false,
+      confirm: true,
+      retention_until: retentionUntil,
+    },
+  );
+  return mapWwftPurgeResult((res.data ?? {}) as Record<string, unknown>);
+}
+
+/**
  * Kantoorbrede compliance-instellingen ophalen. De grenzen van de bewaartermijn
  * reizen mee zodat de UI ze niet hoeft te dupliceren.
  */
@@ -621,6 +692,10 @@ export async function fetchWwftOfficeCompliance(): Promise<WwftOfficeCompliance>
 retentionYears: Number(raw.retentionYears ?? 5),
     retentionYearsMin: Number(raw.retentionYearsMin ?? 1),
     retentionYearsMax: Number(raw.retentionYearsMax ?? 50),
+    retentionPolicyReference:
+      raw.retentionPolicyReference == null || String(raw.retentionPolicyReference).trim() === ''
+        ? null
+        : String(raw.retentionPolicyReference),
   };
 }
 
@@ -678,6 +753,10 @@ export async function saveWwftOfficeCompliance(
     retentionYears: Number(raw.retentionYears ?? 5),
     retentionYearsMin: Number(raw.retentionYearsMin ?? 1),
     retentionYearsMax: Number(raw.retentionYearsMax ?? 50),
+    retentionPolicyReference:
+      raw.retentionPolicyReference == null || String(raw.retentionPolicyReference).trim() === ''
+        ? null
+        : String(raw.retentionPolicyReference),
   };
 }
 

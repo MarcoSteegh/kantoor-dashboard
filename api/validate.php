@@ -39,11 +39,56 @@ const VALID_WWFT_IDENTITY_GENDERS = ['M', 'V', 'OVERIG', 'ONBEKEND'];
 const WWFT_IDENTITY_SOURCE_FORM = 'P1-02';
 const WWFT_IDENTITY_SOURCE_FORM_VERSION = '1 februari 2022';
 
-// Bewaartermijn (F7). De termijn is een kantoorbrede instelling; het module
-// verwijdert zelf niets, het toont alleen wanneer de termijn is verstreken.
+// Bewaartermijn (F7). De termijn is een kantoorbrede instelling; het overzicht
+// toont alleen wanneer de termijn is verstreken. Wissen gebeurt uitsluitend
+// via de expliciet bevestigde POST action=retention_purge (fase 2.3).
 const WWFT_RETENTION_YEARS_DEFAULT = 5;
 const WWFT_RETENTION_YEARS_MIN = 1;
 const WWFT_RETENTION_YEARS_MAX = 50;
+
+// Gecontroleerd wissen (fase 2.3, P1-3). Dossiertabellen waarvan de rijen bij
+// een purge volledig worden verwijderd. Volgorde is FK-veilig: hits vóór
+// onderzoek en nodes/edges vóór structuur, omdat die naar de ouderrij
+// verwijzen. UBO-nodes en -edges hangen via structure_id aan de structuur (zie
+// de purge in wwft-routes.php); alle overige tabellen hebben dossier_id.
+// Het dossier zelf, de verdenkingen (alleen inhoud), de audit trail en het
+// purge-logboek blijven bewaard (zie WWFT_PURGE_DOSSIER_COLUMNS).
+const WWFT_PURGE_DELETE_TABLES = [
+    'wwft_osr_hits',
+    'wwft_open_source_research',
+    'wwft_ubo_nodes',
+    'wwft_ubo_edges',
+    'wwft_ubo_structure',
+    'wwft_ubo_register_checks',
+    'wwft_identity_verifications',
+    'wwft_screening_findings',
+    'wwft_cdd_failures',
+    'wwft_monitoring_signals',
+    'wwft_risk_factors',
+    'wwft_mandatory_measures',
+    'wwft_senior_approvals',
+    'wwft_steps',
+];
+// Dossierkolommen met persoons- of inhoudsgegevens die bij een purge worden
+// leeggemaakt (NULL). Enum- en levenscyclusvelden (rechtsvorm, besluitcodes,
+// einddata, risicoklasse) zijn compliance-metadata en blijven staan; de
+// einddata zijn bovendien de basis voor een nieuwe termijnberekening.
+const WWFT_PURGE_DOSSIER_COLUMNS = [
+    'kvk_number',
+    'statutory_name',
+    'trade_name',
+    'entity_address_line',
+    'entity_postal_code',
+    'entity_city',
+    'entity_country',
+    'seat_country',
+    'purpose',
+    'conclusion',
+    'decision',
+    'risk_reason',
+    'cdd_form_reason',
+    'last_review_reason',
+];
 
 // Display metadata (shared with frontend)
 const PLANNING_TYPE_LABELS = [
