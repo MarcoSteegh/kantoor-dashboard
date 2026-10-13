@@ -219,6 +219,16 @@ Argument:  C:\xampp\htdocs\kantoor-dashboard\api\sync-cron.php
 Trigger:   Dagelijks om 19:00
 ```
 
+Of registreer alle taken in één keer (elevated PowerShell, paden aanpasbaar
+voor de kantooromgeving):
+
+```
+pwsh .\scripts\register-scheduled-tasks.ps1
+```
+
+Dit maakt `KantoorDashboard_SimplicateSync` (dagelijks 19:00) en
+`KantoorDashboard_AlertCheck` (elke 10 minuten, incl. deadline-mails).
+
 Opties:
 - `php api/sync-cron.php` — incrementele sync (sinds laatste succesvolle sync)
 - `php api/sync-cron.php --full` — volledige sync (alles)
