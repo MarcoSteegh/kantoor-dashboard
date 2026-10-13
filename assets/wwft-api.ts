@@ -67,7 +67,21 @@ export async function fetchWwftSimplicateInfo(
     'GET',
     `${API_BASE}/api/wwft.php?${params.toString()}`,
   );
-  return res.data ?? { kvk_number: null, legal_form: null };
+  const raw = (res.data ?? {}) as Record<string, unknown>;
+  const text = (value: unknown): string | null => {
+    const trimmed = String(value ?? '').trim();
+    return trimmed === '' ? null : trimmed;
+  };
+  return {
+    kvk_number: text(raw.kvk_number),
+    legal_form: text(raw.legal_form),
+    statutory_name: text(raw.statutory_name),
+    trade_name: text(raw.trade_name),
+    entity_address_line: text(raw.entity_address_line),
+    entity_postal_code: text(raw.entity_postal_code),
+    entity_city: text(raw.entity_city),
+    entity_country: text(raw.entity_country),
+  };
 }
 
 export async function fetchWwftDossier(id: number): Promise<WwftDossierDetail | null> {
@@ -81,7 +95,17 @@ export async function fetchWwftDossier(id: number): Promise<WwftDossierDetail | 
 
 export async function createWwftDossier(
   clientId: number,
-  prefill?: { kvk_number?: string | null; legal_form?: string | null },
+  prefill?: {
+    kvk_number?: string | null;
+    legal_form?: string | null;
+    statutory_name?: string | null;
+    trade_name?: string | null;
+    entity_address_line?: string | null;
+    entity_postal_code?: string | null;
+    entity_city?: string | null;
+    entity_country?: string | null;
+    entity_data_source?: string | null;
+  },
 ): Promise<number | null> {
   const body: Record<string, unknown> = { action: 'create', client_id: clientId };
   if (prefill) {
@@ -89,6 +113,23 @@ export async function createWwftDossier(
     const legalForm = prefill.legal_form?.trim() ?? '';
     if (kvk !== '') body.kvk_number = kvk;
     if (legalForm !== '') body.legal_form = legalForm;
+    const entityKeys = [
+      'statutory_name',
+      'trade_name',
+      'entity_address_line',
+      'entity_postal_code',
+      'entity_city',
+      'entity_country',
+    ] as const;
+    let hasEntity = false;
+    for (const key of entityKeys) {
+      const value = prefill[key]?.trim() ?? '';
+      if (value === '') continue;
+      body[key] = value;
+      hasEntity = true;
+    }
+    // Herkomst vastleggen: deze waarden komen uit geverifieerde Simplicate-data.
+    if (hasEntity) body.entity_data_source = (prefill.entity_data_source ?? 'Simplicate').trim() || 'Simplicate';
   }
   const res = await apiRequest<{ id?: number }>('POST', `${API_BASE}/api/wwft.php`, body);
   return res.data?.id ?? null;

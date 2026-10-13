@@ -116,14 +116,23 @@ describe('API-wrappers', () => {
 
   it('fetchWwftSimplicateInfo bouwt de juiste URL en retourneert de data', async () => {
     (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
-      apiOk({ kvk_number: '12345678', legal_form: 'BV' }),
+      apiOk({ kvk_number: '12345678', legal_form: 'BV', statutory_name: '  Test BV  ', entity_city: 'Venlo' }),
     );
     const result = await fetchWwftSimplicateInfo(3);
     expect(apiRequest).toHaveBeenCalledWith(
       'GET',
       '/kantoor-dashboard/api/wwft.php?action=simplicate&client_id=3',
     );
-    expect(result).toEqual({ kvk_number: '12345678', legal_form: 'BV' });
+    expect(result).toEqual({
+      kvk_number: '12345678',
+      legal_form: 'BV',
+      statutory_name: 'Test BV',
+      trade_name: null,
+      entity_address_line: null,
+      entity_postal_code: null,
+      entity_city: 'Venlo',
+      entity_country: null,
+    });
   });
 
   it('fetchWwftSimplicateInfo geeft lege waarden bij ontbrekende data', async () => {
@@ -131,7 +140,16 @@ describe('API-wrappers', () => {
       apiOk(undefined),
     );
     const result = await fetchWwftSimplicateInfo(3);
-    expect(result).toEqual({ kvk_number: null, legal_form: null });
+    expect(result).toEqual({
+      kvk_number: null,
+      legal_form: null,
+      statutory_name: null,
+      trade_name: null,
+      entity_address_line: null,
+      entity_postal_code: null,
+      entity_city: null,
+      entity_country: null,
+    });
   });
 
   it('createWwftDossier stuurt de client_id', async () => {

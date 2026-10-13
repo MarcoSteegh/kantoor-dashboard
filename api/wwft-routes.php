@@ -130,23 +130,60 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         if ($action === 'simplicate') {
             $clientId = (int)($query['client_id'] ?? 0);
             if ($clientId <= 0) return error('Ongeldige klant.');
-            $stmt = $pdo->prepare('SELECT id, name, simplicate_id, type, legal_form, kvk_number FROM clients WHERE id = ?');
+            $stmt = $pdo->prepare('SELECT id, name, simplicate_id, type, legal_form, kvk_number, street, house_number, addition, postcode, city, country FROM clients WHERE id = ?');
             $stmt->execute([$clientId]);
             $client = $stmt->fetch();
             if (!$client) return error('Klant niet gevonden.');
 
+            $nonEmpty = static fn($v) => trim((string)($v ?? '')) !== '' ? trim((string)$v) : null;
             $result = [
-                'kvk_number' => $client['kvk_number'] ?? null,
-                'legal_form' => $client['legal_form'] ?? null,
+                'kvk_number' => $nonEmpty($client['kvk_number'] ?? null),
+                'legal_form' => $nonEmpty($client['legal_form'] ?? null),
+                'statutory_name' => null,
+                'trade_name' => null,
+                'entity_address_line' => null,
+                'entity_postal_code' => null,
+                'entity_city' => null,
+                'entity_country' => null,
             ];
 
+            // Entiteitsgegevens gelden alleen voor organisaties; een particulier
+            // heeft geen statutaire naam of vestigingsadres.
+            $isOrg = ($client['type'] ?? '') === 'organization';
+            if ($isOrg) {
+                $localName = $nonEmpty($client['name'] ?? null);
+                // Een eenmanszaak is een natuurlijk persoon met een onderneming
+                // en heeft geen statutaire naam; de handelsnaam geldt wel.
+                if ($result['legal_form'] !== 'eenmanszaak') {
+                    $result['statutory_name'] = $localName;
+                }
+                $result['trade_name'] = $localName;
+                $result['entity_address_line'] = composeSimplicateAddressLine(
+                    $client['street'] ?? null,
+                    $client['house_number'] ?? null,
+                    $client['addition'] ?? null
+                );
+                $result['entity_postal_code'] = $nonEmpty($client['postcode'] ?? null);
+                $result['entity_city'] = $nonEmpty($client['city'] ?? null);
+                $result['entity_country'] = simplicateCountryName($nonEmpty($client['country'] ?? null));
+            }
+
             // Lokaal (via de "Sync met Simplicate") is er al voldoende: geen live call.
-            $simId = $client['simplicate_id'] ?? '';
-            if (trim((string)$result['kvk_number']) !== '' || ($client['type'] ?? '') !== 'organization' || $simId === '') {
+            // Alleen bij gaten live aanvullen en de stabiele velden terugschrijven.
+            $simId = trim((string)($client['simplicate_id'] ?? ''));
+            $gaps = $result['kvk_number'] === null
+                || $result['legal_form'] === null
+                || $result['trade_name'] === null
+                || $result['entity_address_line'] === null
+                || $result['entity_postal_code'] === null
+                || $result['entity_city'] === null
+                || $result['entity_country'] === null
+                || ($result['statutory_name'] === null && $result['legal_form'] !== 'eenmanszaak');
+            if (!$isOrg || $simId === '' || !$gaps) {
                 return ok($result);
             }
 
-            // Fallback: alleen als het KvK-nummer nog leeg is live ophalen en cachen.
+            // Fallback: ontbrekende velden live ophalen en cachen.
             try {
                 $res = Simplicate::fromEnv()->getOrganizationById($simId);
                 if ($res['ok']) {
@@ -155,16 +192,42 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                     $liveForm = simplicateLegalForm($org);
 
                     $toUpdate = [];
-                    if ($kvk !== null) {
+                    if ($kvk !== null && $result['kvk_number'] === null) {
                         $result['kvk_number'] = $kvk;
-                        $toUpdate[] = ['kvk_number', $kvk];
+                        $toUpdate[] = ['kvk_number = ?', $kvk];
                     }
-                    if ($liveForm !== null && trim((string)$result['legal_form']) === '') {
+                    if ($liveForm !== null && $result['legal_form'] === null) {
                         $result['legal_form'] = $liveForm;
-                        $toUpdate[] = ['legal_form', $liveForm];
+                        $toUpdate[] = ['legal_form = ?', $liveForm];
                     }
+                    $liveName = $nonEmpty($org['name'] ?? null);
+                    if ($liveName !== null) {
+                        if ($result['trade_name'] === null) $result['trade_name'] = $liveName;
+                        if ($result['statutory_name'] === null && ($result['legal_form'] ?? null) !== 'eenmanszaak') {
+                            $result['statutory_name'] = $liveName;
+                        }
+                    }
+                    [$liveStreet, $liveNumber, $liveAddition, $livePostcode, $liveCity] = mapSimplicateAddress($org['visiting_address'] ?? null);
+                    if ($result['entity_address_line'] === null) {
+                        $result['entity_address_line'] = composeSimplicateAddressLine($liveStreet, $liveNumber, $liveAddition);
+                    }
+                    if ($result['entity_postal_code'] === null) $result['entity_postal_code'] = $nonEmpty($livePostcode);
+                    if ($result['entity_city'] === null) $result['entity_city'] = $nonEmpty($liveCity);
+                    $liveAddress = $org['visiting_address'] ?? null;
+                    $liveCountryCode = simplicateCountryCode($liveAddress);
+                    $liveCountry = simplicateCountryName(
+                        $liveCountryCode,
+                        is_array($liveAddress) ? ($liveAddress['country'] ?? null) : null
+                    );
+                    if ($result['entity_country'] === null && $liveCountry !== null) {
+                        $result['entity_country'] = $liveCountry;
+                    }
+                    // Handmatige waarden behouden: land alleen invullen als het
+                    // nog leeg is (COALESCE), anders wint live onterecht.
+                    if ($liveCountryCode !== null) $toUpdate[] = ['country = COALESCE(?, country)', $liveCountryCode];
+
                     if ($toUpdate !== []) {
-                        $set = implode(', ', array_map(fn($c) => "$c[0] = ?", $toUpdate));
+                        $set = implode(', ', array_map(fn($c) => $c[0], $toUpdate));
                         $upd = $pdo->prepare("UPDATE clients SET $set WHERE id = ?");
                         $values = array_column($toUpdate, 1);
                         $values[] = $clientId;
@@ -919,6 +982,47 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             }
             $legalForm = isset($body['legal_form']) ? trim((string)$body['legal_form']) : '';
 
+            // Geverifieerde Simplicate-prefill (Algemene gegevens): alleen voor
+            // organisaties; een particulier heeft geen entiteitsgegevens. De UI
+            // stuurt deze velden uitsluitend na handmatige verificatie, de
+            // server bewaakt de grens en de lengtes (zelfde maxima als de PUT).
+            $clientTypeStmt = $pdo->prepare('SELECT type FROM clients WHERE id = ?');
+            $clientTypeStmt->execute([$clientId]);
+            $isOrg = trim((string)$clientTypeStmt->fetchColumn()) === 'organization';
+            $entityFields = ['statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country'];
+            $entityValues = [
+                'statutory_name' => null,
+                'trade_name' => null,
+                'entity_address_line' => null,
+                'entity_postal_code' => null,
+                'entity_city' => null,
+                'entity_country' => null,
+            ];
+            foreach ($entityFields as $field) {
+                $value = isset($body[$field]) ? trim((string)$body[$field]) : '';
+                if ($value === '') {
+                    $entityValues[$field] = null;
+                    continue;
+                }
+                if (!$isOrg) return error('Entiteitsgegevens zijn alleen voor organisaties.');
+                $entityValues[$field] = $value;
+            }
+            if ($isOrg && ($entityValues['statutory_name'] ?? null) !== null && $legalForm === 'eenmanszaak') {
+                return error('Een eenmanszaak heeft geen statutaire naam.');
+            }
+            $entitySource = isset($body['entity_data_source']) ? trim((string)$body['entity_data_source']) : '';
+            if ($entitySource !== '' && !$isOrg) return error('Entiteitsgegevens zijn alleen voor organisaties.');
+            $errors = collectErrors([
+                $entityValues['statutory_name'] !== null ? maxLength($entityValues['statutory_name'], 200, 'Statutaire naam') : null,
+                $entityValues['trade_name'] !== null ? maxLength($entityValues['trade_name'], 200, 'Handelsnaam') : null,
+                $entityValues['entity_address_line'] !== null ? maxLength($entityValues['entity_address_line'], 255, 'Vestigingsadres') : null,
+                $entityValues['entity_postal_code'] !== null ? maxLength($entityValues['entity_postal_code'], 20, 'Postcode') : null,
+                $entityValues['entity_city'] !== null ? maxLength($entityValues['entity_city'], 120, 'Plaats van vestiging') : null,
+                $entityValues['entity_country'] !== null ? maxLength($entityValues['entity_country'], 120, 'Land van vestiging') : null,
+                $entitySource !== '' ? maxLength($entitySource, 255, 'Bron van de gegevens') : null,
+            ]);
+            if ($errors) return error($errors);
+
             // Team: handler is de ingelogde gebruiker, reviewer optioneel
             $handlerId = (int)$user['id'];
             $reviewerId = null;
@@ -932,13 +1036,20 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $pdo->beginTransaction();
             try {
                 $stmt = $pdo->prepare("
-                    INSERT INTO wwft_dossiers (client_id, regime, regime_effective_date, applicable_ruleset_version, dossier_status, risk_class, kvk_number, legal_form, created_by, handler_id, reviewer_id)
-                    VALUES (?, 'WWFT', CURRENT_DATE, 'WWFT-2023', 'nieuw', 'normaal', ?, ?, ?, ?, ?)
+                    INSERT INTO wwft_dossiers (client_id, regime, regime_effective_date, applicable_ruleset_version, dossier_status, risk_class, kvk_number, legal_form, statutory_name, trade_name, entity_address_line, entity_postal_code, entity_city, entity_country, entity_data_source, created_by, handler_id, reviewer_id)
+                    VALUES (?, 'WWFT', CURRENT_DATE, 'WWFT-2023', 'nieuw', 'normaal', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 $stmt->execute([
                     $clientId,
                     $kvk !== '' ? $kvk : null,
                     $legalForm !== '' ? $legalForm : null,
+                    $entityValues['statutory_name'] ?? null,
+                    $entityValues['trade_name'] ?? null,
+                    $entityValues['entity_address_line'] ?? null,
+                    $entityValues['entity_postal_code'] ?? null,
+                    $entityValues['entity_city'] ?? null,
+                    $entityValues['entity_country'] ?? null,
+                    $entitySource !== '' ? $entitySource : null,
                     $handlerId,
                     $handlerId,
                     $reviewerId,

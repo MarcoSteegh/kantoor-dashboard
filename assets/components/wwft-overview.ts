@@ -15,7 +15,7 @@ import {
   WWFT_STATUS_LABELS,
   wwftRiskBadge,
 } from '../wwft.ts';
-import type { WwftDossier, WwftClient, WwftOfficeDocument, WwftPurgeResult, WwftRetentionOverview } from '../wwft.ts';
+import type { WwftDossier, WwftClient, WwftOfficeDocument, WwftPurgeResult, WwftRetentionOverview, WwftSimplicateInfo } from '../wwft.ts';
 import { store } from '../store.ts';
 import { openWwftComplianceModal } from '../wwft-compliance-admin.ts';
 
@@ -33,6 +33,7 @@ export class KcWwftOverview extends LitElement {
     purgeDossierId: { type: Number },
     purgeLoading: { type: Boolean },
     purgePreview: { type: Object },
+    simplicateInfo: { type: Object },
     officeDocuments: { type: Array },
   };
 
@@ -53,9 +54,8 @@ export class KcWwftOverview extends LitElement {
   declare officeDocuments: WwftOfficeDocument[];
 
   private _simplicatePromise: Promise<void> | null = null;
-  private _simplicateKvk: string | null = null;
-  private _simplicateLegalForm: string | null = null;
   private _simplicateVerified = false;
+  declare simplicateInfo: WwftSimplicateInfo | null;
 
   constructor() {
     super();
@@ -71,6 +71,7 @@ export class KcWwftOverview extends LitElement {
     this.purgeDossierId = null;
     this.purgeLoading = false;
     this.purgePreview = null;
+    this.simplicateInfo = null;
     this.officeDocuments = [];
   }
 
@@ -374,19 +375,16 @@ export class KcWwftOverview extends LitElement {
     const value = (e.target as HTMLSelectElement).value;
     this.newClientId = value === '' ? '' : Number(value);
     this._simplicatePromise = null;
-    this._simplicateKvk = null;
-    this._simplicateLegalForm = null;
+    this.simplicateInfo = null;
+    this._simplicateVerified = false;
     if (this.newClientId !== '') {
       this._simplicatePromise = (async () => {
         try {
-          const info = await fetchWwftSimplicateInfo(this.newClientId as number);
-          this._simplicateKvk = info.kvk_number;
-          this._simplicateLegalForm = info.legal_form;
+          this.simplicateInfo = await fetchWwftSimplicateInfo(this.newClientId as number);
           this.requestUpdate();
         } catch {
           // Simplicate niet bereikbaar of fout bij ophalen: velden blijven leeg.
-          this._simplicateKvk = null;
-          this._simplicateLegalForm = null;
+          this.simplicateInfo = null;
           this.requestUpdate();
         }
       })();
@@ -398,8 +396,7 @@ export class KcWwftOverview extends LitElement {
     this.clientFilter = value === 'all' ? 'all' : value === 'person' ? 'person' : 'organization';
     this.newClientId = '';
     this._simplicatePromise = null;
-    this._simplicateKvk = null;
-    this._simplicateLegalForm = null;
+    this.simplicateInfo = null;
     this._simplicateVerified = false;
     localStorage.setItem('wwft-client-filter', this.clientFilter);
   }
@@ -417,8 +414,41 @@ export class KcWwftOverview extends LitElement {
     return this.dossiers.filter((d) => (d.client_type ?? '') === this.clientFilter);
   }
 
-  private async _create(): Promise<void> {
-    if (this.newClientId === '') {
+  /** Of er Simplicate-gegevens zijn om te verifiëren (één veld is genoeg). */
+  private _simplicateLoaded(info: WwftSimplicateInfo): boolean {
+    return (
+      info.kvk_number !== null ||
+      info.legal_form !== null ||
+      info.statutory_name !== null ||
+      info.trade_name !== null ||
+      info.entity_address_line !== null ||
+      info.entity_postal_code !== null ||
+      info.entity_city !== null ||
+      info.entity_country !== null
+    );
+  }
+
+  /** Leesbare opsomming van de ingeladen gegevens voor het verificatieblok. */
+  private _simplicateSummary(info: WwftSimplicateInfo): string {
+    const parts: string[] = [
+      info.kvk_number ? `KvK ${info.kvk_number}` : 'geen KvK-nummer',
+    ];
+    if (info.legal_form) parts.push(`rechtsvorm ${info.legal_form}`);
+    if (info.statutory_name) parts.push(`statutaire naam ${info.statutory_name}`);
+    if (info.trade_name) parts.push(`handelsnaam ${info.trade_name}`);
+    const address = [
+      info.entity_address_line,
+      info.entity_postal_code,
+      info.entity_city,
+      info.entity_country,
+    ]
+      .filter((part): part is string => part !== null)
+      .join(', ');
+    if (address !== '') parts.push(`adres ${address}`);
+    return parts.join(' · ');
+  }
+
+  private async _create(): Promise<void> {    if (this.newClientId === '') {
       showNotice('Kies eerst een klant.', 'error');
       return;
     }
@@ -430,20 +460,35 @@ export class KcWwftOverview extends LitElement {
       }
     }
     // Simplicate-gegevens moeten expliciet geverifieerd worden (geen auto-verified)
-    const hasSimplicateData = this._simplicateKvk !== null || this._simplicateLegalForm !== null;
+    const info = this.simplicateInfo;
+    const hasSimplicateData =
+      info !== null &&
+      (info.kvk_number !== null ||
+        info.legal_form !== null ||
+        info.statutory_name !== null ||
+        info.trade_name !== null ||
+        info.entity_address_line !== null ||
+        info.entity_postal_code !== null ||
+        info.entity_city !== null ||
+        info.entity_country !== null);
     if (hasSimplicateData && !this._simplicateVerified) {
       showNotice('Verifieer eerst de Simplicate-gegevens voordat u het dossier aanmaakt.', 'warning');
       return;
     }
     try {
-      const kvk = (this._simplicateKvk ?? '').replace(/[\s.-]/g, '');
+      const kvk = (info?.kvk_number ?? '').replace(/[\s.-]/g, '');
       const id = await createWwftDossier(this.newClientId, {
         kvk_number: /^\d{8}$/.test(kvk) ? kvk : null,
-        legal_form: this._simplicateLegalForm,
+        legal_form: info?.legal_form ?? null,
+        statutory_name: info?.statutory_name ?? null,
+        trade_name: info?.trade_name ?? null,
+        entity_address_line: info?.entity_address_line ?? null,
+        entity_postal_code: info?.entity_postal_code ?? null,
+        entity_city: info?.entity_city ?? null,
+        entity_country: info?.entity_country ?? null,
       });
       this.newClientId = '';
-      this._simplicateKvk = null;
-      this._simplicateLegalForm = null;
+      this.simplicateInfo = null;
       this._simplicateVerified = false;
       this._simplicatePromise = null;
       if (id === null) {
@@ -520,18 +565,12 @@ export class KcWwftOverview extends LitElement {
             </div>
           </div>
           ${
-            this.newClientId !== '' &&
-            (this._simplicateKvk !== null || this._simplicateLegalForm !== null)
+            this.newClientId !== '' && this.simplicateInfo !== null && this._simplicateLoaded(this.simplicateInfo)
               ? html`
                   <div class="wwft-simplicate-verify">
                     <p class="field-hint wwft-intro">
                       Ingeladen via Simplicate:
-                      ${this._simplicateKvk
-                        ? `KvK ${this._simplicateKvk}`
-                        : 'geen KvK-nummer'}
-                      ${this._simplicateLegalForm
-                        ? ` · Rechtsvorm ${this._simplicateLegalForm}`
-                        : ''}.
+                      ${this._simplicateSummary(this.simplicateInfo)}.
                     </p>
                     <label class="form-group">
                       <input
@@ -540,7 +579,7 @@ export class KcWwftOverview extends LitElement {
                         @change=${(e: Event) =>
                           (this._simplicateVerified = (e.target as HTMLInputElement).checked)}
                       />
-                      <span>Ik verifieer dat deze Simplicate-gegevens (KvK, rechtsvorm) correct zijn.</span>
+                      <span>Ik verifieer dat deze Simplicate-gegevens correct zijn en verantwoordelijk blijven.</span>
                     </label>
                     <p class="field-hint" style="color:var(--warning);margin-top:4px">
                       Simplicate-gegevens worden pas gebruikt na handmatige verificatie (SYNC ≠ VERIFIED).

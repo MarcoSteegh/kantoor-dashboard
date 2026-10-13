@@ -476,6 +476,16 @@ export interface WwftRegulatoryContext {
 export interface WwftSimplicateInfo {
   kvk_number: string | null;
   legal_form: string | null;
+  /** Statutaire naam (alleen organisaties, niet bij eenmanszaak). */
+  statutory_name: string | null;
+  /** Handelsnaam (alleen organisaties). */
+  trade_name: string | null;
+  /** Eén adresregel uit straat, huisnummer en toevoeging. */
+  entity_address_line: string | null;
+  entity_postal_code: string | null;
+  entity_city: string | null;
+  /** Nederlandse landnaam (uit de ISO-code van Simplicate). */
+  entity_country: string | null;
 }
 
 export interface WwftDossierPayload {

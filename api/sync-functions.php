@@ -56,6 +56,7 @@ function syncPerson(PDO $pdo, array $person): string {
     $relationManager = $person['relation_manager']['name'] ?? null;
 
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($person['address'] ?? null);
+    $country = simplicateCountryCode($person['address'] ?? null);
 
     // Controleer of record al bestaat
     $stmt = $pdo->prepare('SELECT id, is_active FROM clients WHERE simplicate_id = ?');
@@ -64,8 +65,8 @@ function syncPerson(PDO $pdo, array $person): string {
 
     if ($existing) {
         // Update bestaand record
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_label = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'person', $relationLabel, $relationManager, $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, country = COALESCE(?, country), client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_label = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $isActive, 'person', $relationLabel, $relationManager, $existing['id']]);
 
         // Was actief, nu inactief
         if ($existing['is_active'] && !$isActive) {
@@ -75,8 +76,8 @@ function syncPerson(PDO $pdo, array $person): string {
     }
 
     // Nieuw record aanmaken
-    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, client_number, simplicate_id, type, relation_label, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'person', $relationLabel, $relationManager, $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, country, client_number, simplicate_id, type, relation_label, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $simplicateId, 'person', $relationLabel, $relationManager, $isActive]);
 
     return 'created';
 }
@@ -100,6 +101,7 @@ function syncOrganization(PDO $pdo, array $org): string {
 
     // Simplicate gebruikt visiting_address voor organisaties.
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($org['visiting_address'] ?? null);
+    $country = simplicateCountryCode($org['visiting_address'] ?? null);
 
     // Controleer of record al bestaat
     $stmt = $pdo->prepare('SELECT id, is_active, legal_form FROM clients WHERE simplicate_id = ?');
@@ -110,8 +112,8 @@ function syncOrganization(PDO $pdo, array $org): string {
         // Bestaande (handmatig ingestelde) rechtsvorm niet overschrijven; anders
         // eerst de Rechtsvorm1 uit Simplicate gebruiken, dan pas de naam.
         $legalForm = ($existing['legal_form'] ?? null) !== null ? $existing['legal_form'] : ($simplicateForm ?? legalFormFromName($name));
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, client_number = COALESCE(?, client_number), is_active = ?, type = ?, legal_form = ?, relation_manager = ?, kvk_number = COALESCE(?, kvk_number), synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $isActive, 'organization', $legalForm, $relationManager, $kvk, $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, country = COALESCE(?, country), client_number = COALESCE(?, client_number), is_active = ?, type = ?, legal_form = ?, relation_manager = ?, kvk_number = COALESCE(?, kvk_number), synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $isActive, 'organization', $legalForm, $relationManager, $kvk, $existing['id']]);
 
         if ($existing['is_active'] && !$isActive) {
             return 'deactivated';
@@ -119,8 +121,8 @@ function syncOrganization(PDO $pdo, array $org): string {
         return 'updated';
     }
 
-    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, client_number, simplicate_id, type, legal_form, relation_manager, is_active, kvk_number, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $relationNumber, $simplicateId, 'organization', $simplicateForm ?? legalFormFromName($name), $relationManager, $isActive, $kvk]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, country, client_number, simplicate_id, type, legal_form, relation_manager, is_active, kvk_number, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $simplicateId, 'organization', $simplicateForm ?? legalFormFromName($name), $relationManager, $isActive, $kvk]);
 
     return 'created';
 }
@@ -236,4 +238,71 @@ function mapSimplicateAddress(mixed $address): array {
     }
 
     return [$street, $houseNumber, $addition, $postcode, $city];
+}
+
+/**
+ * Lees de ISO-landcode uit een Simplicate-adresobject (country_code, bijv.
+ * 'NL'). Geeft null als het adres of de code ontbreekt.
+ */
+function simplicateCountryCode(mixed $address): ?string {
+    if (!is_array($address)) return null;
+    // Sommige oude responses bevatten een lijst; de actuele API retourneert een object.
+    if (isset($address[0]) && is_array($address[0])) {
+        $address = $address[0];
+    }
+    $code = trim((string)($address['country_code'] ?? ''));
+    return $code === '' ? null : mb_strtoupper($code, 'UTF-8');
+}
+
+/**
+ * Vertaal een ISO-landcode naar de Nederlandse landnaam voor de WWFT-prefill.
+ * Valt terug op het opgeschoonde Simplicate-label ("Country_The Netherlands"
+ * wordt "The Netherlands") en daarna op de code zelf, zodat er nooit
+ * stilzwijgend niets wordt ingevuld terwijl er wel een land bekend is.
+ */
+function simplicateCountryName(?string $code, mixed $label = null): ?string {
+    $names = [
+        'NL' => 'Nederland',
+        'BE' => 'België',
+        'DE' => 'Duitsland',
+        'FR' => 'Frankrijk',
+        'LU' => 'Luxemburg',
+        'GB' => 'Verenigd Koninkrijk',
+        'UK' => 'Verenigd Koninkrijk',
+        'IE' => 'Ierland',
+        'ES' => 'Spanje',
+        'PT' => 'Portugal',
+        'IT' => 'Italië',
+        'AT' => 'Oostenrijk',
+        'CH' => 'Zwitserland',
+        'PL' => 'Polen',
+        'SE' => 'Zweden',
+        'DK' => 'Denemarken',
+        'NO' => 'Noorwegen',
+        'FI' => 'Finland',
+        'US' => 'Verenigde Staten',
+    ];
+    if ($code !== null && $code !== '' && isset($names[mb_strtoupper($code, 'UTF-8')])) {
+        return $names[mb_strtoupper($code, 'UTF-8')];
+    }
+    if (is_string($label)) {
+        $clean = trim(preg_replace('/^country_/i', '', $label) ?? '');
+        $clean = str_replace('_', ' ', $clean);
+        if ($clean !== '') return $clean;
+    }
+    if ($code !== null && $code !== '') return $code;
+    return null;
+}
+
+/**
+ * Stel één adresregel samen uit straat, huisnummer en toevoeging, met
+ * dezelfde regel als de export: lege delen vallen weg ("Hoofdstraat 12 A").
+ */
+function composeSimplicateAddressLine(?string $street, ?string $houseNumber, ?string $addition): ?string {
+    $parts = array_filter(
+        [trim((string)($street ?? '')), trim((string)($houseNumber ?? '')), trim((string)($addition ?? ''))],
+        static fn($part) => $part !== ''
+    );
+    if ($parts === []) return null;
+    return implode(' ', $parts);
 }

@@ -427,3 +427,90 @@ describe('KcWwftOverview bewaartermijn (F7)', () => {
     expect(preview.textContent).toContain('verdwijnen 0 rijen');
   });
 });
+
+// Simplicate-prefill: entiteitsgegevens zijn een bewerkbare default; het
+// dossier ontstaat pas na expliciete verificatie (reviewer verantwoordelijk).
+describe('KcWwftOverview Simplicate-prefill', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Filter en mocks mogen niet doorlekken uit eerdere tests: zonder reset
+    // staat de dropdown op het vorige klanttype en mist de testklant.
+    localStorage.removeItem('wwft-client-filter');
+  });
+
+  const info = {
+    kvk_number: '12345678',
+    legal_form: 'bv',
+    statutory_name: 'Prefill BV',
+    trade_name: 'Prefill BV',
+    entity_address_line: 'Hoofdstraat 12 A',
+    entity_postal_code: '1234 AB',
+    entity_city: 'Venlo',
+    entity_country: 'Nederland',
+  };
+
+  async function selectClient(el: KcWwftOverview) {
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockResolvedValueOnce(apiOk(info));
+    const sel = el.querySelector('.wwft-new-client')! as HTMLSelectElement;
+    sel.value = '1';
+    sel.dispatchEvent(new Event('change'));
+    await settle(el);
+    await settle(el);
+    return api;
+  }
+
+  it('toont de ingeladen entiteitsgegevens en eist verificatie voor aanmaak', async () => {
+    const el = await makeOverview();
+    const api = await selectClient(el);
+    expect(String(api.mock.calls.at(-1)?.[1])).toContain('action=simplicate');
+
+    const verify = el.querySelector('.wwft-simplicate-verify')!;
+    expect(verify.textContent).toContain('KvK 12345678');
+    expect(verify.textContent).toContain('statutaire naam Prefill BV');
+    expect(verify.textContent).toContain('Hoofdstraat 12 A');
+
+    // Zonder verificatie geen dossier.
+    el.querySelector('.wwft-new-dossier button')!.dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+    expect(vi.mocked(showNotice)).toHaveBeenCalledWith(
+      'Verifieer eerst de Simplicate-gegevens voordat u het dossier aanmaakt.',
+      'warning',
+    );
+    expect(
+      api.mock.calls.some(
+        (c) => (c[2] as Record<string, unknown>)?.action === 'create',
+      ),
+    ).toBe(false);
+
+    // Na verificatie gaan alle velden mee, met de herkomst erbij.
+    api.mockResolvedValueOnce(apiOk({ id: 42 }));
+    api.mockResolvedValueOnce(apiOk({ data: [], pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 } }));
+    api.mockResolvedValueOnce(apiOk(clients));
+    const box = verify.querySelector('input[type="checkbox"]')! as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await settle(el);
+    el.querySelector('.wwft-new-dossier button')!.dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+    await settle(el);
+
+    const post = api.mock.calls
+      .map((c) => c[2] as Record<string, unknown>)
+      .find((body) => body?.action === 'create');
+    expect(post).toMatchObject({
+      client_id: 1,
+      kvk_number: '12345678',
+      legal_form: 'bv',
+      statutory_name: 'Prefill BV',
+      trade_name: 'Prefill BV',
+      entity_address_line: 'Hoofdstraat 12 A',
+      entity_postal_code: '1234 AB',
+      entity_city: 'Venlo',
+      entity_country: 'Nederland',
+      entity_data_source: 'Simplicate',
+    });
+  });
+});

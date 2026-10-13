@@ -554,6 +554,37 @@ paths:
                   type: string
                   nullable: true
                   description: Optionele rechtsvorm (uit Simplicate of clients)
+                statutory_name:
+                  type: string
+                  nullable: true
+                  description: >-
+                    Optionele statutaire naam uit geverifieerde
+                    Simplicate-gegevens (alleen organisaties, niet bij
+                    eenmanszaak)
+                trade_name:
+                  type: string
+                  nullable: true
+                  description: Optionele handelsnaam uit geverifieerde Simplicate-gegevens (alleen organisaties)
+                entity_address_line:
+                  type: string
+                  nullable: true
+                  description: Optioneel vestigingsadres uit geverifieerde Simplicate-gegevens (alleen organisaties)
+                entity_postal_code:
+                  type: string
+                  nullable: true
+                  description: Optionele postcode uit geverifieerde Simplicate-gegevens (alleen organisaties)
+                entity_city:
+                  type: string
+                  nullable: true
+                  description: Optionele plaats van vestiging uit geverifieerde Simplicate-gegevens (alleen organisaties)
+                entity_country:
+                  type: string
+                  nullable: true
+                  description: Optioneel land van vestiging uit geverifieerde Simplicate-gegevens (alleen organisaties)
+                entity_data_source:
+                  type: string
+                  nullable: true
+                  description: Herkomst van de entiteitsgegevens; bij prefill 'Simplicate'
                 context:
                   type: object
                   description: >-
