@@ -7,11 +7,16 @@ class Simplicate {
     private string $apiSecret;
 
     public function __construct(string $domain, string $apiKey, string $apiSecret) {
-        // Accepteer zowel "mijn-kantoor" als een volledige Simplicate-URL uit .env.
+        // Accepteer een subdomein ("mijn-kantoor"), een volledige host op het
+        // klassieke platform ("mijn-kantoor.simplicate.nl") of op het nieuwe
+        // platform ("mijn-kantoor.simplicate.app").
         $domain = preg_replace('#^https?://#i', '', trim($domain)) ?? '';
         $domain = rtrim($domain, '/');
-        $domain = preg_replace('#\.simplicate\.nl$#i', '', $domain) ?? '';
-        $this->baseUrl = 'https://' . $domain . '.simplicate.nl/api/v2';
+        $domain = preg_replace('#/api/v\d+$#i', '', $domain) ?? '';
+        if (!str_contains($domain, '.')) {
+            $domain .= '.simplicate.nl';
+        }
+        $this->baseUrl = 'https://' . $domain . '/api/v2';
         $this->apiKey = $apiKey;
         $this->apiSecret = $apiSecret;
     }

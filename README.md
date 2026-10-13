@@ -191,7 +191,7 @@ De session-cookie wordt `secure` gezet zodra de request via HTTPS of een TLS-ter
 reverse proxy (`X-Forwarded-Proto`) binnenkomt.
 | `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
 | `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
-| `SIMPLICATE_DOMAIN` | `fisc-account` | Simplicate subdomein (voor `.simplicate.nl`) |
+| `SIMPLICATE_DOMAIN` | `fiscaccount.simplicate.nl` | Volledige host van de Simplicate-omgeving (klassiek `.simplicate.nl` of nieuw `.simplicate.app`; alleen subdomein mag ook) |
 | `SIMPLICATE_API_KEY` | `...` | Simplicate API sleutel |
 | `SIMPLICATE_API_SECRET` | `...` | Simplicate API geheim |
 
