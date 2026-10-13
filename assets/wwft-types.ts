@@ -60,6 +60,12 @@ export interface WwftDossier {
   /** Vorm van het cliëntenonderzoek (art. 3/6/8); expliciet vastgelegd met motivering. */
   cdd_form?: 'standaard' | 'vereenvoudigd' | 'verscherpt' | null;
   cdd_form_reason?: string | null;
+  /**
+   * Cliëntenonderzoek (deels) door een derde: uitbesteed of overgenomen
+   * (reliance). Null betekent: volledig zelf uitgevoerd. De
+   * eindverantwoordelijkheid blijft altijd bij het kantoor.
+   */
+  cdd_third_party?: WwftThirdPartyCdd | null;
   next_review_date?: string | null;
   /** Laatste vastgelegde actualisatie; anker voor de afgeleide reviewtermijn. */
   last_review_date?: string | null;
@@ -136,6 +142,24 @@ export interface WwftMandatoryMeasure {
     approvedAt: string;
     note: string;
   } | null;
+}
+
+/**
+ * Cliëntenonderzoek (deels) door een derde. `outsourcing`: het kantoor besteedt
+ * de uitvoering uit maar blijft verantwoordelijk; `reliance`: het kantoor
+ * steunt op onderzoek van een derde-instelling. In beide gevallen blijft de
+ * eindverantwoordelijkheid bij het kantoor en is de motivering verplicht.
+ */
+export interface WwftThirdPartyCdd {
+  type: 'outsourcing' | 'reliance';
+  /** Welke instelling het (deel)onderzoek uitvoerde of aanleverde. */
+  institution: string;
+  /** Wanneer (YYYY-MM-DD). */
+  date: string;
+  /** Waarom op deze derde wordt gesteund. */
+  motivation: string;
+  /** Intern verantwoordelijke medewerker; null betekent geen. */
+  responsibleId: number | null;
 }
 
 export interface WwftSuspicion {
@@ -510,6 +534,7 @@ export interface WwftDossierPayload {
   acceptance_decision?: 'accepteren' | 'accepteren_met_maatregelen' | 'weigeren' | 'beeindigen' | null;
   cdd_form?: 'standaard' | 'vereenvoudigd' | 'verscherpt' | null;
   cdd_form_reason?: string | null;
+  cdd_third_party?: WwftThirdPartyCdd | null;
   next_review_date?: string | null;
   last_review_date?: string | null;
   /** Waarom is geactualiseerd; zonder reden is een actualisatie niet toetsbaar. */

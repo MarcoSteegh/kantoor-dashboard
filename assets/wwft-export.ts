@@ -426,6 +426,14 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   if (dossier.acceptance_decision) writeText(`Acceptatiebeslissing: ${dossier.acceptance_decision}`, 9);
   if (dossier.cdd_form) writeText(`Vorm cliëntenonderzoek: ${dossier.cdd_form}`, 9);
   if (dossier.cdd_form_reason) writeText(`Motivering vorm: ${dossier.cdd_form_reason}`, 9);
+  if (dossier.cdd_third_party) {
+    const tp = dossier.cdd_third_party;
+    writeText(
+      `Derden-onderzoek (${tp.type === 'outsourcing' ? 'uitbesteed' : 'overgenomen'}): ${tp.institution}, ${formatDateNL(tp.date)}`,
+      9,
+    );
+    if (tp.motivation) writeText(`Motivering derden: ${tp.motivation}`, 9);
+  }
   if (dossier.next_review_date) writeText(`Volgende review: ${formatDateNL(dossier.next_review_date)}`, 9);
 
   return pdfDoc.save();
@@ -706,6 +714,14 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
   if (dossier.acceptance_decision) rows.push(new Paragraph({ text: `Acceptatiebeslissing: ${dossier.acceptance_decision}`, spacing: { after: 120 } }));
   if (dossier.cdd_form) rows.push(new Paragraph({ text: `Vorm cliëntenonderzoek: ${dossier.cdd_form}`, spacing: { after: 120 } }));
   if (dossier.cdd_form_reason) rows.push(new Paragraph({ text: `Motivering vorm: ${dossier.cdd_form_reason}`, spacing: { after: 120 } }));
+  if (dossier.cdd_third_party) {
+    const tp = dossier.cdd_third_party;
+    rows.push(new Paragraph({
+      text: `Derden-onderzoek (${tp.type === 'outsourcing' ? 'uitbesteed' : 'overgenomen'}): ${tp.institution}, ${formatDateNL(tp.date)}`,
+      spacing: { after: 120 },
+    }));
+    if (tp.motivation) rows.push(new Paragraph({ text: `Motivering derden: ${tp.motivation}`, spacing: { after: 120 } }));
+  }
   if (dossier.next_review_date) rows.push(new Paragraph({ text: `Volgende review: ${formatDateNL(dossier.next_review_date)}`, spacing: { after: 120 } }));
 
   const doc = new Document({ sections: [{ properties: {}, children: rows }] });

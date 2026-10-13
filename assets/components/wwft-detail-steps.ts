@@ -444,6 +444,87 @@ export function renderRiskAssessment(host: WwftDetailHost) {
                 host._setDraftField('cdd_form_reason', (e.target as HTMLTextAreaElement).value)}
             ></textarea>
           </div>
+          <div class="form-group">
+            <label for="wwft-third-party-type">Cliëntenonderzoek door derden</label>
+            <select
+              id="wwft-third-party-type"
+              .value=${host.draft?.cdd_third_party?.type ?? ''}
+              @change=${(e: Event) => {
+                const type = (e.target as HTMLSelectElement).value;
+                if (type === '') host._setDraftField('cdd_third_party', null);
+                else if (type === 'outsourcing' || type === 'reliance') {
+                  host._patchThirdParty({ type });
+                }
+              }}
+            >
+              <option value="">Geen — volledig zelf uitgevoerd</option>
+              <option value="outsourcing">Uitbesteed aan een derde</option>
+              <option value="reliance">Overgenomen van een derde (reliance)</option>
+            </select>
+            <p class="field-hint">
+              De eindverantwoordelijkheid blijft altijd bij het kantoor; leg
+              vast op wie is gesteund en waarom.
+            </p>
+          </div>
+          ${host.draft?.cdd_third_party
+            ? html`
+                <div class="form-group">
+                  <label for="wwft-third-party-institution">Instelling</label>
+                  <input
+                    id="wwft-third-party-institution"
+                    type="text"
+                    maxlength="200"
+                    placeholder="Welke instelling voerde het (deel)onderzoek uit"
+                    .value=${host.draft.cdd_third_party.institution}
+                    @input=${(e: Event) =>
+                      host._patchThirdParty({
+                        institution: (e.target as HTMLInputElement).value,
+                      })}
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="wwft-third-party-date">Datum</label>
+                  <input
+                    id="wwft-third-party-date"
+                    type="date"
+                    .value=${host.draft.cdd_third_party.date}
+                    @input=${(e: Event) =>
+                      host._patchThirdParty({
+                        date: (e.target as HTMLInputElement).value,
+                      })}
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="wwft-third-party-motivation">Motivering</label>
+                  <textarea
+                    id="wwft-third-party-motivation"
+                    rows="2"
+                    placeholder="Waarom wordt op deze derde gesteund"
+                    .value=${host.draft.cdd_third_party.motivation}
+                    @input=${(e: Event) =>
+                      host._patchThirdParty({
+                        motivation: (e.target as HTMLTextAreaElement).value,
+                      })}
+                  ></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="wwft-third-party-responsible">Intern verantwoordelijke</label>
+                  <select
+                    id="wwft-third-party-responsible"
+                    .value=${String(host.draft.cdd_third_party.responsibleId ?? '')}
+                    @change=${(e: Event) => {
+                      const raw = (e.target as HTMLSelectElement).value;
+                      host._patchThirdParty({
+                        responsibleId: raw === '' ? null : Number(raw),
+                      });
+                    }}
+                  >
+                    <option value="">Geen</option>
+                    ${host.users.map((u) => html`<option value=${u.id}>${u.name}</option>`)}
+                  </select>
+                </div>
+              `
+            : nothing}
         </div>
       </div>
     `;

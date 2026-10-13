@@ -2333,6 +2333,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             isset($body['risk_class']) && $body['risk_class'] !== '' ? validateInArray($body['risk_class'], VALID_WWFT_RISK_CLASSES, 'Risicoklasse') : null,
             isset($body['acceptance_decision']) && $body['acceptance_decision'] !== '' ? validateInArray($body['acceptance_decision'], VALID_WWFT_ACCEPTANCE_DECISIONS, 'Acceptatiebeslissing') : null,
             isset($body['cdd_form']) && $body['cdd_form'] !== '' ? validateInArray($body['cdd_form'], VALID_WWFT_CDD_FORMS, 'Vorm cliëntenonderzoek') : null,
+            array_key_exists('cdd_third_party', $body) ? wwftValidateThirdPartyCdd($pdo, $body['cdd_third_party']) : null,
             isset($body['kvk_number']) ? wwftValidateKvk($body['kvk_number']) : null,
             // Wettelijke minimumgegevens (art. 33 lid 2): bij een rechtspersoon is de
             // statutaire naam verplicht. De overige velden worden in de gate
@@ -2448,6 +2449,13 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         if (array_key_exists('risk_factors', $body)) {
             $fields[] = "risk_factors = ?";
             $params[] = is_array($body['risk_factors']) ? json_encode($body['risk_factors']) : null;
+        }
+        // Derden-CDD als JSON-blob; null wist (zelf uitgevoerd).
+        if (array_key_exists('cdd_third_party', $body)) {
+            $fields[] = "cdd_third_party_json = ?";
+            $params[] = $body['cdd_third_party'] === null ? null : json_encode($body['cdd_third_party']);
+            $auditOld['cdd_third_party'] = wwftDecodeThirdPartyCdd($existing['cdd_third_party_json'] ?? null);
+            $auditNew['cdd_third_party'] = $body['cdd_third_party'];
         }
 
         $stepErrors = null;

@@ -2078,6 +2078,18 @@ components:
           nullable: true
           description: Vorm van het cliëntenonderzoek (art. 3/6/8), met motivering.
         cdd_form_reason: { type: string, nullable: true }
+        cdd_third_party:
+          type: object
+          nullable: true
+          description: >-
+            Cliëntenonderzoek (deels) door een derde (null = volledig zelf
+            uitgevoerd). De eindverantwoordelijkheid blijft bij het kantoor.
+          properties:
+            type: { type: string, enum: [outsourcing, reliance] }
+            institution: { type: string }
+            date: { type: string, format: date }
+            motivation: { type: string }
+            responsibleId: { type: integer, nullable: true }
         next_review_date: { type: string, format: date, nullable: true }
         relationship_ended_at: { type: string, format: date, nullable: true }
         relationship_refused_at: { type: string, format: date, nullable: true }
@@ -2120,6 +2132,18 @@ components:
           nullable: true
           description: Vorm van het cliëntenonderzoek (art. 3/6/8), met motivering.
         cdd_form_reason: { type: string, nullable: true }
+        cdd_third_party:
+          type: object
+          nullable: true
+          description: >-
+            Cliëntenonderzoek (deels) door een derde (null = volledig zelf
+            uitgevoerd). De eindverantwoordelijkheid blijft bij het kantoor.
+          properties:
+            type: { type: string, enum: [outsourcing, reliance] }
+            institution: { type: string }
+            date: { type: string, format: date }
+            motivation: { type: string }
+            responsibleId: { type: integer, nullable: true }
         next_review_date: { type: string, format: date, nullable: true }
         relationship_ended_at: { type: string, format: date, nullable: true }
         relationship_refused_at: { type: string, format: date, nullable: true }

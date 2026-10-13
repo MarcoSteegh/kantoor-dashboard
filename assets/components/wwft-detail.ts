@@ -49,6 +49,7 @@ import type {
   WwftStep,
   WwftStepStatus,
   WwftStoredUboStructure,
+  WwftThirdPartyCdd,
   WwftAuditTrailEntry,
   WwftUboNode,
   WwftUboIdentifier,
@@ -440,6 +441,23 @@ export class KcWwftDetail extends LitElement {
     this.requestUpdate();
   }
 
+  /**
+   * Werk derden-CDD deels bij. Ontbreekt het object, dan ontstaat het met
+   * lege velden; de server weigert opslaan tot type, instelling, datum en
+   * motivering gevuld zijn.
+   */
+  private _patchThirdParty(patch: Partial<WwftThirdPartyCdd>): void {
+    if (!this.draft) return;
+    const current: WwftThirdPartyCdd = this.draft.cdd_third_party ?? {
+      type: 'reliance',
+      institution: '',
+      date: '',
+      motivation: '',
+      responsibleId: null,
+    };
+    this._setDraftField('cdd_third_party', { ...current, ...patch });
+  }
+
   private _setStep(stepNumber: number, patch: Partial<WwftStep>): void {
     if (!this.draft) return;
     this.draft = {
@@ -619,6 +637,15 @@ export class KcWwftDetail extends LitElement {
         acceptance_decision: this.draft.acceptance_decision || null,
         cdd_form: this.draft.cdd_form || null,
         cdd_form_reason: this.draft.cdd_form_reason?.trim() || null,
+        cdd_third_party: this.draft.cdd_third_party
+          ? {
+              type: this.draft.cdd_third_party.type,
+              institution: this.draft.cdd_third_party.institution.trim(),
+              date: this.draft.cdd_third_party.date,
+              motivation: this.draft.cdd_third_party.motivation.trim(),
+              responsibleId: this.draft.cdd_third_party.responsibleId,
+            }
+          : null,
         risk_class: this.riskClassDraft,
         risk_override: override,
         risk_reason: override ? (this.draft.risk_reason?.trim() || null) : null,

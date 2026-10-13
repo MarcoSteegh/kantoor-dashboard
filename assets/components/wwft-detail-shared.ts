@@ -3,6 +3,7 @@ import type { UboGraphEngine } from '../wwft-ubo-engine.js';
 import type {
   WwftDossierDetail,
   WwftStoredUboStructure,
+  WwftThirdPartyCdd,
   WwftUboNode,
   WwftUboIdentifier,
   WwftUboAssessment,
@@ -161,6 +162,8 @@ export interface WwftDetailHost extends LitElement {
   readonly _override: boolean;
   _applicableStepNumbers(): number[];
   _setDraftField<K extends keyof WwftDossierDetail>(field: K, value: WwftDossierDetail[K]): void;
+  /** Werk één of meer velden van derden-CDD bij; maakt het object zo nodig aan. */
+  _patchThirdParty(patch: Partial<WwftThirdPartyCdd>): void;
   _setStep(stepNumber: number, patch: Partial<WwftStep>): void;
   _toggleFactor(code: string): void;
   _setRiskClass(e: Event): void;

@@ -1525,6 +1525,60 @@ describe('KcWwftDetail', () => {
     });
   });
 
+  describe('derden-onderzoek (fase 3.1)', () => {
+    it('toont het derden-blok pas na keuze van een vorm', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      expect(el.textContent).toContain('Cliëntenonderzoek door derden');
+      expect(el.querySelector('#wwft-third-party-institution')).toBeNull();
+
+      const type = el.querySelector<HTMLSelectElement>('#wwft-third-party-type')!;
+      type.value = 'reliance';
+      type.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(el);
+      expect(el.querySelector('#wwft-third-party-institution')).not.toBeNull();
+      expect(el.querySelector('#wwft-third-party-responsible')).not.toBeNull();
+    });
+
+    it('slaat derden-onderzoek op in de save-payload en wist bij Geen', async () => {
+      const el = await makeDetail(detail({ legal_form: 'bv' }));
+      const type = el.querySelector<HTMLSelectElement>('#wwft-third-party-type')!;
+      type.value = 'outsourcing';
+      type.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(el);
+      const institution = el.querySelector<HTMLInputElement>('#wwft-third-party-institution')!;
+      institution.value = 'Derdenkantoor BV';
+      institution.dispatchEvent(new Event('input', { bubbles: true }));
+      const date = el.querySelector<HTMLInputElement>('#wwft-third-party-date')!;
+      date.value = '2026-09-01';
+      date.dispatchEvent(new Event('input', { bubbles: true }));
+      const motivation = el.querySelector<HTMLTextAreaElement>('#wwft-third-party-motivation')!;
+      motivation.value = 'Specialisme uitbesteed.';
+      motivation.dispatchEvent(new Event('input', { bubbles: true }));
+
+      await (el as unknown as { _save: (e: Event) => Promise<void> })._save(new Event('submit'));
+      const saveBody = vi.mocked(apiRequest).mock.calls.find(
+        ([method, url]) => method === 'PUT' && String(url).includes('wwft.php'),
+      )?.[2] as Record<string, unknown>;
+      expect(saveBody.cdd_third_party).toMatchObject({
+        type: 'outsourcing',
+        institution: 'Derdenkantoor BV',
+        date: '2026-09-01',
+        motivation: 'Specialisme uitbesteed.',
+        responsibleId: null,
+      });
+
+      type.value = '';
+      type.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle(el);
+      expect(el.querySelector('#wwft-third-party-institution')).toBeNull();
+      await (el as unknown as { _save: (e: Event) => Promise<void> })._save(new Event('submit'));
+      const cleared = vi.mocked(apiRequest).mock.calls.filter(
+        ([method, url]) => method === 'PUT' && String(url).includes('wwft.php'),
+      ).at(-1)?.[2] as Record<string, unknown>;
+      expect(cleared.cdd_third_party).toBeNull();
+    });
+  });
+
   describe('actualisatie en monitoring (stap 8)', () => {
     it('toont het redenveld en de signalenlijst', async () => {
       const el = await makeDetail(detail({ legal_form: 'bv' }));

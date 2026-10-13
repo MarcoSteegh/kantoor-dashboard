@@ -265,6 +265,37 @@ describe('wwft-export', () => {
       );
       expect(blob.size).toBeGreaterThan(500);
     });
+
+    it('verwerkt derden-onderzoek met en zonder motivering', async () => {
+      const withThirdParty = exportData({
+        dossier: dossier({
+          cdd_third_party: {
+            type: 'reliance',
+            institution: 'Bank NV',
+            date: '2026-08-15',
+            motivation: 'Huisbankonderzoek overgenomen.',
+            responsibleId: 3,
+          },
+        }),
+      });
+      const blob = await generateDocx(withThirdParty);
+      expect(blob.size).toBeGreaterThan(500);
+      const bytes = await generatePdf(withThirdParty);
+      expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+
+      const withoutMotivation = exportData({
+        dossier: dossier({
+          cdd_third_party: {
+            type: 'outsourcing',
+            institution: 'Derdenkantoor BV',
+            date: '2026-09-01',
+            motivation: '',
+            responsibleId: null,
+          },
+        }),
+      });
+      expect((await generateDocx(withoutMotivation)).size).toBeGreaterThan(500);
+    });
   });
 
   describe('generateFilename', () => {

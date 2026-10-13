@@ -36,6 +36,10 @@ function wwftDecodeDossier(array $row): array {
             : [];
         unset($decoded['regulatory_context_json']);
     }
+    if (array_key_exists('cdd_third_party_json', $row)) {
+        $decoded['cdd_third_party'] = wwftDecodeThirdPartyCdd($row['cdd_third_party_json']);
+        unset($decoded['cdd_third_party_json']);
+    }
     // Dossierteam in camelCase, zoals het domeintype DossierTeam verwacht.
     // Alleen gevuld wanneer er een handler is: zonder handler is er geen team.
     if ($decoded['handler_id'] !== null) {
@@ -477,6 +481,51 @@ function validateIdentityVerification(array $person): array
     }
 
     return $violations;
+}
+
+/**
+ * Valideer derden-CDD (fase 3.1, P2-1): het (deel)onderzoek is uitbesteed of
+ * overgenomen, met instelling, datum, motivering en intern verantwoordelijke.
+ * Null (of afwezig) betekent: volledig zelf uitgevoerd en is geldig.
+ * Retourneert null bij geldige invoer, anders de foutmelding.
+ */
+function wwftValidateThirdPartyCdd(PDO $pdo, mixed $value): ?string
+{
+    if ($value === null) return null;
+    if (!is_array($value)) return 'Derden-onderzoek moet een object zijn.';
+    $checks = [
+        validateInArray($value['type'] ?? null, VALID_WWFT_THIRD_PARTY_TYPES, 'Vorm derden-onderzoek'),
+        validateString($value['institution'] ?? null, 'Instelling derden-onderzoek', 200),
+        validateDateFormat($value['date'] ?? null, 'Y-m-d', 'Datum derden-onderzoek'),
+        validateString($value['motivation'] ?? null, 'Motivering derden-onderzoek', 2000),
+    ];
+    $err = collectErrors($checks);
+    if ($err !== null) return $err;
+    $responsible = $value['responsibleId'] ?? null;
+    if ($responsible === null || $responsible === '') return null;
+    return validateExists($pdo, 'users', 'id', $responsible, 'Verantwoordelijke derden-onderzoek');
+}
+
+/**
+ * Normaliseer derden-CDD uit de database naar het domeintype (of null).
+ * Afgeknotte of onbekende vormen worden null: liever opnieuw vastleggen dan
+ * een halve verwijzing tonen.
+ */
+function wwftDecodeThirdPartyCdd(mixed $value): ?array
+{
+    if ($value === null || $value === '') return null;
+    $decoded = is_string($value) ? json_decode($value, true) : $value;
+    if (!is_array($decoded)) return null;
+    if (!in_array($decoded['type'] ?? null, VALID_WWFT_THIRD_PARTY_TYPES, true)) return null;
+    return [
+        'type' => $decoded['type'],
+        'institution' => (string)($decoded['institution'] ?? ''),
+        'date' => (string)($decoded['date'] ?? ''),
+        'motivation' => (string)($decoded['motivation'] ?? ''),
+        'responsibleId' => isset($decoded['responsibleId']) && $decoded['responsibleId'] !== ''
+            ? (int)$decoded['responsibleId']
+            : null,
+    ];
 }
 
 /**

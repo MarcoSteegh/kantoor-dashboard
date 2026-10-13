@@ -304,6 +304,62 @@ function section_negatieve_api_tests(TestContext $ctx): void
     ]);
     $t->eq('cdd_form verscherpt opslaan', $r['httpCode'], 200);
 
+    // 13. Cliëntenonderzoek door derden (fase 3.1, P2-1): uitbesteed of
+    //     overgenomen, met instelling, datum, motivering en verantwoordelijke.
+    [, $d13] = $freshDossier(0);
+    $thirdParty = [
+        'type' => 'outsourcing',
+        'institution' => 'Derdenkantoor BV',
+        'date' => '2026-09-01',
+        'motivation' => 'Specialistische herkomstanalyse uitbesteed.',
+        'responsibleId' => 1,
+    ];
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d13, ['cdd_third_party' => $thirdParty]);
+    $t->eq('derden-CDD outsourcing opslaan', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $d13);
+    $stored = $r['json']['data']['cdd_third_party'] ?? null;
+    $t->ok('derden-CDD staat in het detail', is_array($stored));
+    $t->eq('derden-CDD type bewaard', $stored['type'] ?? null, 'outsourcing');
+    $t->eq('derden-CDD instelling bewaard', $stored['institution'] ?? null, 'Derdenkantoor BV');
+    $t->eq('derden-CDD verantwoordelijke bewaard', $stored['responsibleId'] ?? null, 1);
+
+    // Reliance zonder verantwoordelijke is geldig (optioneel veld).
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d13, ['cdd_third_party' => [
+        'type' => 'reliance',
+        'institution' => 'Bank NV',
+        'date' => '2026-08-15',
+        'motivation' => 'Onderzoek van de huisbank overgenomen.',
+    ]]);
+    $t->eq('derden-CDD reliance zonder verantwoordelijke opslaan', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $d13);
+    $t->eq(
+        'derden-CDD zonder verantwoordelijke levert null',
+        array_key_exists('responsibleId', $r['json']['data']['cdd_third_party'] ?? []) ? $r['json']['data']['cdd_third_party']['responsibleId'] : 'sleutel ontbreekt',
+        null
+    );
+
+    foreach ([
+        [['type' => 'onbekend', 'institution' => 'X', 'date' => '2026-09-01', 'motivation' => 'Y'], 'onbekend type'],
+        [['type' => 'reliance', 'institution' => '', 'date' => '2026-09-01', 'motivation' => 'Y'], 'lege instelling'],
+        [['type' => 'reliance', 'institution' => 'X', 'date' => '01-09-2026', 'motivation' => 'Y'], 'verkeerde datum'],
+        [['type' => 'reliance', 'institution' => 'X', 'date' => '2026-09-01', 'motivation' => ''], 'lege motivering'],
+        [['type' => 'reliance', 'institution' => 'X', 'date' => '2026-09-01', 'motivation' => 'Y', 'responsibleId' => 9999], 'onbekende verantwoordelijke'],
+        ['geen object', 'geen object'],
+    ] as [$bad, $label]) {
+        $r = $admin->request('PUT', '/api/wwft.php?id=' . $d13, ['cdd_third_party' => $bad]);
+        $t->eq("derden-CDD $label geweigerd", $r['httpCode'], 400);
+    }
+
+    // Wissen via null: daarna weer volledig zelf uitgevoerd.
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d13, ['cdd_third_party' => null]);
+    $t->eq('derden-CDD wissen via null', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $d13);
+    $t->eq(
+        'derden-CDD na wissen null',
+        array_key_exists('cdd_third_party', $r['json']['data'] ?? []) ? $r['json']['data']['cdd_third_party'] : 'sleutel ontbreekt',
+        null
+    );
+
     // 12. Hoog-risicoland activeert canoniek een blokkerende maatregel met
     //     senior-goedkeuring, net als een bevestigde PEP-match.
     [, $d12] = $freshDossier(8);
