@@ -514,6 +514,70 @@ function wwftMissingEntityData(PDO $pdo, int $dossierId): array
 }
 
 /**
+ * Prefill-kandidaten voor Algemene gegevens uit een clients-rij, aangevuld
+ * met een live Simplicate-organisatie waar lokaal gaten zijn. Alleen voor
+ * organisaties; een eenmanszaak krijgt geen statutaire naam (natuurlijk
+ * persoon). Retourneert altijd alle 6 sleutels (waarde of null). De caller
+ * vult uitsluitend lege dossiervelden: bestaande invoer wint altijd, zodat
+ * de reviewer eindverantwoordelijk blijft.
+ *
+ * @return array{statutory_name: ?string, trade_name: ?string, entity_address_line: ?string, entity_postal_code: ?string, entity_city: ?string, entity_country: ?string}
+ */
+function wwftEntityPrefillCandidates(array $client, ?array $liveOrg = null): array
+{
+    $none = [
+        'statutory_name' => null,
+        'trade_name' => null,
+        'entity_address_line' => null,
+        'entity_postal_code' => null,
+        'entity_city' => null,
+        'entity_country' => null,
+    ];
+    if (($client['type'] ?? '') !== 'organization') return $none;
+    $nonEmpty = static fn($v) => trim((string)($v ?? '')) !== '' ? trim((string)$v) : null;
+
+    $legalForm = $nonEmpty($client['legal_form'] ?? null);
+    if ($legalForm === null && $liveOrg !== null) {
+        $legalForm = simplicateLegalForm($liveOrg);
+    }
+    $name = $nonEmpty($client['name'] ?? null);
+    if ($name === null && $liveOrg !== null) {
+        $name = $nonEmpty($liveOrg['name'] ?? null);
+    }
+    $candidates = $none;
+    if ($legalForm !== 'eenmanszaak') {
+        $candidates['statutory_name'] = $name;
+    }
+    $candidates['trade_name'] = $name;
+
+    $line = composeSimplicateAddressLine($client['street'] ?? null, $client['house_number'] ?? null, $client['addition'] ?? null);
+    $liveAddress = $liveOrg !== null ? ($liveOrg['visiting_address'] ?? null) : null;
+    if ($line === null && $liveOrg !== null) {
+        [$liveStreet, $liveNumber, $liveAddition] = mapSimplicateAddress($liveAddress);
+        $line = composeSimplicateAddressLine($liveStreet, $liveNumber, $liveAddition);
+    }
+    $candidates['entity_address_line'] = $line;
+
+    $candidates['entity_postal_code'] = $nonEmpty($client['postcode'] ?? null);
+    $candidates['entity_city'] = $nonEmpty($client['city'] ?? null);
+    $candidates['entity_country'] = simplicateCountryName($nonEmpty($client['country'] ?? null));
+    if ($liveOrg !== null) {
+        if ($candidates['entity_postal_code'] === null || $candidates['entity_city'] === null) {
+            [, , , $livePostcode, $liveCity] = mapSimplicateAddress($liveAddress);
+            if ($candidates['entity_postal_code'] === null) $candidates['entity_postal_code'] = $nonEmpty($livePostcode);
+            if ($candidates['entity_city'] === null) $candidates['entity_city'] = $nonEmpty($liveCity);
+        }
+        if ($candidates['entity_country'] === null) {
+            $candidates['entity_country'] = simplicateCountryName(
+                simplicateCountryCode($liveAddress),
+                is_array($liveAddress) ? ($liveAddress['country'] ?? null) : null
+            );
+        }
+    }
+    return $candidates;
+}
+
+/**
  * UBO-registercontrole (art. 4 lid 2, 10c): een rechtspersoon heeft een
  * check-record nodig voordat het dossier kan worden goedgekeurd. Bij een
  * discrepantie is bovendien de terugmelding aan de KvK verplicht, omdat de

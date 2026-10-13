@@ -139,34 +139,15 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $result = [
                 'kvk_number' => $nonEmpty($client['kvk_number'] ?? null),
                 'legal_form' => $nonEmpty($client['legal_form'] ?? null),
-                'statutory_name' => null,
-                'trade_name' => null,
-                'entity_address_line' => null,
-                'entity_postal_code' => null,
-                'entity_city' => null,
-                'entity_country' => null,
             ];
+            // Entiteitsgegevens (alleen organisaties) via de gedeelde builder,
+            // zodat actie en backfill dezelfde kandidaten berekenen.
+            $candidates = wwftEntityPrefillCandidates($client);
+            $result = array_merge($result, $candidates);
 
             // Entiteitsgegevens gelden alleen voor organisaties; een particulier
             // heeft geen statutaire naam of vestigingsadres.
             $isOrg = ($client['type'] ?? '') === 'organization';
-            if ($isOrg) {
-                $localName = $nonEmpty($client['name'] ?? null);
-                // Een eenmanszaak is een natuurlijk persoon met een onderneming
-                // en heeft geen statutaire naam; de handelsnaam geldt wel.
-                if ($result['legal_form'] !== 'eenmanszaak') {
-                    $result['statutory_name'] = $localName;
-                }
-                $result['trade_name'] = $localName;
-                $result['entity_address_line'] = composeSimplicateAddressLine(
-                    $client['street'] ?? null,
-                    $client['house_number'] ?? null,
-                    $client['addition'] ?? null
-                );
-                $result['entity_postal_code'] = $nonEmpty($client['postcode'] ?? null);
-                $result['entity_city'] = $nonEmpty($client['city'] ?? null);
-                $result['entity_country'] = simplicateCountryName($nonEmpty($client['country'] ?? null));
-            }
 
             // Lokaal (via de "Sync met Simplicate") is er al voldoende: geen live call.
             // Alleen bij gaten live aanvullen en de stabiele velden terugschrijven.
@@ -200,28 +181,13 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                         $result['legal_form'] = $liveForm;
                         $toUpdate[] = ['legal_form = ?', $liveForm];
                     }
-                    $liveName = $nonEmpty($org['name'] ?? null);
-                    if ($liveName !== null) {
-                        if ($result['trade_name'] === null) $result['trade_name'] = $liveName;
-                        if ($result['statutory_name'] === null && ($result['legal_form'] ?? null) !== 'eenmanszaak') {
-                            $result['statutory_name'] = $liveName;
-                        }
+                    // Alleen lege velden aanvullen met de live kandidaten.
+                    $live = wwftEntityPrefillCandidates($client, $org);
+                    foreach ($live as $key => $value) {
+                        if ($result[$key] === null && $value !== null) $result[$key] = $value;
                     }
-                    [$liveStreet, $liveNumber, $liveAddition, $livePostcode, $liveCity] = mapSimplicateAddress($org['visiting_address'] ?? null);
-                    if ($result['entity_address_line'] === null) {
-                        $result['entity_address_line'] = composeSimplicateAddressLine($liveStreet, $liveNumber, $liveAddition);
-                    }
-                    if ($result['entity_postal_code'] === null) $result['entity_postal_code'] = $nonEmpty($livePostcode);
-                    if ($result['entity_city'] === null) $result['entity_city'] = $nonEmpty($liveCity);
                     $liveAddress = $org['visiting_address'] ?? null;
                     $liveCountryCode = simplicateCountryCode($liveAddress);
-                    $liveCountry = simplicateCountryName(
-                        $liveCountryCode,
-                        is_array($liveAddress) ? ($liveAddress['country'] ?? null) : null
-                    );
-                    if ($result['entity_country'] === null && $liveCountry !== null) {
-                        $result['entity_country'] = $liveCountry;
-                    }
                     // Handmatige waarden behouden: land alleen invullen als het
                     // nog leeg is (COALESCE), anders wint live onterecht.
                     if ($liveCountryCode !== null) $toUpdate[] = ['country = COALESCE(?, country)', $liveCountryCode];
