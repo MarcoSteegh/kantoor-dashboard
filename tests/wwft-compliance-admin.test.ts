@@ -142,8 +142,16 @@ describe('wwft-compliance-admin', () => {
     });
   });
 
-  it('sluit het paneel na een geslaagde opslag', async () => {
+  it('stuurt null voor een lege beleidsverwijzing', async () => {
     await loadWwftComplianceSettings();
+    (document.getElementById('wwft-compliance-policy-ref') as HTMLInputElement).value = '   ';
+    await saveWwftComplianceSettings();
+    expect(apiMocks.saveWwftOfficeCompliance).toHaveBeenCalledWith(
+      expect.objectContaining({ retentionPolicyReference: null }),
+    );
+  });
+
+  it('sluit het paneel na een geslaagde opslag', async () => {    await loadWwftComplianceSettings();
     await saveWwftComplianceSettings();
     expect(modalMocks.hideModal).toHaveBeenCalledWith('wwft-compliance-modal');
   });

@@ -14,6 +14,7 @@ vi.mock('../assets/render.ts', () => ({
 }));
 
 import { apiRequest } from '../assets/api.ts';
+import { showNotice } from '../assets/render.ts';
 import { KcWwftOverview } from '../assets/components/wwft-overview.ts';
 import { store } from '../assets/store.ts';
 import type { WwftClient, WwftDossier, WwftRetentionOverview } from '../assets/wwft.ts';
@@ -335,8 +336,7 @@ describe('KcWwftOverview bewaartermijn (F7)', () => {
     expect(el.querySelector('.wwft-purge-preview')).toBeNull();
   });
 
-  it('verwerpt de preview bij Annuleren zonder iets te wissen', async () => {
-    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+  it('verwerpt de preview bij Annuleren zonder iets te wissen', async () => {    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
     const el = await makeOverview();
     const api = await openRetention(el);
     const callsBefore = api.mock.calls.length;
@@ -360,5 +360,70 @@ describe('KcWwftOverview bewaartermijn (F7)', () => {
         (c) => (c[2] as Record<string, unknown>)?.action === 'retention_purge' && (c[2] as Record<string, unknown>)?.dry_run === false,
       ),
     ).toBe(false);
+  });
+
+  it('meldt een fout als de preview niet kan worden geladen', async () => {
+    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+    const el = await makeOverview();
+    await openRetention(el);
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockRejectedValueOnce(new Error('Netwerkstuk'));
+    [...el.querySelectorAll('.wwft-retention-table button')]
+      .find((b) => (b.textContent ?? '').includes('Opschonen'))!
+      .dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+
+    expect(el.querySelector('.wwft-purge-preview')).toBeNull();
+    expect(vi.mocked(showNotice)).toHaveBeenCalledWith('Netwerkstuk', 'error');
+  });
+
+  it('meldt een fout als het bevestigde opschonen mislukt', async () => {
+    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+    const el = await makeOverview();
+    const api = await openRetention(el);
+
+    api.mockResolvedValueOnce(apiOk({ dry_run: true, purged: false, purge_id: null, scope: purgeScope }));
+    [...el.querySelectorAll('.wwft-retention-table button')]
+      .find((b) => (b.textContent ?? '').includes('Opschonen'))!
+      .dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+
+    api.mockRejectedValueOnce(new Error('Purge geweigerd'));
+    el.querySelector('.wwft-purge-preview button')!.dispatchEvent(new Event('click'));
+    await settle(el);
+    await settle(el);
+
+    expect(vi.mocked(showNotice)).toHaveBeenCalledWith('Purge geweigerd', 'error');
+    // De preview blijft staan, zodat de beheerder het opnieuw kan proberen.
+    expect(el.querySelector('.wwft-purge-preview')).not.toBeNull();
+  });
+
+  it('toont een lege preview zonder tabelregels en een dossiernummer als terugval', async () => {
+    store.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
+    const el = await makeOverview();
+    await openRetention(el);
+
+    el.purgeDossierId = 99;
+    el.purgePreview = {
+      dry_run: true,
+      purged: false,
+      purge_id: null,
+      scope: {
+        dossier_id: 99,
+        retention_until: '2020-06-15',
+        policy_years: 5,
+        basis: 'relationship_ended_at',
+        tables: {},
+        suspicions_anonymized: 0,
+        dossier_columns_cleared: [],
+      },
+    };
+    await settle(el);
+
+    const preview = el.querySelector('.wwft-purge-preview')!;
+    expect(preview.textContent).toContain('dossier 99');
+    expect(preview.textContent).toContain('verdwijnen 0 rijen');
   });
 });
