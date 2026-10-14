@@ -9,6 +9,11 @@ technische onderbouwing).
 advies en geen complianceverklaring. De Wwft-compliancefunctionaris/het kantoor stelt vast
 welke verplichtingen gelden en hoe ze worden ingevuld.
 
+**Implementatiestand 2026-10-14**: P0-2 (m.u.v. vertegenwoordigers-verplichtstelling bij
+afronding), P0-2b, P0-3, P1-1, P1-2, P1-3, P2-1, P2-2 en P2-3 zijn vastgelegd (fasen 0–3);
+open blijven P0-1 (KRA/risicobeleid als documenten), het intern meldpunt/klokkenluiders
+(art. 20a) en de kantoorpunten uit §4. Per item staat de stand erbij.
+
 **Peildatum wetgeving**: AMLR (EU) 2024/1624 is van toepassing vanaf **10 juli 2027**; uitstel
 is alleen via een wijzigingsverordening en die is er niet. Tot die datum geldt de **Wwft**.
 Het wetsvoorstel Implementatiewet (vervangt de Wwft) is in behandeling (internetconsultatie
@@ -86,6 +91,10 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
   afronding.
 - **Aanvullend**: `applicable_articles_json`/`regulatory_context` server-side afleiden
   i.p.v. client-echo (art. 2a/2c-toetsbaarheid).
+- **Stand 2026-10-14: vastgelegd** (fasen 0.2, 1.2, 3.2): entiteitsgegevens met bron en gate
+  bij rechtspersoon; Simplicate-prefill met verificatie; artikelen server-afgeleid;
+  identificatiewijze met risico-interplay. Open restant: vertegenwoordigersgegevens
+  verplicht stellen bij afronding.
 
 ### P0-2b. UBO-register: uittreksel en terugmelding
 - **Eis**: art. 4 lid 2 Wwft (vóór aangaan nieuwe relatie vaststellen of UBO in UBO-register
@@ -99,6 +108,7 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
   Onderdeel van het goedkeuringsgate bij rechtspersonen.
 - **Let op**: de UBO-check is een hulpmiddel; eigen onderzoek blijft leidend (uitkomst eigen
   onderzoek vastleggen naast het register).
+- **Stand 2026-10-14: vastgelegd** (fase 1.3).
 
 ### P0-3. Vorm van het cliëntenonderzoek expliciet vastleggen
 - **Eis**: er zijn drie vormen (art. 3 standaard, art. 6 vereenvoudigd, art. 8 verscherpt).
@@ -118,6 +128,9 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
     senior-goedkeuring** activeren (nu hoofdzakelijk PEP).
 - **Bewijs**: BFT-boetereeks "onvoldoende (verscherpt) cliëntenonderzoek" - dit is de
   belangrijkste dossierinhoudelijke bevinding.
+- **Stand 2026-10-14: vastgelegd** (fase 1.4): onderzoeksvorm met motivering, acceptatiebeslissing,
+  vereenvoudigd-blokkade zonder lage onderbouwing, verscherpt-verplichting met voorafgaande
+  goedkeuring.
 
 ### P1-1. Actueel houden en monitoring
 - **Eis**: art. 3 lid 10/11 Wwft (gegevens actueel houden; in de genoemde gevallen in elk
@@ -128,6 +141,8 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
 - **Aanpassen**: actualisatiemoment én -reden vastleggen, reviewtermijn server-side
   afdwingen, en een plek voor signalen/transactiemonitoring per dossier. Dit is BFT-boete #1.
 - **Buiten de app**: het daadwerkelijke transactiemonitoringsproces moet kantoorbeleid hebben.
+- **Stand 2026-10-14: vastgelegd** (fase 2.1): actualisatiedatum + reden, monitoringsignalen
+  (wat/actie/door wie) met teller, server-afgeleide termijn met HTTP 409 bij afwijking.
 
 ### P1-2. Meldplicht compleet vastleggen
 - **Eis**: melden van (voorgenomen) ongebruikelijke transacties, **ook bij mislukt
@@ -138,6 +153,9 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
 - **Aanpassen**: verdenking koppelen aan CDD-fout/bevinding/stap; expliciete vastlegging
   "mislukt cliëntenonderzoek → melding/beëindiging"; intern meldpunt/klokkenluiders
   vastleggen (art. 20a).
+- **Stand 2026-10-14: grotendeels vastgelegd** (fase 2.2): aanleiding (`trigger`) met
+  koppeling naar CDD-fout/bevinding en directe registratie vanuit een open CDD-punt.
+  Open restant: intern meldpunt/klokkenluiders (art. 20a, fase 4).
 
 ### P1-3. Bewaarplicht 5 jaar mét wissen
 - **Eis**: art. 33 lid 3 (5 jaar, opvraagbaar, toegankelijk) en vanaf 2027 AMLR art. 77
@@ -146,11 +164,17 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
   **niets gewist** en bron-subentiteiten worden vervangen (geen onveranderlijke versies).
 - **Aanpassen**: gecontroleerde wis-/anonimiseerworkflow na afloop van de termijn,
   vastgesteld archief/purgebeleid, en immutable koppeling van de bewaarde stukken.
+- **Stand 2026-10-14: vastgelegd** (fase 2.3): `retention_purge` (dry-run default,
+  expliciete bevestiging), `wwft_purge_log` + audit met alleen aantallen; audit trail
+  blijft intact. Volledige onveranderlijkheid (art. 77) uitgesteld en gedocumenteerd.
 
 ### P2-1. Cliëntenonderzoek door derden / overnemen
 - **Eis**: art. 5 lid 1 en art. 10 Wwft - als je steunt op het onderzoek van een andere
   Wwft-instelling of het uitbesteedt, leg je vast waarom dat mag en wie verantwoordelijk is.
 - **Nu**: geen veld. **Aanpassen**: registratie derde/overname + onderbouwing.
+- **Stand 2026-10-14: vastgelegd** (fase 3.1): type, instelling, datum, motivering
+  (verplicht) en verantwoordelijke (optioneel) in `cdd_third_party_json`; `null` = zelf
+  uitgevoerd.
 
 ### P2-2. Wijze van identificatie en overige bijzonderheden
 - **Eis**: identificatie van de cliënt in beginsel **in persoon**; "op afstand" is
@@ -159,10 +183,16 @@ Prioriteit: **P0 = blokkerend** (letterlijke wetsplicht, BFT constateert het dir
 - **Nu**: vrij tekstveld "Wijze van verificatie". **Aanpassen**: expliciete keuze
   in persoon / op afstand / overgenomen + reden; resterende bijzonderheden (checklist 9)
   als veld.
+- **Stand 2026-10-14: vastgelegd** (fase 3.2): `identification_mode` + `mode_reason`;
+  afstand alleen bij laag/normaal (server, met dossierrisico), overname vereist een reden;
+  bij latere risicoverhoging een signaal in snapshot en UI, geen retro-blokkade.
 
 ### P2-3. Cliëntinformatie (art. 34a)
 - **Eis**: cliënt informeren over de Wwft-gegevensverzameling. **Nu**: niets vastgelegd.
   **Aanpassen**: datum/tekst dat de informatieverstrekking is gedaan.
+- **Stand 2026-10-14: vastgelegd** (fase 3.3): `client_informed_at` + `client_info_method`
+  (brief/e-mail/mondeling/anders) met signaal bij ontbreken (soft requirement, bewezen
+  niet-blokkerend).
 
 ---
 
@@ -192,15 +222,15 @@ kantoorverplichting. Zonder bewijs hierop zakt een toetsing ook met een perfecte
 Een dossier is "toetsbaar" als BFT zonder hulp van het kantoor kan vaststellen dat:
 
 - [ ] de KRA en het risicobeleid bestaan, gedateerd en actueel zijn (P0-1);
-- [ ] van de cliënt de **complete** art. 33-gegevens aanwezig zijn (P0-2);
-- [ ] UBO-registerraadpleging/-uittreksel en een eventuele terugmelding vastliggen (P0-2b);
-- [ ] de vorm van het cliëntenonderzoek met motivering vastligt, en verscherpt waar vereist
-      (hoog-risicoland/PEP), inclusief voorafgaande goedkeuring hoger leidinggevende (P0-3);
-- [ ] het dossier een datum/reden van laatste actualisatie en de monitoring bevat (P1-1);
-- [ ] meldingen (incl. mislukt CDD/beëindiging) met metadata vastliggen (P1-2);
-- [ ] de bewaartermijn berekend is en er een wissen/archiveren-workflow is (P1-3);
+- [x] van de cliënt de **complete** art. 33-gegevens aanwezig zijn (P0-2: vastgelegd met bron en gate; open restant: vertegenwoordigers bij afronding);
+- [x] UBO-registerraadpleging/-uittreksel en een eventuele terugmelding vastliggen (P0-2b);
+- [x] de vorm van het cliëntenonderzoek met motivering vastligt, en verscherpt waar vereist
+  (hoog-risicoland/PEP), inclusief voorafgaande goedkeuring hoger leidinggevende (P0-3);
+- [x] het dossier een datum/reden van laatste actualisatie en de monitoring bevat (P1-1);
+- [x] meldingen (incl. mislukt CDD/beëindiging) met metadata vastliggen (P1-2; intern meldpunt art. 20a blijft kantoorwerk);
+- [x] de bewaartermijn berekend is en er een wissen/archiveren-workflow is (P1-3: purge met log);
 - [ ] het dossier **op te vragen en te reconstrueren** is (audit + export) zonder
-      post-hoc invulwerk.
+  post-hoc invulwerk.
 
 **Wat al goed staat** en als basis mag blijven: de goedkeuringsgate met scheiding van
 functies, de vastlegging van CDD-onderzoeksstappen bij een niet-identificeerbare UBO
@@ -210,15 +240,17 @@ audittrail.
 
 ---
 
-## 6. Voorgestelde volgorde
+## 6. Voorgestelde volgorde (stand 2026-10-14: 1–3 uitgevoerd, 4 open)
 
-1. **P0**: KRA + risicobeleid opslaan (P0-1); entiteitsgegevens compleet (P0-2);
-   UBO-register/terugmelding (P0-2b); vorm-cliëntenonderzoek + hoog-risico/PEP-goedkeuring
-   (P0-3).
-2. **P1**: actualisatie/monitoring (P1-1); meldplicht-compleet (P1-2); wissen na bewaartermijn
-   (P1-3).
-3. **P2**: derden/overname, identificatiewijze, cliëntinformatie.
-4. **Kantoor**: beleid, functies, opleiding, klokkenluiders, VOG, sanctiescreening (§4).
+1. **P0**: KRA + risicobeleid opslaan (P0-1, open: documenten zelf zijn kantoorwerk);
+   entiteitsgegevens compleet (P0-2, vastgelegd);
+   UBO-register/terugmelding (P0-2b, vastgelegd); vorm-cliëntenonderzoek + hoog-risico/PEP-goedkeuring
+   (P0-3, vastgelegd).
+2. **P1**: actualisatie/monitoring (P1-1, vastgelegd); meldplicht-compleet (P1-2, vastgelegd
+   m.u.v. intern meldpunt); wissen na bewaartermijn
+   (P1-3, vastgelegd).
+3. **P2**: derden/overname, identificatiewijze, cliëntinformatie (vastgelegd).
+4. **Kantoor**: beleid, functies, opleiding, klokkenluiders, VOG, sanctiescreening (§4, open).
 
 ## 7. Interpretatievragen - beantwoord
 

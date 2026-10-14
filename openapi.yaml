@@ -4,7 +4,7 @@ info:
   description: |
     REST API voor het interne dossiermanagement- en planningssysteem.
     Authenticatie via session cookies + CSRF-token voor muterende requests.
-  version: "1.13.0"
+  version: "1.15.0"
 servers:
   - url: /kantoor-dashboard
     description: Productie (IIS/XAMPP)

@@ -4,15 +4,21 @@
 [`WWFT-GAPNOTITIE-TOETSING.md`](WWFT-GAPNOTITIE-TOETSING.md) in de **huidige** app worden
 ingebouwd. Dit is een ontwerp/plan, nog geen uitvoering. Technisch, geen juridisch advies.
 
+**Stand 2026-10-14**: fasen 0–3 zijn uitgevoerd (zie de fasetabel); alleen fase 4
+(kantoor-governance) is open. De planbeschrijving hieronder blijft staan als
+ontwerpverantwoording.
+
 **Uitgangspunt**: volg de bestaande architectuur en conventies in plaats van nieuwe
 patronen te introduceren:
 
 - **Server is de enige waarheid** voor de werkstroom: `wwftWorkflowSnapshot()`,
   `wwftApprovalBlockers()`, `wwftDossierClientCategory()`/`wwftDossierApplicableSteps()` en
-  `wwftRetentionStatus()` in `api/wwft.php`. De UI spiegelt alleen.
-- **Migrations** in `api/migrations/NNN_snake_case.sql`; hoogste was **054**. Inmiddels
-  uitgevoerd: **055** (risicoklasse `normaal`), **056** (entiteitsgegevens) en **057**
-  (kantoordocumenten). Resterend werk start op **058**. Uitgerold via
+  `wwftRetentionStatus()` in `api/wwft-services.php`/`api/wwft-persistence.php` (routes in
+  `api/wwft-routes.php`, façade `api/wwft.php`). De UI spiegelt alleen.
+- **Migrations** in `api/migrations/NNN_snake_case.sql`; hoogste is **067**. Uitgevoerd:
+  **055** (risicoklasse `normaal`), **056** (entiteitsgegevens), **057**
+  (kantoordocumenten), **058–059**, **060–062**, **063** (landcode klanten),
+  **064–066** (fase 3). Resterend werk (fase 4) start op **068**. Uitgerold via
   `scripts/migrate.php` (met back-up) en in CI via
   `scripts/api-integration-setup.php`.
 - **Nieuwe actie toevoegen** = één `if ($action === '…')` in het juiste
@@ -37,10 +43,10 @@ patronen te introduceren:
 | Fase | Inhoud | Migraties | Omvang | Status |
 | --- | --- | --- | --- | --- |
 | 0 | Fundament: kantoorinstellingen-UI + server-afgeleide artikelen | — (geen schema) | M | **klaar** |
-| 1 | P0: entiteitsgegevens, UBO-register, vorm cliëntenonderzoek | 056-059 | L | deels: 056 (entiteit) en 057 (kantoordocumenten) klaar |
-| 2 | P1: actualisatie/monitoring, meldplicht compleet, bewaar-/wisbeweging | 060-062 | L | open |
-| 3 | P2: derden/overname, identificatiewijze, cliëntinformatie | 063 | M | open |
-| 4 | Kantoor-governance buiten de app (documentatie/beleid) | 064 (optioneel) | S | open |
+| 1 | P0: entiteitsgegevens, UBO-register, vorm cliëntenonderzoek | 056-059 | L | **klaar** |
+| 2 | P1: actualisatie/monitoring, meldplicht compleet, bewaar-/wisbeweging | 060-062 | L | **klaar** |
+| 3 | P2: derden/overname, identificatiewijze, cliëntinformatie | 064-066 | M | **klaar** (+ 063 landcode als voorwerk) |
+| 4 | Kantoor-governance buiten de app (documentatie/beleid) | 068 (optioneel) | S | open |
 
 Per fase: migratie → API + gate → snapshot → `assets/wwft.ts` types/wrappers → UI →
 export → openapi → tests → docs.
@@ -218,23 +224,31 @@ meldplicht, bewaren) zijn dan aantoonbaar gedekt.
 
 ---
 
-## Fase 3 - P2 (midden)
+## Fase 3 - P2 (midden) — **uitgevoerd 2026-10-14**
 
 ### 3.1 P2-1 Cliëntenonderzoek door derden / overnemen
-- **Migratie 063**: `wwft_dossiers.cdd_third_party_json` (of tabel
-  `wwft_third_party_cdd`): `type` `'outsourcing'|'reliance'`, `institution`, `date`,
-  `motivation`, `responsible_id`.
-- **API**: veld in PUT + validatie; UI-sectie; export.
+- **Migratie 064** (uitgevoerd): `wwft_dossiers.cdd_third_party_json`: `type`
+  `'outsourcing'|'reliance'`, `institution`, `date`, `motivation`, `responsibleId`
+  (null = zelf uitgevoerd).
+- **API**: veld in PUT + validatie (`wwftValidateThirdPartyCdd`); UI-sectie bij de
+  onderzoeksvorm; export.
+- Volgorde-afwijking t.o.v. het voorstel: geen aparte tabel, maar een JSON-kolom
+  (voldoende voor één verwijzing per dossier).
 
 ### 3.2 P2-2 Wijze van identificatie
-- **Migratie 063**: `wwft_identity_verifications.identification_mode`
+- **Migratie 065** (uitgevoerd): `wwft_identity_verifications.identification_mode`
   `'in_person'|'remote'|'taken_over'` + `mode_reason`.
-- **Servervalidering**: `remote` alleen toestaan bij `risk_class` laag/normaal; `taken_over`
-  vereist reden. UI-select in `_renderIdentityRow()`; export bij de persoonsgegevens.
+- **Servervalidering**: `remote` alleen bij `risk_class` laag/normaal (dossierrisico
+  uit de rij); `taken_over` vereist reden. Alleen bij invoer afgedwongen; bij latere
+  risicoverhoging volgt een signaal (`remote_identifications` in de snapshot + hint),
+  geen retro-blokkade. UI-select in `renderIdentityRow()` (redenveld alleen bij
+  overname); export bij de persoonsgegevens.
 
 ### 3.3 P2-3 Cliëntinformatie (art. 34a)
-- **Migratie 063**: `wwft_dossiers.client_informed_at`, `client_info_method`.
-- **UI**: veld + datum; **export**; optioneel in de gate (soft requirement).
+- **Migratie 066** (uitgevoerd): `wwft_dossiers.client_informed_at`, `client_info_method`
+  (`brief`/`email`/`mondeling`/`anders`).
+- **UI**: velden + datum in Algemene gegevens; **export**; soft requirement (signaal,
+  geen blokkade — bewezen met een goedkeuring zonder info).
 
 ---
 
@@ -252,8 +266,9 @@ afdwingen:
 - Opleiding/doorlichting van medewerkers; klokkenluiders/meldpunt; VOG-status.
 - Sanctiescreening als gedateerd proces.
 
-Voorstel: **migratie 064** breidt het `office_compliance`-JSON uit met deze velden en het
-beheerpaneel toont de completeness. Geen per-dossier gate.
+Voorstel: **migratie 068** breidt het `office_compliance`-JSON uit met deze velden en het
+beheerpaneel toont de completeness. Geen per-dossier gate. (Nummer opgeschoven omdat
+063–067 voor fase 3, prefill-landcode en dashboard-nieuws zijn gebruikt.)
 
 ---
 
@@ -278,10 +293,11 @@ Elke nieuwe action: toevoegen aan `openapi.yaml` GET-enum (L469) en/of POST-enum
 | `wwft_ubo_register_checks` | nieuw | 1 |
 | `wwft_monitoring_signals` | nieuw | 2 |
 | `wwft_purge_log` | nieuw | 2 |
-| `wwft_dossiers` | `+statutory_name, trade_name, entity_*, seat_country, cdd_form, cdd_form_reason, last_review_reason, client_informed_at, client_info_method, cdd_third_party_json` | 1/2/3 |
+| `wwft_dossiers` | `+statutory_name, trade_name, entity_*, seat_country, entity_data_source, acceptance_decision, cdd_form, cdd_form_reason, last_review_reason, client_informed_at, client_info_method, cdd_third_party_json` | 1/2/3 |
 | `wwft_identity_verifications` | `+identification_mode, mode_reason` | 3 |
-| `wwft_suspicions` | `+trigger, linked_failure_id, linked_finding_id` | 2 |
-| `office_compliance_settings` (JSON) | `+` KRA/beleid/governance-refs | 0/4 |
+| `wwft_suspicions` | `+suspicion_trigger (als trigger-alias in de GET), linked_failure_id, linked_finding_id` | 2 |
+| `clients` | `+country` (ISO-landcode voor de prefill) | prefill |
+| `office_compliance_settings` (JSON) | `+` KRA/beleid/governance-refs, `retentionPolicyReference` | 0/2/4 |
 
 ---
 
@@ -342,14 +358,12 @@ eveneens beantwoord (10 oktober 2026) en verwerkt in fase 0/1 en fase 4.
 
 ## Nog uit te voeren besluiten / technisch werk
 
-- **Risicoklasse hernoemen `standaard` -> `normaal`** (besluit 4 hierboven). Opslagwaarde,
-   labels, CSS-klasse `w-risk-standaard` -> `w-risk-normaal`, `VALID_WWFT_RISK_CLASSES`, de
-   reviewinterval-tak `case 'standaard'`, het dossier-INSERT-default, `openapi.yaml` en de
-   fixtures in `tests/`, `e2e/` en `scripts/api-integration-sections-*.php`. Vergt migratie
-   (`UPDATE wwft_dossiers SET risk_class='normaal' WHERE risk_class='standaard'`).
-   De engine-identifiers `LOW`/`STANDARD`/`HIGH` blijven ongewijzigd.
+- **Risicoklasse hernoemen `standaard` -> `normaal`** (besluit 4 hierboven). **Uitgevoerd**:
+  opslagwaarde, labels, CSS-klasse, `VALID_WWFT_RISK_CLASSES`, reviewinterval-tak, INSERT-default,
+  `openapi.yaml` en fixtures; migratie 055. De engine-identifiers `LOW`/`STANDARD`/`HIGH`
+  zijn ongewijzigd.
 - **P0-1**: het kantoorrisicobeleid en de KRA moeten bestaan voordat er een dossier kan
-   lopen; de app legt beide vast inclusief de besluitvorming uit vraag 3 hierboven.
+  lopen; de app legt beide vast inclusief de besluitvorming uit vraag 3 hierboven.
 - **Fase 4**: de functie-invulling (directeur als compliancefunctionaris, 10 medewerkers)
-   vastleggen; de nog ontbrekende velden daarvoor zijn `wwft_office_documents` plus
-   governance-refs in `office_compliance`.
+  vastleggen; de nog ontbrekende velden daarvoor zijn `wwft_office_documents` plus
+  governance-refs in `office_compliance`.

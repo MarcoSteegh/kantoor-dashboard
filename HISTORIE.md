@@ -5,14 +5,43 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-10-07)
+## Werkboomstatus (2026-10-14)
 
-De applicatieversie in `api/version.php`, `package.json` en de root-entry van
-`package-lock.json` is consistent **1.14.1**. De WWFT-uitbreidingen (identiteitsverificatie,
-toepasselijke stappen per categorie) staan in `main` en zijn nog niet als release
-vastgesteld; de releaseversie wordt daarom niet vooruitgezet.
+De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
+Migraties tot `db_version = 67` (66 bestanden, `001`–`067`; `018` ontbreekt),
+820 Vitest-tests (45 bestanden), 906 HTTP-integratiechecks en 64 Playwright-tests.
 
-- Migraties 047–050 blokkeren hard-delete via klant/dossier, voegen expliciete
+Sinds 2026-10-08 is vastgesteld en uitgebracht:
+- **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
+  grote bestanden zonder gedragswijziging; risicoklasse `standaard`→`normaal`;
+  kantoorcompliance-instellingen (0.1); volledige entiteitsgegevens met bron (1.2);
+  KRA/risicobeleid-versies (1.1); UBO-registercontrole met terugmelding (1.3); vorm
+  van onderzoek met acceptatiebeslissing (1.4); actualisatie met reden en
+  monitoringsignalen (2.1); meldplicht met aanleiding en koppeling (2.2);
+  gecontroleerd wissen met dry-run en purge-logboek (2.3, migratie 062);
+  derden-onderzoek (3.1, migratie 064); identificatiewijze met risico-interplay
+  (3.2, migratie 065); cliëntinformatie art. 34a als soft requirement (3.3,
+  migratie 066). Fase 4 (kantoor-governance) schuift door naar migratie 068.
+- **Simplicate-prefill Algemene gegevens**: statutaire/handelsnaam, adres, postcode,
+  plaats en land uit sync-data met geverifieerde verificatie bij aanmaak; migratie 063
+  bewaart de ISO-landcode op `clients.country`. Eenmalige backfill
+  (`scripts/backfill-wwft-prefill.php`, dry-run default) voor bestaande dossiers.
+- **Simplicate-sync hersteld**: credentials in `.env`, `.simplicate.app`-hosts in de
+  client, bewezen met een incrementele run. Taakplanner-taken via
+  `scripts/register-scheduled-tasks.ps1` (`KantoorDashboard_SimplicateSync` 19:00,
+  `KantoorDashboard_AlertCheck` elke 10 min, `KantoorDashboard_Backup` 23:00,
+  `KantoorDashboard_RestoreTest` zo 06:00).
+- **Nieuw voor jou** (`api/news.php`, migratie 067 `users.last_seen_at`): kaart met
+  badge op het dashboard met toegewezen/gewijzigd werk sinds het vorige bezoek
+  (lezen markeert als gezien; eerste bezoek kijkt 7 dagen terug), live-verversing
+  elke 30 seconden bij zichtbaar dashboard, Gezien-knop, klikbare rijen.
+  Dashboard-grid past zes kaarten naast elkaar (`minmax(min(280px, 100%), 1fr)`).
+- Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
+  status leidend.
+
+## Werkboomstatus (2026-10-07, historie)
+
+- Migraties 047-050 blokkeren hard-delete via klant/dossier, voegen expliciete
   relatie-einde-/relatieweigeringsankers en versiegebonden seniorbesluiten toe,
   en weigeren directe audittrail-`UPDATE`/`DELETE` met database-triggers.
 - Dossier en acht onderzoekstappen worden atomair aangemaakt; een fout tijdens de
@@ -201,15 +230,16 @@ BSN in het CDD-dossier (dataminimalisatie AVG art. 5 lid 1 sub c, Wwft art. 46).
 | `api/folder-templates.php` | Serveert mappenstructuur templates (Zakelijk/Particulier) |
 | `api/check-client-number.php` | Controleert of een klantnummer al bestaat |
 | `api/templates.php` | CRUD sjablonen: upload, lijst, download (direct), bewerken (PUT), verwijderen |
-| `api/wwft.php` | WWFT/AMLR-dossiers: CRUD + 8 stappen, dossierteam, senior approvals, retentieankers, risicofactoren, maatregelen, screening, CDD, verdenkingen, UBO en regulatory context; gedeelde state-/approval-gate en old/new-audittrail |
+| `api/wwft.php` | WWFT/AMLR-dossiers: CRUD + 8 stappen, dossierteam, senior approvals, retentieankers + gecontroleerde purge, risicofactoren, maatregelen, screening, CDD, verdenkingen (met aanleiding), UBO + registercontrole, regulatory context, entiteitsgegevens + Simplicate-prefill, derden-onderzoek, identificatiewijze, cliëntinformatie; gedeelde state-/approval-gate en old/new-audittrail |
+| `api/news.php` | "Nieuw voor jou": toegewezen/gewijzigd werk sinds vorig bezoek (lezen markeert als gezien) |
 
 ### Database (MySQL/MariaDB)
 Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `planning_items`, `credentials`, `templates`, `app_log`, `usage_log`, `request_log`, `alert_state`, `deadline_email_state` en `db_version`.
 
-WWFT/AMLR-tabellen (migraties 036–052): `wwft_dossiers` (+ regime/team/retentievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions`, `wwft_ubo_structure` + nodes/edges, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications`, `office_compliance_settings`
-Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`
+WWFT/AMLR-tabellen (migraties 036–067): `wwft_dossiers` (+ regime/team/retentie/entiteits/acceptatie/monitoring/derden/informatievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions` (+ aanleiding), `wwft_ubo_structure` + nodes/edges, `wwft_ubo_register_checks`, `wwft_monitoring_signals`, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications` (+ identificatiewijze), `wwft_purge_log`, `wwft_office_documents`, `wwft_open_source_research` + `wwft_osr_hits`, `office_compliance_settings`
+Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`, `country` (ISO-landcode voor de WWFT-prefill)
 
-Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daarna draait de runner de resterende 50 migraties. Er zijn 51 migratiebestanden (001–052; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
+Een verse installatie staat op `db_version = 67`: `schema.sql` zet versie 1, daarna draait de runner de resterende 65 migraties. Er zijn 66 migratiebestanden (001–067; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |
@@ -217,13 +247,15 @@ Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daa
 | `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `scripts/migrate.php` | CLI-migratierunner: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes (pipeline + lokaal) |
-| `scripts/api-integration.php` | HTTP-integratietests (701 checks) tegen echte MySQL, incl. WWFT-retentie, verdenkinginvoer, audit, actorvelden, senior approvals, de P1-02-identificatieketen en toepasselijke stappen per cliëntcategorie |
+| `scripts/api-integration.php` | HTTP-integratietests (906 checks) tegen echte MySQL, incl. WWFT-fasen (entiteit, register, vorm/acceptatie, monitoring, aanleiding, purge, derden, identificatiewijze, cliëntinformatie, prefill), verdenkinginvoer, audit, actorvelden, senior approvals, de P1-02-identificatieketen, toepasselijke stappen per cliëntcategorie en dashboard-nieuws |
 | `scripts/api-integration-setup.php` | Idempotente test-DB-opbouw voor CI en lokaal |
 | `.github/workflows/test.yml` | CI: frontend (lint/typecheck/contract/unit/build), PHPStan, backup-scripts, API-integratietests |
-| `.github/workflows/deploy.yml` | Deploy-template: build → tarball (incl. vendor) → SSH → `migrate.php --backup` |
+| `.github/workflows/deploy.yml` | Deploy-template: handmatige start, gate op groene CI, build → tarball (incl. vendor) → self-hosted runner op kantoor-LAN → `migrate.php --backup` |
 | `backup.ps1` | Geplande backup via mysqldump (max 30, auto opschonen, buiten webroot) |
+| `scripts/register-scheduled-tasks.ps1` | Registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00) |
+| `scripts/backfill-wwft-prefill.php` | Eenmalige WWFT-prefill-backfill (dry-run default, `--apply`/`--live`) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 697 Vitest unit tests + 64 Playwright E2E tests |
+| `tests/` | 820 Vitest unit tests + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
@@ -279,7 +311,7 @@ Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daa
 
 ### UI/UX
 - Dark/light mode met localStorage-persistentie
-- Focus-visible outline voor keyboard-navigatie
+- Dashboardkaart "Nieuw voor jou" met badge: toegewezen/gewijzigd werk sinds het vorige bezoek, live-verversing elke 30 seconden bij zichtbaar dashboard, Gezien-knop, klikbare rijen; grid past zes kaarten naast elkaar- Focus-visible outline voor keyboard-navigatie
 - Focus trap in modals
 - Toasts met slide-in animatie (error/success)
 - Responsive layout (2 breekpunten)
@@ -295,13 +327,14 @@ Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daa
 - Dynamische jaar-selecties (automatisch gevuld)
 
 ### Simplicate Integratie
-- Simplicate API client met paginering, SSL-fix, `.simplicate.nl` suffix handling
+- Simplicate API client met paginering, SSL-fix, `.simplicate.nl`- en `.simplicate.app`-hosts
 - Handmatige sync via Instellingen-modal
 - Automatische sync via CLI (`api/sync-cron.php`) in te plannen via Windows Task Scheduler
 - Klanttype classificatie (person/organization) op basis van Simplicate ID prefix
 - Medewerker filtering met `relation_label` kolom en regex-patroon
 - Klanttype filter op zowel Planning als Klanten tabs
 - Fuzzy matching bij klant aanmaken (Levenshtein afstand)
+- WWFT-prefill Algemene gegevens uit sync-data (naam, adres, land via ISO-code) met expliciete verificatie bij aanmaak; eenmalige backfill via `scripts/backfill-wwft-prefill.php`
 
 ### UI Refactoring
 - Instellingen-modal: centrale plek voor Sync en Medewerkers beheren
@@ -309,12 +342,12 @@ Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daa
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 697 Vitest tests (40 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts` en de componente-suite `tests/wwft-detail.test.ts` (53) voor identiteitsverificatie en toepasselijke stappen per categorie
-- 701 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. users/team/projectie, P1-02-identificatie en toepasselijke stappen per categorie)
+- 820 Vitest tests (45 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts` en de componente-suites voor identiteitsverificatie, derden-onderzoek, identificatiewijze, cliëntinformatie en dashboard-nieuws
+- 906 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. fasen 0–3 en prefill, P1-02-identificatie, toepasselijke stappen per categorie, bewaartermijn-purge, dashboard-nieuws)
 - 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
 - 64 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export, WWFT-seniorapproval)
 - TypeScript strict mode — 0 fouten; PHPStan level 5 — 0 fouten
-- Frontend-dekkingsdrempel in CI: 75% voor statements/functions/lines en 70% voor branches (branches schommelt door voorbestande ongedekte edges); actueel 84.1 stmts / 71.4 branches / 86.5 funcs / 85.8 lines
+- Frontend-dekkingsdrempel in CI: 75% voor statements/functions/lines en 70% voor branches; actueel 84.6 stmts / 71.3 branches / 85.4 funcs / 87.5 lines
 - `npm run validate:api` vergelijkt `openapi.yaml` met de PHP-endpoints per pad/methode/action (method-scoped, geen globale `in_array`-scan); 5 mutatietests bewaken de validator zelf
 - `npm audit`: 0 kwetsbaarheden; `composer audit` draait in CI
 
@@ -322,7 +355,8 @@ Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daa
 - Status-scherm (`api/health.php` + Status-knop in de header, alleen beheerder): DB/migratiestatus, credentials-key, fouten 24u/7d + recente, actieve sessies, request-timing + drempel-alerting (`api/health-alerts.php`); push-alerting via `api/alert-cron.php` (webhook + e-mail, alleen statusveranderingen)
 - Foutenlogboek `app_log` (migratie 024): `logAppError()` op centrale API-catches en alle endpoint-foutpaden, met fallback naar `error_log`
 - CLI-migratierunner `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes
-- Deploy-pipeline template `.github/workflows/deploy.yml`: build → tarball (incl. vendor, excl. `.env`) → SSH → `migrate.php --backup`
+- Deploy-pipeline template `.github/workflows/deploy.yml`: handmatige start, gate op groene CI, build → tarball (incl. vendor, excl. `.env`) → self-hosted runner op kantoor-LAN → `migrate.php --backup`
+- Taakplanner-registratie `scripts/register-scheduled-tasks.ps1` voor de vier `KantoorDashboard_*`-taken
 
 ### Validatie
 - Centrale validatieconstanten in `api/validate.php`
@@ -331,8 +365,18 @@ Een verse installatie staat op `db_version = 52`: `schema.sql` zet versie 1, daa
 - Opruimen van dead code (ongebruikte endpoints, variabelen)
 
 ## Versie
-Laatste vastgestelde applicatieversie: `1.14.1` (releasegeschiedenis hieronder).
-Werkboomreview: 2026-10-01; de beschreven worktree-uitbreidingen zijn niet uitgebracht.
+Laatste vastgestelde applicatieversie: `1.15.0` (releasegeschiedenis hieronder).
+Werkboomreview: 2026-10-14.
+
+## Eerdere fases
+
+### 1.15.0 - WWFT fasen 0–3, Simplicate-herstel, Taakplanner, prefill, Nieuw voor jou
+- **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`, details in `WWFT-VASTLEGGING-COMPLIANCE.md` §10 en de gapnotitie): refactor van vijf grote bestanden zonder gedragswijziging; risicoklasse `standaard`→`normaal`; kantoorcompliance-instellingen (0.1, migratie 056–057); volledige entiteitsgegevens met bron (1.2); KRA/risicobeleid-versies (1.1); UBO-registercontrole met terugmelding (1.3); vorm van onderzoek met acceptatiebeslissing (1.4); actualisatie met reden en monitoringsignalen (2.1); meldplicht met aanleiding en koppeling (2.2); gecontroleerd wissen met dry-run en purge-logboek (2.3, migratie 062); derden-onderzoek uitbesteed/overgenomen (3.1, migratie 064); identificatiewijze in persoon/afstand/overgenomen met risico-interplay en signaal bij hoog risico (3.2, migratie 065); cliëntinformatie art. 34a als soft requirement (3.3, migratie 066). Migratie 063 bewaart de ISO-landcode op `clients.country`; 067 het laatste dashboardbezoek (`users.last_seen_at`). Fase 4 (kantoor-governance) schuift door naar 068.
+- **Simplicate-prefill + herstel**: statutaire/handelsnaam, adres, postcode, plaats en land uit sync-data met expliciete verificatie bij aanmaak (`entity_data_source='Simplicate'`); eenmalige backfill `scripts/backfill-wwft-prefill.php` voor bestaande dossiers (alleen lege velden, met audit). Sync-verbinding hersteld (credentials, `.simplicate.app`-hosts).
+- **Taakplanner**: `scripts/register-scheduled-tasks.ps1` registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00); README beschrijft de kantooromgeving-route.
+- **Nieuw voor jou**: `api/news.php` + dashboardkaart met badge (toegewezen/gewijzigd werk sinds vorig bezoek; lezen markeert als gezien; eerste bezoek 7 dagen terug), live-verversing elke 30 seconden, Gezien-knop, klikbare rijen naar taken/planning; grid `minmax(min(280px, 100%), 1fr)` voor zes kaarten naast elkaar.
+- **Over-dialog**: toont de versie dynamisch uit `api/version.php` (nu `1.15.0`, ook `package.json` en `openapi.yaml` info-versie).
+- **Gates**: 820 Vitest-tests (45 bestanden), 906 HTTP-integratiechecks, 64 E2E; tsc/lint/PHPStan/validate:api/build groen; branches 71,3% boven de 70%-drempel.
 
 ## Eerdere fases
 

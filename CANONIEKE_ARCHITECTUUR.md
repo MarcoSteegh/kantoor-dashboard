@@ -1,8 +1,8 @@
 # Canonieke Architectuur - Wwft/AMLR-module
 
-**Versie:** 1.5
-**Datum:** 2026-10-07
-**Fase:** 5B - Canonicalisatie afgerond, op één naamkeuze na
+**Versie:** 1.6
+**Datum:** 2026-10-14
+**Fase:** 5B - Canonicalisatie afgerond, op één naamkeuze na; fasen 0–3 uitgevoerd
 
 Dit document beschrijft welke implementatie per domein leidend is, zodat er geen twee
 regelmotoren ontstaan. De server is de enige bron van waarheid; de frontend spiegelt en
@@ -17,22 +17,25 @@ genoteerd als *Open* en betreft een bewuste naamkeuze, geen achterstand.
 
 | Domein | Canonieke implementatie | Persistentie | Handhaving op de server | Gebruik in de UI |
 |--------|------------------------|--------------|-------------------------|------------------|
-| **Workflowstatus** | `wwftStatusTransitions()` / `wwftValidateStatusTransition()` in `api/wwft.php` | `wwft_dossiers.dossier_status` | PUT valideert via `wwftValidateStatusTransition`; de snapshot gebruikt dezelfde functie | Spiegelt `d.workflow.allowed_statuses`; geen eigen statemachine |
-| **Dossierteam** | `wwftDecodeDossier()` (`api/wwft.php`) bouwt de projectie | `wwft_dossiers.handler_id`, `reviewer_id` | PUT accepteert `handler_id`/`reviewer_id`; `handler_id` is verplicht en een beoordelaar mag nooit gelijk zijn aan de behandelaar. `POST create` zet de aanmelder automatisch als behandelaar | `<select>`-velden Behandelaar / Tweede beoordelaar, gevuld uit `GET action=users`. Bij een laadfout zijn de velden uitgeschakeld met een zichtbare melding in plaats van stil te falen |
-| **RegulatoryContext** | `wwftApplicableFramework()` (`api/wwft.php`) voor de regime-afleiding; `RulesetEngine` (`wwft-ruleset-engine.ts`) voor de artikelspecificatie | `wwft_dossiers.regime`, `regime_effective_date`, `applicable_ruleset_version`, `transition_rule_version`, `applicable_articles_json`, `regulatory_context_json` | **De server leidt het regime af** uit `assessmentDate` (grensdatum `2027-07-10`); het clientveld `framework` wordt niet overgenomen. GET `regulatory_context` retourneert de afgeleide `framework` naast de opgeslagen kolom | `regulatoryContextFor()` levert artikelen + rulesetversie; stuurt alleen `assessmentDate` mee |
+| **Workflowstatus** | `wwftStatusTransitions()` / `wwftValidateStatusTransition()` in `api/wwft-services.php` (routes via `api/wwft-routes.php`, façade `api/wwft.php`) | `wwft_dossiers.dossier_status` | PUT valideert via `wwftValidateStatusTransition`; de snapshot gebruikt dezelfde functie | Spiegelt `d.workflow.allowed_statuses`; geen eigen statemachine |
+| **Dossierteam** | `wwftDecodeDossier()` (`api/wwft-services.php`) bouwt de projectie | `wwft_dossiers.handler_id`, `reviewer_id` | PUT accepteert `handler_id`/`reviewer_id`; `handler_id` is verplicht en een beoordelaar mag nooit gelijk zijn aan de behandelaar. `POST create` zet de aanmelder automatisch als behandelaar | `<select>`-velden Behandelaar / Tweede beoordelaar, gevuld uit `GET action=users`. Bij een laadfout zijn de velden uitgeschakeld met een zichtbare melding in plaats van stil te falen |
+| **RegulatoryContext** | `wwftApplicableFramework()` (`api/wwft-services.php`) voor de regime-afleiding; `RulesetEngine` (`wwft-ruleset-engine.ts`) voor de artikelspecificatie | `wwft_dossiers.regime`, `regime_effective_date`, `applicable_ruleset_version`, `transition_rule_version`, `applicable_articles_json`, `regulatory_context_json` | **De server leidt het regime af** uit `assessmentDate` (grensdatum `2027-07-10`); het clientveld `framework` wordt niet overgenomen. GET `regulatory_context` retourneert de afgeleide `framework` naast de opgeslagen kolom | `regulatoryContextFor()` levert artikelen + rulesetversie; stuurt alleen `assessmentDate` mee |
 | **Risicofactoren** | `RiskFactorRegistry` (definities) + `wwft_risk_factors` tabel (records per dossier) | `wwft_risk_factors` (canoniek); `wwft_dossiers.risk_factors` (verouderd JSON-veld met alleen codes, voor achterwaartse compatibiliteit) | `POST risk_factors` is een volledige vervanger (DELETE + INSERT in één transactie) en schrijft de records; `GET risk_factors` levert camelCase volgens `WwftRiskFactorRecord`; `assessedBy` valt terug op de ingelogde gebruiker | De UI houdt een `string[]` van codes voor `suggestRiskClass()`; bij opslaan verrijkt `_factorRecords()` elke code met de registry-metadata (factorId/category/impact/legalBasis) en schrijft die naar de canonieke tabel, plus de codes in het verouderde JSON-veld |
 | **Risicobeoordeling** | `RiskAssessmentEngine.assess()` | Geen persistente staat (berekend op basis van de factoren) | Geen directe handhaving; het resultaat bepaalt `risk_class` en `mandatory_measures` | `_suggested()` roept `suggestRiskClass()` aan; de UI toont een voorstel; overschrijven is mogelijk |
-| **Herziening** | `ReviewEngine.calculateNextReviewDate()` + server-afleiding in `api/wwft.php` | `wwft_dossiers.next_review_date`, `last_review_date` (migratie 051) | `review_due` in de snapshot = `next_review_date <= today`; de server leidt `next_review_date` uit `last_review_date` + risicoklasse (hoog 1 jaar, normaal 2 jaar, laag 5 jaar) en weigert afwijkende clientwaarden met HTTP 409 | `_calcNextReview()` roept `reviewEngine.calculateNextReviewDate()` aan; alleen-lezen in het dossier |
-| **Bewaartermijn** | `wwftRetentionYears()` + `wwftRetentionStatus()` (`api/wwft.php`) | `office_compliance_settings.retentionYears` (JSON, standaard 5, 1–50, alleen rol `beheerder`); ankers `wwft_dossiers.relationship_ended_at` / `relationship_refused_at` (migratie 048) | De server bepaalt de termijn uit de expliciete levenscyclusdatum, nooit uit de dossierstatus. `wwftWorkflowSnapshot()` levert `retention` mee; `GET action=retention_overview` is read-only en beheerders-only. **Er wordt niets verwijderd of geanonimiseerd**; een wisbeweging bestaat niet | `fetchWwftRetentionOverview()`; dossierdetail toont termijn, basis en resterende dagen; de lijst toont het overzicht alleen voor rol `beheerder` |
-| **Verplichte maatregelen** | `wwftDerivedMeasures()` + `wwftRequiredSeniorMeasures()` (`api/wwft.php`) voor serverbeleid; `MandatoryMeasureRegistry` voor sjablonen | `wwft_mandatory_measures`; `wwft_senior_approvals` (migratie 049) | PUT `goedgekeurd` en workflow-snapshot delen `wwftApprovalBlockers()`. Blokkerende maatregelen moeten afgerond zijn; seniorbesluiten zijn gekoppeld aan een hash van de canonieke vereisten en worden alleen door de `senior_goedkeurder`-rol afgegeven. Lijstvervanging kan PEP-verplichtingen niet afzwakken | Seniorbesluit en toelichting zijn zichtbaar bij de maatregel; alleen de aparte rol ziet de goedkeuractie |
-| **Screening** | `wwftDerivedMeasures()` (`api/wwft.php`) | `wwft_screening_findings` | De server leidt maatregelen af uit bevindingen. Alleen een **bevestigde** PEP-match levert `PEP_ENHANCED_CDD`; clientvervanging kan die canonieke maatregel niet verwijderen of afzwakken. Een potentiële sanctiematch of adverse media levert geen maatregel op | Geen tweede regelmotor in de UI |
-| **CDD-fout** | `validateCddFailure()` (`api/wwft.php`) | `wwft_cdd_failures` | De server valideert dat `UBO_CANNOT_BE_ESTABLISHED` gedocumenteerde `investigationSteps` heeft **en** dat elke stap een `result` in `SUCCESS`/`FAILED`/`PARTIAL` draagt; `SENIOR_OFFICIAL_DESIGNATED` met `terminateRelation` is een tegenspraak (art. 57 is een uitweg, geen beëindiging). `detected_at`/`detected_by` vallen terug op het registratietijdstip en de ingelogde gebruiker | `_cddAddFailure()` / `_cddSave()`; GET levert camelCase met `investigationSteps` als array |
+| **Herziening** | `ReviewEngine.calculateNextReviewDate()` + server-afleiding in `api/wwft-routes.php` | `wwft_dossiers.next_review_date`, `last_review_date` (migratie 051) | `review_due` in de snapshot = `next_review_date <= today`; de server leidt `next_review_date` uit `last_review_date` + risicoklasse (hoog 1 jaar, normaal 2 jaar, laag 5 jaar) en weigert afwijkende clientwaarden met HTTP 409 | `_calcNextReview()` roept `reviewEngine.calculateNextReviewDate()` aan; alleen-lezen in het dossier |
+| **Bewaartermijn** | `wwftRetentionYears()` (`api/wwft-persistence.php`) + `wwftRetentionStatus()` (`api/wwft-services.php`) | `office_compliance_settings.retentionYears` (JSON, standaard 5, 1–50, alleen rol `beheerder`) + `retentionPolicyReference`; ankers `wwft_dossiers.relationship_ended_at` / `relationship_refused_at` (migratie 048) | De server bepaalt de termijn uit de expliciete levenscyclusdatum, nooit uit de dossierstatus. `wwftWorkflowSnapshot()` levert `retention` mee; `GET action=retention_overview` is beheerders-only. Na de termijn wist `POST action=retention_purge` (alleen beheerder, dry-run default, `confirm` + `retention_until`-echo vereist) rijen en PII-kolommen en schrijft `wwft_purge_log` + audit (alleen aantallen); audit trail en logboek blijven intact | `fetchWwftRetentionOverview()`; dossierdetail toont termijn, basis en resterende dagen; overzicht met Opschonen-knop, preview en bevestiging, alleen voor rol `beheerder` |
+| **Verplichte maatregelen** | `wwftDerivedMeasures()` (`api/wwft-services.php`) voor serverbeleid + `wwftRequiredSeniorMeasures()` (`api/wwft-persistence.php`); `MandatoryMeasureRegistry` voor sjablonen | `wwft_mandatory_measures`; `wwft_senior_approvals` (migratie 049) | PUT `goedgekeurd` en workflow-snapshot delen `wwftApprovalBlockers()`. Blokkerende maatregelen moeten afgerond zijn; seniorbesluiten zijn gekoppeld aan een hash van de canonieke vereisten en worden alleen door de `senior_goedkeurder`-rol afgegeven. Lijstvervanging kan PEP-verplichtingen niet afzwakken | Seniorbesluit en toelichting zijn zichtbaar bij de maatregel; alleen de aparte rol ziet de goedkeuractie |
+| **Screening** | `wwftDerivedMeasures()` (`api/wwft-services.php`) | `wwft_screening_findings` | De server leidt maatregelen af uit bevindingen. Alleen een **bevestigde** PEP-match levert `PEP_ENHANCED_CDD`; clientvervanging kan die canonieke maatregel niet verwijderen of afzwakken. Een potentiële sanctiematch of adverse media levert geen maatregel op | Geen tweede regelmotor in de UI |
+| **CDD-fout** | `validateCddFailure()` (`api/wwft-services.php`) | `wwft_cdd_failures` | De server valideert dat `UBO_CANNOT_BE_ESTABLISHED` gedocumenteerde `investigationSteps` heeft **en** dat elke stap een `result` in `SUCCESS`/`FAILED`/`PARTIAL` draagt; `SENIOR_OFFICIAL_DESIGNATED` met `terminateRelation` is een tegenspraak (art. 57 is een uitweg, geen beëindiging). `detected_at`/`detected_by` vallen terug op het registratietijdstip en de ingelogde gebruiker | `_cddAddFailure()` / `_cddSave()`; GET levert camelCase met `investigationSteps` als array |
 | **UBO** | `UboGraphEngine` + `UboDeterminationStatus` (domein) | `wwft_ubo_structure`, `wwft_ubo_nodes`, `wwft_ubo_edges` | Snapshot controleert open CDD-fouten; API blokkeert UBO-claims voor effectieve rechtsvorm `eenmanszaak` en blokkeert omzetting zolang claims bestaan | UBO-invoer verborgen voor eenmanszaak; een bestaande legacy-graaf kan via een expliciete, auditbare actie worden leeggemaakt |
 | **Audit** | `wwftAudit()` (PHP) → `wwft_audit_trail` | `wwft_audit_trail` | Dossier-, stap- en subentiteitsmutaties schrijven old/new-snapshots **binnen dezelfde PDO-transactie als de mutatie**; een auditfout rolt de mutatie terug (geen write zonder spoor). Migratie 050-triggers weigeren gewone `UPDATE`/`DELETE`; seniorbesluiten schrijven actor, tijd, reden en vereistenhash. Het regime wordt per mutatie meegestuurd, zodat herclassificatie geen geschiedenis herlabelt | Gepagineerde auditfeed in detail; export haalt alle pagina's op. DDL-/TRIGGER-bevoegde principals kunnen triggers verwijderen; subentiteitsbronrijen worden nog vervangen |
 | **Autorisatie WWFT** | `requireAuth()`, `requireSeniorApprover()`, `requireAdmin()` in `api/auth.php` | `users.role` | Vastgesteld beleid: elke ingelogde medewerker mag WWFT-dossiers lezen, aanmaken en wijzigen (de lijst is niet per gebruiker gefilterd). Senior-goedkeuring alleen voor `senior_goedkeurder`; `POST action=office_compliance`, `GET action=retention_overview` en `DELETE` alleen voor `beheerder`. De goedkeurder mag nooit de behandelaar zijn | De goedkeuractie en het bewaartermijn-overzicht zijn alleen zichtbaar voor de bijbehorende rol |
-| **Verdenking (STR-melding)** | `POST action=suspicions` (`api/wwft.php`) met de enumgrenzen en lengtegrenzen uit `api/validate.php` (`VALID_WWFT_SUSPICION_*`, `WWFT_MAX_SUSPICION_*`) | `wwft_suspicions` (art. 69) | Volledige invoervalidatie vóór de eerste DB-mutatie: verplichte unieke `suspicionId` (max 100), enumcontrole op `type`/`status`/`legalBasis`, `description` maximaal 10.000 tekens, `strReference` maximaal 255, geen objecten, geen dubbele id's in de batch. Een afgewezen batch wijzigt niets; `description` mag leeg blijven voor bestaande metadata-only meldingen | Lijst van meldingsmetadata; de vrije beschrijving wordt bewust niet geëxporteerd |
+| **Verdenking (STR-melding)** | `POST action=suspicions` (`api/wwft-routes.php`) met de enumgrenzen en lengtegrenzen uit `api/validate.php` (`VALID_WWFT_SUSPICION_*`, `WWFT_MAX_SUSPICION_*`) | `wwft_suspicions` (art. 69); kolom `suspicion_trigger` (`trigger` is gereserveerd in MySQL), als `trigger`-alias in de GET | Volledige invoervalidatie vóór de eerste DB-mutatie: verplichte unieke `suspicionId` (max 100), enumcontrole op `type`/`status`/`legalBasis`/`trigger` (`unusual_transaction` default, `failed_cdd`, `relationship_ended`, `other`) met optionele `linkedFailureId`/`linkedFindingId`, `description` maximaal 10.000 tekens, `strReference` maximaal 255, geen objecten, geen dubbele id's in de batch. Een afgewezen batch wijzigt niets; `description` mag leeg blijven voor bestaande metadata-only meldingen | Lijst van meldingsmetadata; de vrije beschrijving wordt bewust niet geëxporteerd; vanuit een open CDD-punt direct te registreren met aanleiding en koppeling |
 | **Export** | `assets/wwft-export.ts` (PDF via `pdf-lib`, DOCX via `docx`) | Geen (client-side rendering van opgeslagen dossierdata) | Geen: de server levert dossierdata, de browser rendert het document | `_exportData()` bundelt team/regime, stap- en identiteitsgegevens, UBO-details, screening/CDD, maatregelen, veilige verdenkingsmetadata en volledige audittrail; stapbronnen zijn tekstuele verwijzingen, geen uploads; meldingsbeschrijving blijft uitgesloten |
-| **Herkomst en verificatie** | `SYNC ≠ VERIFIED`-model in `wwft-overview.ts` | `clients` tabel (Simplicate-data); `wwft_dossiers.kvk_number`, `legal_form` | `_create()` blokkeert tot `_simplicateVerified === true` | Verplichte checkbox "Ik verifieer..." om een dossier aan te maken |
+| **Herkomst en verificatie** | `SYNC ≠ VERIFIED`-model in `wwft-overview.ts`; `wwftEntityPrefillCandidates()` (`api/wwft-persistence.php`) gedeeld door actie en backfill | `clients` tabel (Simplicate-data, incl. ISO-landcode `country`); `wwft_dossiers.kvk_number`, `legal_form`, entiteitsvelden + `entity_data_source` | `_create()` blokkeert tot `_simplicateVerified === true`; `POST create` neemt alleen voor organisaties entiteitsvelden over met herkomst `Simplicate`. Eenmalige backfill (`scripts/backfill-wwft-prefill.php`, dry-run default) vult uitsluitend lege velden met audit | Verplichte checkbox "Ik verifieer..." om een dossier aan te maken; waarden blijven bewerkbaar, reviewer verantwoordelijk |
+| **Derden-onderzoek** | `wwftValidateThirdPartyCdd()` (`api/wwft-services.php`) | `wwft_dossiers.cdd_third_party_json` (migratie 064; null = zelf uitgevoerd) | PUT valideert type (`outsourcing`/`reliance`), instelling, datum, motivering en bestaande verantwoordelijke; `null` wist. Audit met gedecodeerde oude waarde | Sectie bij de onderzoeksvorm; `_patchThirdParty()`; exportregels in PDF/DOCX |
+| **Identificatiewijze** | `validateIdentityVerification()` (`api/wwft-services.php`) + risicoregel in `POST action=identity_verifications` (`api/wwft-routes.php`) | `wwft_identity_verifications.identification_mode`, `mode_reason` (migratie 065; null = niet vastgelegd) | Enumcontrole; reden verplicht bij `taken_over`; `remote` alleen bij risicoklasse laag/normaal (dossierrisico uit de rij). Snapshot levert `remote_identifications` als signaal bij hoog risico (geen blokkade) | Select in de identiteitsrij (redenveld alleen bij overname); hint bij hoog risico; exportregels in PDF/DOCX |
+| **Cliëntinformatie** | PUT-validatie in `api/wwft-routes.php` (`VALID_WWFT_CLIENT_INFO_METHODS`) | `wwft_dossiers.client_informed_at`, `client_info_method` (migratie 066) | Datumformaat + methode-enum; soft requirement: signaal bij ontbreken, geen blokkade (bewezen: volledig dossier zonder info toch goedgekeurd) | Datum- en wijzevelden in Algemene gegevens met hint; exportregels in PDF/DOCX |
 
 ---
 
@@ -95,7 +98,12 @@ Handhaving op de server: PUT `goedgekeurd` controleert `blocksCompletion`. De ha
 ## Codelocaties per domein
 
 ```
-api/wwft.php                      → Handhaving op de server, workflow, dossierteam, opslag
+api/wwft.php                      → Dunne façade (exporteert de modules hieronder)
+api/wwft-routes.php               → Handhaving op de server (dispatch per methode/actie)
+api/wwft-services.php             → Domeinregels, workflow, validatie en normalisatie
+api/wwft-persistence.php          → Snapshots, audit, bewaartermijn, prefill-builder
+api/wwft-constants.php            → Canonieke WWFT/AMLR-constanten
+api/validate.php                  → Centrale validatieconstanten en -functies (incl. WWFT-enums)
 assets/wwft.ts                    → Frontendtypes, API-wrappers, registrykoppeling
 assets/wwft-export.ts             → PDF/DOCX-rendering en bestandsnamen
 assets/wwft-workflow-engine.ts    → ReviewEngine, RiskAssessmentEngine, validateCddFailure
@@ -105,8 +113,9 @@ assets/wwft-ubo-engine.ts         → UboGraphEngine (canonieke UBO-determinatie
 assets/wwft-ruleset-engine.ts     → RulesetEngine (canonieke RegulatoryContext)
 assets/wwft-domain.ts             → Canonieke TypeScript-types (interfaces, enums)
 assets/components/wwft-detail.ts  → UI detail (gebruikt engines, registries, wrappers)
-assets/components/wwft-overview.ts → UI overzicht (Simplicate SYNC/VERIFIED)
-scripts/api-integration.php       → HTTP-integratietests (701 checks, echte MySQL)
+assets/components/wwft-overview.ts → UI overzicht (Simplicate SYNC/VERIFIED, bewaartermijn-overzicht met purge)
+scripts/api-integration.php       → HTTP-integratietests (906 checks, echte MySQL)
+scripts/backfill-wwft-prefill.php → Eenmalige prefill-backfill (dry-run, alleen lege velden)
 scripts/validate_api_contract.py  → openapi.yaml ↔ PHP, per pad, methode en actie
 tests/wwft.test.ts                → API-wrapper- en canonicaliseringscontracten
 tests/wwft-detail.test.ts         → Detailcomponent, risicofactoropslag, dossierteam
@@ -116,7 +125,7 @@ tests/wwft-export.test.ts         → PDF/DOCX-export, ook verouderde dossiers
 tests/wwft-overview.test.ts       → Overzicht en dossiercreatie
 ```
 
-De suite telt 697 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat geen
+De suite telt 820 Vitest-tests in 45 bestanden. `wwft-workflow-engine.ts` bevat geen
 `MandatoryMeasureFactory` meer; de maatregelen komen uitsluitend uit
 `MandatoryMeasureRegistry`.
 
@@ -141,7 +150,22 @@ De suite telt 697 Vitest-tests in 40 bestanden. `wwft-workflow-engine.ts` bevat 
 | `050_wwft_audit_append_only.sql` | Triggers die directe `UPDATE`/`DELETE` van WWFT-auditregels weigeren |
 | `051_wwft_last_review_date.sql` | `last_review_date` als anker voor de afgeleide reviewtermijn (AMLR art. 26 lid 2) |
 | `052_wwft_identity_verifications.sql` | `wwft_identity_verifications` — eigen dossieronderdeel "Identificatie en verificatie", géén BSN |
+| `053_request_log_correlation_id.sql` | Correlatie-id voor request-logging |
+| `054_wwft_open_source_research.sql` | `wwft_open_source_research` + `wwft_osr_hits` (open bronnenonderzoek) |
+| `055_wwft_risk_class_normaal.sql` | Risicoklasse `standaard` → `normaal` |
+| `056_wwft_entity_data.sql` | Entiteitskolommen + `entity_data_source` op het dossier |
+| `057_wwft_office_documents.sql` | `wwft_office_documents` (KRA/risicobeleid-versies) |
+| `058_wwft_ubo_register.sql` | `wwft_ubo_register_checks` (raadpleging + terugmelding) |
+| `059_wwft_cdd_form_acceptance.sql` | `acceptance_decision`, `cdd_form`, `cdd_form_reason` |
+| `060_wwft_monitoring.sql` | `wwft_monitoring_signals` + `last_review_reason` |
+| `061_wwft_suspicion_trigger.sql` | `suspicion_trigger` + koppelingen (kolom heet zo omdat `trigger` gereserveerd is) |
+| `062_wwft_purge_log.sql` | `wwft_purge_log` (gecontroleerd wissen) |
+| `063_clients_country.sql` | ISO-landcode `country` op klanten (prefill) |
+| `064_wwft_third_party_cdd.sql` | `cdd_third_party_json` (derden-onderzoek) |
+| `065_wwft_identification_mode.sql` | `identification_mode` + `mode_reason` op identiteiten |
+| `066_wwft_client_informed.sql` | `client_informed_at` + `client_info_method` (art. 34a, soft) |
+| `067_users_last_seen.sql` | `last_seen_at` op gebruikers (Nieuw-voor-jou; fase 4 schuift naar 068) |
 
-Er zijn 51 migratiebestanden (`001`–`052`; migratie `018` is in 1.13.0 verwijderd nadat
+Er zijn 66 migratiebestanden (`001`–`067`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie is `schema.sql`
-(zet `db_version = 1`) plus de resterende 50 migraties, en eindigt op `db_version = 52`.
+(zet `db_version = 1`) plus de resterende 65 migraties, en eindigt op `db_version = 67`.
