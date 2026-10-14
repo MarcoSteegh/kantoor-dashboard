@@ -916,7 +916,10 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 /* ==================== Dashboard ==================== */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  /* Smal minimum zodat er zes kaarten naast elkaar passen (o.a. met
+     "Nieuw voor jou" erbij); auto-fit maakt ze bij minder kaarten vanzelf
+     weer breed. min() voorkomt overloop op smalle schermen. */
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: var(--space-xl);
   margin-top: var(--space-lg);
 }
@@ -925,12 +928,14 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: var(--space-xl);
+  min-width: 0;
 }
 .dash-card h3 {
   margin: 0 0 var(--space-lg);
   font-size: var(--font-h3);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 .dash-card h3 .badge {
