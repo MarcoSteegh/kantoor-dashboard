@@ -1275,11 +1275,8 @@ export class KcWwftDetail extends LitElement {
                 ? html`<p class="field-hint" role="note">
                     Art. 34a WWFT: vóórdat je de relatie aangaat moet je de
                     cliënt informeren dat je persoonsgegevens van hem verzamelt
-                    en bewaart.
-                  </p>
-                  <p class="field-hint" role="note">
-                    Nog niet vastgelegd wanneer en hoe de cliënt is
-                    geïnformeerd. Dit is een signaal, geen blokkade:
+                    en bewaart.<br />Nog niet vastgelegd wanneer en hoe de
+                    cliënt is geïnformeerd. Dit is een signaal, geen blokkade:
                     goedkeuring blijft mogelijk.
                   </p>`
                 : ''}
