@@ -356,6 +356,10 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'export-planning-ics': () => exportPlanningICS(),
   'export-clients': () => exportClients(),
   'sync-simplicate': () => void syncSimplicate(),
+  'dismiss-news': () => {
+    store.news = [];
+    refreshViews();
+  },
   'close-client-detail': () => hideModal('client-detail-modal'),
 
   'open-settings': () => {

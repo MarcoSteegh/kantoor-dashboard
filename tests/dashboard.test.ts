@@ -24,6 +24,7 @@ beforeEach(() => {
   store.currentUser = { id: 1, name: 'Marco', role: 'beheerder' };
   store.tasks = [];
   store.news = [];
+  store.newsFetched = false;
   store.planningClients = [];
   store.planningItems = [];
 });
@@ -120,6 +121,19 @@ describe('Nieuw voor jou', () => {
     expect(html).toContain('Jansen');
   });
 
+  it('labelt de soort en linkt naar de juiste tab', () => {
+    store.news = [
+      { kind: 'task', id: 7, title: 'Taak', deadline: null, status: 'open' },
+      { kind: 'planning', id: 9, type: 'ib', year: 2026, client_name: 'Jansen', deadline: null, status: 'open' },
+    ];
+    renderDashboard();
+    const panel = document.getElementById('dashboard-panel')!;
+    expect(panel.innerHTML).toContain('>Taak<');
+    expect(panel.innerHTML).toContain('>Planning<');
+    expect(panel.querySelector('.task-row[data-on="edit-task"]')).not.toBeNull();
+    expect(panel.querySelector('.task-row[data-on="dashboard-planning"]')).not.toBeNull();
+  });
+
   it('verbergt de kaart zonder nieuws', () => {
     store.news = [];
     renderDashboard();
@@ -148,5 +162,15 @@ describe('Nieuw voor jou', () => {
     await refreshDashboardNews();
     expect(store.news).toHaveLength(0);
     expect(document.getElementById('dashboard-panel')!.innerHTML).not.toContain('Nieuw voor jou');
+  });
+
+  it('haalt het nieuws maar één keer per paginalading op', async () => {
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockClear();
+    api.mockResolvedValue({ ok: true, data: { items: [], has_more: false } });
+    await refreshDashboardNews();
+    await refreshDashboardNews();
+    await refreshDashboardNews();
+    expect(api).toHaveBeenCalledTimes(1);
   });
 });

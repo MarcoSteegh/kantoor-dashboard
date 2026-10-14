@@ -336,6 +336,14 @@ describe('actions: handlers', () => {
     expect(fields.classList.contains('open')).toBe(false);
   });
 
+  it('dismiss-news wist het nieuwsoverzicht en tekent opnieuw', async () => {
+    const { store } = await import('../assets/store.ts');
+    store.news = [{ kind: 'task', id: 1, title: 'X', deadline: null, status: 'open' }];
+    ACTIONS['dismiss-news'](ctx(document.createElement('button')));
+    expect(store.news).toHaveLength(0);
+    expect(navMocks.refreshViews).toHaveBeenCalled();
+  });
+
   it('close-about-modal sluit de about-modal', () => {
     ACTIONS['close-about-modal'](ctx(document.createElement('button')));
     expect(modalMocks.closeAboutModal).toHaveBeenCalled();

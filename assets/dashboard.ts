@@ -73,9 +73,13 @@ export async function fetchDashboardNews(): Promise<NewsItem[]> {
 
 /**
  * Nieuws verversen en het dashboard opnieuw tekenen bij wijziging. Stil bij
- * een fout: het nieuwsoverzicht mag het dashboard nooit breken.
+ * een fout: het nieuwsoverzicht mag het dashboard nooit breken. Eén keer per
+ * paginalading: de server markeert het bezoek bij het ophalen als gezien, dus
+ * herhaald ophalen zou de kaart wegtrekken voordat hij gelezen is.
  */
 export async function refreshDashboardNews(): Promise<void> {
+  if (store.newsFetched) return;
+  store.newsFetched = true;
   let items: NewsItem[];
   try {
     items = await fetchDashboardNews();
@@ -93,20 +97,28 @@ export async function refreshDashboardNews(): Promise<void> {
   renderDashboard();
 }
 
+/** Verberg de nieuwskaart tot de volgende paginalading (server zag het al als gezien). */
+export function dismissDashboardNews(): void {
+  store.news = [];
+  renderDashboard();
+}
+
 function renderNewsItem(item: NewsItem): string {
   if (item.kind === 'planning') {
     const label = PLANNING_TYPE_CFG[item.type ?? '']?.label ?? item.type ?? '';
     const title = `${label}${item.year ? ` ${item.year}` : ''}${item.client_name ? ` – ${escapeText(item.client_name)}` : ''}`;
     const deadline = item.deadline ? formatDateNL(item.deadline) : 'geen datum';
-    return `<div class="task-row">
+    return `<div class="task-row clickable" data-on="dashboard-planning">
       <span class="task-status open"></span>
+      <span class="badge">Planning</span>
       <span class="task-title">${escapeText(title)}</span>
       <span class="task-deadline">${deadline === 'geen datum' ? '—' : deadline}</span>
     </div>`;
   }
   const deadline = item.deadline ? formatDateNL(item.deadline) : null;
-  return `<div class="task-row">
+  return `<div class="task-row clickable" data-on="edit-task" data-id="${item.id}">
     <span class="task-status open"></span>
+    <span class="badge">Taak</span>
     <span class="task-title">${escapeText(item.title ?? '')}</span>
     <span class="task-deadline">${deadline ?? '—'}</span>
   </div>`;
@@ -147,7 +159,9 @@ export function renderDashboard(): void {
   <div class="dashboard-grid">`;
   if (store.news.length > 0) {
     html += `<div class="dash-card">
-      <h3>Nieuw voor jou <span class="badge">${store.news.length}</span></h3>
+      <h3>Nieuw voor jou <span class="badge">${store.news.length}</span>
+        <button type="button" class="btn-sm" data-on="dismiss-news" aria-label="Markeren als gezien">Gezien</button>
+      </h3>
       ${store.news.map((item) => renderNewsItem(item)).join('')}
     </div>`;
   }

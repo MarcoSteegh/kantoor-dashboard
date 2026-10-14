@@ -127,6 +127,8 @@ export interface Store {
   users: User[];
   tasks: Task[];
   news: NewsItem[];
+  /** Nieuws al opgehaald sinds paginalading (server markeert bij ophalen als gezien). */
+  newsFetched: boolean;
   editingId: number | null;
   pendingConfirmResolve: ((value: boolean) => void) | null;
   pendingSimilarResolve: ((value: boolean) => void) | null;
@@ -146,6 +148,7 @@ export const store: Store = {
   users: [],
   tasks: [],
   news: [],
+  newsFetched: false,
   editingId: null,
   pendingConfirmResolve: null,
   pendingSimilarResolve: null,
