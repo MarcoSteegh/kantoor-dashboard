@@ -1429,6 +1429,20 @@ describe('KcWwftDetail', () => {
       expect(saveBody.entity_address_line).toBe('Herengracht 1');
       expect(saveBody.entity_data_source).toBe('ubo-register');
     });
+
+    it('biedt Simplicate als bron en licht de bronnen toe', async () => {
+      const el = await makeDetail(
+        detail({ legal_form: 'bv', entity_data_source: 'Simplicate' }),
+      );
+      const source = el.querySelector<HTMLSelectElement>('#wwft-entity-source')!;
+      const values = Array.from(source.options).map((o) => o.value);
+      expect(values).toContain('Simplicate');
+      // De opgeslagen prefill-waarde past op een optie (geen lege weergave).
+      expect(source.value).toBe('Simplicate');
+      expect(el.textContent).toContain('uit eigen systemen');
+      expect(el.textContent).toContain('geverifieerde prefill');
+      expect(el.textContent).toContain('KvK-uittreksel');
+    });
   });
 
   describe('UBO-registercontrole (art. 4 lid 2, 10c)', () => {

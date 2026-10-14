@@ -1227,13 +1227,18 @@ export class KcWwftDetail extends LitElement {
                       >
                         <option value="">—</option>
                         <option value="kantoor">App / kantoorstelsel</option>
+                        <option value="Simplicate">Simplicate (geverifieerde prefill)</option>
                         <option value="ubo-register">UBO-registeruittreksel</option>
                         <option value="bron">Bron (brondocument)</option>
                         <option value="ander">Andere bron</option>
                       </select>
                       <p class="field-hint">
-                        Waar de gegevens vandaan kwamen. De app slaat de gegevens op,
-                        niet de documenten.
+                        Waar de gegevens vandaan kwamen. App / kantoorstelsel:
+                        uit eigen systemen (dashboard, cliëntadministratie).
+                        Simplicate: via geverifieerde prefill overgenomen. Bron
+                        (brondocument): uit een geraadpleegd document zoals een
+                        KvK-uittreksel of de statuten. De app slaat de gegevens
+                        op, niet de documenten.
                       </p>
                     </div>
                   `
