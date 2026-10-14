@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   saveTabFilters: vi.fn(),
   applyTabFilters: vi.fn(),
   renderDashboard: vi.fn(),
+  refreshDashboardNews: vi.fn(),
   renderCredentialsList: vi.fn(),
   loadCredentials: vi.fn(),
   initMappenstructuur: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('../assets/tab-filters.ts', () => ({
 }));
 vi.mock('../assets/dashboard.ts', () => ({
   renderDashboard: mocks.renderDashboard,
+  refreshDashboardNews: mocks.refreshDashboardNews,
 }));
 vi.mock('../assets/credentials.ts', () => ({
   renderCredentialsList: mocks.renderCredentialsList,
@@ -100,6 +102,7 @@ describe('navigation', () => {
 
     expect(document.body.classList.contains('mode-dashboard')).toBe(true);
     expect(mocks.renderDashboard).toHaveBeenCalled();
+    expect(mocks.refreshDashboardNews).toHaveBeenCalled();
     expect(mocks.trackUsage).toHaveBeenCalledWith('dashboard');
     expect(document.getElementById('view-dashboard')?.style.display).toBe(
       'flex',

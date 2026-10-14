@@ -77,6 +77,23 @@ export interface PlanningItem {
   month?: number;
 }
 
+/**
+ * Nieuw-voor-jou-item: een taak of planningitem dat aan de ingelogde
+ * gebruiker is toegewezen of voor hem is gewijzigd sinds zijn vorige
+ * dashboardbezoek (api/news.php).
+ */
+export interface NewsItem {
+  kind: 'task' | 'planning';
+  id: number;
+  /** Taak: titel. Planning: typecode (label via PLANNING_TYPE_CFG). */
+  title?: string;
+  type?: string;
+  year?: number | null;
+  client_name?: string | null;
+  deadline?: string | null;
+  status?: string | null;
+}
+
 export interface AuditEntry {
   created_at: string;
   user_name: string | null;
@@ -109,6 +126,7 @@ export interface Credential {
 export interface Store {
   users: User[];
   tasks: Task[];
+  news: NewsItem[];
   editingId: number | null;
   pendingConfirmResolve: ((value: boolean) => void) | null;
   pendingSimilarResolve: ((value: boolean) => void) | null;
@@ -127,6 +145,7 @@ export interface Store {
 export const store: Store = {
   users: [],
   tasks: [],
+  news: [],
   editingId: null,
   pendingConfirmResolve: null,
   pendingSimilarResolve: null,

@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../assets/config.ts', () => ({
+  API_BASE: '/kantoor-dashboard',
+  PLANNING_TYPE_CFG: {},
+}));
+
+vi.mock('../assets/api.ts', () => ({
+  apiRequest: vi.fn(),
+}));
+
 import { store } from '../assets/store.ts';
 import type { Task, Client, PlanningItem } from '../assets/store.ts';
-import { renderDashboard } from '../assets/dashboard.ts';
+import { renderDashboard, refreshDashboardNews } from '../assets/dashboard.ts';
+import { apiRequest } from '../assets/api.ts';
 
 function isoUTC(d: Date): string {
   return d.toISOString().split('T')[0];
@@ -12,6 +23,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="dashboard-panel"></div>';
   store.currentUser = { id: 1, name: 'Marco', role: 'beheerder' };
   store.tasks = [];
+  store.news = [];
   store.planningClients = [];
   store.planningItems = [];
 });
@@ -92,5 +104,49 @@ describe('renderDashboard', () => {
   it('doet niets zonder dashboard-panel', () => {
     document.body.innerHTML = '';
     expect(() => renderDashboard()).not.toThrow();
+  });
+});
+
+describe('Nieuw voor jou', () => {
+  it('toont toegewezen taken en planning met badge', () => {
+    store.news = [
+      { kind: 'task', id: 7, title: 'Aangifte controleren', deadline: isoUTC(new Date()), status: 'open' },
+      { kind: 'planning', id: 9, type: 'ib', year: 2026, client_name: 'Jansen', deadline: isoUTC(new Date()), status: 'open' },
+    ];
+    renderDashboard();
+    const html = document.getElementById('dashboard-panel')!.innerHTML;
+    expect(html).toContain('Nieuw voor jou');
+    expect(html).toContain('Aangifte controleren');
+    expect(html).toContain('Jansen');
+  });
+
+  it('verbergt de kaart zonder nieuws', () => {
+    store.news = [];
+    renderDashboard();
+    expect(document.getElementById('dashboard-panel')!.innerHTML).not.toContain('Nieuw voor jou');
+  });
+
+  it('ververst het nieuws en tekent opnieuw bij wijziging', async () => {
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        items: [{ kind: 'task', id: 3, title: 'Vers toegewezen', deadline: null, status: 'open' }],
+        has_more: false,
+      },
+    });
+    store.news = [];
+    await refreshDashboardNews();
+    expect(store.news).toHaveLength(1);
+    expect(document.getElementById('dashboard-panel')!.innerHTML).toContain('Vers toegewezen');
+  });
+
+  it('breekt het dashboard niet bij een nieuwsfout', async () => {
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockRejectedValueOnce(new Error('netwerk'));
+    store.news = [];
+    await refreshDashboardNews();
+    expect(store.news).toHaveLength(0);
+    expect(document.getElementById('dashboard-panel')!.innerHTML).not.toContain('Nieuw voor jou');
   });
 });

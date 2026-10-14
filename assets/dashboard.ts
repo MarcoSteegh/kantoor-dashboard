@@ -1,6 +1,8 @@
 import { store } from './store.ts';
-import type { Task, Client, PlanningItem } from './store.ts';
+import type { Task, Client, PlanningItem, NewsItem } from './store.ts';
 import { escapeText, formatDateNL } from './utils.ts';
+import { apiRequest } from './api.ts';
+import { API_BASE, PLANNING_TYPE_CFG } from './config.ts';
 
 interface BirthdayGroup {
   date: Date;
@@ -41,8 +43,7 @@ function getBirthdaysThisWeek(): BirthdayGroup[] {
   return groups;
 }
 
-function renderTask(t: Task, isOverdue: boolean, daysUntil?: number): string {
-  const statusCls = t.status === 'bezig' ? 'bezig' : 'open';
+function renderTask(t: Task, isOverdue: boolean, daysUntil?: number): string {  const statusCls = t.status === 'bezig' ? 'bezig' : 'open';
   const deadlineCls = isOverdue ? ' overdue' : '';
   let deadlineText = formatDateNL(t.deadline) === 'geen datum' ? '—' : formatDateNL(t.deadline);
   if (!isOverdue && daysUntil !== undefined) {
@@ -57,10 +58,63 @@ function renderTask(t: Task, isOverdue: boolean, daysUntil?: number): string {
   </div>`;
 }
 
+/**
+ * Nieuw-voor-jou ophalen (api/news.php). De server markeert het bezoek
+ * tegelijk als gezien: wat is teruggegeven geldt als gezien.
+ */
+export async function fetchDashboardNews(): Promise<NewsItem[]> {
+  const res = await apiRequest<{ items?: NewsItem[] }>(
+    'GET',
+    `${API_BASE}/api/news.php`,
+  );
+  const items = res.data?.items;
+  return Array.isArray(items) ? items : [];
+}
+
+/**
+ * Nieuws verversen en het dashboard opnieuw tekenen bij wijziging. Stil bij
+ * een fout: het nieuwsoverzicht mag het dashboard nooit breken.
+ */
+export async function refreshDashboardNews(): Promise<void> {
+  let items: NewsItem[];
+  try {
+    items = await fetchDashboardNews();
+  } catch {
+    return;
+  }
+  const same =
+    store.news.length === items.length &&
+    store.news.every(
+      (entry, index) =>
+        entry.kind === items[index]?.kind && entry.id === items[index]?.id,
+    );
+  if (same) return;
+  store.news = items;
+  renderDashboard();
+}
+
+function renderNewsItem(item: NewsItem): string {
+  if (item.kind === 'planning') {
+    const label = PLANNING_TYPE_CFG[item.type ?? '']?.label ?? item.type ?? '';
+    const title = `${label}${item.year ? ` ${item.year}` : ''}${item.client_name ? ` – ${escapeText(item.client_name)}` : ''}`;
+    const deadline = item.deadline ? formatDateNL(item.deadline) : 'geen datum';
+    return `<div class="task-row">
+      <span class="task-status open"></span>
+      <span class="task-title">${escapeText(title)}</span>
+      <span class="task-deadline">${deadline === 'geen datum' ? '—' : deadline}</span>
+    </div>`;
+  }
+  const deadline = item.deadline ? formatDateNL(item.deadline) : null;
+  return `<div class="task-row">
+    <span class="task-status open"></span>
+    <span class="task-title">${escapeText(item.title ?? '')}</span>
+    <span class="task-deadline">${deadline ?? '—'}</span>
+  </div>`;
+}
+
 export function renderDashboard(): void {
   const container = document.getElementById('dashboard-panel');
   if (!container) return;
-
   const userId = store.currentUser?.id;
   const today = new Date().toISOString().split('T')[0];
 
@@ -91,6 +145,12 @@ export function renderDashboard(): void {
 
   let html = `<h2 class="section-title">Dashboard</h2>
   <div class="dashboard-grid">`;
+  if (store.news.length > 0) {
+    html += `<div class="dash-card">
+      <h3>Nieuw voor jou <span class="badge">${store.news.length}</span></h3>
+      ${store.news.map((item) => renderNewsItem(item)).join('')}
+    </div>`;
+  }
 
   html += `<div class="dash-card dash-card-link" data-on="dashboard-tasks">
     <h3>Mijn taken vandaag <span class="badge">${tasksToday.length}</span></h3>

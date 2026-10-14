@@ -2,7 +2,7 @@ import { store } from './store.ts';
 import { trackUsage } from './usage.ts';
 import { saveTabFilters, applyTabFilters } from './tab-filters.ts';
 import { parseHash, buildHash, isValidMode } from './routing.ts';
-import { renderDashboard } from './dashboard.ts';
+import { renderDashboard, refreshDashboardNews } from './dashboard.ts';
 import { renderCredentialsList, loadCredentials } from './credentials.ts';
 import { initMappenstructuur } from './mappenstructuur.ts';
 import { initTemplates } from './templates.ts';
@@ -20,6 +20,7 @@ let suppressNextTab = false;
 export function refreshViews(): void {
   if (store.currentMode === 'dashboard') {
     renderDashboard();
+    void refreshDashboardNews();
   } else if (store.currentMode === 'credentials') {
     renderCredentialsList();
   } else if (store.currentMode === 'ai') {
@@ -122,6 +123,7 @@ export async function switchMode(mode: string): Promise<void> {
     const dashboardView = document.getElementById('view-dashboard');
     if (dashboardView) dashboardView.style.display = 'flex';
     renderDashboard();
+    void refreshDashboardNews();
   } else if (mode === 'credentials') {
     const credView = document.getElementById('view-credentials');
     if (credView) credView.style.display = 'flex';

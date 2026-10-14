@@ -179,6 +179,49 @@ paths:
                       user:
                         $ref: "#/components/schemas/UserSession"
 
+  /api/news.php:
+    get:
+      tags: [Dashboard]
+      summary: Nieuw-voor-jou ophalen
+      description: >-
+        Taken en planningitems die aan de ingelogde gebruiker zijn toegewezen
+        of voor hem zijn gewijzigd sinds zijn vorige dashboardbezoek (maximaal
+        20, nieuwste eerst). De GET markeert het bezoek tegelijk als gezien:
+        wat is teruggegeven geldt als gezien. Bij een eerste bezoek geldt de
+        afgelopen 7 dagen als venster.
+      responses:
+        "200":
+          description: Nieuwsoverzicht
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                kind: { type: string, enum: [task, planning] }
+                                id: { type: integer }
+                                title: { type: string, nullable: true }
+                                type: { type: string, nullable: true }
+                                year: { type: integer, nullable: true }
+                                client_name: { type: string, nullable: true }
+                                deadline: { type: string, format: date, nullable: true }
+                                status: { type: string, nullable: true }
+                                updated_at: { type: string, nullable: true }
+                          has_more: { type: boolean }
+                          since: { type: string }
+
+  # ─── Tasks ─────────────────────────────────────
+  /api/tasks.php:
+
   # ─── Tasks ─────────────────────────────────────
   /api/tasks.php:
     get:
