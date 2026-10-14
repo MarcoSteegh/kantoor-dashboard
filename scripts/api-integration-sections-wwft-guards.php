@@ -360,6 +360,34 @@ function section_negatieve_api_tests(TestContext $ctx): void
         null
     );
 
+    // 14. Cliëntinformatie (fase 3.3, P2-3, art. 34a): wanneer en hoe de
+    //     cliënt is geïnformeerd. Soft requirement: ontbreken blokkeert de
+    //     goedkeuring niet.
+    [, $d14] = $freshDossier(0);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d14, [
+        'client_informed_at' => '2026-09-10',
+        'client_info_method' => 'brief',
+    ]);
+    $t->eq('cliëntinformatie opslaan', $r['httpCode'], 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $d14);
+    $t->eq('informatiedatum bewaard', $r['json']['data']['client_informed_at'] ?? null, '2026-09-10');
+    $t->eq('informatiewijze bewaard', $r['json']['data']['client_info_method'] ?? null, 'brief');
+
+    foreach ([
+        [['client_informed_at' => '10-09-2026'], 'verkeerde datumnotatie'],
+        [['client_info_method' => 'postduif'], 'onbekende wijze'],
+    ] as [$badBody, $label]) {
+        $r = $admin->request('PUT', '/api/wwft.php?id=' . $d14, $badBody);
+        $t->eq("cliëntinformatie $label geweigerd", $r['httpCode'], 400);
+    }
+
+    // Soft requirement: zonder cliëntinformatie blijft een volledig dossier
+    // goedkeurbaar (signaal, geen blokkade).
+    [, $d15] = $freshDossier(8);
+    saveIdentityVerification($admin, $d15);
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $d15, ['dossier_status' => 'goedgekeurd']);
+    $t->eq('goedkeuring zonder cliëntinformatie lukt', $r['httpCode'], 200);
+
     // 12. Hoog-risicoland activeert canoniek een blokkerende maatregel met
     //     senior-goedkeuring, net als een bevestigde PEP-match.
     [, $d12] = $freshDossier(8);

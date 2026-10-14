@@ -632,6 +632,8 @@ export class KcWwftDetail extends LitElement {
         last_review_reason: this.draft.last_review_reason?.trim() || null,
         relationship_ended_at: this.draft.relationship_ended_at || null,
         relationship_refused_at: this.draft.relationship_refused_at || null,
+        client_informed_at: this.draft.client_informed_at || null,
+        client_info_method: this.draft.client_info_method || null,
         conclusion: this.draft.conclusion?.trim() || null,
         decision: this.draft.decision?.trim() || null,
         acceptance_decision: this.draft.acceptance_decision || null,
@@ -1235,6 +1237,41 @@ export class KcWwftDetail extends LitElement {
                       </p>
                     </div>
                   `
+                : ''}
+              <div class="form-group">
+                <label for="wwft-client-informed-at">Cliënt geïnformeerd op (art. 34a)</label>
+                <input
+                  id="wwft-client-informed-at"
+                  type="date"
+                  .value=${d.client_informed_at ?? ''}
+                  @input=${(e: Event) =>
+                    this._setDraftField('client_informed_at', (e.target as HTMLInputElement).value || null)}
+                />
+              </div>
+              <div class="form-group">
+                <label for="wwft-client-info-method">Wijze van informeren</label>
+                <select
+                  id="wwft-client-info-method"
+                  .value=${d.client_info_method ?? ''}
+                  @change=${(e: Event) =>
+                    this._setDraftField(
+                      'client_info_method',
+                      (e.target as HTMLSelectElement).value as NonNullable<WwftDossierDetail['client_info_method']>,
+                    )}
+                >
+                  <option value="">Niet vastgelegd</option>
+                  <option value="brief">Brief</option>
+                  <option value="email">E-mail</option>
+                  <option value="mondeling">Mondeling</option>
+                  <option value="anders">Anders</option>
+                </select>
+              </div>
+              ${!d.client_informed_at || !d.client_info_method
+                ? html`<p class="field-hint" role="note">
+                    Nog niet vastgelegd wanneer en hoe de cliënt is geïnformeerd
+                    (art. 34a). Dit is een signaal, geen blokkade: goedkeuring
+                    blijft mogelijk.
+                  </p>`
                 : ''}
             </section>
 

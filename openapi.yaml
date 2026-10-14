@@ -2098,6 +2098,12 @@ components:
             date: { type: string, format: date }
             motivation: { type: string }
             responsibleId: { type: integer, nullable: true }
+        client_informed_at: { type: string, format: date, nullable: true }
+        client_info_method:
+          type: string
+          nullable: true
+          enum: [brief, email, mondeling, anders]
+          description: Wanneer en hoe de cliënt is geïnformeerd (art. 34a); soft requirement.
         next_review_date: { type: string, format: date, nullable: true }
         relationship_ended_at: { type: string, format: date, nullable: true }
         relationship_refused_at: { type: string, format: date, nullable: true }
@@ -2152,6 +2158,12 @@ components:
             date: { type: string, format: date }
             motivation: { type: string }
             responsibleId: { type: integer, nullable: true }
+        client_informed_at: { type: string, format: date, nullable: true }
+        client_info_method:
+          type: string
+          nullable: true
+          enum: [brief, email, mondeling, anders]
+          description: Wanneer en hoe de cliënt is geïnformeerd (art. 34a); soft requirement.
         next_review_date: { type: string, format: date, nullable: true }
         relationship_ended_at: { type: string, format: date, nullable: true }
         relationship_refused_at: { type: string, format: date, nullable: true }

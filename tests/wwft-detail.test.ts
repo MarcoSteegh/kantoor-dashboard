@@ -1825,3 +1825,32 @@ describe('wijze van identificatie (fase 3.2)', () => {
     expect(el.textContent).toContain('blokkeert de goedkeuring niet');
   });
 });
+
+describe('cliëntinformatie (fase 3.3)', () => {
+  it('signaleert ontbrekende cliëntinformatie zonder te blokkeren', async () => {
+    const el = await makeDetail(detail());
+    expect(el.querySelector('#wwft-client-informed-at')).not.toBeNull();
+    expect(el.querySelector('#wwft-client-info-method')).not.toBeNull();
+    expect(el.textContent).toContain('art. 34a');
+    expect(el.textContent).toContain('geen blokkade');
+  });
+
+  it('verbergt het signaal na vastleggen en stuurt beide velden mee', async () => {
+    const el = await makeDetail(detail());
+    const date = el.querySelector<HTMLInputElement>('#wwft-client-informed-at')!;
+    date.value = '2026-09-10';
+    date.dispatchEvent(new Event('input', { bubbles: true }));
+    const method = el.querySelector<HTMLSelectElement>('#wwft-client-info-method')!;
+    method.value = 'brief';
+    method.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(el);
+    expect(el.textContent).not.toContain('geen blokkade');
+
+    await (el as unknown as { _save: (e: Event) => Promise<void> })._save(new Event('submit'));
+    const saveBody = vi.mocked(apiRequest).mock.calls.find(
+      ([m, url]) => m === 'PUT' && String(url).includes('wwft.php'),
+    )?.[2] as Record<string, unknown>;
+    expect(saveBody.client_informed_at).toBe('2026-09-10');
+    expect(saveBody.client_info_method).toBe('brief');
+  });
+});

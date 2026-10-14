@@ -2328,6 +2328,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             'cdd_form', 'cdd_form_reason',
             'last_review_date', 'last_review_reason', 'next_review_date',
             'relationship_ended_at', 'relationship_refused_at',
+            'client_informed_at', 'client_info_method',
             'handler_id', 'reviewer_id',
         ];
         foreach ($auditFields as $field) {
@@ -2374,6 +2375,8 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             isset($body['last_review_date']) && $body['last_review_date'] !== '' ? validateDateFormat($body['last_review_date'], 'Y-m-d', 'Laatste reviewdatum') : null,
             isset($body['relationship_ended_at']) && $body['relationship_ended_at'] !== '' ? validateDateFormat($body['relationship_ended_at'], 'Y-m-d', 'Datum einde zakelijke relatie') : null,
             isset($body['relationship_refused_at']) && $body['relationship_refused_at'] !== '' ? validateDateFormat($body['relationship_refused_at'], 'Y-m-d', 'Datum weigering zakelijke relatie') : null,
+            isset($body['client_informed_at']) && $body['client_informed_at'] !== '' ? validateDateFormat($body['client_informed_at'], 'Y-m-d', 'Datum cliëntinformatie') : null,
+            isset($body['client_info_method']) && $body['client_info_method'] !== '' ? validateInArray($body['client_info_method'], VALID_WWFT_CLIENT_INFO_METHODS, 'Wijze cliëntinformatie') : null,
         ]);
         if ($errors) return error($errors);
 
@@ -2406,7 +2409,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
         $fields = [];
         $params = [];
-        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country', 'seat_country', 'entity_data_source', 'purpose', 'conclusion', 'decision', 'acceptance_decision', 'cdd_form', 'cdd_form_reason', 'last_review_date', 'last_review_reason', 'relationship_ended_at', 'relationship_refused_at', 'handler_id', 'reviewer_id'] as $f) {
+        foreach (['dossier_status', 'risk_class', 'risk_override', 'risk_reason', 'kvk_number', 'legal_form', 'statutory_name', 'trade_name', 'entity_address_line', 'entity_postal_code', 'entity_city', 'entity_country', 'seat_country', 'entity_data_source', 'purpose', 'conclusion', 'decision', 'acceptance_decision', 'cdd_form', 'cdd_form_reason', 'last_review_date', 'last_review_reason', 'relationship_ended_at', 'relationship_refused_at', 'client_informed_at', 'client_info_method', 'handler_id', 'reviewer_id'] as $f) {
             if (array_key_exists($f, $body)) {
                 $fields[] = "$f = ?";
                 $params[] = $body[$f] === '' && $f !== 'risk_class' ? null : $body[$f];

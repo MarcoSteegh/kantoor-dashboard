@@ -73,6 +73,13 @@ export interface WwftDossier {
   last_review_reason?: string | null;
   relationship_ended_at?: string | null;
   relationship_refused_at?: string | null;
+  /**
+   * Cliëntinformatie (art. 34a): wanneer en hoe de cliënt is geïnformeerd.
+   * Soft requirement: ontbreken toont een signaal, maar blokkeert de
+   * goedkeuring niet.
+   */
+  client_informed_at?: string | null;
+  client_info_method?: 'brief' | 'email' | 'mondeling' | 'anders' | null;
   regime?: 'WWFT' | 'AMLR';
   regime_effective_date?: string | null;
   applicable_ruleset_version?: string | null;
@@ -555,6 +562,8 @@ export interface WwftDossierPayload {
   last_review_reason?: string | null;
   relationship_ended_at?: string | null;
   relationship_refused_at?: string | null;
+  client_informed_at?: string | null;
+  client_info_method?: 'brief' | 'email' | 'mondeling' | 'anders' | null;
   handler_id?: number | null;
   reviewer_id?: number | null;
   steps?: WwftStep[];

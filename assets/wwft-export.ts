@@ -238,6 +238,8 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   writeKeyValue('Doel en aard', dossier.purpose ?? 'niet ingevuld');
   writeKeyValue('Einde zakelijke relatie', dossier.relationship_ended_at ?? 'niet vastgelegd');
   writeKeyValue('Weigering zakelijke relatie', dossier.relationship_refused_at ?? 'niet vastgelegd');
+  writeKeyValue('Cliënt geïnformeerd op', dossier.client_informed_at ? formatDateNL(dossier.client_informed_at) : 'niet vastgelegd');
+  writeKeyValue('Wijze van informeren', dossier.client_info_method ?? 'niet vastgelegd');
   y -= 6;
 
   // --- Stappen ---
@@ -514,6 +516,8 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
   addKeyValue('Doel en aard', dossier.purpose ?? 'niet ingevuld');
   addKeyValue('Einde zakelijke relatie', dossier.relationship_ended_at ?? 'niet vastgelegd');
   addKeyValue('Weigering zakelijke relatie', dossier.relationship_refused_at ?? 'niet vastgelegd');
+  addKeyValue('Cliënt geïnformeerd op', dossier.client_informed_at ? formatDateNL(dossier.client_informed_at) : 'niet vastgelegd');
+  addKeyValue('Wijze van informeren', dossier.client_info_method ?? 'niet vastgelegd');
 
   addHeading('Stappen');
   rows.push(new Table({

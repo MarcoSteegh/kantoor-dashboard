@@ -14,6 +14,7 @@ const VALID_WWFT_RISK_CLASSES = ['laag', 'normaal', 'hoog'];
 const VALID_WWFT_CDD_FORMS = ['standaard', 'vereenvoudigd', 'verscherpt'];
 const VALID_WWFT_ACCEPTANCE_DECISIONS = ['accepteren', 'accepteren_met_maatregelen', 'weigeren', 'beeindigen'];
 const VALID_WWFT_THIRD_PARTY_TYPES = ['outsourcing', 'reliance'];
+const VALID_WWFT_CLIENT_INFO_METHODS = ['brief', 'email', 'mondeling', 'anders'];
 const VALID_WWFT_STEP_STATUSES = ['open', 'in_progress', 'gereed'];
 const VALID_WWFT_FOLDERS = ['P0 - WWFT', 'anders'];
 const WWFT_MAX_STEP = 8;
