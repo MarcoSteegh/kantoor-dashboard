@@ -1845,7 +1845,7 @@ describe('cliëntinformatie (fase 3.3)', () => {
     const el = await makeDetail(detail());
     expect(el.querySelector('#wwft-client-informed-at')).not.toBeNull();
     expect(el.querySelector('#wwft-client-info-method')).not.toBeNull();
-    expect(el.textContent).toContain('art. 34a');
+    expect(el.textContent).toContain('Art. 34a WWFT');
     expect(el.textContent).toContain('geen blokkade');
   });
 

@@ -1244,7 +1244,7 @@ export class KcWwftDetail extends LitElement {
                   `
                 : ''}
               <div class="form-group">
-                <label for="wwft-client-informed-at">Cliënt geïnformeerd op (art. 34a)</label>
+                <label for="wwft-client-informed-at">Cliënt geïnformeerd op</label>
                 <input
                   id="wwft-client-informed-at"
                   type="date"
@@ -1273,9 +1273,14 @@ export class KcWwftDetail extends LitElement {
               </div>
               ${!d.client_informed_at || !d.client_info_method
                 ? html`<p class="field-hint" role="note">
-                    Nog niet vastgelegd wanneer en hoe de cliënt is geïnformeerd
-                    (art. 34a). Dit is een signaal, geen blokkade: goedkeuring
-                    blijft mogelijk.
+                    Art. 34a WWFT: vóórdat je de relatie aangaat moet je de
+                    cliënt informeren dat je persoonsgegevens van hem verzamelt
+                    en bewaart.
+                  </p>
+                  <p class="field-hint" role="note">
+                    Nog niet vastgelegd wanneer en hoe de cliënt is
+                    geïnformeerd. Dit is een signaal, geen blokkade:
+                    goedkeuring blijft mogelijk.
                   </p>`
                 : ''}
             </section>
