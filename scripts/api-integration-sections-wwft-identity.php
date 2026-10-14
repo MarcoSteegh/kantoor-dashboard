@@ -405,6 +405,58 @@ function section_toepasselijke_onderzoeksstappen_per_cli_(TestContext $ctx): voi
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $catEzId, ['dossier_status' => 'goedgekeurd']);
     $t->eq('eenmanszaak goedgekeurd -> 200', $r['httpCode'], 200);
 
+    // 4. Wijze van identificatie (fase 3.2, P2-2): in persoon, op afstand of
+    //    overgenomen. Afstand alleen bij laag/normaal risico; overname vereist
+    //    een reden. Een leeg veld betekent: niet vastgelegd.
+    [, $modeId] = $freshDossier(0);
+    $r = saveIdentityVerification($admin, $modeId, ['identificationMode' => 'in_person']);
+    $t->status($r, 'identificatie in persoon opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=identity_verifications&dossier_id=' . $modeId);
+    $stored = $r['json']['data'][0] ?? [];
+    $t->eq('wijze in persoon bewaard', $stored['identificationMode'] ?? null, 'in_person');
+    $t->eq(
+        'reden zonder overname null',
+        array_key_exists('modeReason', $stored) ? $stored['modeReason'] : 'sleutel ontbreekt',
+        null
+    );
+
+    // Afstand mag bij normaal risico (standaard bij een vers dossier).
+    $r = saveIdentityVerification($admin, $modeId, ['identificationMode' => 'remote']);
+    $t->status($r, 'identificatie op afstand bij normaal risico opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $modeId);
+    $wf = $r['json']['data']['workflow'] ?? [];
+    $remote = $wf['remote_identifications'] ?? null;
+    $t->ok('snapshot meldt identificaties op afstand', is_array($remote));
+    $t->eq('snapshot telt één afstandsidentificatie', count($remote ?? []), 1);
+    $t->eq('snapshot noemt de geïdentificeerde', $remote[0]['full_name'] ?? null, 'Jansen, A.');
+
+    // Na verhoging naar hoog risico is afstand niet meer vast te leggen, maar
+    // de bestaande melding blijft als signaal staan (geen blokkade).
+    $r = $admin->request('PUT', '/api/wwft.php?id=' . $modeId, ['risk_class' => 'hoog']);
+    $t->eq('risico naar hoog zetten', $r['httpCode'], 200);
+    $r = saveIdentityVerification($admin, $modeId, ['identificationMode' => 'remote']);
+    $t->status($r, 'identificatie op afstand bij hoog risico geweigerd', 400);
+    $t->matches('afstandsblokkade genoemd', (string)($r['json']['error'] ?? ''), '/afstand/i');
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $modeId);
+    $wf = $r['json']['data']['workflow'] ?? [];
+    $t->eq('bestaande afstandsmelding blijft staan', count($wf['remote_identifications'] ?? []), 1);
+    $t->ok(
+        'afstandsmelding blokkeert de goedkeuring niet',
+        !preg_match('/afstand/i', json_encode($wf['approval_blocked_reasons'] ?? [], JSON_UNESCAPED_UNICODE))
+    );
+
+    // Overname vereist een reden; een onbekende wijze wordt geweigerd.
+    $r = saveIdentityVerification($admin, $modeId, ['identificationMode' => 'taken_over']);
+    $t->status($r, 'overname zonder reden geweigerd', 400);
+    $r = saveIdentityVerification($admin, $modeId, ['identificationMode' => 'taken_over', 'modeReason' => 'Identificatie door de huisbank overgenomen.']);
+    $t->status($r, 'overname met reden opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=identity_verifications&dossier_id=' . $modeId);
+    $t->eq('reden van overname bewaard', $r['json']['data'][0]['modeReason'] ?? null, 'Identificatie door de huisbank overgenomen.');
+    $r = saveIdentityVerification($admin, $modeId, ['identificationMode' => 'per_telepathie']);
+    $t->status($r, 'onbekende wijze geweigerd', 400);
+    $r = saveIdentityVerification($admin, $modeId, ['identificationMode' => 'taken_over', 'modeReason' => str_repeat('r', 501)]);
+    $t->status($r, 'te lange reden geweigerd', 400);
+
 
     $ctx->absorb(get_defined_vars());
 }

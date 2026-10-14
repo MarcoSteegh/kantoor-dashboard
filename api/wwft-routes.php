@@ -384,6 +384,8 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                     'gender' => $row['gender'] ?? null,
                     'nationality' => $row['nationality'] ?? null,
                     'evidenceReference' => $row['evidence_reference'] ?? null,
+                    'identificationMode' => $row['identification_mode'] ?? null,
+                    'modeReason' => $row['mode_reason'] ?? null,
                     'sourceForm' => $row['source_form'] ?? '',
                     'sourceFormVersion' => $row['source_form_version'] ?? '',
                     'identifiedAt' => $row['identified_at'] ?? null,
@@ -1429,6 +1431,19 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 }
             }
 
+            // Identificatie op afstand (fase 3.2, P2-2) mag alleen bij
+            // risicoklasse laag of normaal. De overige wijzen kennen geen
+            // risicokoppeling; een lege wijze (niet vastgelegd) mag altijd.
+            $riskStmt = $pdo->prepare('SELECT risk_class FROM wwft_dossiers WHERE id = ?');
+            $riskStmt->execute([$dossierId]);
+            $riskClass = trim((string)$riskStmt->fetchColumn());
+            foreach ($persons as $person) {
+                if (($person['identificationMode'] ?? null) === 'remote'
+                    && $riskClass !== 'laag' && $riskClass !== 'normaal') {
+                    return error('Identificatie op afstand is alleen toegestaan bij risicoklasse laag of normaal.');
+                }
+            }
+
             $pdo->beginTransaction();
             try {
                 $oldStmt = $pdo->prepare("SELECT * FROM wwft_identity_verifications WHERE dossier_id = ? ORDER BY id");
@@ -1466,8 +1481,9 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                          phone_fixed, phone_mobile, email, verification_method, document_type,
                          document_number, document_issue_date, document_issue_place, document_valid_until,
                          birth_date, birth_place, gender, nationality, evidence_reference,
+                         identification_mode, mode_reason,
                          source_form, source_form_version, identified_at, identified_by)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 $keys = [];
                 foreach ($persons as $person) {
@@ -1481,6 +1497,10 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                     }
                     $keys[] = $key;
                     $identifiedAt = wwftNormalizeDate($person['identifiedAt'] ?? null) ?? gmdate('Y-m-d');
+                    // Lege wijze betekent niet vastgelegd; een lege string past
+                    // niet in de ENUM-kolom en wordt daarom null.
+                    $identificationMode = $person['identificationMode'] ?? null;
+                    if ($identificationMode === '') $identificationMode = null;
                     $stmt->execute([
                         $dossierId,
                         $key,
@@ -1503,6 +1523,10 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                         wwftNullIfBlank($person['gender'] ?? null),
                         wwftNullIfBlank($person['nationality'] ?? null),
                         wwftNullIfBlank($person['evidenceReference'] ?? null),
+                        // Wijze van identificatie (fase 3.2): leeg betekent niet
+                        // vastgelegd; de enum is vooraf gevalideerd.
+                        $identificationMode,
+                        wwftNullIfBlank($person['modeReason'] ?? null),
                         // Het bronformulier is server-canoniek: het is dezelfde
                         // vastlegging voor iedere registratie, dus de client
                         // mag hier geen versie bij verzinnen.

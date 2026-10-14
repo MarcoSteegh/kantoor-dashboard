@@ -688,6 +688,14 @@ paths:
                         enum: [M, V, OVERIG, ONBEKEND]
                       nationality: { type: string, nullable: true, maxLength: 120 }
                       evidenceReference: { type: string, nullable: true, maxLength: 255 }
+                      identificationMode:
+                        type: string
+                        nullable: true
+                        enum: [in_person, remote, taken_over]
+                        description: >-
+                          Optioneel; remote mag alleen bij risicoklasse laag of
+                          normaal, taken_over vereist modeReason.
+                      modeReason: { type: string, nullable: true, maxLength: 500 }
                       identifiedAt: { type: string, format: date }
                 nodes:
                   type: array

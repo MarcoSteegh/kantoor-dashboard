@@ -449,6 +449,24 @@ function validateIdentityVerification(array $person): array
         if ($genderError !== null) $violations[] = $genderError;
     }
 
+    // Wijze van identificatie (fase 3.2, P2-2): optioneel, maar een overname
+    // zonder reden is niet toetsbaar. De risicokoppeling (afstand alleen bij
+    // laag/normaal) kent deze pure validator niet; die ligt bij de route, die
+    // het dossierrisico erbij kan halen.
+    $mode = $person['identificationMode'] ?? null;
+    if ($mode !== null && $mode !== '') {
+        $modeError = validateInArray($mode, VALID_WWFT_IDENTIFICATION_MODES, 'Wijze van identificatie');
+        if ($modeError !== null) {
+            $violations[] = $modeError;
+        } elseif ($mode === 'taken_over') {
+            $reasonError = validateString($person['modeReason'] ?? null, 'Reden van overname', 500);
+            if ($reasonError !== null) $violations[] = $reasonError;
+        } elseif (isset($person['modeReason']) && $person['modeReason'] !== '') {
+            $reasonLength = maxLength($person['modeReason'], 500, 'Reden van overname');
+            if ($reasonLength !== null) $violations[] = $reasonLength;
+        }
+    }
+
     // Maxima komen uit de kolomdefinities van migratie 052; een langere waarde
     // zou de INSERT met een verkeerde datalengte mislukken in plaats van met een
     // begrijpelijke melding.

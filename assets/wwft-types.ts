@@ -299,6 +299,12 @@ export interface WwftWorkflowSnapshot {
    * één registratie is vereist om een dossier goed te keuren.
    */
   identity_verifications?: WwftWorkflowIdentity[];
+  /**
+   * Identificaties op afstand (fase 3.2, P2-2). Alleen toegestaan bij laag of
+   * normaal risico; stijgt het risico naar hoog, dan toont de UI een signaal
+   * (geen blokkade).
+   */
+  remote_identifications?: Array<{ person_key: string; full_name: string }>;
   review_due: boolean;
   next_review_date: string | null;
   /**
@@ -383,6 +389,14 @@ export interface WwftIdentityVerification {
   gender?: WwftIdentityGender | null;
   nationality?: string | null;
   evidenceReference?: string | null;
+  /**
+   * Wijze van identificatie (fase 3.2, P2-2): in persoon, op afstand of
+   * overgenomen van een derde. Null betekent: niet vastgelegd. Afstand mag
+   * alleen bij laag of normaal risico; overname vereist een reden.
+   */
+  identificationMode?: 'in_person' | 'remote' | 'taken_over' | null;
+  /** Reden van overname; verplicht bij `taken_over`. */
+  modeReason?: string | null;
   /** Bronformulier en versie; server-canoniek en niet door de client te sturen. */
   sourceForm?: string;
   sourceFormVersion?: string | null;

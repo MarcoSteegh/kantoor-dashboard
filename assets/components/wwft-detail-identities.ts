@@ -105,6 +105,14 @@ export function renderIdentities(host: WwftDetailHost) {
               Leg de heridentificatie vast voordat u het dossier goedkeurt.
             </p>`
           : ''}
+        ${(host.draft?.risk_class ?? '') === 'hoog' && (wf?.remote_identifications ?? []).length > 0
+          ? html`<p class="field-hint" role="note">
+              Let op: ${wf?.remote_identifications?.map((entry) => entry.full_name).join(', ')}
+              is op afstand geïdentificeerd toen het risico lager was
+              ingeschat. Herbeoordeel of identificatie op afstand nog passend
+              is; dit blokkeert de goedkeuring niet.
+            </p>`
+          : ''}
         <div class="wwft-identity-actions">
           <button type="button" class="btn-sm" @click=${() => host._addIdentity()}>
             Persoon toevoegen
@@ -388,6 +396,37 @@ export function renderIdentityRow(host: WwftDetailHost, person: WwftIdentityVeri
                   @input=${set('evidenceReference')}
                 />
               </div>
+              <div class="form-group">
+                <label for="wwft-identity-idmode-${index}">Wijze van identificatie</label>
+                <select
+                  id="wwft-identity-idmode-${index}"
+                  .value=${person.identificationMode ?? ''}
+                  @change=${set('identificationMode')}
+                >
+                  <option value="">Niet vastgelegd</option>
+                  <option value="in_person">In persoon</option>
+                  <option value="remote">Op afstand</option>
+                  <option value="taken_over">Overgenomen van een derde</option>
+                </select>
+                <p class="field-hint">
+                  Op afstand mag alleen bij laag of normaal risico; bij
+                  overname is een reden verplicht.
+                </p>
+              </div>
+              ${person.identificationMode === 'taken_over'
+                ? html`<div class="form-group">
+                    <label for="wwft-identity-modereason-${index}">Reden van overname *</label>
+                    <input
+                      id="wwft-identity-modereason-${index}"
+                      type="text"
+                      maxlength="500"
+                      autocomplete="off"
+                      placeholder="Waarom is deze identificatie overgenomen"
+                      .value=${person.modeReason ?? ''}
+                      @input=${set('modeReason')}
+                    />
+                  </div>`
+                : ''}
             </div>
             <div class="wwft-identity-actions">
               <button

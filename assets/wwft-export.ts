@@ -128,6 +128,19 @@ function formatSnapshot(value: unknown): string {
 }
 
 /**
+ * Label bij de wijze van identificatie (fase 3.2, P2-2). Null bij een lege
+ * wijze, zodat de exportregel wordt overgeslagen.
+ */
+function wwftIdentificationModeLabel(
+  mode: 'in_person' | 'remote' | 'taken_over' | null | undefined,
+): string | null {
+  if (mode === 'in_person') return 'In persoon';
+  if (mode === 'remote') return 'Op afstand';
+  if (mode === 'taken_over') return 'Overgenomen van een derde';
+  return null;
+}
+
+/**
  * Stapgegevens zonder de (verouderde) identiteitsvastlegging. Sinds migratie
  * 052 horen identiteit en verificatie in een eigen onderdeel; een oudere
  * stap-data.identityVerification mag niet opnieuw onder de stapgegevens
@@ -279,6 +292,8 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
       ['Geldigheid identiteitsbewijs', person.documentValidUntil],
       ['Datum identificatie', person.identifiedAt],
       ['Bewijsverwijzing', person.evidenceReference],
+      ['Wijze van identificatie', wwftIdentificationModeLabel(person.identificationMode)],
+      ['Reden van overname', person.modeReason],
       ['Bronformulier', person.sourceForm ? `${person.sourceForm} (${person.sourceFormVersion})` : person.sourceFormVersion],
     ] as const) {
       if (!value) continue;
@@ -571,6 +586,8 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
       ['Geldigheid identiteitsbewijs', person.documentValidUntil],
       ['Datum identificatie', person.identifiedAt],
       ['Bewijsverwijzing', person.evidenceReference],
+      ['Wijze van identificatie', wwftIdentificationModeLabel(person.identificationMode)],
+      ['Reden van overname', person.modeReason],
       ['Bronformulier', person.sourceForm ? `${person.sourceForm} (${person.sourceFormVersion})` : person.sourceFormVersion],
     ] as const) {
       if (!value) continue;

@@ -810,6 +810,7 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
     $identityStmt->execute([$id]);
     $identityToday = gmdate('Y-m-d');
     $identityVerifications = [];
+    $remoteIdentifications = [];
     foreach ($identityStmt->fetchAll() as $row) {
         $validUntil = wwftNormalizeDate($row['document_valid_until'] ?? null);
         $identityVerifications[] = [
@@ -819,6 +820,22 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
             'document_type' => (string)$row['document_type'],
             'document_valid_until' => $validUntil,
             'document_expired' => $validUntil !== null && $validUntil < $identityToday,
+        ];
+    }
+    // Identificaties op afstand (fase 3.2, P2-2): alleen toegestaan bij laag
+    // of normaal risico. Stijgt het risico daarna naar hoog, dan is dit een
+    // signaal voor de reviewer (geen blokkade): de UI toont een hint.
+    $remoteStmt = $pdo->prepare("
+        SELECT person_key, full_name
+        FROM wwft_identity_verifications
+        WHERE dossier_id = ? AND identification_mode = 'remote'
+        ORDER BY id
+    ");
+    $remoteStmt->execute([$id]);
+    foreach ($remoteStmt->fetchAll() as $row) {
+        $remoteIdentifications[] = [
+            'person_key' => (string)$row['person_key'],
+            'full_name' => (string)$row['full_name'],
         ];
     }
 
@@ -842,6 +859,7 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
         'seat_country' => ($dossier['seat_country'] ?? '') !== '' ? (string)$dossier['seat_country'] : null,
         'entity_data_source' => ($dossier['entity_data_source'] ?? '') !== '' ? (string)$dossier['entity_data_source'] : null,
         'identity_verifications' => $identityVerifications,
+        'remote_identifications' => $remoteIdentifications,
         // UBO-registercontrole (art. 4 lid 2, 10c) meeleveren zodat de UI de
         // stand kan tonen zonder een aparte aanroep. Null als er nog geen
         // controle is vastgelegd.

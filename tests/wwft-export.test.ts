@@ -277,6 +277,18 @@ describe('wwft-export', () => {
             responsibleId: 3,
           },
         }),
+        identityVerifications: [
+          {
+            role: 'CLIENT',
+            fullName: 'Bakker, J.',
+            documentType: 'PASSPORT',
+            documentNumber: 'NXT123456',
+            documentValidUntil: '2030-01-01',
+            identifiedAt: '2026-09-25',
+            identificationMode: 'taken_over',
+            modeReason: 'Overgenomen van de huisbank.',
+          },
+        ],
       });
       const blob = await generateDocx(withThirdParty);
       expect(blob.size).toBeGreaterThan(500);

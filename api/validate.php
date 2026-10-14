@@ -34,6 +34,7 @@ const WWFT_MAX_SUSPICION_REFERENCE = 255;
 const VALID_WWFT_IDENTITY_ROLES = ['CLIENT', 'REPRESENTATIVE', 'UBO', 'CONTACT'];
 const VALID_WWFT_IDENTITY_DOCUMENT_TYPES = ['PASSPORT', 'ID_CARD', 'DRIVERS_LICENSE', 'RESIDENCE_PERMIT', 'OTHER'];
 const VALID_WWFT_IDENTITY_GENDERS = ['M', 'V', 'OVERIG', 'ONBEKEND'];
+const VALID_WWFT_IDENTIFICATION_MODES = ['in_person', 'remote', 'taken_over'];
 // Bronformulier en versie die op elke registratie van toepassing zijn. Beide
 // zijn server-canoniek: de client kan niet aangeven op grond van welke andere
 // versie de identificatie zou zijn vastgelegd.

@@ -1746,3 +1746,82 @@ describe('KcWwftDetail', () => {
     });
   });
 });
+
+describe('wijze van identificatie (fase 3.2)', () => {
+  const person = {
+    personKey: 'PERSON-1',
+    role: 'CLIENT',
+    fullName: 'Bakker, J.',
+    documentType: 'PASSPORT',
+    documentNumber: 'NXT123456',
+    documentValidUntil: '2030-01-01',
+    identifiedAt: '2026-09-25',
+    identifiedBy: 1,
+    documentExpired: false,
+  };
+
+  it('toont de wijze-select en het redenveld alleen bij overname', async () => {
+    const el = await makeDetail(detail(), null, [], [{ ...person }]);
+    const mode = el.querySelector<HTMLSelectElement>('#wwft-identity-idmode-0')!;
+    expect(mode).not.toBeNull();
+    expect(el.querySelector('#wwft-identity-modereason-0')).toBeNull();
+
+    mode.value = 'taken_over';
+    mode.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(el);
+    expect(el.querySelector('#wwft-identity-modereason-0')).not.toBeNull();
+
+    mode.value = 'remote';
+    mode.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(el);
+    expect(el.querySelector('#wwft-identity-modereason-0')).toBeNull();
+  });
+
+  it('stuurt wijze en reden mee bij het opslaan', async () => {
+    const el = await makeDetail(detail(), null, [], [{ ...person }]);
+    const mode = el.querySelector<HTMLSelectElement>('#wwft-identity-idmode-0')!;
+    mode.value = 'taken_over';
+    mode.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(el);
+    const reason = el.querySelector<HTMLInputElement>('#wwft-identity-modereason-0')!;
+    reason.value = 'Overgenomen van de huisbank.';
+    reason.dispatchEvent(new Event('input', { bubbles: true }));
+
+    [...el.querySelectorAll<HTMLButtonElement>('.wwft-identity-actions button')]
+      .find((b) => (b.textContent ?? '').includes('Identificatie opslaan'))!
+      .click();
+    await settle(el);
+
+    const post = vi.mocked(apiRequest).mock.calls.find(
+      (call) =>
+        call[0] === 'POST' &&
+        (call[2] as Record<string, unknown>)?.action === 'identity_verifications',
+    );
+    const payload = post![2] as { persons: Array<Record<string, unknown>> };
+    expect(payload.persons[0]).toMatchObject({
+      identificationMode: 'taken_over',
+      modeReason: 'Overgenomen van de huisbank.',
+    });
+  });
+
+  it('signaleert afstandsidentificatie bij hoog risico zonder te blokkeren', async () => {
+    const el = await makeDetail(
+      detail({
+        risk_class: 'hoog',
+        workflow: {
+          allowed_statuses: ['in_onderzoek'],
+          approval_ready: false,
+          approval_blocked_reasons: [],
+          missing_steps: [],
+          blocking_measures: [],
+          open_cdd_failures: [],
+          review_due: false,
+          remote_identifications: [{ person_key: 'PERSON-1', full_name: 'Jansen, A.' }],
+        },
+      }),
+    );
+    expect(el.textContent).toContain('op afstand geïdentificeerd');
+    expect(el.textContent).toContain('Jansen, A.');
+    expect(el.textContent).toContain('blokkeert de goedkeuring niet');
+  });
+});
