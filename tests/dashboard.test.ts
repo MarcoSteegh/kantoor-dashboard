@@ -12,7 +12,7 @@ vi.mock('../assets/api.ts', () => ({
 
 import { store } from '../assets/store.ts';
 import type { Task, Client, PlanningItem } from '../assets/store.ts';
-import { renderDashboard, refreshDashboardNews } from '../assets/dashboard.ts';
+import { renderDashboard, refreshDashboardNews, startNewsPolling, stopNewsPolling } from '../assets/dashboard.ts';
 import { apiRequest } from '../assets/api.ts';
 
 function isoUTC(d: Date): string {
@@ -24,9 +24,9 @@ beforeEach(() => {
   store.currentUser = { id: 1, name: 'Marco', role: 'beheerder' };
   store.tasks = [];
   store.news = [];
-  store.newsFetched = false;
   store.planningClients = [];
   store.planningItems = [];
+  stopNewsPolling();
 });
 
 describe('renderDashboard', () => {
@@ -164,13 +164,54 @@ describe('Nieuw voor jou', () => {
     expect(document.getElementById('dashboard-panel')!.innerHTML).not.toContain('Nieuw voor jou');
   });
 
-  it('haalt het nieuws maar één keer per paginalading op', async () => {
+  it('haalt het nieuws bij elk bezoek op en voegt samen met getoond nieuws', async () => {
     const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
     api.mockClear();
     api.mockResolvedValue({ ok: true, data: { items: [], has_more: false } });
+    store.news = [{ kind: 'task', id: 1, title: 'Eerder', deadline: null, status: 'open' }];
     await refreshDashboardNews();
     await refreshDashboardNews();
+    // Beide bezoeken halen op (geen eenmalige vlag meer); getoond nieuws blijft staan.
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(store.news.map((entry) => entry.id)).toEqual([1]);
+  });
+
+  it('zet vers nieuws vooraan en werkt gewijzigde items bij', async () => {
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        items: [
+          { kind: 'task', id: 2, title: 'Nieuw', deadline: null, status: 'open', updated_at: '2026-10-14 20:00:00' },
+          { kind: 'task', id: 1, title: 'Eerder (aangepast)', deadline: null, status: 'open', updated_at: '2026-10-14 19:00:00' },
+        ],
+        has_more: false,
+      },
+    });
+    store.news = [{ kind: 'task', id: 1, title: 'Eerder', deadline: null, status: 'open', updated_at: '2026-10-14 18:00:00' }];
     await refreshDashboardNews();
-    expect(api).toHaveBeenCalledTimes(1);
+    expect(store.news.map((entry) => entry.id)).toEqual([2, 1]);
+    expect(store.news[1]?.title).toBe('Eerder (aangepast)');
+    expect(document.getElementById('dashboard-panel')!.innerHTML).toContain('Nieuw voor jou');
+  });
+
+  it('polt het nieuws alleen bij een zichtbaar dashboard', async () => {
+    const api = apiRequest as unknown as ReturnType<typeof vi.fn>;
+    api.mockClear();
+    api.mockResolvedValue({ ok: true, data: { items: [], has_more: false } });
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    vi.useFakeTimers();
+    try {
+      store.currentMode = 'planning';
+      startNewsPolling();
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(api).not.toHaveBeenCalled();
+      store.currentMode = 'dashboard';
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(api).toHaveBeenCalledTimes(1);
+    } finally {
+      stopNewsPolling();
+      vi.useRealTimers();
+    }
   });
 });

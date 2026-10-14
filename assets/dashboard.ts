@@ -73,28 +73,54 @@ export async function fetchDashboardNews(): Promise<NewsItem[]> {
 
 /**
  * Nieuws verversen en het dashboard opnieuw tekenen bij wijziging. Stil bij
- * een fout: het nieuwsoverzicht mag het dashboard nooit breken. Eén keer per
- * paginalading: de server markeert het bezoek bij het ophalen als gezien, dus
- * herhaald ophalen zou de kaart wegtrekken voordat hij gelezen is.
+ * een fout: het nieuwsoverzicht mag het dashboard nooit breken. Vers nieuws
+ * wordt samengevoegd met getoond nieuws (op soort+id, vers eerst), zodat
+ * herhaald ophalen de kaart nooit wegtrekt voordat hij gelezen is; alleen
+ * "Gezien" wist de weergave.
  */
 export async function refreshDashboardNews(): Promise<void> {
-  if (store.newsFetched) return;
-  store.newsFetched = true;
-  let items: NewsItem[];
+  let fresh: NewsItem[];
   try {
-    items = await fetchDashboardNews();
+    fresh = await fetchDashboardNews();
   } catch {
     return;
   }
+  const keyOf = (entry: NewsItem): string => `${entry.kind}:${entry.id}`;
+  const freshKeys = new Set(fresh.map(keyOf));
+  const merged = [
+    ...fresh,
+    ...store.news.filter((entry) => !freshKeys.has(keyOf(entry))),
+  ];
   const same =
-    store.news.length === items.length &&
+    store.news.length === merged.length &&
     store.news.every(
       (entry, index) =>
-        entry.kind === items[index]?.kind && entry.id === items[index]?.id,
+        keyOf(entry) === keyOf(merged[index]) &&
+        (entry.updated_at ?? null) === (merged[index]?.updated_at ?? null),
     );
   if (same) return;
-  store.news = items;
+  store.news = merged;
   renderDashboard();
+}
+
+/** Elke 30 seconden verversen zolang het dashboard zichtbaar is. */
+const NEWS_POLL_MS = 30_000;
+let newsPollTimer: ReturnType<typeof setInterval> | null = null;
+
+export function startNewsPolling(): void {
+  stopNewsPolling();
+  newsPollTimer = setInterval(() => {
+    if (store.currentMode !== 'dashboard') return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    void refreshDashboardNews();
+  }, NEWS_POLL_MS);
+}
+
+export function stopNewsPolling(): void {
+  if (newsPollTimer !== null) {
+    clearInterval(newsPollTimer);
+    newsPollTimer = null;
+  }
 }
 
 /** Verberg de nieuwskaart tot de volgende paginalading (server zag het al als gezien). */

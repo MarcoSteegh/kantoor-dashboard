@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   applyTabFilters: vi.fn(),
   renderDashboard: vi.fn(),
   refreshDashboardNews: vi.fn(),
+  startNewsPolling: vi.fn(),
+  stopNewsPolling: vi.fn(),
   renderCredentialsList: vi.fn(),
   loadCredentials: vi.fn(),
   initMappenstructuur: vi.fn(),
@@ -26,6 +28,8 @@ vi.mock('../assets/tab-filters.ts', () => ({
 vi.mock('../assets/dashboard.ts', () => ({
   renderDashboard: mocks.renderDashboard,
   refreshDashboardNews: mocks.refreshDashboardNews,
+  startNewsPolling: mocks.startNewsPolling,
+  stopNewsPolling: mocks.stopNewsPolling,
 }));
 vi.mock('../assets/credentials.ts', () => ({
   renderCredentialsList: mocks.renderCredentialsList,
@@ -103,6 +107,8 @@ describe('navigation', () => {
     expect(document.body.classList.contains('mode-dashboard')).toBe(true);
     expect(mocks.renderDashboard).toHaveBeenCalled();
     expect(mocks.refreshDashboardNews).toHaveBeenCalled();
+    expect(mocks.startNewsPolling).toHaveBeenCalled();
+    expect(mocks.stopNewsPolling).not.toHaveBeenCalled();
     expect(mocks.trackUsage).toHaveBeenCalledWith('dashboard');
     expect(document.getElementById('view-dashboard')?.style.display).toBe(
       'flex',
@@ -188,8 +194,7 @@ describe('navigation', () => {
   it('switchMode(planning) toont de planning-tabs en -view', async () => {
     await switchMode('planning');
 
-    expect(document.body.classList.contains('mode-planning')).toBe(true);
-    expect(document.getElementById('tabs-planning')?.style.display).not.toBe(
+    expect(document.body.classList.contains('mode-planning')).toBe(true);    expect(document.getElementById('tabs-planning')?.style.display).not.toBe(
       'none',
     );
     expect(store.currentViewId).toBe('planning');
@@ -197,6 +202,8 @@ describe('navigation', () => {
       'flex',
     );
     expect(mocks.refreshPlanningViews).toHaveBeenCalled();
+    expect(mocks.stopNewsPolling).toHaveBeenCalled();
+    expect(mocks.startNewsPolling).not.toHaveBeenCalled();
   });
 
   it('switchTab logt de sub-tab en toont de juiste view', async () => {
