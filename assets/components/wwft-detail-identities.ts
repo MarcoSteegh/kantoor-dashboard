@@ -73,7 +73,7 @@ export function renderIdentities(host: WwftDetailHost) {
         <h4>Identificatie en verificatie</h4>
         <p class="field-hint">
           Leg per natuurlijk persoon vast wie het is en op welk identiteitsbewijs
-          dat is vastgesteld (art. 10-13 Wwft). Vakken met een * zijn verplicht;
+          dat is vastgesteld (art. 10-13 WWFT). Vakken met een * zijn verplicht;
           rol en bewijssoort staan via de keuzelijst altijd ingesteld. Minstens
           één registratie is vereist om dit dossier goed te keuren. Een verlopen
           bewijs blokkeert goedkeuring. Een BSN wordt hier bewust niet

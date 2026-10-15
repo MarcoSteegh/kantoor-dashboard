@@ -157,7 +157,7 @@ export class KcWwftDetail extends LitElement {
   declare private userLoadError: boolean;
   declare private mandatoryMeasures: WwftMandatoryMeasure[];
   /**
-   * Identificatie en verificatie van natuurlijke personen (art. 10-13 Wwft).
+   * Identificatie en verificatie van natuurlijke personen (art. 10-13 WWFT).
    * Eigen onderdeel naast de onderzoeksstappen; de gegevens staan niet in de
    * data van een stap.
    */
@@ -1233,7 +1233,7 @@ export class KcWwftDetail extends LitElement {
                         <option value="ander">Andere bron</option>
                       </select>
                       <p class="field-hint">
-                        Waar de gegevens vandaan kwamen. App / kantoorstelsel:
+                        Waar komen de gegevens vandaan? App / kantoorstelsel:
                         uit eigen systemen (dashboard, cliëntadministratie).
                         Simplicate: via geverifieerde prefill overgenomen. Bron
                         (brondocument): uit een geraadpleegd document zoals een

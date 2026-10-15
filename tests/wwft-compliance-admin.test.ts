@@ -239,7 +239,6 @@ describe('wwft-compliance-admin', () => {
       '1 van 2',
     );
   });
-
   it('stuurt null voor een lege beleidsverwijzing', async () => {
     await loadWwftComplianceSettings();
     (document.getElementById('wwft-compliance-policy-ref') as HTMLInputElement).value = '   ';
