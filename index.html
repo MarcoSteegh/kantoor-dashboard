@@ -476,6 +476,89 @@
       </div>
     </div>
 
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section">
+      <h3>Bestuur en functies (art. 2d Wwft)</h3>
+      <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">
+        Registratie voor de toetsbaarheid; de app dwingt hier niets af.
+      </p>
+      <div class="form-group">
+        <label for="wwft-compliance-policymaker-name">Dagelijks beleidsbepaler (naam)</label>
+        <input type="text" id="wwft-compliance-policymaker-name" maxlength="100" placeholder="Voor- en achternaam" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-policymaker-position">Functie</label>
+        <input type="text" id="wwft-compliance-policymaker-position" maxlength="120" placeholder="Bijv. directeur" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-policymaker-since">Sinds</label>
+        <input type="date" id="wwft-compliance-policymaker-since" style="max-width:160px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-officer-name">Compliancefunctionaris (naam)</label>
+        <input type="text" id="wwft-compliance-officer-name" maxlength="100" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-officer-time">Beschikbare tijd</label>
+        <input type="text" id="wwft-compliance-officer-time" maxlength="120" placeholder="Bijv. 4 uur per week" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-officer-authority">Bevoegdheid</label>
+        <input type="text" id="wwft-compliance-officer-authority" maxlength="255" placeholder="Bijv. inzage in alle dossiers" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-audit-auditor">Onafhankelijke controleur (auditfunctie)</label>
+        <input type="text" id="wwft-compliance-audit-auditor" maxlength="100" placeholder="Wie toetst onafhankelijk" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-audit-last">Laatste controle</label>
+        <input type="date" id="wwft-compliance-audit-last" style="max-width:160px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-audit-next">Volgende controle</label>
+        <input type="date" id="wwft-compliance-audit-next" style="max-width:160px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-audit-report">Rapportverwijzing</label>
+        <input type="text" id="wwft-compliance-audit-report" maxlength="255" placeholder="Map of document in het dossier" style="max-width:320px">
+      </div>
+    </div>
+
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section">
+      <h3>Meldpunt en sanctiescreening</h3>
+      <div class="form-group">
+        <label for="wwft-compliance-whistle-contact">Intern meldpunt (contact)</label>
+        <input type="text" id="wwft-compliance-whistle-contact" maxlength="200" placeholder="Persoon of kanaal" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-whistle-procedure">Procedureverwijzing</label>
+        <input type="text" id="wwft-compliance-whistle-procedure" maxlength="255" placeholder="Document of vindplaats" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-sanctions-last">Sanctiescreening laatst uitgevoerd op</label>
+        <input type="date" id="wwft-compliance-sanctions-last" style="max-width:160px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-sanctions-scope">Reikwijdte</label>
+        <input type="text" id="wwft-compliance-sanctions-scope" maxlength="255" placeholder="Bijv. alle relaties" style="max-width:320px">
+      </div>
+      <div class="form-group">
+        <label for="wwft-compliance-sanctions-result">Uitslag</label>
+        <input type="text" id="wwft-compliance-sanctions-result" maxlength="255" placeholder="Bijv. geen hits" style="max-width:320px">
+      </div>
+    </div>
+
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section">
+      <h3>Medewerkers: opleiding, doorlichting, VOG</h3>
+      <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">
+        Per medewerker optioneel; lege velden betekenen: niet vastgelegd.
+      </p>
+      <div id="wwft-compliance-staff"></div>
+      <p class="field-hint" id="wwft-compliance-completeness"></p>
+    </div>
+
     <div class="actions" style="margin-top:var(--space-lg)">
       <button data-on="save-wwft-compliance">Opslaan</button>
       <button class="cancel" data-on="close-wwft-compliance">Annuleren</button>

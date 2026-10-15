@@ -15,12 +15,12 @@ import type {
   WwftMandatoryMeasure,
   WwftOfficeCompliance,
   WwftOfficeDocument,
-  WwftPurgeResult,
-  WwftPurgeScope,
+  WwftPurgeResult,  WwftPurgeScope,
   WwftRetentionOverview,
   WwftRiskFactorRecord,
   WwftScreeningFinding,
   WwftSimplicateInfo,
+  WwftStaffCompliance,
   WwftStoredRegulatoryContext,
   WwftStoredUboStructure,
   WwftSuspicion,
@@ -727,6 +727,23 @@ export async function fetchWwftOfficeCompliance(): Promise<WwftOfficeCompliance>
     `${API_BASE}/api/wwft.php?${params.toString()}`,
   );
   const raw = res.data ?? {};
+  const governanceGroup = (
+    value: unknown,
+    fields: string[],
+  ): Record<string, string | null> => {
+    const source = (value ?? {}) as Record<string, unknown>;
+    const out: Record<string, string | null> = {};
+    for (const field of fields) {
+      const text = String(source[field] ?? '').trim();
+      out[field] = text === '' ? null : text;
+    }
+    return out;
+  };
+  const daily = governanceGroup(raw.dailyPolicymaker, ['name', 'position', 'since']);
+  const officer = governanceGroup(raw.complianceOfficer, ['name', 'timeAvailable', 'authority']);
+  const auditFn = governanceGroup(raw.auditFunction, ['auditor', 'lastReviewAt', 'nextReviewAt', 'reportReference']);
+  const whistle = governanceGroup(raw.whistleblowing, ['contact', 'procedureRef']);
+  const sanctions = governanceGroup(raw.sanctionsScreening, ['lastScreenedAt', 'scope', 'result']);
   return {
     requireSecondReviewForHigh: Boolean(raw.requireSecondReviewForHigh ?? false),
     defaultReviewerId: raw.defaultReviewerId == null ? null : Number(raw.defaultReviewerId),
@@ -737,14 +754,79 @@ retentionYears: Number(raw.retentionYears ?? 5),
       raw.retentionPolicyReference == null || String(raw.retentionPolicyReference).trim() === ''
         ? null
         : String(raw.retentionPolicyReference),
+    dailyPolicymaker: {
+      name: daily.name,
+      position: daily.position,
+      since: daily.since,
+    },
+    complianceOfficer: {
+      name: officer.name,
+      timeAvailable: officer.timeAvailable,
+      authority: officer.authority,
+    },
+    auditFunction: {
+      auditor: auditFn.auditor,
+      lastReviewAt: auditFn.lastReviewAt,
+      nextReviewAt: auditFn.nextReviewAt,
+      reportReference: auditFn.reportReference,
+    },
+    whistleblowing: { contact: whistle.contact, procedureRef: whistle.procedureRef },
+    sanctionsScreening: {
+      lastScreenedAt: sanctions.lastScreenedAt,
+      scope: sanctions.scope,
+      result: sanctions.result,
+    },
   };
+}
+
+/**
+ * Opleiding, doorlichting en VOG per medewerker ophalen (fase 4). Alleen rol
+ * `beheerder`; gebruikers zonder rij krijgen nullen.
+ */
+export async function fetchWwftStaffCompliance(): Promise<WwftStaffCompliance[]> {
+  const params = new URLSearchParams({ action: 'staff_compliance' });
+  const res = await apiRequest<{ rows?: Array<Record<string, unknown>> }>(
+    'GET',
+    `${API_BASE}/api/wwft.php?${params.toString()}`,
+  );
+  const rows = Array.isArray(res.data?.rows) ? res.data.rows : [];
+  return rows.map((row) => ({
+    userId: Number(row.userId ?? 0),
+    userName: row.userName == null ? null : String(row.userName),
+    trainingTopic: row.trainingTopic == null || String(row.trainingTopic).trim() === '' ? null : String(row.trainingTopic),
+    trainingAt: row.trainingAt == null || String(row.trainingAt).trim() === '' ? null : String(row.trainingAt),
+    screenedAt: row.screenedAt == null || String(row.screenedAt).trim() === '' ? null : String(row.screenedAt),
+    screeningResult: row.screeningResult == null || String(row.screeningResult).trim() === '' ? null : String(row.screeningResult),
+    vogValidUntil: row.vogValidUntil == null || String(row.vogValidUntil).trim() === '' ? null : String(row.vogValidUntil),
+  }));
+}
+
+/**
+ * Opleiding, doorlichting en VOG per medewerker opslaan (vervangt per rij).
+ */
+export async function saveWwftStaffCompliance(rows: WwftStaffCompliance[]): Promise<number> {
+  const res = await apiRequest<{ saved?: number }>(
+    'POST',
+    `${API_BASE}/api/wwft.php`,
+    {
+      action: 'staff_compliance',
+      rows: rows.map((row) => ({
+        userId: row.userId,
+        trainingTopic: row.trainingTopic ?? null,
+        trainingAt: row.trainingAt ?? null,
+        screenedAt: row.screenedAt ?? null,
+        screeningResult: row.screeningResult ?? null,
+        vogValidUntil: row.vogValidUntil ?? null,
+      })),
+    },
+  );
+  return Number(res.data?.saved ?? 0);
 }
 
 /**
  * KRA en risicobeleid ophalen. De server markeert de nieuwste versie per type
  * en of de reviewdatum is verstreken.
- */
-export async function fetchWwftOfficeDocuments(): Promise<WwftOfficeDocument[]> {
+ */export async function fetchWwftOfficeDocuments(): Promise<WwftOfficeDocument[]> {
   const params = new URLSearchParams({ action: 'office_documents' });
   const res = await apiRequest<{ documents?: WwftOfficeDocument[] }>(
     'GET',
@@ -798,6 +880,11 @@ export async function saveWwftOfficeCompliance(
       raw.retentionPolicyReference == null || String(raw.retentionPolicyReference).trim() === ''
         ? null
         : String(raw.retentionPolicyReference),
+    dailyPolicymaker: (raw.dailyPolicymaker ?? {}) as WwftOfficeCompliance['dailyPolicymaker'],
+    complianceOfficer: (raw.complianceOfficer ?? {}) as WwftOfficeCompliance['complianceOfficer'],
+    auditFunction: (raw.auditFunction ?? {}) as WwftOfficeCompliance['auditFunction'],
+    whistleblowing: (raw.whistleblowing ?? {}) as WwftOfficeCompliance['whistleblowing'],
+    sanctionsScreening: (raw.sanctionsScreening ?? {}) as WwftOfficeCompliance['sanctionsScreening'],
   };
 }
 

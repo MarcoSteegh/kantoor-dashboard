@@ -624,6 +624,30 @@ export interface WwftOfficeCompliance {
    * geen verwijzing is vastgelegd.
    */
   retentionPolicyReference: string | null;
+  /** Dagelijks beleidsbepaler (art. 2d lid 1): naam, functie en sinds wanneer. */
+  dailyPolicymaker: { name: string | null; position: string | null; since: string | null };
+  /** Compliancefunctie (art. 2d lid 2): wie, beschikbare tijd en bevoegdheid. */
+  complianceOfficer: { name: string | null; timeAvailable: string | null; authority: string | null };
+  /** Auditfunctie (art. 2d lid 4): onafhankelijke controleur en controlemomenten. */
+  auditFunction: { auditor: string | null; lastReviewAt: string | null; nextReviewAt: string | null; reportReference: string | null };
+  /** Intern meldpunt / klokkenluiders (art. 20a): waar belegd en procedureverwijzing. */
+  whistleblowing: { contact: string | null; procedureRef: string | null };
+  /** Sanctiescreening als gedateerd proces: laatste screening, reikwijdte, uitslag. */
+  sanctionsScreening: { lastScreenedAt: string | null; scope: string | null; result: string | null };
+}
+
+/**
+ * Opleiding, doorlichting en VOG-status per medewerker (fase 4). Alles
+ * optioneel; een ontbrekende rij betekent: niets vastgelegd.
+ */
+export interface WwftStaffCompliance {
+  userId: number;
+  userName?: string | null;
+  trainingTopic: string | null;
+  trainingAt: string | null;
+  screenedAt: string | null;
+  screeningResult: string | null;
+  vogValidUntil: string | null;
 }
 
 /**

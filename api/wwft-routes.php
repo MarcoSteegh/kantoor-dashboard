@@ -477,15 +477,35 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                     'defaultReviewerId' => null,
                     'retentionYears' => WWFT_RETENTION_YEARS_DEFAULT,
                     'retentionPolicyReference' => null,
+                    'dailyPolicymaker' => ['name' => null, 'position' => null, 'since' => null],
+                    'complianceOfficer' => ['name' => null, 'timeAvailable' => null, 'authority' => null],
+                    'auditFunction' => ['auditor' => null, 'lastReviewAt' => null, 'nextReviewAt' => null, 'reportReference' => null],
+                    'whistleblowing' => ['contact' => null, 'procedureRef' => null],
+                    'sanctionsScreening' => ['lastScreenedAt' => null, 'scope' => null, 'result' => null],
                 ]);
             }
             $settings = json_decode($row['setting_value'], true);
             if (!is_array($settings)) $settings = [];
+            $governanceOut = static function (array $settings, string $group, array $fields): array {
+                $stored = $settings[$group] ?? null;
+                if (!is_array($stored)) $stored = [];
+                $out = [];
+                foreach ($fields as $field) {
+                    $value = trim((string)($stored[$field] ?? ''));
+                    $out[$field] = $value === '' ? null : $value;
+                }
+                return $out;
+            };
             return ok($bounds + [
                 'requireSecondReviewForHigh' => $settings['requireSecondReviewForHigh'] ?? false,
                 'defaultReviewerId' => $settings['defaultReviewerId'] ?? null,
                 'retentionYears' => wwftRetentionYears($pdo),
                 'retentionPolicyReference' => $settings['retentionPolicyReference'] ?? null,
+                'dailyPolicymaker' => $governanceOut($settings, 'dailyPolicymaker', ['name', 'position', 'since']),
+                'complianceOfficer' => $governanceOut($settings, 'complianceOfficer', ['name', 'timeAvailable', 'authority']),
+                'auditFunction' => $governanceOut($settings, 'auditFunction', ['auditor', 'lastReviewAt', 'nextReviewAt', 'reportReference']),
+                'whistleblowing' => $governanceOut($settings, 'whistleblowing', ['contact', 'procedureRef']),
+                'sanctionsScreening' => $governanceOut($settings, 'sanctionsScreening', ['lastScreenedAt', 'scope', 'result']),
             ]);
         }
 
@@ -528,6 +548,33 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 ];
             }
             return ok(['documents' => $documents]);
+        }
+
+        if ($action === 'staff_compliance') {
+            // Opleiding/doorlichting en VOG per medewerker (fase 4). Alleen
+            // beheerder. Alle gebruikers, ook zonder rij (dan alles null).
+            requireAdmin();
+            $stmt = $pdo->prepare("
+                SELECT u.id, u.name, s.training_topic, s.training_at,
+                       s.screened_at, s.screening_result, s.vog_valid_until
+                FROM users u
+                LEFT JOIN wwft_staff_compliance s ON s.user_id = u.id
+                ORDER BY u.name
+            ");
+            $stmt->execute();
+            $rows = [];
+            foreach ($stmt->fetchAll() as $row) {
+                $rows[] = [
+                    'userId' => (int)$row['id'],
+                    'userName' => (string)$row['name'],
+                    'trainingTopic' => $row['training_topic'] !== null ? (string)$row['training_topic'] : null,
+                    'trainingAt' => $row['training_at'] ?? null,
+                    'screenedAt' => $row['screened_at'] ?? null,
+                    'screeningResult' => $row['screening_result'] !== null ? (string)$row['screening_result'] : null,
+                    'vogValidUntil' => $row['vog_valid_until'] ?? null,
+                ];
+            }
+            return ok(['rows' => $rows]);
         }
 
         // F7 - bewaartermijn-overzicht. Read-only: toont per dossier of de
@@ -1972,12 +2019,58 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 if (is_array($decoded)) $existing = $decoded;
             }
 
+            // Fase 4: kantoor-governance (art. 2d, 20a, sancties). Geneste objecten
+            // met optionele velden; lege invoer wist het veld. Alleen beheerder;
+            // geen gate, alleen registratie voor de toetsbaarheid.
+            $governanceSpec = [
+                'dailyPolicymaker' => ['name' => 100, 'position' => 120, 'since' => 'date'],
+                'complianceOfficer' => ['name' => 100, 'timeAvailable' => 120, 'authority' => 255],
+                'auditFunction' => ['auditor' => 100, 'lastReviewAt' => 'date', 'nextReviewAt' => 'date', 'reportReference' => 255],
+                'whistleblowing' => ['contact' => 200, 'procedureRef' => 255],
+                'sanctionsScreening' => ['lastScreenedAt' => 'date', 'scope' => 255, 'result' => 255],
+            ];
+            $governanceGroupLabels = [
+                'dailyPolicymaker' => 'Dagelijks beleidsbepaler',
+                'complianceOfficer' => 'Compliancefunctionaris',
+                'auditFunction' => 'Auditfunctie',
+                'whistleblowing' => 'Meldpunt',
+                'sanctionsScreening' => 'Sanctiescreening',
+            ];
+            $governanceFieldLabels = [
+                'name' => 'naam', 'position' => 'functie', 'since' => 'sinds',
+                'timeAvailable' => 'beschikbare tijd', 'authority' => 'bevoegdheid',
+                'auditor' => 'controleur', 'lastReviewAt' => 'laatste review',
+                'nextReviewAt' => 'volgende review', 'reportReference' => 'rapportverwijzing',
+                'contact' => 'contact', 'procedureRef' => 'procedureverwijzing',
+                'lastScreenedAt' => 'laatste screening', 'scope' => 'reikwijdte',
+                'result' => 'uitslag',
+            ];
+            $governance = [];
+            foreach ($governanceSpec as $group => $fields) {
+                $input = $body[$group] ?? null;
+                $out = [];
+                foreach ($fields as $field => $rule) {
+                    $raw = is_array($input) ? trim((string)($input[$field] ?? '')) : '';
+                    if ($raw === '') {
+                        $out[$field] = null;
+                        continue;
+                    }
+                    $label = $governanceGroupLabels[$group] . ' (' . $governanceFieldLabels[$field] . ')';
+                    $err = $rule === 'date'
+                        ? validateDateFormat($raw, 'Y-m-d', $label)
+                        : validateString($raw, $label, $rule);
+                    if ($err !== null) return error($err);
+                    $out[$field] = $raw;
+                }
+                $governance[$group] = $out;
+            }
+
             $settings = array_merge($existing, [
                 'requireSecondReviewForHigh' => (bool)$requireSecondReview,
                 'defaultReviewerId' => $defaultReviewerId,
                 'retentionYears' => $retentionYears,
                 'retentionPolicyReference' => $retentionPolicyReference,
-            ]);
+            ], $governance);
 
             $stmt = $pdo->prepare("
                 INSERT INTO office_compliance_settings (setting_key, setting_value)
@@ -2049,6 +2142,55 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $docId = (int)$pdo->lastInsertId();
             logAudit($pdo, 'create', 'wwft_office_documents', $docId, "Kantoordocument $docType $version vastgelegd", (int)$user['id']);
             return ok(['id' => $docId]);
+        }
+
+        if ($action === 'staff_compliance') {
+            // Opleiding/doorlichting en VOG per medewerker (fase 4). Alleen
+            // beheerder; geen gate, alleen registratie. De hele lijst wordt in
+            // één keer opgeslagen (upsert per gebruiker).
+            $admin = requireAdmin();
+            $rows = $body['rows'] ?? null;
+            if (!is_array($rows)) return error('rows moet een lijst zijn.');
+            $upsert = $pdo->prepare("
+                INSERT INTO wwft_staff_compliance
+                    (user_id, training_topic, training_at, screened_at, screening_result, vog_valid_until)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    training_topic = VALUES(training_topic),
+                    training_at = VALUES(training_at),
+                    screened_at = VALUES(screened_at),
+                    screening_result = VALUES(screening_result),
+                    vog_valid_until = VALUES(vog_valid_until)
+            ");
+            $saved = 0;
+            foreach ($rows as $index => $row) {
+                $label = 'Rij ' . ((int)$index + 1);
+                if (!is_array($row)) return error("$label moet een object zijn.");
+                $userId = $row['userId'] ?? null;
+                $err = validateExists($pdo, 'users', 'id', $userId, "$label (gebruiker)");
+                if ($err !== null) return error($err);
+                $get = static function (array $row, string $key): ?string {
+                    $value = trim((string)($row[$key] ?? ''));
+                    return $value === '' ? null : $value;
+                };
+                $topic = $get($row, 'trainingTopic');
+                $trainingAt = $get($row, 'trainingAt');
+                $screenedAt = $get($row, 'screenedAt');
+                $screeningResult = $get($row, 'screeningResult');
+                $vogUntil = $get($row, 'vogValidUntil');
+                $err = collectErrors([
+                    $topic !== null ? maxLength($topic, 200, "$label (opleiding)") : null,
+                    $trainingAt !== null ? validateDateFormat($trainingAt, 'Y-m-d', "$label (opleidingsdatum)") : null,
+                    $screenedAt !== null ? validateDateFormat($screenedAt, 'Y-m-d', "$label (screeningsdatum)") : null,
+                    $screeningResult !== null ? maxLength($screeningResult, 120, "$label (screeningsuitslag)") : null,
+                    $vogUntil !== null ? validateDateFormat($vogUntil, 'Y-m-d', "$label (VOG geldig tot)") : null,
+                ]);
+                if ($err !== null) return error($err);
+                $upsert->execute([(int)$userId, $topic, $trainingAt, $screenedAt, $screeningResult, $vogUntil]);
+                $saved++;
+            }
+            logAudit($pdo, 'update', 'wwft_staff_compliance', 0, "Medewerkerscompliance bijgewerkt ($saved rijen)", (int)$admin['id']);
+            return ok(['saved' => $saved]);
         }
 
         if ($action === 'ubo_register_check') {

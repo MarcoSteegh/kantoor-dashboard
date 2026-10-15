@@ -514,6 +514,7 @@ paths:
                mandatory_measures, screening_findings, cdd_failures,
                suspicions, ubo_structure, ubo_register_check, identity_verifications,
                open_source_research, office_compliance, office_documents, monitoring_signals,
+               staff_compliance,
                audit_trail, regulatory_context, retention_overview]
           default: list
         - name: id
@@ -575,7 +576,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, ubo_register_check, identity_verifications, open_source_research, osr_hits, osr_review, regulatory_context, office_compliance, office_documents, monitoring_signals, retention_purge]
+                  enum: [create, risk_factors, mandatory_measures, senior_approval, screening_findings, cdd_failures, suspicions, ubo_structure, ubo_register_check, identity_verifications, open_source_research, osr_hits, osr_review, regulatory_context, office_compliance, office_documents, monitoring_signals, retention_purge, staff_compliance]
                 client_id:
                   type: integer
                   description: Verplicht bij actie create
@@ -1932,6 +1933,61 @@ components:
             Verwijzing naar het vastgestelde bewaarbeleid (vrije tekst,
             bijvoorbeeld documenttitel + versie). Lege invoer wist de
             verwijzing.
+        dailyPolicymaker:
+          type: object
+          nullable: true
+          description: Dagelijks beleidsbepaler (art. 2d lid 1 Wwft).
+          properties:
+            name: { type: string, nullable: true, maxLength: 100 }
+            position: { type: string, nullable: true, maxLength: 120 }
+            since: { type: string, format: date, nullable: true }
+        complianceOfficer:
+          type: object
+          nullable: true
+          description: Compliancefunctionaris (art. 2d lid 2 Wwft).
+          properties:
+            name: { type: string, nullable: true, maxLength: 100 }
+            timeAvailable: { type: string, nullable: true, maxLength: 120 }
+            authority: { type: string, nullable: true, maxLength: 255 }
+        auditFunction:
+          type: object
+          nullable: true
+          description: "Auditfunctie (art. 2d lid 4 Wwft): onafhankelijke controle."
+          properties:
+            auditor: { type: string, nullable: true, maxLength: 100 }
+            lastReviewAt: { type: string, format: date, nullable: true }
+            nextReviewAt: { type: string, format: date, nullable: true }
+            reportReference: { type: string, nullable: true, maxLength: 255 }
+        whistleblowing:
+          type: object
+          nullable: true
+          description: Intern meldpunt / klokkenluiders (art. 20a Wwft).
+          properties:
+            contact: { type: string, nullable: true, maxLength: 200 }
+            procedureRef: { type: string, nullable: true, maxLength: 255 }
+        sanctionsScreening:
+          type: object
+          nullable: true
+          description: Sanctiescreening als gedateerd proces.
+          properties:
+            lastScreenedAt: { type: string, format: date, nullable: true }
+            scope: { type: string, nullable: true, maxLength: 255 }
+            result: { type: string, nullable: true, maxLength: 255 }
+
+    WwftStaffCompliance:
+      type: object
+      description: >-
+        Opleiding, doorlichting en VOG-status per medewerker (GET/POST
+        action=staff_compliance, alleen rol `beheerder`). Alles optioneel;
+        POST vervangt per rij.
+      properties:
+        userId: { type: integer }
+        userName: { type: string, nullable: true, readOnly: true }
+        trainingTopic: { type: string, nullable: true, maxLength: 200 }
+        trainingAt: { type: string, format: date, nullable: true }
+        screenedAt: { type: string, format: date, nullable: true }
+        screeningResult: { type: string, nullable: true, maxLength: 120 }
+        vogValidUntil: { type: string, format: date, nullable: true }
 
     WwftOfficeDocument:
       type: object

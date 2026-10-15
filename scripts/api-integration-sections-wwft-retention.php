@@ -201,6 +201,93 @@ function section_bewaartermijn_f7(TestContext $ctx): void
         null
     );
 
+    // Kantoor-governance (fase 4): bestuur, functies, meldpunt en
+    // sanctiescreening als geneste objecten; alles optioneel, geen gate.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'requireSecondReviewForHigh' => false,
+        'retentionYears' => 5,
+        'dailyPolicymaker' => ['name' => 'Marco Steegh', 'position' => 'directeur', 'since' => '2020-01-01'],
+        'complianceOfficer' => ['name' => 'Marco Steegh', 'timeAvailable' => '4 uur per week', 'authority' => 'inzage in alle dossiers'],
+        'auditFunction' => ['auditor' => 'Extern Kantoor', 'lastReviewAt' => '2026-03-01', 'nextReviewAt' => '2027-03-01', 'reportReference' => 'RAP-2026-1'],
+        'whistleblowing' => ['contact' => 'Vertrouwenspersoon', 'procedureRef' => 'Handboek p. 12'],
+        'sanctionsScreening' => ['lastScreenedAt' => '2026-09-01', 'scope' => 'alle relaties', 'result' => 'geen hits'],
+    ]);
+    $t->status($r, 'F7 governance opslaan', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=office_compliance');
+    $gov = $r['json']['data'] ?? [];
+    $t->eq('F7 beleidsbepaler bewaard', $gov['dailyPolicymaker']['name'] ?? null, 'Marco Steegh');
+    $t->eq('F7 compliance-tijd bewaard', $gov['complianceOfficer']['timeAvailable'] ?? null, '4 uur per week');
+    $t->eq('F7 controleur bewaard', $gov['auditFunction']['auditor'] ?? null, 'Extern Kantoor');
+    $t->eq('F7 meldpunt bewaard', $gov['whistleblowing']['contact'] ?? null, 'Vertrouwenspersoon');
+    $t->eq('F7 screeningdatum bewaard', $gov['sanctionsScreening']['lastScreenedAt'] ?? null, '2026-09-01');
+
+    // Grenzen: verkeerde datum en te lange naam worden geweigerd.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'dailyPolicymaker' => ['name' => 'X', 'since' => '01-01-2020'],
+    ]);
+    $t->status($r, 'F7 verkeerde governance-datum geweigerd', 400);
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'office_compliance',
+        'complianceOfficer' => ['name' => str_repeat('n', 101)],
+    ]);
+    $t->status($r, 'F7 te lange governance-naam geweigerd', 400);
+    $t->status(
+        $f5Worker->request('POST', '/api/wwft.php', ['action' => 'office_compliance', 'retentionYears' => 5]),
+        'F7 medewerker mag governance niet schrijven -> 403',
+        403
+    );
+
+    // Medewerkerscompliance: opleiding, doorlichting en VOG per medewerker.
+    // De F5-medewerker wordt elders weer verwijderd; de beheerder zelf is een
+    // blijvende rij om op te schrijven en terug te lezen.
+    $me = $admin->request('GET', '/api/me.php');
+    $staffUserId = (int)($me['json']['user']['id'] ?? 0);
+    $t->ok('F7 eigen id bekend', $staffUserId > 0);
+    $r = $admin->request('GET', '/api/wwft.php?action=staff_compliance');
+    $t->status($r, 'F7 staff_compliance ophalen', 200);
+    $staffRows = $r['json']['data']['rows'] ?? null;
+    $t->ok('F7 staff_compliance levert rijen', is_array($staffRows) && count($staffRows) >= 2);
+    $t->status(
+        $f5Worker->request('GET', '/api/wwft.php?action=staff_compliance'),
+        'F7 medewerker mag staff_compliance niet lezen -> 403',
+        403
+    );
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'staff_compliance',
+        'rows' => [[
+            'userId' => $staffUserId,
+            'trainingTopic' => 'Wwft-herkenning ongebruikelijke transacties',
+            'trainingAt' => '2026-09-15',
+            'screenedAt' => '2026-01-10',
+            'screeningResult' => 'geen bijzonderheden',
+            'vogValidUntil' => '2029-01-10',
+        ]],
+    ]);
+    $t->status($r, 'F7 staff_compliance opslaan', 200);
+    $t->eq('F7 één rij opgeslagen', $r['json']['data']['saved'] ?? null, 1);
+    $r = $admin->request('GET', '/api/wwft.php?action=staff_compliance');
+    $savedRow = null;
+    foreach (($r['json']['data']['rows'] ?? []) as $row) {
+        if ((int)($row['userId'] ?? 0) === $staffUserId) $savedRow = $row;
+    }
+    $t->eq('F7 opleiding bewaard', $savedRow['trainingTopic'] ?? null, 'Wwft-herkenning ongebruikelijke transacties');
+    $t->eq('F7 VOG-datum bewaard', $savedRow['vogValidUntil'] ?? null, '2029-01-10');
+
+    // Grenzen: onbekende gebruiker, geen lijst, verkeerde datum.
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'staff_compliance', 'rows' => [['userId' => 999999999]]]);
+    $t->status($r, 'F7 staff onbekende gebruiker geweigerd', 400);
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'staff_compliance', 'rows' => 'geen lijst']);
+    $t->status($r, 'F7 staff zonder lijst geweigerd', 400);
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'staff_compliance', 'rows' => [['userId' => $staffUserId, 'trainingAt' => '15-09-2026']]]);
+    $t->status($r, 'F7 staff verkeerde datum geweigerd', 400);
+    $t->status(
+        $f5Worker->request('POST', '/api/wwft.php', ['action' => 'staff_compliance', 'rows' => []]),
+        'F7 medewerker mag staff niet schrijven -> 403',
+        403
+    );
+
     // Gecontroleerd wissen (fase 2.3, P1-3): alleen beheerder, alleen na een
     // verstreken termijn, standaard dry-run.
     $t->status(

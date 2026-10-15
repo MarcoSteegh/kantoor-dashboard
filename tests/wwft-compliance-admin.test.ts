@@ -30,19 +30,23 @@ vi.mock('../assets/store.ts', () => ({ store: storeMocks }));
 const apiMocks = vi.hoisted(() => ({
   fetchWwftOfficeCompliance: vi.fn(),
   fetchWwftOfficeDocuments: vi.fn(),
+  fetchWwftStaffCompliance: vi.fn(),
   fetchWwftUsers: vi.fn(),
   notifyWwftChanged: vi.fn(),
   saveWwftOfficeCompliance: vi.fn(),
   saveWwftOfficeDocument: vi.fn(),
+  saveWwftStaffCompliance: vi.fn(),
 }));
 
 vi.mock('../assets/wwft-api.ts', () => ({
   fetchWwftOfficeCompliance: apiMocks.fetchWwftOfficeCompliance,
   fetchWwftOfficeDocuments: apiMocks.fetchWwftOfficeDocuments,
+  fetchWwftStaffCompliance: apiMocks.fetchWwftStaffCompliance,
   fetchWwftUsers: apiMocks.fetchWwftUsers,
   notifyWwftChanged: apiMocks.notifyWwftChanged,
   saveWwftOfficeCompliance: apiMocks.saveWwftOfficeCompliance,
   saveWwftOfficeDocument: apiMocks.saveWwftOfficeDocument,
+  saveWwftStaffCompliance: apiMocks.saveWwftStaffCompliance,
 }));
 
 import {
@@ -60,7 +64,33 @@ const SETTINGS = {
   retentionYearsMin: 1,
   retentionYearsMax: 50,
   retentionPolicyReference: 'Beleid v1',
+  dailyPolicymaker: { name: 'Marco Steegh', position: 'directeur', since: '2020-01-01' },
+  complianceOfficer: { name: 'Marco Steegh', timeAvailable: '4 uur per week', authority: 'inzage in alle dossiers' },
+  auditFunction: { auditor: 'Extern Kantoor', lastReviewAt: '2026-03-01', nextReviewAt: '2027-03-01', reportReference: 'RAP-2026-1' },
+  whistleblowing: { contact: 'Vertrouwenspersoon', procedureRef: 'Handboek p. 12' },
+  sanctionsScreening: { lastScreenedAt: '2026-09-01', scope: 'alle relaties', result: 'geen hits' },
 };
+
+const STAFF = [
+  {
+    userId: 7,
+    userName: 'Jan Jansen',
+    trainingTopic: 'Wwft-basis',
+    trainingAt: '2026-09-15',
+    screenedAt: '2026-01-10',
+    screeningResult: 'geen bijzonderheden',
+    vogValidUntil: '2029-01-10',
+  },
+  {
+    userId: 9,
+    userName: 'Piet Piersma',
+    trainingTopic: null,
+    trainingAt: null,
+    screenedAt: null,
+    screeningResult: null,
+    vogValidUntil: null,
+  },
+];
 
 function renderForm(): void {
   document.body.innerHTML = `
@@ -68,6 +98,23 @@ function renderForm(): void {
     <div id="wwft-compliance-error" style="display:none"></div>
     <input type="number" id="wwft-compliance-retention" min="1" max="50" />
     <input type="text" id="wwft-compliance-policy-ref" />
+    <input type="text" id="wwft-compliance-policymaker-name" />
+    <input type="text" id="wwft-compliance-policymaker-position" />
+    <input type="date" id="wwft-compliance-policymaker-since" />
+    <input type="text" id="wwft-compliance-officer-name" />
+    <input type="text" id="wwft-compliance-officer-time" />
+    <input type="text" id="wwft-compliance-officer-authority" />
+    <input type="text" id="wwft-compliance-audit-auditor" />
+    <input type="date" id="wwft-compliance-audit-last" />
+    <input type="date" id="wwft-compliance-audit-next" />
+    <input type="text" id="wwft-compliance-audit-report" />
+    <input type="text" id="wwft-compliance-whistle-contact" />
+    <input type="text" id="wwft-compliance-whistle-procedure" />
+    <input type="date" id="wwft-compliance-sanctions-last" />
+    <input type="text" id="wwft-compliance-sanctions-scope" />
+    <input type="text" id="wwft-compliance-sanctions-result" />
+    <div id="wwft-compliance-staff"></div>
+    <p class="field-hint" id="wwft-compliance-completeness"></p>
     <input type="checkbox" id="wwft-compliance-second-review" />
     <select id="wwft-compliance-reviewer"></select>
     <div id="wwft-compliance-documents"></div>
@@ -91,11 +138,13 @@ describe('wwft-compliance-admin', () => {
     storeMocks.currentUser = { id: 1, name: 'Beheerder', role: 'beheerder' };
     renderForm();
     apiMocks.fetchWwftOfficeCompliance.mockResolvedValue(SETTINGS);
+    apiMocks.fetchWwftStaffCompliance.mockResolvedValue(STAFF);
     apiMocks.fetchWwftUsers.mockResolvedValue([
       { id: 7, name: 'Jan Jansen' },
       { id: 9, name: 'Piet Piersma' },
     ]);
     apiMocks.saveWwftOfficeCompliance.mockImplementation(async (s: unknown) => s as typeof SETTINGS);
+    apiMocks.saveWwftStaffCompliance.mockImplementation(async () => 2);
     apiMocks.fetchWwftOfficeDocuments.mockResolvedValue([]);
     apiMocks.saveWwftOfficeDocument.mockResolvedValue({ id: 3 });
   });
@@ -133,13 +182,62 @@ describe('wwft-compliance-admin', () => {
     (document.getElementById('wwft-compliance-second-review') as HTMLInputElement).checked = false;
     (document.getElementById('wwft-compliance-reviewer') as HTMLSelectElement).value = '';
     (document.getElementById('wwft-compliance-policy-ref') as HTMLInputElement).value = '  Nieuw beleid  ';
+    (document.getElementById('wwft-compliance-policymaker-name') as HTMLInputElement).value = 'Marco Steegh';
     await saveWwftComplianceSettings();
     expect(apiMocks.saveWwftOfficeCompliance).toHaveBeenCalledWith({
       requireSecondReviewForHigh: false,
       defaultReviewerId: null,
       retentionYears: 9,
       retentionPolicyReference: 'Nieuw beleid',
+      dailyPolicymaker: { name: 'Marco Steegh', position: 'directeur', since: '2020-01-01' },
+      complianceOfficer: {
+        name: 'Marco Steegh',
+        timeAvailable: '4 uur per week',
+        authority: 'inzage in alle dossiers',
+      },
+      auditFunction: {
+        auditor: 'Extern Kantoor',
+        lastReviewAt: '2026-03-01',
+        nextReviewAt: '2027-03-01',
+        reportReference: 'RAP-2026-1',
+      },
+      whistleblowing: { contact: 'Vertrouwenspersoon', procedureRef: 'Handboek p. 12' },
+      sanctionsScreening: { lastScreenedAt: '2026-09-01', scope: 'alle relaties', result: 'geen hits' },
     });
+    // Medewerkersrijen gaan in dezelfde opslag mee.
+    expect(apiMocks.saveWwftStaffCompliance).toHaveBeenCalled();
+    const staffArg = apiMocks.saveWwftStaffCompliance.mock.calls[0][0] as Array<Record<string, unknown>>;
+    expect(staffArg).toHaveLength(2);
+    expect(staffArg[0]).toMatchObject({ userId: 7, trainingTopic: 'Wwft-basis', vogValidUntil: '2029-01-10' });
+    expect(staffArg[1]).toMatchObject({ userId: 9, trainingTopic: null });
+  });
+
+  it('vult bestuur, functies en meldpunt met de opgehaalde instellingen', async () => {
+    await loadWwftComplianceSettings();
+    const value = (id: string): string =>
+      (document.getElementById(id) as HTMLInputElement).value;
+    expect(value('wwft-compliance-policymaker-name')).toBe('Marco Steegh');
+    expect(value('wwft-compliance-policymaker-position')).toBe('directeur');
+    expect(value('wwft-compliance-officer-time')).toBe('4 uur per week');
+    expect(value('wwft-compliance-audit-auditor')).toBe('Extern Kantoor');
+    expect(value('wwft-compliance-whistle-contact')).toBe('Vertrouwenspersoon');
+    expect(value('wwft-compliance-sanctions-scope')).toBe('alle relaties');
+  });
+
+  it('toont de personeelstabel en de compleetheid', async () => {
+    await loadWwftComplianceSettings();
+    const rows = document.querySelectorAll('#wwft-compliance-staff tr[data-user-id]');
+    expect(rows).toHaveLength(2);
+    const firstTopic = document.querySelector<HTMLInputElement>(
+      '#wwft-compliance-staff tr[data-user-id="7"] [data-field="trainingTopic"]',
+    );
+    expect(firstTopic?.value).toBe('Wwft-basis');
+    expect(document.getElementById('wwft-compliance-completeness')?.textContent).toContain(
+      '5 van 5',
+    );
+    expect(document.getElementById('wwft-compliance-completeness')?.textContent).toContain(
+      '1 van 2',
+    );
   });
 
   it('stuurt null voor een lege beleidsverwijzing', async () => {

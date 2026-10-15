@@ -5,12 +5,14 @@ import { store } from './store.ts';
 import {
   fetchWwftOfficeCompliance,
   fetchWwftOfficeDocuments,
+  fetchWwftStaffCompliance,
   fetchWwftUsers,
   notifyWwftChanged,
   saveWwftOfficeCompliance,
+  saveWwftStaffCompliance,
   saveWwftOfficeDocument as saveOfficeDocumentApi,
 } from './wwft-api.ts';
-import type { WwftOfficeDocument } from './wwft-types.ts';
+import type { WwftOfficeCompliance, WwftOfficeDocument, WwftStaffCompliance } from './wwft-types.ts';
 
 const MODAL_ID = 'wwft-compliance-modal';
 
@@ -66,10 +68,117 @@ export async function loadWwftComplianceSettings(): Promise<void> {
   const second = byId<HTMLInputElement>('wwft-compliance-second-review');
   if (second) second.checked = settings.requireSecondReviewForHigh;
 
+  // Fase 4: bestuur en processen. Alles optioneel; leeg betekent niet vastgelegd.
+  const textFields: Array<[string, string | null]> = [
+    ['wwft-compliance-policymaker-name', settings.dailyPolicymaker.name],
+    ['wwft-compliance-policymaker-position', settings.dailyPolicymaker.position],
+    ['wwft-compliance-policymaker-since', settings.dailyPolicymaker.since],
+    ['wwft-compliance-officer-name', settings.complianceOfficer.name],
+    ['wwft-compliance-officer-time', settings.complianceOfficer.timeAvailable],
+    ['wwft-compliance-officer-authority', settings.complianceOfficer.authority],
+    ['wwft-compliance-audit-auditor', settings.auditFunction.auditor],
+    ['wwft-compliance-audit-last', settings.auditFunction.lastReviewAt],
+    ['wwft-compliance-audit-next', settings.auditFunction.nextReviewAt],
+    ['wwft-compliance-audit-report', settings.auditFunction.reportReference],
+    ['wwft-compliance-whistle-contact', settings.whistleblowing.contact],
+    ['wwft-compliance-whistle-procedure', settings.whistleblowing.procedureRef],
+    ['wwft-compliance-sanctions-last', settings.sanctionsScreening.lastScreenedAt],
+    ['wwft-compliance-sanctions-scope', settings.sanctionsScreening.scope],
+    ['wwft-compliance-sanctions-result', settings.sanctionsScreening.result],
+  ];
+  for (const [id, value] of textFields) {
+    const el = byId<HTMLInputElement>(id);
+    if (el) el.value = value ?? '';
+  }
+
   setError('');
   await populateReviewers(settings.defaultReviewerId);
   await renderOfficeDocuments();
+  const staff = await renderStaffCompliance();
+  renderCompleteness(settings, staff);
   clearModalGuard(MODAL_ID);
+}
+
+/**
+ * Compleetheid van bestuur/processen en medewerkers. Signaal voor de
+ * beheerder, geen gate: dit paneel dwingt niets af.
+ */
+function renderCompleteness(settings: WwftOfficeCompliance, staff: WwftStaffCompliance[]): void {
+  const el = byId<HTMLElement>('wwft-compliance-completeness');
+  if (!el) return;
+  const groups = [
+    settings.dailyPolicymaker.name,
+    settings.complianceOfficer.name,
+    settings.auditFunction.auditor,
+    settings.whistleblowing.contact,
+    settings.sanctionsScreening.lastScreenedAt,
+  ];
+  const done = groups.filter((value) => value !== null && value !== '').length;
+  const staffDone = staff.filter(
+    (row) =>
+      (row.trainingTopic ?? row.trainingAt ?? row.screenedAt ?? row.screeningResult ?? row.vogValidUntil) !== null,
+  ).length;
+  el.textContent =
+    `Compleetheid bestuur en processen: ${done} van 5; ` +
+    `medewerkers met gegevens: ${staffDone} van ${staff.length}.`;
+}
+
+/** Medewerkers-tabel voor opleiding, doorlichting en VOG-status. */
+async function renderStaffCompliance(): Promise<WwftStaffCompliance[]> {
+  const box = byId<HTMLElement>('wwft-compliance-staff');
+  if (!box) return [];
+  let rows: WwftStaffCompliance[];
+  try {
+    rows = await fetchWwftStaffCompliance();
+  } catch {
+    box.innerHTML =
+      '<p class="field-hint">Medewerkers konden niet worden geladen. Herlaad het paneel.</p>';
+    return [];
+  }
+  const cell = (row: WwftStaffCompliance, field: string, type: string, max: number, label: string): string => {
+    const value = row[field as keyof WwftStaffCompliance];
+    return `<td><input type="${type}" data-field="${field}" maxlength="${max}" aria-label="${escapeText(label)} ${escapeText(row.userName ?? '')}" value="${escapeText(typeof value === 'string' ? value : '')}"></td>`;
+  };
+  box.innerHTML =
+    '<table class="wwft-staff-table"><thead><tr>' +
+    '<th>Medewerker</th><th>Opleiding</th><th>Opleiding op</th><th>Gescreend op</th><th>Screeningsuitslag</th><th>VOG geldig tot</th>' +
+    '</tr></thead><tbody>' +
+    rows
+      .map(
+        (row) =>
+          `<tr data-user-id="${row.userId}">` +
+          `<td>${escapeText(row.userName ?? '')}</td>` +
+          cell(row, 'trainingTopic', 'text', 200, 'Opleiding') +
+          cell(row, 'trainingAt', 'date', 10, 'Opleiding op') +
+          cell(row, 'screenedAt', 'date', 10, 'Gescreend op') +
+          cell(row, 'screeningResult', 'text', 120, 'Screeningsuitslag') +
+          cell(row, 'vogValidUntil', 'date', 10, 'VOG geldig tot') +
+          '</tr>',
+      )
+      .join('') +
+    '</tbody></table>';
+  return rows;
+}
+
+/** Personeelsrijen uit de tabel lezen voor opslag. */
+function readStaffRows(): WwftStaffCompliance[] {
+  const box = byId<HTMLElement>('wwft-compliance-staff');
+  if (!box) return [];
+  return [...box.querySelectorAll('tr[data-user-id]')].map((tr) => {
+    const field = (name: string): string | null => {
+      const input = tr.querySelector<HTMLInputElement>(`[data-field="${name}"]`);
+      const value = (input?.value ?? '').trim();
+      return value === '' ? null : value;
+    };
+    return {
+      userId: Number(tr.getAttribute('data-user-id')),
+      trainingTopic: field('trainingTopic'),
+      trainingAt: field('trainingAt'),
+      screenedAt: field('screenedAt'),
+      screeningResult: field('screeningResult'),
+      vogValidUntil: field('vogValidUntil'),
+    };
+  });
 }
 
 /**
@@ -172,6 +281,10 @@ export async function saveWwftComplianceSettings(): Promise<void> {
   const secondEl = byId<HTMLInputElement>('wwft-compliance-second-review');
   const reviewerEl = byId<HTMLSelectElement>('wwft-compliance-reviewer');
   const policyRefEl = byId<HTMLInputElement>('wwft-compliance-policy-ref');
+  const text = (id: string): string | null => {
+    const value = (byId<HTMLInputElement>(id)?.value ?? '').trim();
+    return value === '' ? null : value;
+  };
 
   const retentionYears = Number(retentionEl?.value ?? NaN);
   const min = Number(retentionEl?.min ?? 1);
@@ -193,11 +306,42 @@ export async function saveWwftComplianceSettings(): Promise<void> {
         defaultReviewerId,
         retentionYears,
         retentionPolicyReference,
+        dailyPolicymaker: {
+          name: text('wwft-compliance-policymaker-name'),
+          position: text('wwft-compliance-policymaker-position'),
+          since: text('wwft-compliance-policymaker-since'),
+        },
+        complianceOfficer: {
+          name: text('wwft-compliance-officer-name'),
+          timeAvailable: text('wwft-compliance-officer-time'),
+          authority: text('wwft-compliance-officer-authority'),
+        },
+        auditFunction: {
+          auditor: text('wwft-compliance-audit-auditor'),
+          lastReviewAt: text('wwft-compliance-audit-last'),
+          nextReviewAt: text('wwft-compliance-audit-next'),
+          reportReference: text('wwft-compliance-audit-report'),
+        },
+        whistleblowing: {
+          contact: text('wwft-compliance-whistle-contact'),
+          procedureRef: text('wwft-compliance-whistle-procedure'),
+        },
+        sanctionsScreening: {
+          lastScreenedAt: text('wwft-compliance-sanctions-last'),
+          scope: text('wwft-compliance-sanctions-scope'),
+          result: text('wwft-compliance-sanctions-result'),
+        },
       }),
     'opslaan van kantoorcompliance',
     'Kantoorcompliance opgeslagen.',
   );
   if (!saved) return;
+  const staffSaved = await apiCall(
+    () => saveWwftStaffCompliance(readStaffRows()),
+    'opslaan van medewerkerscompliance',
+    'Medewerkerscompliance opgeslagen.',
+  );
+  if (!staffSaved) return;
   hideModal(MODAL_ID);
 }
 
