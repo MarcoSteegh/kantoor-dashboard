@@ -287,6 +287,7 @@ npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 70% br
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
 php scripts/api-integration.php   # HTTP-integratietests (906 checks, echte MySQL, incl. WWFT/AMLR-keten, P1-02-identificatie en toepasselijke stappen per categorie)
+php scripts/load-concurrency.php [--users=10]  # gelijktijdigheidsproef tegen Apache (N gebruikers tegelijk, incl. muterende requests; `--cleanup` ruimt testrijen op)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 php scripts/test_backup_status.php  # unit-test back-up-alerting
