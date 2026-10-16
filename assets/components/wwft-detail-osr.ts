@@ -367,7 +367,7 @@ export function renderOsr(host: WwftDetailHost) {
                         >
                           Zoek in Google
                         </a>
-                        <label class="form-group">Resultaat
+                        <label class="wwft-osr-outcome">Resultaat
                           <select data-osr-outcome>
                             <option value="">— kies resultaat —</option>
                             <option value="NO_HIT">${OSR_SEARCH_OUTCOME_LABELS.NO_HIT}</option>
