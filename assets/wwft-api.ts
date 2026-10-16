@@ -254,13 +254,13 @@ export async function fetchWwftOsrResearch(
       research && typeof research === 'object'
         ? {
             id: research.id == null ? undefined : Number(research.id),
-            dossierId: Number(research.dossier_id ?? 0),
+            dossierId: Number(research.dossierId ?? 0),
             status: String(research.status ?? 'NOT_STARTED') as WwftOsrResearch['status'],
-            nextSearchAt: research.next_search_at == null ? null : String(research.next_search_at),
-            lastRunAt: research.last_run_at == null ? null : String(research.last_run_at),
-            lastRunBy: research.last_run_by == null ? null : String(research.last_run_by),
-            reviewedBy: research.reviewed_by == null ? null : Number(research.reviewed_by),
-            reviewedAt: research.reviewed_at == null ? null : String(research.reviewed_at),
+            nextSearchAt: research.nextSearchAt == null ? null : String(research.nextSearchAt),
+            lastRunAt: research.lastRunAt == null ? null : String(research.lastRunAt),
+            lastRunBy: research.lastRunBy == null ? null : String(research.lastRunBy),
+            reviewedBy: research.reviewedBy == null ? null : Number(research.reviewedBy),
+            reviewedAt: research.reviewedAt == null ? null : String(research.reviewedAt),
             hits: [],
 }
 
@@ -278,27 +278,27 @@ function normalizeOsrHit(row: Record<string, unknown>): WwftOsrHit | null {
   const validSubjectTypes = new Set(['CLIENT', 'UBO', 'AUTHORIZED_PERSON']);
   const validOutcome = new Set(['PENDING', 'CLEAR', 'INCONCLUSIVE', 'HIT']);
   if (!validCategories.has(category)) return null;
-  if (!validSubjectTypes.has(String(row.subject_type ?? ''))) return null;
+  if (!validSubjectTypes.has(String(row.subjectType ?? ''))) return null;
   if (!validOutcome.has(String(row.outcome ?? 'PENDING'))) return null;
   return {
     id,
-    dossierId: Number(row.dossier_id ?? 0),
-    subjectType: String(row.subject_type ?? '') as WwftOsrHit['subjectType'],
-    subjectId: String(row.subject_id ?? ''),
-    subjectLabel: String(row.subject_label ?? ''),
+    dossierId: Number(row.dossierId ?? 0),
+    subjectType: String(row.subjectType ?? '') as WwftOsrHit['subjectType'],
+    subjectId: String(row.subjectId ?? ''),
+    subjectLabel: String(row.subjectLabel ?? ''),
     category: category as WwftOsrHit['category'],
     query: String(row.query ?? ''),
-    sourceName: String(row.source_name ?? ''),
+    sourceName: String(row.sourceName ?? ''),
     url: row.url == null ? null : String(row.url),
     title: row.title == null ? null : String(row.title),
-    foundAt: row.found_at == null ? null : String(row.found_at),
+    foundAt: row.foundAt == null ? null : String(row.foundAt),
     foundByName: '',
-    identityMatch: (row.identity_match ?? '') as WwftOsrHit['identityMatch'],
-    sourceType: (row.source_type ?? '') as WwftOsrHit['sourceType'],
-    sourceReliability: (row.source_reliability ?? '') as WwftOsrHit['sourceReliability'],
-    wwftRelevance: (row.wwft_relevance ?? '') as WwftOsrHit['wwftRelevance'],
-    relevanceNote: row.relevance_note == null ? null : String(row.relevance_note),
-    riskFactorCategory: (row.risk_factor_category ?? '') as WwftOsrHit['riskFactorCategory'],
+    identityMatch: (row.identityMatch ?? '') as WwftOsrHit['identityMatch'],
+    sourceType: (row.sourceType ?? '') as WwftOsrHit['sourceType'],
+    sourceReliability: (row.sourceReliability ?? '') as WwftOsrHit['sourceReliability'],
+    wwftRelevance: (row.wwftRelevance ?? '') as WwftOsrHit['wwftRelevance'],
+    relevanceNote: row.relevanceNote == null ? null : String(row.relevanceNote),
+    riskFactorCategory: (row.riskFactorCategory ?? '') as WwftOsrHit['riskFactorCategory'],
     outcome: (row.outcome ?? 'PENDING') as WwftOsrHit['outcome'],
     confirmedBy: row.confirmed_by == null ? null : Number(row.confirmed_by),
     confirmedAt: row.confirmed_at == null ? null : String(row.confirmed_at),

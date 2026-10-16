@@ -1,6 +1,6 @@
 import { html } from 'lit';
 import { showNotice } from '../render.ts';
-import { formatDateTimeNL } from '../utils.ts';
+import { formatDateNL, formatDateTimeNL } from '../utils.ts';
 import { notifyWwftChanged, saveWwftOsrResearch, saveWwftOsrHit, reviewWwftOsrHit } from '../wwft.ts';
 import {
   OSR_CATEGORIES,
@@ -194,6 +194,8 @@ export function canReviewOsr(host: WwftDetailHost): boolean {
 
 export function renderOsr(host: WwftDetailHost) {
     const subjects = host._osrSubjects();
+    const wf = host.draft?.workflow;
+    const openHits = wf?.open_osr_hits ?? [];
     return html`
       <section class="wwft-osr-section">
         <h4>Open Source Research</h4>
@@ -203,6 +205,20 @@ export function renderOsr(host: WwftDetailHost) {
           wordt onderbouwd als negatieve berichtgeving (RF_ADVERSE) vastgelegd. Valideer
           altijd eerst of het om hetzelfde subject gaat (identiteitsmatch).
         </p>
+        ${openHits.length > 0
+          ? html`<p class="field-hint" role="note">
+              ${openHits.length === 1
+                ? `Eén openstaande bevinding (${openHits[0]?.subject_label ?? ''})`
+                : `${openHits.length} openstaande bevindingen (${openHits.map((hit) => hit.subject_label).join(', ')})`}:
+              beoordeel voor goedkeuring; dit blokkeert de goedkeuring niet.
+            </p>`
+          : ''}
+        ${wf?.osr_review_due === true
+          ? html`<p class="field-hint" role="note">
+              De heronderzoekdatum${host.osr.research?.nextSearchAt ? ` (${formatDateNL(host.osr.research.nextSearchAt)})` : ''} is
+              verstreken; plan heronderzoek.
+            </p>`
+          : ''}
         ${host.osrError
           ? html`<p class="field-error" role="alert">${host.osrError}</p>`
           : ''}

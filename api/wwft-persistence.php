@@ -800,8 +800,7 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
     // Identificatie en verificatie (Wwft art. 10-13) is een zelfstandig
     // onderdeel naast de onderzoeksstappen. De snapshot meldt welke personen
     // zijn vastgelegd en of het identiteitsbewijs nog geldig is, zodat de UI
-    // dit kan tonen zonder de lijst apart te hoeven ophalen.
-    $identityStmt = $pdo->prepare("
+    // dit kan tonen zonder de lijst apart te hoeven ophalen.    $identityStmt = $pdo->prepare("
         SELECT person_key, full_name, role, document_type, document_valid_until
         FROM wwft_identity_verifications
         WHERE dossier_id = ?
@@ -838,6 +837,31 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
             'full_name' => (string)$row['full_name'],
         ];
     }
+    // Openstaande OSR-bevindingen (te beoordelen/onbeslist) als signaal voor
+    // de reviewer (geen blokkade): ongebeoordeeld goedkeuren mag, maar moet
+    // zichtbaar zijn. Idem een verstreken heronderzoek-datum.
+    $openOsrStmt = $pdo->prepare("
+        SELECT id, subject_label, outcome
+        FROM wwft_osr_hits
+        WHERE dossier_id = ? AND outcome IN ('PENDING', 'INCONCLUSIVE')
+        ORDER BY id
+    ");
+    $openOsrStmt->execute([$id]);
+    $openOsrHits = [];
+    foreach ($openOsrStmt->fetchAll() as $row) {
+        $openOsrHits[] = [
+            'id' => (int)$row['id'],
+            'subject_label' => (string)$row['subject_label'],
+            'outcome' => (string)$row['outcome'],
+        ];
+    }
+    $osrReviewDue = false;
+    $osrNextSearch = $pdo->prepare("SELECT next_search_at FROM wwft_open_source_research WHERE dossier_id = ?");
+    $osrNextSearch->execute([$id]);
+    $nextSearchAt = $osrNextSearch->fetchColumn();
+    if ($nextSearchAt !== false && $nextSearchAt !== null && $nextSearchAt !== '') {
+        $osrReviewDue = (string)$nextSearchAt < gmdate('Y-m-d');
+    }
 
     return [
         'allowed_statuses' => $allowed,
@@ -860,6 +884,8 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
         'entity_data_source' => ($dossier['entity_data_source'] ?? '') !== '' ? (string)$dossier['entity_data_source'] : null,
         'identity_verifications' => $identityVerifications,
         'remote_identifications' => $remoteIdentifications,
+        'open_osr_hits' => $openOsrHits,
+        'osr_review_due' => $osrReviewDue,
         // UBO-registercontrole (art. 4 lid 2, 10c) meeleveren zodat de UI de
         // stand kan tonen zonder een aparte aanroep. Null als er nog geen
         // controle is vastgelegd.

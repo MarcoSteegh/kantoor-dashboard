@@ -312,6 +312,12 @@ export interface WwftWorkflowSnapshot {
    * (geen blokkade).
    */
   remote_identifications?: Array<{ person_key: string; full_name: string }>;
+  /**
+   * Openstaande OSR-bevindingen (te beoordelen/onbeslist) als signaal; geen
+   * blokkade. Plus of de heronderzoek-datum is verstreken.
+   */
+  open_osr_hits?: Array<{ id: number; subject_label: string; outcome: string }>;
+  osr_review_due?: boolean;
   review_due: boolean;
   next_review_date: string | null;
   /**

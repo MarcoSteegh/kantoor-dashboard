@@ -15,6 +15,7 @@ import {
   fetchWwftDossiers,
   fetchWwftClients,
   fetchWwftDossier,
+  fetchWwftOsrResearch,
   fetchWwftSimplicateInfo,
   createWwftDossier,
   updateWwftDossier,
@@ -204,6 +205,57 @@ describe('API-wrappers', () => {
       'DELETE',
       '/kantoor-dashboard/api/wwft.php?id=4',
     );
+  });
+
+  it('fetchWwftOsrResearch leest de servervorm (camelCase) en verwerpt ongeldige hits', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      apiOk({
+        research: {
+          id: 1,
+          dossierId: 5,
+          status: 'IN_PROGRESS',
+          nextSearchAt: '2027-01-01',
+          lastRunAt: '2026-09-25 10:00:00',
+          lastRunBy: 2,
+          reviewedBy: null,
+          reviewedAt: null,
+        },
+        hits: [
+          {
+            id: 11,
+            dossierId: 5,
+            subjectType: 'UBO',
+            subjectId: 'UBO-1',
+            subjectLabel: 'Jan Jansen',
+            category: 'strafrechtelijk',
+            query: 'Jan Jansen',
+            sourceName: 'NRC',
+            url: null,
+            title: null,
+            foundAt: '2026-09-25 10:00:00',
+            identityMatch: 'exact',
+            sourceType: 'nieuws',
+            sourceReliability: 'B',
+            wwftRelevance: 'relevant',
+            relevanceNote: null,
+            riskFactorCategory: 'integriteit',
+            outcome: 'PENDING',
+            confirmedBy: null,
+            confirmedAt: null,
+          },
+          // Onbekende categorie: wordt weggefilterd, niet getoond.
+          { id: 12, dossierId: 5, subjectType: 'UBO', category: 'roddels', outcome: 'PENDING' },
+        ],
+      }),
+    );
+    const result = await fetchWwftOsrResearch(5);
+    expect(apiRequest).toHaveBeenCalledWith(
+      'GET',
+      '/kantoor-dashboard/api/wwft.php?action=open_source_research&dossier_id=5',
+    );
+    expect(result.research?.nextSearchAt).toBe('2027-01-01');
+    expect(result.hits).toHaveLength(1);
+    expect(result.hits[0]).toMatchObject({ subjectLabel: 'Jan Jansen', outcome: 'PENDING' });
   });
 });
 

@@ -1616,27 +1616,28 @@ describe('KcWwftDetail', () => {
   });
 
   describe('open source research', () => {
+    // Vorm zoals de server hem levert (camelCase via wwftNormalizeOsrHit).
     const osrRow = {
       id: 11,
-      dossier_id: 5,
-      subject_type: 'CLIENT',
-      subject_id: 'client',
-      subject_label: 'Test BV',
+      dossierId: 5,
+      subjectType: 'CLIENT',
+      subjectId: 'client',
+      subjectLabel: 'Test BV',
       category: 'financieel',
       query: '"Test BV"  (fraude OR corruptie)',
-      source_name: 'NRC',
+      sourceName: 'NRC',
       url: 'https://example.test/artikel',
       title: null,
-      found_at: '2026-09-25 10:00:00',
-      identity_match: 'waarschijnlijk',
-      source_type: 'nieuws',
-      source_reliability: 'B',
-      wwft_relevance: 'relevant',
-      relevance_note: 'Naamgenoot, details komen niet overeen.',
-      risk_factor_category: 'integriteit',
+      foundAt: '2026-09-25 10:00:00',
+      identityMatch: 'waarschijnlijk',
+      sourceType: 'nieuws',
+      sourceReliability: 'B',
+      wwftRelevance: 'relevant',
+      relevanceNote: 'Naamgenoot, details komen niet overeen.',
+      riskFactorCategory: 'integriteit',
       outcome: 'PENDING',
-      confirmed_by: null,
-      confirmed_at: null,
+      confirmedBy: null,
+      confirmedAt: null,
     };
 
     it('toont het paneel met de zes voorgedefinieerde zoekcategorieën voor de cliënt', async () => {
@@ -1692,13 +1693,13 @@ describe('KcWwftDetail', () => {
       const osr = {
         research: {
           id: 1,
-          dossier_id: 5,
+          dossierId: 5,
           status: 'IN_PROGRESS',
-          next_search_at: '2027-01-01',
-          last_run_at: '2026-09-25 10:00:00',
-          last_run_by: 2,
-          reviewed_by: null,
-          reviewed_at: null,
+          nextSearchAt: '2027-01-01',
+          lastRunAt: '2026-09-25 10:00:00',
+          lastRunBy: 2,
+          reviewedBy: null,
+          reviewedAt: null,
         },
         hits: [osrRow],
       };
@@ -1818,8 +1819,7 @@ describe('wijze van identificatie (fase 3.2)', () => {
     });
   });
 
-  it('signaleert afstandsidentificatie bij hoog risico zonder te blokkeren', async () => {
-    const el = await makeDetail(
+  it('signaleert afstandsidentificatie bij hoog risico zonder te blokkeren', async () => {    const el = await makeDetail(
       detail({
         risk_class: 'hoog',
         workflow: {
@@ -1866,5 +1866,53 @@ describe('cliëntinformatie (fase 3.3)', () => {
     )?.[2] as Record<string, unknown>;
     expect(saveBody.client_informed_at).toBe('2026-09-10');
     expect(saveBody.client_info_method).toBe('brief');
+  });
+});
+
+describe('open source research (signalen)', () => {
+  const workflowBase = {
+    allowed_statuses: ['in_onderzoek'],
+    approval_ready: false,
+    approval_blocked_reasons: [],
+    missing_steps: [],
+    blocking_measures: [],
+    open_cdd_failures: [],
+    review_due: false,
+  };
+
+  it('signaleert openstaande bevindingen zonder te blokkeren', async () => {
+    const el = await makeDetail(
+      detail({
+        workflow: {
+          ...workflowBase,
+          open_osr_hits: [{ id: 11, subject_label: 'Jan Jansen', outcome: 'PENDING' }],
+          osr_review_due: false,
+        },
+      }),
+      null,
+      [],
+      [],
+      { research: null, hits: [] },
+    );
+    expect(el.textContent).toContain('openstaande bevinding');
+    expect(el.textContent).toContain('Jan Jansen');
+    expect(el.textContent).toContain('blokkeert de goedkeuring niet');
+  });
+
+  it('signaleert een verstreken heronderzoekdatum', async () => {
+    const el = await makeDetail(
+      detail({
+        workflow: { ...workflowBase, open_osr_hits: [], osr_review_due: true },
+      }),
+      null,
+      [],
+      [],
+      {
+        research: { status: 'IN_PROGRESS', nextSearchAt: '2020-01-15' },
+        hits: [],
+      },
+    );
+    expect(el.textContent).toContain('heronderzoek');
+    expect(el.textContent).toContain('15-01-2020');
   });
 });

@@ -168,6 +168,26 @@ function section_wwft_osr(TestContext $ctx): void
     $factorIds = array_column($r['json']['data'] ?? [], 'factorId');
     $t->ok('F-osr RF_ADVERSE verdwijnt bij CLEAR', !in_array('RF_ADVERSE', $factorIds, true));
 
+    // Signaal (geen blokkade): openstaande bevindingen staan in het snapshot.
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $osrDossier);
+    $wf = $r['json']['data']['workflow'] ?? [];
+    $openHits = $wf['open_osr_hits'] ?? null;
+    $t->ok('F-osr snapshot meldt openstaande bevindingen', is_array($openHits));
+    $subjects = array_column($openHits ?? [], 'subject_label');
+    $t->ok('F-osr openstaande bevinding genoemd', in_array('Jan Jansen', $subjects, true));
+    $t->eq('F-osr heronderzoek niet verstreken', $wf['osr_review_due'] ?? null, false);
+
+    // Verstreken heronderzoek-datum wordt gesignaleerd.
+    $r = $admin->request('POST', '/api/wwft.php', [
+        'action' => 'open_source_research',
+        'dossier_id' => $osrDossier,
+        'status' => 'IN_PROGRESS',
+        'nextSearchAt' => '2020-01-15',
+    ]);
+    $t->status($r, 'F-osr heronderzoekdatum naar verleden zetten', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $osrDossier);
+    $t->eq('F-osr verstreken heronderzoek gesignaleerd', $r['json']['data']['workflow']['osr_review_due'] ?? null, true);
+
     // Auditspoor: onderzoek én bevindingen zijn vastgelegd.
     $auditCount = (int)$integrationPdo->query(
         "SELECT COUNT(*) FROM wwft_audit_trail WHERE dossier_id = $osrDossier AND entity IN ('wwft_open_source_research', 'wwft_osr_hits')"
