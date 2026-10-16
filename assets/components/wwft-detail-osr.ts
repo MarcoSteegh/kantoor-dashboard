@@ -200,10 +200,13 @@ export function renderOsr(host: WwftDetailHost) {
       <section class="wwft-osr-section">
         <h4>Open Source Research</h4>
         <p class="field-hint">
-          Handmatig onderzoeksinstrument met voorgedefinieerde zoekopdrachten. Een hit
+          Handmatig onderzoeksinstrument met voorgedefinieerde zoekopdrachten voor
+          doorlopend cliëntenonderzoek en monitoring (art. 3 Wwft); geen
+          sanctiescreening. Een hit
           is nog geen risicofactor: pas een bevestigde, relevante integriteit-bevinding
           wordt onderbouwd als negatieve berichtgeving (RF_ADVERSE) vastgelegd. Valideer
-          altijd eerst of het om hetzelfde subject gaat (identiteitsmatch).
+          altijd eerst of het om hetzelfde subject gaat (identiteitsmatch). Gegevens
+          alleen voor WWFT-naleving, niet voor commerciële doelen.
         </p>
         ${openHits.length > 0
           ? html`<p class="field-hint" role="note">

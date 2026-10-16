@@ -800,7 +800,8 @@ function wwftWorkflowSnapshot(PDO $pdo, array $dossier): array
     // Identificatie en verificatie (Wwft art. 10-13) is een zelfstandig
     // onderdeel naast de onderzoeksstappen. De snapshot meldt welke personen
     // zijn vastgelegd en of het identiteitsbewijs nog geldig is, zodat de UI
-    // dit kan tonen zonder de lijst apart te hoeven ophalen.    $identityStmt = $pdo->prepare("
+    // dit kan tonen zonder de lijst apart te hoeven ophalen.
+    $identityStmt = $pdo->prepare("
         SELECT person_key, full_name, role, document_type, document_valid_until
         FROM wwft_identity_verifications
         WHERE dossier_id = ?

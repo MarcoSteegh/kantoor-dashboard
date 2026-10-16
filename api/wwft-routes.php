@@ -828,6 +828,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
             $subjectLabel = mb_substr((string)($hit['subjectLabel'] ?? ''), 0, 255);
             $query = (string)($hit['query'] ?? '');
+            if (mb_strlen($query) > 4000) return error('Zoekopdracht mag maximaal 4000 tekens bevatten.');
             $sourceName = mb_substr((string)($hit['sourceName'] ?? ''), 0, 255);
             $url = isset($hit['url']) && $hit['url'] !== '' ? mb_substr((string)$hit['url'], 0, 1024) : null;
             $title = isset($hit['title']) && $hit['title'] !== '' ? mb_substr((string)$hit['title'], 0, 512) : null;

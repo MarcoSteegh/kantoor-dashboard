@@ -188,6 +188,30 @@ function section_wwft_osr(TestContext $ctx): void
     $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $osrDossier);
     $t->eq('F-osr verstreken heronderzoek gesignaleerd', $r['json']['data']['workflow']['osr_review_due'] ?? null, true);
 
+    $r = $finder->request('POST', '/api/wwft.php', [
+        'action' => 'osr_hits', 'dossier_id' => $osrDossier,
+        'hit' => array_merge($hit, ['query' => str_repeat('q', 4001)]),
+    ]);
+    $t->status($r, 'F-osr te lange zoekopdracht geweigerd', 400);
+
+    // Vertrekkende onderzoeker: verwijderen lukt (SET NULL) en de bevinding
+    // blijft bewaard met het actor-spoor in de audit.
+    $finderId = (int)$integrationPdo->query("SELECT id FROM users WHERE name = 'OSRvinder$stamp'")->fetchColumn();
+    $t->ok('F-osr vinder-id bekend', $finderId > 0);
+    $r = $admin->request('DELETE', '/api/users.php?id=' . $finderId);
+    $t->status($r, 'F-osr onderzoeker verwijderen lukt', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=open_source_research&dossier_id=' . $osrDossier);
+    $orphan = null;
+    foreach ((array)($r['json']['data']['hits'] ?? []) as $row) {
+        if ((int)($row['id'] ?? 0) === $hitId) $orphan = $row;
+    }
+    $t->ok('F-osr bevinding blijft bewaard', is_array($orphan));
+    $t->eq(
+        'F-osr vinder geanonimiseerd',
+        array_key_exists('foundBy', $orphan ?? []) ? $orphan['foundBy'] : 'sleutel ontbreekt',
+        null
+    );
+
     // Auditspoor: onderzoek én bevindingen zijn vastgelegd.
     $auditCount = (int)$integrationPdo->query(
         "SELECT COUNT(*) FROM wwft_audit_trail WHERE dossier_id = $osrDossier AND entity IN ('wwft_open_source_research', 'wwft_osr_hits')"
