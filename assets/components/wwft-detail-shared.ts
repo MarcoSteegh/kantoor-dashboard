@@ -23,6 +23,7 @@ import type {
   WwftOsrHit,
   WwftOsrResearch,
   WwftOsrCategoryKey,
+  WwftOsrSearchOutcome,
 } from '../wwft-osr.ts';
 
 /** Formulierstate voor het toevoegen van UBO-nodes en -relaties. */
@@ -121,7 +122,7 @@ export interface WwftDetailHost extends LitElement {
   _osrSubjects(): WwftOsrSubject[];
   _osrResearchStatusChanged(status: WwftOsrResearch['status']): void;
   _saveOsrResearch(status: WwftOsrResearch['status'], nextSearchAt: string | null): Promise<void>;
-  _logOsrSearch(subject: WwftOsrSubject, category: WwftOsrCategoryKey): Promise<void>;
+  _logOsrSearch(subject: WwftOsrSubject, category: WwftOsrCategoryKey, outcome: WwftOsrSearchOutcome | ''): Promise<void>;
   _saveOsrHit(hit: WwftOsrHit, subject: WwftOsrSubject): Promise<void>;
   _reviewOsrHit(hit: WwftOsrHit, outcome: 'CLEAR' | 'INCONCLUSIVE' | 'HIT'): Promise<void>;
   _osrHitFor(subject: WwftOsrSubject, category: WwftOsrCategoryKey): WwftOsrHit;

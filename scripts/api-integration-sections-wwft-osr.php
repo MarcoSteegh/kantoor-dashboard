@@ -194,6 +194,36 @@ function section_wwft_osr(TestContext $ctx): void
     ]);
     $t->status($r, 'F-osr te lange zoekopdracht geweigerd', 400);
 
+    // Zoekuitkomst bij registratie (optie B): de medewerker legt vast of de
+    // uitgevoerde zoekopdracht iets opleverde; de uitvoerder is bij naam
+    // terug te lezen in het logboek.
+    $r = $reviewer->request('POST', '/api/wwft.php', [
+        'action' => 'open_source_research',
+        'dossier_id' => $osrDossier,
+        'status' => 'IN_PROGRESS',
+        'logEntry' => ['subjectType' => 'UBO', 'subjectId' => 'UBO-1', 'subjectLabel' => 'Jan Jansen', 'category' => 'financieel', 'query' => '"Jan Jansen" (fraude OR corruptie)', 'outcome' => 'NO_HIT'],
+    ]);
+    $t->status($r, 'F-osr zoekopdracht zonder bevinding registreren', 200);
+    $r = $reviewer->request('POST', '/api/wwft.php', [
+        'action' => 'open_source_research',
+        'dossier_id' => $osrDossier,
+        'status' => 'IN_PROGRESS',
+        'logEntry' => ['subjectType' => 'UBO', 'subjectId' => 'UBO-1', 'subjectLabel' => 'Jan Jansen', 'category' => 'financieel', 'query' => '"Jan Jansen" (fraude OR corruptie)', 'outcome' => 'HIT_PENDING'],
+    ]);
+    $t->status($r, 'F-osr zoekopdracht met bevinding-uitkomst registreren', 200);
+    $r = $reviewer->request('POST', '/api/wwft.php', [
+        'action' => 'open_source_research',
+        'dossier_id' => $osrDossier,
+        'status' => 'IN_PROGRESS',
+        'logEntry' => ['query' => 'x', 'outcome' => 'MISSCHIEN'],
+    ]);
+    $t->status($r, 'F-osr ongeldige zoekuitkomst geweigerd', 400);
+    $r = $admin->request('GET', '/api/wwft.php?action=open_source_research&dossier_id=' . $osrDossier);
+    $logRows = $r['json']['data']['research']['researchLog'] ?? [];
+    $lastLog = end($logRows);
+    $t->eq('F-osr jongste logregel heeft uitkomst', $lastLog['entry']['outcome'] ?? null, 'HIT_PENDING');
+    $t->eq('F-osr uitvoerder bij naam bekend', $lastLog['byName'] ?? null, $osrReviewerName);
+
     // Vertrekkende onderzoeker: verwijderen lukt (SET NULL) en de bevinding
     // blijft bewaard met het actor-spoor in de audit.
     $finderId = (int)$integrationPdo->query("SELECT id FROM users WHERE name = 'OSRvinder$stamp'")->fetchColumn();

@@ -7,9 +7,12 @@ import {
   buildOsrQuery,
   buildOsrQueries,
   OSR_CATEGORIES,
+  OSR_SEARCH_OUTCOME_LABELS,
+  latestOsrSearchFor,
   osrCategoryByKey,
   osrSearchUrl,
 } from '../assets/wwft-osr.js';
+import type { WwftOsrSearchLogEntry } from '../assets/wwft-osr.js';
 
 const client = {
   type: 'CLIENT' as const,
@@ -97,5 +100,53 @@ describe('Open Source Research — template-engine', () => {
 
   it('valt onbekende categorieën terug op de eerste categorie', () => {
     expect(osrCategoryByKey('identiteit').label).toBe('Identiteit/fraude');
+  });
+});
+
+function logRow(partial: Partial<WwftOsrSearchLogEntry> & { entry?: Partial<WwftOsrSearchLogEntry['entry']> }): WwftOsrSearchLogEntry {
+  return {
+    at: '2026-10-16 10:00:00',
+    by: 2,
+    byName: 'Medewerker',
+    ...partial,
+    entry: {
+      subjectType: 'UBO',
+      subjectId: 'UBO-1',
+      subjectLabel: 'Jan Jansen',
+      category: 'financieel',
+      query: '"Jan Jansen" (fraude OR corruptie)',
+      ...(partial.entry ?? {}),
+    },
+  };
+}
+
+describe('OSR_SEARCH_OUTCOME_LABELS', () => {
+  it('dekt beide uitkomsten af in het Nederlands', () => {
+    expect(OSR_SEARCH_OUTCOME_LABELS.NO_HIT).toBe('Geen bevinding');
+    expect(OSR_SEARCH_OUTCOME_LABELS.HIT_PENDING).toContain('Bevinding volgt');
+  });
+});
+
+describe('latestOsrSearchFor', () => {
+  it('geeft de jongste regel voor subject en categorie', () => {
+    const log = [
+      logRow({ at: '2026-10-15 09:00:00', entry: { outcome: 'NO_HIT' } }),
+      logRow({ at: '2026-10-16 10:00:00', entry: { outcome: 'HIT_PENDING' } }),
+    ];
+    expect(latestOsrSearchFor(log, 'UBO', 'UBO-1', 'financieel')?.at).toBe('2026-10-16 10:00:00');
+  });
+
+  it('negeert regels van een ander subject of een andere categorie', () => {
+    const log = [
+      logRow({ entry: { subjectId: 'UBO-2', outcome: 'NO_HIT' } }),
+      logRow({ entry: { category: 'strafrechtelijk', outcome: 'NO_HIT' } }),
+      logRow({ entry: { subjectType: 'CLIENT', subjectId: 'client', outcome: 'NO_HIT' } }),
+    ];
+    expect(latestOsrSearchFor(log, 'UBO', 'UBO-1', 'financieel')).toBeNull();
+  });
+
+  it('geeft null bij een leeg logboek en laat oude regels zonder uitkomst door', () => {
+    expect(latestOsrSearchFor([], 'UBO', 'UBO-1', 'financieel')).toBeNull();
+    expect(latestOsrSearchFor([logRow({})], 'UBO', 'UBO-1', 'financieel')?.entry.outcome).toBeUndefined();
   });
 });

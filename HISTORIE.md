@@ -36,6 +36,16 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   (lezen markeert als gezien; eerste bezoek kijkt 7 dagen terug), live-verversing
   elke 30 seconden bij zichtbaar dashboard, Gezien-knop, klikbare rijen.
   Dashboard-grid past zes kaarten naast elkaar (`minmax(min(280px, 100%), 1fr)`).
+- **OSR-zoekregistratie met uitkomst**: per voorgedefinieerde zoekopdracht kiest de
+  medewerker bij het registreren het resultaat (`NO_HIT` geen bevinding of
+  `HIT_PENDING` bevinding volgt, daarna uit te werken in het bevindingformulier);
+  een ontbrekende keuze blokkeert de registratie. De server valideert de uitkomst
+  (400 bij onbekende waarde) en verrijkt elke logregel met de uitvoerdersnaam
+  (`byName`; null bij een verwijderde gebruiker). De UI toont per zoekopdracht de
+  jongste registratie (wie, wanneer, welke uitkomst; "Nog niet uitgevoerd" als er
+  geen is), zodat "niet gezocht" te onderscheiden is van "gezocht, niets
+  gevonden". Het zoeklogboek staat ook in de PDF/DOCX-export. Oudere regels
+  zonder uitkomst blijven geldig en tonen een terugvaltekst.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

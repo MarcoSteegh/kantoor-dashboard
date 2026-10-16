@@ -219,6 +219,22 @@ describe('API-wrappers', () => {
           lastRunBy: 2,
           reviewedBy: null,
           reviewedAt: null,
+          researchLog: [
+            {
+              at: '2026-10-16 10:00:00',
+              by: 2,
+              byName: 'Medewerker',
+              entry: { subjectType: 'UBO', subjectId: 'UBO-1', subjectLabel: 'Jan Jansen', category: 'financieel', query: '"Jan Jansen"', outcome: 'NO_HIT' },
+            },
+            // Oude regel zonder uitkomst blijft geldig; verminkte regel valt weg.
+            {
+              at: '2026-10-15 09:00:00',
+              by: 2,
+              byName: null,
+              entry: { subjectType: 'UBO', subjectId: 'UBO-1', subjectLabel: 'Jan Jansen', category: 'financieel', query: '"Jan Jansen"' },
+            },
+            { at: '2026-10-15 09:00:00', by: 2 },
+          ],
         },
         hits: [
           {
@@ -254,6 +270,9 @@ describe('API-wrappers', () => {
       '/kantoor-dashboard/api/wwft.php?action=open_source_research&dossier_id=5',
     );
     expect(result.research?.nextSearchAt).toBe('2027-01-01');
+    expect(result.research?.researchLog).toHaveLength(2);
+    expect(result.research?.researchLog[0]).toMatchObject({ byName: 'Medewerker', entry: { outcome: 'NO_HIT' } });
+    expect(result.research?.researchLog[1]?.byName).toBeNull();
     expect(result.hits).toHaveLength(1);
     expect(result.hits[0]).toMatchObject({ subjectLabel: 'Jan Jansen', outcome: 'PENDING' });
   });

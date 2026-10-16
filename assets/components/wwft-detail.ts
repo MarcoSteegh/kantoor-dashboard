@@ -33,6 +33,7 @@ import type {
   WwftOsrHit,
   WwftOsrResearch,
   WwftOsrCategoryKey,
+  WwftOsrSearchOutcome,
 } from '../wwft-osr.ts';
 import { UboGraphEngine } from '../wwft-ubo-engine.js';
 import {
@@ -919,8 +920,9 @@ export class KcWwftDetail extends LitElement {
   private async _logOsrSearch(
     subject: WwftOsrSubject,
     category: WwftOsrCategoryKey,
+    outcome: WwftOsrSearchOutcome | '',
   ): Promise<void> {
-    return logOsrSearch(this as unknown as WwftDetailHost, subject, category);
+    return logOsrSearch(this as unknown as WwftDetailHost, subject, category, outcome);
   }
 
   private async _saveOsrHit(hit: WwftOsrHit, subject: WwftOsrSubject): Promise<void> {

@@ -455,8 +455,33 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $hitStmt = $pdo->prepare("SELECT * FROM wwft_osr_hits WHERE dossier_id = ? ORDER BY found_at DESC, id DESC");
             $hitStmt->execute([$dossierId]);
             $hits = array_map('wwftNormalizeOsrHit', $hitStmt->fetchAll());
+            $normalized = $research ? wwftNormalizeOsrResearch($research) : null;
+            if ($normalized && !empty($normalized['researchLog'])) {
+                // Verrijk elke logregel met de naam van de uitvoerder, zodat de
+                // UI per zoekopdracht kan tonen wie hem wanneer uitvoerde. Een
+                // verwijderde gebruiker levert null (de UI toont dan een
+                // terugvaltekst); het id blijft bewaard voor de audit trail.
+                $byIds = [];
+                foreach ($normalized['researchLog'] as $logRow) {
+                    if (isset($logRow['by'])) $byIds[(int)$logRow['by']] = true;
+                }
+                $names = [];
+                if ($byIds) {
+                    $placeholders = implode(',', array_fill(0, count($byIds), '?'));
+                    $nameStmt = $pdo->prepare("SELECT id, name FROM users WHERE id IN ($placeholders)");
+                    $nameStmt->execute(array_keys($byIds));
+                    foreach ($nameStmt->fetchAll() as $userRow) {
+                        $names[(int)$userRow['id']] = (string)$userRow['name'];
+                    }
+                }
+                foreach ($normalized['researchLog'] as &$logRow) {
+                    $byId = isset($logRow['by']) ? (int)$logRow['by'] : 0;
+                    $logRow['byName'] = $names[$byId] ?? null;
+                }
+                unset($logRow);
+            }
             return ok([
-                'research' => $research ? wwftNormalizeOsrResearch($research) : null,
+                'research' => $normalized,
                 'hits' => $hits,
             ]);
         }
@@ -761,6 +786,13 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $logEntry = null;
             if (isset($body['logEntry']) && is_array($body['logEntry'])) {
                 $logEntry = $body['logEntry'];
+                // Resultaat van de uitgevoerde zoekopdracht (optie B): de
+                // medewerker legt bij het registreren vast of er wel of geen
+                // bevinding was. Oudere regels zonder uitkomst blijven geldig.
+                if (array_key_exists('outcome', $logEntry) && $logEntry['outcome'] !== null && $logEntry['outcome'] !== '') {
+                    if (!in_array($logEntry['outcome'], ['NO_HIT', 'HIT_PENDING'], true)) return error('Ongeldige zoekuitkomst.');
+                    $logEntry['outcome'] = (string)$logEntry['outcome'];
+                }
             }
 
             $pdo->beginTransaction();

@@ -15,7 +15,7 @@ vi.mock('../assets/render.ts', () => ({
 
 import { apiRequest } from '../assets/api.ts';
 import { showNotice } from '../assets/render.ts';
-import { generatePdf, generateDocx, generateFilename } from '../assets/wwft-export.ts';
+import { generatePdf, generateDocx, generateFilename, osrSearchLogLine } from '../assets/wwft-export.ts';
 import type { WwftExportData } from '../assets/wwft-export.ts';
 import { KcWwftDetail } from '../assets/components/wwft-detail.ts';
 import type { WwftDossierDetail, WwftStep } from '../assets/wwft.ts';
@@ -319,6 +319,14 @@ describe('wwft-export', () => {
           reviewedBy: 3,
           reviewedAt: '2026-09-26 11:00:00',
           hits: [],
+          researchLog: [
+            {
+              at: '2026-10-16 10:00:00',
+              by: 2,
+              byName: 'Medewerker',
+              entry: { subjectType: 'UBO', subjectId: 'UBO-1', subjectLabel: 'Jan Jansen', category: 'financieel', query: '"Jan Jansen"', outcome: 'NO_HIT' },
+            },
+          ],
         },
         osrHits: [
           {
@@ -353,6 +361,23 @@ describe('wwft-export', () => {
       // Zonder onderzoek en zonder bevindingen geen OSR-sectie, wel geldig.
       const withoutOsr = exportData({ osrResearch: null, osrHits: [] });
       expect((await generateDocx(withoutOsr)).size).toBeGreaterThan(500);
+    });
+
+    it('formateert het zoeklogboek met uitvoerder, moment en uitkomst', () => {
+      expect(
+        osrSearchLogLine({
+          at: '2026-10-16 10:00:00',
+          byName: 'Medewerker',
+          entry: { subjectType: 'UBO', subjectId: 'UBO-1', subjectLabel: 'Jan Jansen', category: 'financieel', outcome: 'NO_HIT' },
+        }),
+      ).toContain('Jan Jansen (Financieel-economische criminaliteit): Geen bevinding, 16-10-2026 10:00 door Medewerker');
+      expect(
+        osrSearchLogLine({
+          at: '2026-10-16 10:00:00',
+          byName: null,
+          entry: { subjectType: 'UBO', subjectId: 'UBO-1', subjectLabel: 'Jan Jansen', category: 'financieel' },
+        }),
+      ).toContain('uitkomst niet vastgelegd');
     });
   });
 

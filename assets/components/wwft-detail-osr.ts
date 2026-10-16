@@ -6,6 +6,7 @@ import {
   OSR_CATEGORIES,
   OSR_STATUS_LABELS,
   OSR_OUTCOME_LABELS,
+  OSR_SEARCH_OUTCOME_LABELS,
   OSR_SUBJECT_LABELS,
   OSR_IDENTITY_MATCH_LABELS,
   OSR_SOURCE_TYPE_LABELS,
@@ -13,6 +14,7 @@ import {
   OSR_RELEVANCE_LABELS,
   buildOsrQuery,
   buildOsrCombinedQuery,
+  latestOsrSearchFor,
   osrSearchUrl,
 } from '../wwft-osr.ts';
 import type {
@@ -20,6 +22,8 @@ import type {
   WwftOsrHit,
   WwftOsrResearch,
   WwftOsrCategoryKey,
+  WwftOsrSearchLogEntry,
+  WwftOsrSearchOutcome,
 } from '../wwft-osr.ts';
 import { store } from '../store.ts';
 import type { WwftDetailHost } from './wwft-detail-shared.ts';
@@ -68,7 +72,7 @@ export async function saveOsrResearch(host: WwftDetailHost, status: WwftOsrResea
       host.osr = {
         ...host.osr,
         research: {
-          ...(host.osr.research ?? { id: undefined, dossierId: host.dossierId, status, nextSearchAt, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [] }),
+          ...(host.osr.research ?? { id: undefined, dossierId: host.dossierId, status, nextSearchAt, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [], researchLog: [] }),
           id,
           status,
           nextSearchAt,
@@ -81,7 +85,21 @@ export async function saveOsrResearch(host: WwftDetailHost, status: WwftOsrResea
     }
   }
 
-export async function logOsrSearch(host: WwftDetailHost, subject: WwftOsrSubject, category: WwftOsrCategoryKey): Promise<void> {
+/**
+ * Tijdstempel in serverformaat (Y-m-d H:i:s), zodat de zojuist toegevoegde
+ * regel direct correct rendert en na herladen identiek terugkomt.
+ */
+function osrNowStamp(): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+
+export async function logOsrSearch(host: WwftDetailHost, subject: WwftOsrSubject, category: WwftOsrCategoryKey, outcome: WwftOsrSearchOutcome | ''): Promise<void> {
+    if (outcome !== 'NO_HIT' && outcome !== 'HIT_PENDING') {
+      showNotice('Kies eerst het resultaat van de zoekopdracht.', 'error');
+      return;
+    }
     const query = buildOsrQuery(subject, category);
     try {
       await saveWwftOsrResearch(host.dossierId, host.osr.research?.status ?? 'IN_PROGRESS', host.osr.research?.nextSearchAt ?? null, {
@@ -90,16 +108,31 @@ export async function logOsrSearch(host: WwftDetailHost, subject: WwftOsrSubject
         subjectLabel: subject.label,
         category,
         query,
+        outcome,
       });
+      const entry: WwftOsrSearchLogEntry = {
+        at: osrNowStamp(),
+        by: store.currentUser?.id ?? 0,
+        byName: store.currentUser?.name ?? null,
+        entry: {
+          subjectType: subject.type,
+          subjectId: subject.id,
+          subjectLabel: subject.label,
+          category,
+          query,
+          outcome,
+        },
+      };
       host.osr = {
         ...host.osr,
         research: {
-          ...(host.osr.research ?? { id: undefined, dossierId: host.dossierId, status: 'IN_PROGRESS', nextSearchAt: null, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [] }),
+          ...(host.osr.research ?? { id: undefined, dossierId: host.dossierId, status: 'IN_PROGRESS', nextSearchAt: null, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [], researchLog: [] }),
           status: 'IN_PROGRESS',
           lastRunAt: new Date().toISOString(),
+          researchLog: [...(host.osr.research?.researchLog ?? []), entry],
         },
       };
-      showNotice('Zoekopdracht geregistreerd in het overzicht.', 'success');
+      showNotice(`Zoekopdracht geregistreerd als "${OSR_SEARCH_OUTCOME_LABELS[outcome]}".`, 'success');
     } catch (e) {
       showNotice(e instanceof Error ? e.message : 'Zoekopdracht niet geregistreerd.', 'error');
     }
@@ -187,10 +220,28 @@ export function setOsrHitDraft(host: WwftDetailHost, subject: WwftOsrSubject, ca
   }
 
 export function canReviewOsr(host: WwftDetailHost): boolean {
-    if (!store.currentUser) return false;
-    if (store.currentUser.role === 'beheerder') return true;
-    return host.reviewerId === store.currentUser.id;
-  }
+  if (!store.currentUser) return false;
+  if (store.currentUser.role === 'beheerder') return true;
+  return host.reviewerId === store.currentUser.id;
+}
+
+/**
+ * Jongste registratie van één zoekopdracht als één regel: uitvoerder, moment
+ * en vastgelegde uitkomst. Oudere regels zonder uitkomst tonen een
+ * terugvaltekst; zo blijft "niet gezocht" te onderscheiden van "gezocht,
+ * niets gevonden".
+ */
+export function osrSearchLine(log: WwftOsrSearchLogEntry[], subject: WwftOsrSubject, category: WwftOsrCategoryKey) {
+  const latest = latestOsrSearchFor(log, subject.type, subject.id, category);
+  if (!latest) return html`<p class="field-hint">Nog niet uitgevoerd.</p>`;
+  const outcome = latest.entry.outcome;
+  const label = outcome === 'NO_HIT' || outcome === 'HIT_PENDING'
+    ? OSR_SEARCH_OUTCOME_LABELS[outcome]
+    : 'uitkomst niet vastgelegd';
+  return html`<p class="field-hint">
+    Laatst uitgevoerd: ${formatDateTimeNL(latest.at)} door ${latest.byName ?? 'onbekende medewerker'} — ${label}.
+  </p>`;
+}
 
 export function renderOsr(host: WwftDetailHost) {
     const subjects = host._osrSubjects();
@@ -316,10 +367,26 @@ export function renderOsr(host: WwftDetailHost) {
                         >
                           Zoek in Google
                         </a>
-                        <button class="btn-sm" type="button" @click=${() => host._logOsrSearch(subject, category.key)}>
-                          Zoekopdracht geregistreerd
+                        <label class="form-group">Resultaat
+                          <select data-osr-outcome>
+                            <option value="">— kies resultaat —</option>
+                            <option value="NO_HIT">${OSR_SEARCH_OUTCOME_LABELS.NO_HIT}</option>
+                            <option value="HIT_PENDING">${OSR_SEARCH_OUTCOME_LABELS.HIT_PENDING}</option>
+                          </select>
+                        </label>
+                        <button
+                          class="btn-sm"
+                          type="button"
+                          @click=${(e: Event) => {
+                            const row = (e.currentTarget as HTMLElement).closest('.wwft-osr-query-row');
+                            const sel = row?.querySelector<HTMLSelectElement>('select[data-osr-outcome]');
+                            host._logOsrSearch(subject, category.key, (sel?.value ?? '') as WwftOsrSearchOutcome | '');
+                          }}
+                        >
+                          Registreer zoekopdracht
                         </button>
                       </div>
+                      ${osrSearchLine(host.osr.research?.researchLog ?? [], subject, category.key)}
                       <fieldset class="wwft-osr-hit-form">
                         <legend>Bevinding (optioneel)</legend>
                         <div class="wwft-grid">

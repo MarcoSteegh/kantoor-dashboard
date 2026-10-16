@@ -66,6 +66,58 @@ export interface WwftOsrResearch {
   reviewedBy: number | null;
   reviewedAt: string | null;
   hits: WwftOsrHit[];
+  researchLog: WwftOsrSearchLogEntry[];
+}
+
+/**
+ * Uitkomst die de medewerker bij het registreren van een uitgevoerde
+ * zoekopdracht vastlegt: niets gevonden, of een bevinding die daarna in het
+ * bevindingformulier wordt uitgewerkt. Oudere logregels zonder uitkomst
+ * blijven geldig en tonen een terugvaltekst.
+ */
+export type WwftOsrSearchOutcome = 'NO_HIT' | 'HIT_PENDING';
+
+export interface WwftOsrSearchLogEntry {
+  at: string;
+  by: number;
+  byName: string | null;
+  entry: {
+    subjectType: string;
+    subjectId: string;
+    subjectLabel: string;
+    category: string;
+    query: string;
+    outcome?: string;
+  };
+}
+
+export const OSR_SEARCH_OUTCOME_LABELS: Record<WwftOsrSearchOutcome, string> = {
+  NO_HIT: 'Geen bevinding',
+  HIT_PENDING: 'Bevinding volgt — hieronder vastleggen',
+};
+
+/**
+ * Jongste logregel voor één subject/categorie-combinatie, of null als die
+ * zoekopdracht nog nooit is geregistreerd. Het logboek is append-only, dus
+ * achteraan zoeken volstaat.
+ */
+export function latestOsrSearchFor(
+  log: WwftOsrSearchLogEntry[],
+  subjectType: string,
+  subjectId: string,
+  category: string,
+): WwftOsrSearchLogEntry | null {
+  for (let i = log.length - 1; i >= 0; i--) {
+    const row = log[i];
+    if (
+      row.entry.subjectType === subjectType &&
+      row.entry.subjectId === subjectId &&
+      row.entry.category === category
+    ) {
+      return row;
+    }
+  }
+  return null;
 }
 
 export const OSR_SUBJECT_LABELS: Record<WwftOsrSubjectType, string> = {

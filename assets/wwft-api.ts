@@ -3,7 +3,7 @@
  */
 import { apiRequest } from './api.ts';
 import { API_BASE } from './config.ts';
-import type { WwftOsrHit, WwftOsrResearch } from './wwft-osr.ts';
+import type { WwftOsrHit, WwftOsrResearch, WwftOsrSearchLogEntry } from './wwft-osr.ts';
 import type {
   WwftAuditTrailEntry,
   WwftCddFailure,
@@ -262,12 +262,37 @@ export async function fetchWwftOsrResearch(
             reviewedBy: research.reviewedBy == null ? null : Number(research.reviewedBy),
             reviewedAt: research.reviewedAt == null ? null : String(research.reviewedAt),
             hits: [],
+            researchLog: Array.isArray(research.researchLog)
+              ? (research.researchLog.map(normalizeOsrSearchLog).filter((e): e is WwftOsrSearchLogEntry => e !== null))
+              : [],
 }
 
         : null,
     hits: hits
       .map(normalizeOsrHit)
       .filter((h): h is WwftOsrHit => h !== null),
+  };
+}
+
+function normalizeOsrSearchLog(row: unknown): WwftOsrSearchLogEntry | null {
+  if (typeof row !== 'object' || row === null) return null;
+  const r = row as Record<string, unknown>;
+  const entry = r.entry;
+  if (typeof entry !== 'object' || entry === null) return null;
+  const e = entry as Record<string, unknown>;
+  if (typeof r.at !== 'string' || typeof e.subjectId !== 'string' || typeof e.category !== 'string') return null;
+  return {
+    at: r.at,
+    by: typeof r.by === 'number' ? r.by : Number(r.by ?? 0),
+    byName: typeof r.byName === 'string' ? r.byName : null,
+    entry: {
+      subjectType: typeof e.subjectType === 'string' ? e.subjectType : '',
+      subjectId: e.subjectId,
+      subjectLabel: typeof e.subjectLabel === 'string' ? e.subjectLabel : '',
+      category: e.category,
+      query: typeof e.query === 'string' ? e.query : '',
+      ...(typeof e.outcome === 'string' ? { outcome: e.outcome } : {}),
+    },
   };
 }
 

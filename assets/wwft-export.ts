@@ -9,11 +9,25 @@ import {
   OSR_IDENTITY_MATCH_LABELS,
   OSR_OUTCOME_LABELS,
   OSR_RELEVANCE_LABELS,
+  OSR_SEARCH_OUTCOME_LABELS,
   OSR_SOURCE_RELIABILITY_LABELS,
   OSR_SOURCE_TYPE_LABELS,
   OSR_STATUS_LABELS,
   OSR_SUBJECT_LABELS,
 } from './wwft-osr.js';
+
+/**
+ * Eén regel per geregistreerde zoekopdracht: wie zocht wanneer naar wie met
+ * welke uitkomst. Oudere regels zonder uitkomst tonen een terugvaltekst.
+ */
+export function osrSearchLogLine(logRow: { at: string; byName: string | null; entry: { subjectLabel: string; subjectType: string; category: string; outcome?: string } }): string {
+  const outcome = logRow.entry.outcome;
+  const label = outcome === 'NO_HIT' || outcome === 'HIT_PENDING'
+    ? OSR_SEARCH_OUTCOME_LABELS[outcome]
+    : 'uitkomst niet vastgelegd';
+  const category = OSR_CATEGORY_LABELS[logRow.entry.category as keyof typeof OSR_CATEGORY_LABELS] ?? logRow.entry.category;
+  return `- ${logRow.entry.subjectLabel} (${category}): ${label}, ${formatDateTimeNL(logRow.at)} door ${logRow.byName ?? 'onbekende medewerker'}`;
+}
 
 /**
  * Splits de stappen in de stappen die voor dit dossier van toepassing zijn en
@@ -402,6 +416,9 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
       if (osrResearch.nextSearchAt) writeText(`Heronderzoek uiterlijk: ${formatDateNL(osrResearch.nextSearchAt)}`, 8);
       if (osrResearch.lastRunAt) writeText(`Laatst uitgevoerd: ${formatDateTimeNL(osrResearch.lastRunAt)}`, 8);
       if (osrResearch.reviewedAt) writeText(`Beoordeeld: ${formatDateTimeNL(osrResearch.reviewedAt)}`, 8);
+      for (const logRow of osrResearch.researchLog ?? []) {
+        writeText(`  Uitgevoerde zoekopdracht ${osrSearchLogLine(logRow)}`, 8);
+      }
     }
     for (const hit of osrHits ?? []) {
       writeText(`- ${OSR_SUBJECT_LABELS[hit.subjectType] ?? hit.subjectType}: ${hit.subjectLabel} [${OSR_OUTCOME_LABELS[hit.outcome]?.label ?? hit.outcome}]`, 9);
@@ -723,6 +740,9 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
     if (osrResearch.nextSearchAt) rows.push(new Paragraph({ text: `Heronderzoek uiterlijk: ${formatDateNL(osrResearch.nextSearchAt)}`, spacing: { after: 60 } }));
     if (osrResearch.lastRunAt) rows.push(new Paragraph({ text: `Laatst uitgevoerd: ${formatDateTimeNL(osrResearch.lastRunAt)}`, spacing: { after: 60 } }));
     if (osrResearch.reviewedAt) rows.push(new Paragraph({ text: `Beoordeeld: ${formatDateTimeNL(osrResearch.reviewedAt)}`, spacing: { after: 60 } }));
+    for (const logRow of osrResearch.researchLog ?? []) {
+      rows.push(new Paragraph({ text: `Uitgevoerde zoekopdracht ${osrSearchLogLine(logRow)}`, spacing: { after: 60 } }));
+    }
   }
   for (const hit of osrHits ?? []) {
     rows.push(new Paragraph({ text: `- ${OSR_SUBJECT_LABELS[hit.subjectType] ?? hit.subjectType}: ${hit.subjectLabel} [${OSR_OUTCOME_LABELS[hit.outcome]?.label ?? hit.outcome}]`, spacing: { after: 80 } }));
