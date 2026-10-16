@@ -33,7 +33,7 @@ require_once __DIR__ . '/api-integration-sections-wwft.php';
 require_once __DIR__ . '/api-integration-sections-wwft-guards.php';
 require_once __DIR__ . '/api-integration-sections-wwft-invariants.php';
 require_once __DIR__ . '/api-integration-sections-wwft-identity.php';
-require_once __DIR__ . '/api-integration-sections-wwft-retention.php';
+require_once __DIR__ . '/api-integration-sections-wwft-osr.php';require_once __DIR__ . '/api-integration-sections-wwft-retention.php';
 require_once __DIR__ . '/api-integration-sections-wwft-prefill.php';
 function runTests(string $baseUrl): int {
         $t = new TestRunner();
@@ -81,6 +81,7 @@ function runTests(string $baseUrl): int {
     section_risicofactoren_canonical_tabel_i_p_v_all($ctx);
     section_inhouds_gate_een_dossier_mag_niet_leeg_g($ctx);
     section_identificatie_en_verificatie_p1_02($ctx);
+    section_wwft_osr($ctx);
     section_toepasselijke_onderzoeksstappen_per_cli_($ctx);
     section_bewaartermijn_f7($ctx);
     section_wwft_prefill_simplicate($ctx);

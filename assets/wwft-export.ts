@@ -3,6 +3,17 @@ import { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, Ta
 import { formatDateNL, formatDateTimeNL } from './utils.js';
 import { WWFT_STATUS_LABELS, wwftRiskBadge, WWFT_UBO_STATUS_LABELS, WWFT_IDENTITY_ROLE_LABELS, WWFT_IDENTITY_DOCUMENT_TYPE_LABELS, WWFT_IDENTITY_GENDER_LABELS } from './wwft.js';
 import type { WwftAuditTrailEntry, WwftDossierDetail, WwftIdentityVerification, WwftStep, WwftUboRegisterCheck } from './wwft.js';
+import type { WwftOsrHit, WwftOsrResearch } from './wwft-osr.js';
+import {
+  OSR_CATEGORY_LABELS,
+  OSR_IDENTITY_MATCH_LABELS,
+  OSR_OUTCOME_LABELS,
+  OSR_RELEVANCE_LABELS,
+  OSR_SOURCE_RELIABILITY_LABELS,
+  OSR_SOURCE_TYPE_LABELS,
+  OSR_STATUS_LABELS,
+  OSR_SUBJECT_LABELS,
+} from './wwft-osr.js';
 
 /**
  * Splits de stappen in de stappen die voor dit dossier van toepassing zijn en
@@ -107,6 +118,10 @@ export interface WwftExportData {
   auditTrail?: WwftAuditTrailEntry[] | null;
   /** UBO-registercontrole (art. 4 lid 2, 10c Wwft); null als er geen is vastgelegd. */
   uboRegister?: WwftUboRegisterCheck | null;
+  /** Open Source Research: status van het onderzoek; null als nooit gestart. */
+  osrResearch?: WwftOsrResearch | null;
+  /** Open Source Research-bevindingen; lege lijst betekent geen bevindingen. */
+  osrHits?: WwftOsrHit[] | null;
   /**
    * Identificatie en verificatie van natuurlijke personen (Wwft art. 10-13).
    * Eigen onderdeel naast de onderzoeksstappen; niet meer afgeleid uit de
@@ -165,7 +180,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   const pageSize: [number, number] = [595.28, 841.89]; // A4
   const margin = 40;
 
-  const { dossier, steps, team, uboStructure, uboRegister, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
+  const { dossier, steps, team, uboStructure, uboRegister, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail, osrResearch, osrHits } = data;
 
   let currentPage: PDFPage = pdfDoc.addPage(pageSize);
   let y = pageSize[1] - margin;
@@ -379,6 +394,34 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
     y -= 6;
   }
 
+  // --- Open Source Research ---
+  if (osrResearch || (osrHits && osrHits.length > 0)) {
+    writeHeading('Open Source Research', 2);
+    if (osrResearch) {
+      writeText(`Status onderzoek: ${OSR_STATUS_LABELS[osrResearch.status]?.label ?? osrResearch.status}`, 9);
+      if (osrResearch.nextSearchAt) writeText(`Heronderzoek uiterlijk: ${formatDateNL(osrResearch.nextSearchAt)}`, 8);
+      if (osrResearch.lastRunAt) writeText(`Laatst uitgevoerd: ${formatDateTimeNL(osrResearch.lastRunAt)}`, 8);
+      if (osrResearch.reviewedAt) writeText(`Beoordeeld: ${formatDateTimeNL(osrResearch.reviewedAt)}`, 8);
+    }
+    for (const hit of osrHits ?? []) {
+      writeText(`- ${OSR_SUBJECT_LABELS[hit.subjectType] ?? hit.subjectType}: ${hit.subjectLabel} [${OSR_OUTCOME_LABELS[hit.outcome]?.label ?? hit.outcome}]`, 9);
+      writeText(`  Zoekopdracht (${OSR_CATEGORY_LABELS[hit.category] ?? hit.category}): ${hit.query}`, 8);
+      if (hit.sourceName) writeText(`  Bron: ${hit.sourceName}${hit.url ? ` (${hit.url})` : ''}`, 8);
+      if (hit.title) writeText(`  Titel: ${hit.title}`, 8);
+      const match = OSR_IDENTITY_MATCH_LABELS[hit.identityMatch] ?? '';
+      if (match !== '') writeText(`  Identiteitsmatch: ${match}`, 8);
+      const sourceType = OSR_SOURCE_TYPE_LABELS[hit.sourceType] ?? '';
+      const reliability = OSR_SOURCE_RELIABILITY_LABELS[hit.sourceReliability] ?? '';
+      if (sourceType !== '' || reliability !== '') writeText(`  Brontype: ${[sourceType, reliability].filter((part) => part !== '').join(' · ')}`, 8);
+      const relevance = OSR_RELEVANCE_LABELS[hit.wwftRelevance] ?? '';
+      if (relevance !== '') writeText(`  WWFT-relevantie: ${relevance}`, 8);
+      if (hit.relevanceNote) writeText(`  Toelichting: ${hit.relevanceNote}`, 8);
+      if (hit.foundAt) writeText(`  Gevonden: ${formatDateTimeNL(hit.foundAt)}${hit.foundByName ? ` door ${hit.foundByName}` : ''}`, 8);
+      if (hit.confirmedAt) writeText(`  Bevestigd: ${formatDateTimeNL(hit.confirmedAt)}${hit.confirmedBy ? ` door gebruiker #${hit.confirmedBy}` : ''}`, 8);
+    }
+    y -= 6;
+  }
+
   // --- CDD-failures ---
   if (cddFailures && cddFailures.length > 0) {
     writeHeading('CDD-failures', 2);
@@ -460,7 +503,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
  * Genereert een Word-document (.docx) van het WWFT/AMLR-dossier.
  */
 export async function generateDocx(data: WwftExportData): Promise<Blob> {
-  const { dossier, steps, team, uboStructure, uboRegister, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail } = data;
+  const { dossier, steps, team, uboStructure, uboRegister, screeningFindings, cddFailures, mandatoryMeasures, suspicions, auditTrail, osrResearch, osrHits } = data;
   const rows: Array<Paragraph | Table> = [];
 
   const addHeading = (text: string, level: 1 | 2 | 3 = 2): void => {
@@ -674,8 +717,31 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
     if (f.legalBasis) rows.push(new Paragraph({ text: `  Juridische basis: ${f.legalBasis}`, spacing: { after: 60 } }));
   }
 
-  if (cddFailures?.length) addHeading('CDD-failures');
-  for (const f of cddFailures ?? []) {
+  if (osrResearch || (osrHits && osrHits.length > 0)) addHeading('Open Source Research');
+  if (osrResearch) {
+    rows.push(new Paragraph({ text: `Status onderzoek: ${OSR_STATUS_LABELS[osrResearch.status]?.label ?? osrResearch.status}`, spacing: { after: 80 } }));
+    if (osrResearch.nextSearchAt) rows.push(new Paragraph({ text: `Heronderzoek uiterlijk: ${formatDateNL(osrResearch.nextSearchAt)}`, spacing: { after: 60 } }));
+    if (osrResearch.lastRunAt) rows.push(new Paragraph({ text: `Laatst uitgevoerd: ${formatDateTimeNL(osrResearch.lastRunAt)}`, spacing: { after: 60 } }));
+    if (osrResearch.reviewedAt) rows.push(new Paragraph({ text: `Beoordeeld: ${formatDateTimeNL(osrResearch.reviewedAt)}`, spacing: { after: 60 } }));
+  }
+  for (const hit of osrHits ?? []) {
+    rows.push(new Paragraph({ text: `- ${OSR_SUBJECT_LABELS[hit.subjectType] ?? hit.subjectType}: ${hit.subjectLabel} [${OSR_OUTCOME_LABELS[hit.outcome]?.label ?? hit.outcome}]`, spacing: { after: 80 } }));
+    rows.push(new Paragraph({ text: `  Zoekopdracht (${OSR_CATEGORY_LABELS[hit.category] ?? hit.category}): ${hit.query}`, spacing: { after: 60 } }));
+    if (hit.sourceName) rows.push(new Paragraph({ text: `  Bron: ${hit.sourceName}${hit.url ? ` (${hit.url})` : ''}`, spacing: { after: 60 } }));
+    if (hit.title) rows.push(new Paragraph({ text: `  Titel: ${hit.title}`, spacing: { after: 60 } }));
+    const osrMatch = OSR_IDENTITY_MATCH_LABELS[hit.identityMatch] ?? '';
+    if (osrMatch !== '') rows.push(new Paragraph({ text: `  Identiteitsmatch: ${osrMatch}`, spacing: { after: 60 } }));
+    const osrSourceType = OSR_SOURCE_TYPE_LABELS[hit.sourceType] ?? '';
+    const osrReliability = OSR_SOURCE_RELIABILITY_LABELS[hit.sourceReliability] ?? '';
+    if (osrSourceType !== '' || osrReliability !== '') rows.push(new Paragraph({ text: `  Brontype: ${[osrSourceType, osrReliability].filter((part) => part !== '').join(' · ')}`, spacing: { after: 60 } }));
+    const osrRelevance = OSR_RELEVANCE_LABELS[hit.wwftRelevance] ?? '';
+    if (osrRelevance !== '') rows.push(new Paragraph({ text: `  WWFT-relevantie: ${osrRelevance}`, spacing: { after: 60 } }));
+    if (hit.relevanceNote) rows.push(new Paragraph({ text: `  Toelichting: ${hit.relevanceNote}`, spacing: { after: 60 } }));
+    if (hit.foundAt) rows.push(new Paragraph({ text: `  Gevonden: ${formatDateTimeNL(hit.foundAt)}${hit.foundByName ? ` door ${hit.foundByName}` : ''}`, spacing: { after: 60 } }));
+    if (hit.confirmedAt) rows.push(new Paragraph({ text: `  Bevestigd: ${formatDateTimeNL(hit.confirmedAt)}${hit.confirmedBy ? ` door gebruiker #${hit.confirmedBy}` : ''}`, spacing: { after: 60 } }));
+  }
+
+  if (cddFailures?.length) addHeading('CDD-failures');  for (const f of cddFailures ?? []) {
     rows.push(new Paragraph({ text: `- ${f.type}: ${f.details ?? ''} [${f.status ?? 'OPEN'}]${f.failureId ? ` (${f.failureId})` : ''}`, spacing: { after: 80 } }));
     if (f.detectedAt) rows.push(new Paragraph({ text: `  Vastgesteld: ${formatDateTimeNL(f.detectedAt)}${f.detectedBy ? ` door gebruiker #${f.detectedBy}` : ''}`, spacing: { after: 60 } }));
     for (const s of f.investigationSteps ?? []) {

@@ -697,13 +697,14 @@ export class KcWwftDetail extends LitElement {
   private async _exportData(): Promise<WwftExportData | null> {
     if (!this.draft) return null;
     const dossier = this.draft;
-    const [screeningFindings, cddFailures, mandatoryMeasures, suspicions, identities] =
+    const [screeningFindings, cddFailures, mandatoryMeasures, suspicions, identities, osr] =
       await Promise.all([
         fetchWwftScreeningFindings(this.dossierId),
         fetchWwftCddFailures(this.dossierId),
         fetchWwftMandatoryMeasures(this.dossierId),
         fetchWwftSuspicions(this.dossierId),
         fetchWwftIdentityVerifications(this.dossierId),
+        fetchWwftOsrResearch(this.dossierId),
       ]);
     const auditTrail = [];
     for (let offset = 0; ; offset += 100) {
@@ -736,6 +737,8 @@ export class KcWwftDetail extends LitElement {
       })),
       auditTrail,
       identityVerifications: identities,
+      osrResearch: osr.research,
+      osrHits: osr.hits,
     };
   }
 

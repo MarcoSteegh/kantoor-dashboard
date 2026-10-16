@@ -266,8 +266,7 @@ describe('wwft-export', () => {
       expect(blob.size).toBeGreaterThan(500);
     });
 
-    it('verwerkt derden-onderzoek met en zonder motivering', async () => {
-      const withThirdParty = exportData({
+    it('verwerkt derden-onderzoek met en zonder motivering', async () => {      const withThirdParty = exportData({
         dossier: dossier({
           cdd_third_party: {
             type: 'reliance',
@@ -307,6 +306,53 @@ describe('wwft-export', () => {
         }),
       });
       expect((await generateDocx(withoutMotivation)).size).toBeGreaterThan(500);
+    });
+
+    it('neemt Open Source Research met bevindingen over', async () => {
+      const withOsr = exportData({
+        osrResearch: {
+          dossierId: 5,
+          status: 'HIT',
+          nextSearchAt: '2027-01-15',
+          lastRunAt: '2026-09-25 10:00:00',
+          lastRunBy: null,
+          reviewedBy: 3,
+          reviewedAt: '2026-09-26 11:00:00',
+          hits: [],
+        },
+        osrHits: [
+          {
+            dossierId: 5,
+            subjectType: 'UBO',
+            subjectId: 'UBO-1',
+            subjectLabel: 'Jan Jansen',
+            category: 'strafrechtelijk',
+            query: 'Jan Jansen fraude',
+            sourceName: 'Nieuwsblad',
+            url: 'https://example.nl/artikel',
+            title: 'Vonnis Jan Jansen',
+            foundAt: '2026-09-25 10:00:00',
+            foundByName: 'Medewerker',
+            identityMatch: 'waarschijnlijk',
+            sourceType: 'nieuws',
+            sourceReliability: 'C',
+            wwftRelevance: 'relevant',
+            relevanceNote: 'Mogelijk dezelfde persoon.',
+            riskFactorCategory: 'integriteit',
+            outcome: 'HIT',
+            confirmedBy: 3,
+            confirmedAt: '2026-09-26 11:00:00',
+          },
+        ],
+      });
+      const blob = await generateDocx(withOsr);
+      expect(blob.size).toBeGreaterThan(500);
+      const bytes = await generatePdf(withOsr);
+      expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+
+      // Zonder onderzoek en zonder bevindingen geen OSR-sectie, wel geldig.
+      const withoutOsr = exportData({ osrResearch: null, osrHits: [] });
+      expect((await generateDocx(withoutOsr)).size).toBeGreaterThan(500);
     });
   });
 
