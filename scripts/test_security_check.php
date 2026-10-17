@@ -145,8 +145,40 @@ check('uploads/ geblokkeerd via .htaccess voldoet', (checkByName($checks, 'uploa
 $checks = securityChecks($tmpBase . '/bare', $goodValues);
 check('zonder uploads-blokkade faalt', (checkByName($checks, 'uploads/')['ok'] ?? null) === false);
 
-// Opruimen
-foreach ([$bare, $protected, $webOnly, $instDir] as $dir) {
+  echo "== Migratiestatus (WWFT/AMLR-module) ==\n";
+  // Zonder DB-context blijft de controle informatief: de checklist draait ook
+  // lokaal waar nog geen database is, en dat mag geen fout geven.
+  $checks = securityChecks($realRoot, $goodValues);
+  $mig = checkByName($checks, 'Databasemigratie');
+  check('zonder DB-verbinding is de migratiecontrole info, niet fout',
+      ($mig['ok'] ?? null) === true && ($mig['severity'] ?? '') === 'info');
+  check('zonder DB-verbinding wordt de verwachte versie getoond',
+      str_contains((string)($mig['detail'] ?? ''), 'verwacht db_version ='));
+
+  // Met DB-versie: een verouderde database is een kritieke fout met opdracht.
+  $expected = 0;
+  foreach (glob($realRoot . '/api/migrations/*.sql') ?: [] as $file) {
+      if (preg_match('/^(\d+)_/', basename($file), $m)) $expected = max($expected, (int)$m[1]);
+  }
+  check('verwachte migratieversie > 0', $expected > 0);
+
+  $checks = securityChecks($realRoot, $goodValues + ['DB_VERSION' => 1]);
+  $mig = checkByName($checks, 'Databasemigratie');
+  check('verse installatie (v1) zonder migraties faalt kritiek',
+      ($mig['ok'] ?? null) === false && ($mig['severity'] ?? '') === 'critical');
+  check('de foutmelding noemt migrate.php',
+      str_contains((string)($mig['detail'] ?? ''), 'migrate.php'));
+
+  $checks = securityChecks($realRoot, $goodValues + ['DB_VERSION' => $expected]);
+  $mig = checkByName($checks, 'Databasemigratie');
+  check('actuele database voldoet', ($mig['ok'] ?? null) === true);
+
+  $checks = securityChecks($realRoot, $goodValues + ['DB_VERSION' => $expected + 5]);
+  $mig = checkByName($checks, 'Databasemigratie');
+  check('een nieuwere database dan verwacht is niet fout', ($mig['ok'] ?? null) === true);
+
+  // Opruimen
+  foreach ([$bare, $protected, $webOnly, $instDir] as $dir) {
     if (is_dir($dir)) {
         @unlink($dir . '/.htaccess');
         @unlink($dir . '/web.config');

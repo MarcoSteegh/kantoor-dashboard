@@ -145,6 +145,42 @@ function securityChecks(string $projectRoot, array $values): array {
             : 'geen blokkade gevonden in uploads/ (.htaccess met "Require all denied" of web.config)',
     ];
 
+    // 11. Migraties bij (schema volledig). De verse installatie (install.php)
+    //     zet db_version op 1; zonder de resterende migraties ontbreekt de
+    //     hele WWFT/AMLR-module. De verwachte eindversie lezen we uit de
+    //     migratiebestanden, zodat dit niet hardcoded hoeft te worden.
+    $migrationFiles = glob($root . '/api/migrations/*.sql');
+    $expectedVersion = 0;
+    if (is_array($migrationFiles)) {
+        foreach ($migrationFiles as $file) {
+            if (preg_match('/^(\d+)_/', basename($file), $m)) {
+                $expectedVersion = max($expectedVersion, (int)$m[1]);
+            }
+        }
+    }
+    $currentVersion = isset($values['DB_VERSION']) ? (int)$values['DB_VERSION'] : null;
+    if ($currentVersion === null) {
+        // Geen DB-context: rapporteer wat er verwacht wordt.
+        $checks[] = [
+            'name' => 'Databasemigraties bij (WWFT/AMLR-module)',
+            'ok' => $expectedVersion > 0,
+            'severity' => 'info',
+            'detail' => $expectedVersion > 0
+                ? "verwacht db_version = $expectedVersion; controleer met: php scripts/migrate.php --dry-run"
+                : 'geen migratiebestanden gevonden in api/migrations/',
+        ];
+    } else {
+        $migrationsOk = $currentVersion >= $expectedVersion;
+        $checks[] = [
+            'name' => 'Databasemigraties bij (WWFT/AMLR-module)',
+            'ok' => $migrationsOk,
+            'severity' => 'critical',
+            'detail' => $migrationsOk
+                ? "db_version = $currentVersion (verwacht >= $expectedVersion)"
+                : "db_version = $currentVersion, maar $expectedVersion is verwacht — draai: php scripts/migrate.php --backup",
+        ];
+    }
+
     return $checks;
 }
 
@@ -163,6 +199,18 @@ $values = [
     'BACKUP_DIR' => env('BACKUP_DIR', ''),
     'TRUSTED_PROXY_IPS' => env('TRUSTED_PROXY_IPS', ''),
 ];
+
+// De huidige db_version lezen als de database bereikbaar is. Lukt dat niet,
+// dan blijft de migratiecheck informatief in plaats van een fout te geven:
+// de checklist draait ook lokaal waar nog geen database is.
+$values['DB_VERSION'] = null;
+try {
+    require_once __DIR__ . '/../api/db.php';
+    $probe = db();
+    $values['DB_VERSION'] = (int)$probe->query('SELECT COALESCE(MAX(version), 0) FROM db_version')->fetchColumn();
+} catch (Throwable $e) {
+    // Geen database (lokaal, of nog niet geïnstalleerd): controleer niet streng.
+}
 
 echo "Productieserver-hardening checklist\n";
 echo str_repeat('-', 64) . "\n";
