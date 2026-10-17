@@ -62,8 +62,9 @@ export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail) {
                 ${host._renderStepSpecificContent(def.number)}
                 <div class="wwft-grid">
                   <div class="form-group">
-                    <label>Status</label>
+                    <label for="wwft-step-${def.number}-status">Status</label>
                     <select
+                      id="wwft-step-${def.number}-status"
                       .value=${step.status}
                       @change=${(e: Event) =>
                         host._setStep(def.number, {
@@ -77,8 +78,9 @@ export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail) {
                     </select>
                   </div>
                   <div class="form-group">
-                    <label>Bestandsnaam / bronverwijzing</label>
+                    <label for="wwft-step-${def.number}-reference">Bestandsnaam / bronverwijzing</label>
                     <input
+                      id="wwft-step-${def.number}-reference"
                       type="text"
                       maxlength="255"
                       placeholder=${`P0 - WWFT\\${String(def.number).padStart(2, '0')} - ${def.title}`}
@@ -91,8 +93,9 @@ export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail) {
                   </div>
                 </div>
                 <div class="form-group">
-                  <label>${def.extraLabel ?? 'Extra gegevens'}</label>
+                  <label for="wwft-step-${def.number}-extra">${def.extraLabel ?? 'Extra gegevens'}</label>
                   <textarea
+                    id="wwft-step-${def.number}-extra"
                     rows="2"
                     placeholder=${def.extraPlaceholder ?? ''}
                     .value=${(step.data?.extra as string) ?? ''}
@@ -106,8 +109,9 @@ export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail) {
                   ></textarea>
                 </div>
                 <div class="form-group">
-                  <label>Opmerkingen</label>
+                  <label for="wwft-step-${def.number}-notes">Opmerkingen</label>
                   <textarea
+                    id="wwft-step-${def.number}-notes"
                     rows="2"
                     .value=${step.notes ?? ''}
                     @input=${(e: Event) =>
@@ -315,20 +319,20 @@ function renderMonitoringSignals(host: WwftDetailHost) {
           }}
         >
           <div class="form-group">
-            <label>Datum</label>
-            <input type="date" name="signal_date" />
+            <label for="wwft-signal-date">Datum</label>
+            <input id="wwft-signal-date" type="date" name="signal_date" />
           </div>
           <div class="form-group">
-            <label>Type</label>
-            <input type="text" name="type" maxlength="120" placeholder="Bijv. transactieafwijking" />
+            <label for="wwft-signal-type">Type</label>
+            <input id="wwft-signal-type" type="text" name="type" maxlength="120" placeholder="Bijv. transactieafwijking" />
           </div>
           <div class="form-group">
-            <label>Beschrijving</label>
-            <textarea name="description" rows="2"></textarea>
+            <label for="wwft-signal-description">Beschrijving</label>
+            <textarea id="wwft-signal-description" name="description" rows="2"></textarea>
           </div>
           <div class="form-group">
-            <label>Actie</label>
-            <input type="text" name="follow_up" maxlength="255" placeholder="Bijv. herbeoordeling ingepland" />
+            <label for="wwft-signal-followup">Actie</label>
+            <input id="wwft-signal-followup" type="text" name="follow_up" maxlength="255" placeholder="Bijv. herbeoordeling ingepland" />
           </div>
           <div class="wwft-actions form-group full">
             <button class="btn-sm" type="submit">Signaal vastleggen</button>

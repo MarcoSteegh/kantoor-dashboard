@@ -556,16 +556,18 @@ export function renderUbo(host: WwftDetailHost) {
         <h5>Node toevoegen</h5>
         <form class="wwft-grid" @submit=${host._uboAddNode}>
           <div class="form-group">
-            <label>Naam</label>
+            <label for="wwft-ubo-node-name">Naam</label>
             <input
+              id="wwft-ubo-node-name"
               type="text"
               .value=${host.uboForm.name}
               @input=${(e: Event) => host._setUboForm({ name: (e.target as HTMLInputElement).value })}
             />
           </div>
           <div class="form-group">
-            <label>Type</label>
+            <label for="wwft-ubo-node-type">Type</label>
             <select
+              id="wwft-ubo-node-type"
               .value=${host.uboForm.type}
               @change=${(e: Event) =>
                 host._setUboForm({
@@ -578,8 +580,9 @@ export function renderUbo(host: WwftDetailHost) {
             </select>
           </div>
           <div class="form-group">
-            <label>Eigendom %</label>
+            <label for="wwft-ubo-node-ownership">Eigendom %</label>
             <input
+              id="wwft-ubo-node-ownership"
               type="number"
               step="0.1"
               .value=${host.uboForm.nodeOwnership}
@@ -587,8 +590,9 @@ export function renderUbo(host: WwftDetailHost) {
             />
           </div>
           <div class="form-group">
-            <label>Controle %</label>
+            <label for="wwft-ubo-node-control">Controle %</label>
             <input
+              id="wwft-ubo-node-control"
               type="number"
               step="0.1"
               .value=${host.uboForm.nodeControl}
@@ -596,8 +600,9 @@ export function renderUbo(host: WwftDetailHost) {
             />
           </div>
           <div class="form-group">
-            <label>Controle via</label>
+            <label for="wwft-ubo-node-control-type">Controle via</label>
             <select
+              id="wwft-ubo-node-control-type"
               .value=${host.uboForm.nodeControlType}
               @change=${(e: Event) =>
                 host._setUboForm({
@@ -627,8 +632,9 @@ export function renderUbo(host: WwftDetailHost) {
         <h5>Relatie toevoegen</h5>
         <form class="wwft-grid" @submit=${host._uboAddEdge}>
           <div class="form-group">
-            <label>Van</label>
+            <label for="wwft-ubo-edge-from">Van</label>
             <select
+              id="wwft-ubo-edge-from"
               .value=${host.uboForm.from}
               @change=${(e: Event) => host._setUboForm({ from: (e.target as HTMLSelectElement).value })}
             >
@@ -637,8 +643,9 @@ export function renderUbo(host: WwftDetailHost) {
             </select>
           </div>
           <div class="form-group">
-            <label>Naar</label>
+            <label for="wwft-ubo-edge-to">Naar</label>
             <select
+              id="wwft-ubo-edge-to"
               .value=${host.uboForm.to}
               @change=${(e: Event) => host._setUboForm({ to: (e.target as HTMLSelectElement).value })}
             >
@@ -647,8 +654,9 @@ export function renderUbo(host: WwftDetailHost) {
             </select>
           </div>
           <div class="form-group">
-            <label>Eigendom %</label>
+            <label for="wwft-ubo-edge-ownership">Eigendom %</label>
             <input
+              id="wwft-ubo-edge-ownership"
               type="number"
               step="0.1"
               .value=${host.uboForm.edgeOwnership}
@@ -656,8 +664,9 @@ export function renderUbo(host: WwftDetailHost) {
             />
           </div>
           <div class="form-group">
-            <label>Controle %</label>
+            <label for="wwft-ubo-edge-control">Controle %</label>
             <input
+              id="wwft-ubo-edge-control"
               type="number"
               step="0.1"
               .value=${host.uboForm.edgeControl}
@@ -665,8 +674,9 @@ export function renderUbo(host: WwftDetailHost) {
             />
           </div>
           <div class="form-group">
-            <label>Controle via</label>
+            <label for="wwft-ubo-edge-control-type">Controle via</label>
             <select
+              id="wwft-ubo-edge-control-type"
               .value=${host.uboForm.edgeControlType}
               @change=${(e: Event) =>
                 host._setUboForm({
@@ -713,8 +723,9 @@ function renderUboRegister(host: WwftDetailHost) {
         </p>
         <div class="wwft-grid">
           <div class="form-group">
-            <label>Wijze van raadpleging</label>
+            <label for="wwft-ubo-reg-method">Wijze van raadpleging</label>
             <select
+              id="wwft-ubo-reg-method"
               .value=${check.method ?? ''}
               @change=${(e: Event) =>
                 host._setUboRegister({ method: (e.target as HTMLSelectElement).value as WwftUboRegisterCheck['method'] })}
@@ -726,8 +737,9 @@ function renderUboRegister(host: WwftDetailHost) {
             </select>
           </div>
           <div class="form-group">
-            <label>Geraadpleegd op</label>
+            <label for="wwft-ubo-reg-checked-at">Geraadpleegd op</label>
             <input
+              id="wwft-ubo-reg-checked-at"
               type="date"
               .value=${check.checked_at ?? ''}
               @input=${(e: Event) =>
@@ -735,8 +747,9 @@ function renderUboRegister(host: WwftDetailHost) {
             />
           </div>
           <div class="form-group">
-            <label>Bron</label>
+            <label for="wwft-ubo-reg-source">Bron</label>
             <input
+              id="wwft-ubo-reg-source"
               type="text"
               maxlength="255"
               placeholder="KvK-register, uittreksel van …"
@@ -746,8 +759,9 @@ function renderUboRegister(host: WwftDetailHost) {
             />
           </div>
           <div class="form-group">
-            <label>Uitkomst</label>
+            <label for="wwft-ubo-reg-outcome">Uitkomst</label>
             <select
+              id="wwft-ubo-reg-outcome"
               .value=${outcome}
               @change=${(e: Event) =>
                 host._setUboRegister({ outcome: (e.target as HTMLSelectElement).value as WwftUboRegisterCheck['outcome'] })}
@@ -761,8 +775,9 @@ function renderUboRegister(host: WwftDetailHost) {
           ${outcome === 'discrepancy'
             ? html`
                 <div class="form-group">
-                  <label>Verschil met eigen onderzoek</label>
+                  <label for="wwft-ubo-reg-discrepancy">Verschil met eigen onderzoek</label>
                   <textarea
+                    id="wwft-ubo-reg-discrepancy"
                     rows="2"
                     .value=${check.discrepancy_details ?? ''}
                     @input=${(e: Event) =>
@@ -772,8 +787,9 @@ function renderUboRegister(host: WwftDetailHost) {
                   ></textarea>
                 </div>
                 <div class="form-group">
-                  <label>Teruggemeld aan de KvK op</label>
+                  <label for="wwft-ubo-reg-reported-at">Teruggemeld aan de KvK op</label>
                   <input
+                    id="wwft-ubo-reg-reported-at"
                     type="date"
                     .value=${check.reported_to_kvk_at ?? ''}
                     @input=${(e: Event) =>
@@ -783,8 +799,9 @@ function renderUboRegister(host: WwftDetailHost) {
                   />
                 </div>
                 <div class="form-group">
-                  <label>Kenmerk terugmelding</label>
+                  <label for="wwft-ubo-reg-kvk-ref">Kenmerk terugmelding</label>
                   <input
+                    id="wwft-ubo-reg-kvk-ref"
                     type="text"
                     maxlength="120"
                     .value=${check.kvk_reference ?? ''}
@@ -795,8 +812,9 @@ function renderUboRegister(host: WwftDetailHost) {
               `
             : ''}
           <div class="form-group">
-            <label>Notitie</label>
+            <label for="wwft-ubo-reg-notes">Notitie</label>
             <input
+              id="wwft-ubo-reg-notes"
               type="text"
               maxlength="255"
               .value=${check.notes ?? ''}
