@@ -67,10 +67,10 @@ export function renderBatchTypeRows() {
     row.className = 'batch-type-row';
     row.innerHTML = `
             <label class="batch-type-checkbox">
-                <input type="checkbox" data-type-key="${key}" ${defaults.includes(key) ? 'checked' : ''}>
+                <input type="checkbox" name="batch_type" data-type-key="${key}" ${defaults.includes(key) ? 'checked' : ''}>
                 <span>${escapeText(cfg.label)}</span>
             </label>
-            <input type="date" data-type-deadline="${key}" value="${batchDeadlineFor(year, key)}" aria-label="Deadline ${escapeText(cfg.label)}">
+            <input type="date" name="batch_deadline" data-type-deadline="${key}" value="${batchDeadlineFor(year, key)}" aria-label="Deadline ${escapeText(cfg.label)}">
         `;
     container.appendChild(row);
   }

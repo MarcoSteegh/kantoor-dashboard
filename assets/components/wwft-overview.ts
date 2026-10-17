@@ -538,6 +538,8 @@ export class KcWwftOverview extends LitElement {
             <h3>Cliëntenonderzoeken</h3>
             <div class="wwft-head-actions">
               <select
+                id="wwft-filter-clienttype"
+                name="wwft_client_filter"
                 class="wwft-filter-select"
                 aria-label="Filter klanttype"
                 title="Klanttype"
@@ -550,6 +552,8 @@ export class KcWwftOverview extends LitElement {
               </select>
               <div class="wwft-new-dossier">
                 <select
+                  id="wwft-new-dossier-client"
+                  name="wwft_new_dossier_client"
                   class="wwft-new-client"
                   aria-label="Kies klant voor nieuw dossier"
                   .value=${String(this.newClientId)}

@@ -7,13 +7,20 @@ const rewriteApiPrefix = process.env.VITE_API_PREFIX_REWRITE === 'true'
   ? (path) => path.replace(/^\/kantoor-dashboard/, '')
   : undefined;
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(() => ({
   root: '.',
-  base: command === 'build' ? '/kantoor-dashboard/' : '/',
+  // index.html gebruikt relatieve paden (assets/main.ts), dus de prefix moet
+  // in dev én in build gelijk zijn. Anders resolveert de dev-server ze naar
+  // /kantoor-dashboard/assets/... , serveert het index.html als fallback en
+  // loopt de dep-optimizer vast met een 504.
+  base: '/kantoor-dashboard/',
 
-  define: {
-    // Suppresses Lit's dev-mode warning; does not affect other behaviour
-    'process.env.NODE_ENV': JSON.stringify('production')
+  // Lit 3 bepaalt dev-mode via de 'development' export-conditie in zijn
+  // package.json, niet via process.env.NODE_ENV. We vervangen alleen die
+  // dev/prod-conditie door 'production'; 'module' en 'browser' blijven staan
+  // zodat andere packages hun normale build krijgen.
+  resolve: {
+    conditions: ['module', 'browser', 'production']
   },
   server: {
     proxy: {

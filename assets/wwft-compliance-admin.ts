@@ -137,7 +137,7 @@ async function renderStaffCompliance(): Promise<WwftStaffCompliance[]> {
   }
   const cell = (row: WwftStaffCompliance, field: string, type: string, max: number, label: string): string => {
     const value = row[field as keyof WwftStaffCompliance];
-    return `<td><input type="${type}" data-field="${field}" maxlength="${max}" aria-label="${escapeText(label)} ${escapeText(row.userName ?? '')}" value="${escapeText(typeof value === 'string' ? value : '')}"></td>`;
+    return `<td><input type="${type}" name="wwft_staff_${field}" data-field="${field}" maxlength="${max}" aria-label="${escapeText(label)} ${escapeText(row.userName ?? '')}" value="${escapeText(typeof value === 'string' ? value : '')}"></td>`;
   };
   box.innerHTML =
     '<table class="wwft-staff-table"><thead><tr>' +

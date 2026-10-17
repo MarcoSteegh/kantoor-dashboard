@@ -381,9 +381,9 @@ export async function handleDocumentUpload(): Promise<void> {
         const maskedPw = entry.password ? '••••••••' : '<em style="color:var(--muted)">geen</em>';
         const rowNr = i + 1;
         html += `<tr>
-          <td><input type="checkbox" class="import-entry-check" data-index="${i}" aria-label="Rij ${rowNr} selecteren" checked></td>
-          <td><input type="text" class="import-site-edit" data-index="${i}" value="${escapeText(entry.site_name)}" aria-label="Site (rij ${rowNr})" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
-          <td><input type="text" class="import-user-edit" data-index="${i}" value="${escapeText(entry.username)}" aria-label="Gebruikersnaam (rij ${rowNr})" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
+          <td><input type="checkbox" name="import_entry_check" class="import-entry-check" data-index="${i}" aria-label="Rij ${rowNr} selecteren" checked></td>
+          <td><input type="text" name="import_site_edit" class="import-site-edit" data-index="${i}" value="${escapeText(entry.site_name)}" aria-label="Site (rij ${rowNr})" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
+          <td><input type="text" name="import_user_edit" class="import-user-edit" data-index="${i}" value="${escapeText(entry.username)}" aria-label="Gebruikersnaam (rij ${rowNr})" style="width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);padding:4px 6px;font-size:var(--font-sm)"></td>
           <td style="font-family:monospace">${maskedPw}</td>
         </tr>`;
       });
