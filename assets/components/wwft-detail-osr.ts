@@ -13,8 +13,8 @@ import {
   OSR_SOURCE_RELIABILITY_LABELS,
   OSR_RELEVANCE_LABELS,
   buildOsrQuery,
-  buildOsrCombinedQuery,
   latestOsrSearchFor,
+  latestOsrSubjectSearch,
   osrSearchUrl,
 } from '../wwft-osr.ts';
 import type {
@@ -108,6 +108,7 @@ export async function logOsrSearch(host: WwftDetailHost, subject: WwftOsrSubject
         subjectLabel: subject.label,
         category,
         query,
+        engine: 'google',
         outcome,
       });
       const entry: WwftOsrSearchLogEntry = {
@@ -120,6 +121,7 @@ export async function logOsrSearch(host: WwftDetailHost, subject: WwftOsrSubject
           subjectLabel: subject.label,
           category,
           query,
+          engine: 'google',
           outcome,
         },
       };
@@ -128,11 +130,55 @@ export async function logOsrSearch(host: WwftDetailHost, subject: WwftOsrSubject
         research: {
           ...(host.osr.research ?? { id: undefined, dossierId: host.dossierId, status: 'IN_PROGRESS', nextSearchAt: null, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [], researchLog: [] }),
           status: 'IN_PROGRESS',
-          lastRunAt: new Date().toISOString(),
+          lastRunAt: osrNowStamp(),
           researchLog: [...(host.osr.research?.researchLog ?? []), entry],
         },
       };
       showNotice(`Zoekopdracht geregistreerd als "${OSR_SEARCH_OUTCOME_LABELS[outcome]}".`, 'success');
+    } catch (e) {
+      showNotice(e instanceof Error ? e.message : 'Zoekopdracht niet geregistreerd.', 'error');
+    }
+  }
+
+export async function logOsrSubjectSearch(host: WwftDetailHost, subject: WwftOsrSubject, outcome: WwftOsrSearchOutcome | ''): Promise<void> {
+    if (outcome !== 'NO_HIT' && outcome !== 'HIT_PENDING') {
+      showNotice('Kies eerst het resultaat van de OpenSanctions-zoekopdracht.', 'error');
+      return;
+    }
+    try {
+      await saveWwftOsrResearch(host.dossierId, host.osr.research?.status ?? 'IN_PROGRESS', host.osr.research?.nextSearchAt ?? null, {
+        subjectType: subject.type,
+        subjectId: subject.id,
+        subjectLabel: subject.label,
+        category: '',
+        query: subject.label,
+        engine: 'opensanctions',
+        outcome,
+      });
+      const entry: WwftOsrSearchLogEntry = {
+        at: osrNowStamp(),
+        by: store.currentUser?.id ?? 0,
+        byName: store.currentUser?.name ?? null,
+        entry: {
+          subjectType: subject.type,
+          subjectId: subject.id,
+          subjectLabel: subject.label,
+          category: '',
+          query: subject.label,
+          engine: 'opensanctions',
+          outcome,
+        },
+      };
+      host.osr = {
+        ...host.osr,
+        research: {
+          ...(host.osr.research ?? { id: undefined, dossierId: host.dossierId, status: 'IN_PROGRESS', nextSearchAt: null, lastRunAt: null, lastRunBy: null, reviewedBy: null, reviewedAt: null, hits: [], researchLog: [] }),
+          status: 'IN_PROGRESS',
+          lastRunAt: osrNowStamp(),
+          researchLog: [...(host.osr.research?.researchLog ?? []), entry],
+        },
+      };
+      showNotice(`OpenSanctions-zoekopdracht geregistreerd als "${OSR_SEARCH_OUTCOME_LABELS[outcome]}".`, 'success');
     } catch (e) {
       showNotice(e instanceof Error ? e.message : 'Zoekopdracht niet geregistreerd.', 'error');
     }
@@ -150,7 +196,13 @@ export async function saveOsrHit(host: WwftDetailHost, hit: WwftOsrHit, subject:
           ? host.osr.hits.map((h) => (key(h) ? saved : h))
           : [saved, ...host.osr.hits],
       };
-      showNotice('Bevinding opgeslagen.', 'success');
+      // De vastlegger mag het eindresultaat niet zelf vastleggen (tweedeling);
+      // een andere bevoegde persoon kan dat direct mee, zonder wachtrij.
+      if (host._canReviewOsr()) {
+        showNotice('Bevinding opgeslagen. Je mag het eindresultaat niet zelf vastleggen — een collega kan die direct bevestigen.', 'success');
+      } else {
+        showNotice('Bevinding opgeslagen. De reviewer of een beheerder bevestigt het eindresultaat.', 'success');
+      }
     } catch (e) {
       showNotice(e instanceof Error ? e.message : 'Bevinding niet opgeslagen.', 'error');
     }
@@ -226,6 +278,22 @@ export function canReviewOsr(host: WwftDetailHost): boolean {
 }
 
 /**
+ * Jongste OpenSanctions-registratie van één subject als één regel. Dezelfde
+ * resultaatkeuze als bij Google; zo is ook deze zoekmachine verantwoord.
+ */
+export function osrSubjectSearchLine(log: WwftOsrSearchLogEntry[], subject: WwftOsrSubject) {
+  const latest = latestOsrSubjectSearch(log, subject.type, subject.id);
+  if (!latest) return html`<p class="field-hint">OpenSanctions: nog niet uitgevoerd.</p>`;
+  const outcome = latest.entry.outcome;
+  const label = outcome === 'NO_HIT' || outcome === 'HIT_PENDING'
+    ? OSR_SEARCH_OUTCOME_LABELS[outcome]
+    : 'uitkomst niet vastgelegd';
+  return html`<p class="field-hint">
+    OpenSanctions: laatst uitgevoerd ${formatDateTimeNL(latest.at)} door ${latest.byName ?? 'onbekende medewerker'} — ${label}.
+  </p>`;
+}
+
+/**
  * Jongste registratie van één zoekopdracht als één regel: uitvoerder, moment
  * en vastgelegde uitkomst. Oudere regels zonder uitkomst tonen een
  * terugvaltekst; zo blijft "niet gezocht" te onderscheiden van "gezocht,
@@ -247,24 +315,43 @@ export function renderOsr(host: WwftDetailHost) {
     const subjects = host._osrSubjects();
     const wf = host.draft?.workflow;
     const openHits = wf?.open_osr_hits ?? [];
+    // Groepeer per subject, zodat acht bevindingen voor één subject één regel
+    // krijgen in plaats van acht keer dezelfde naam.
+    const openGroups: Array<{ label: string; total: number; inconclusive: number }> = [];
+    for (const hit of openHits) {
+      const group = openGroups.find((g) => g.label === hit.subject_label);
+      if (group) {
+        group.total++;
+        if (hit.outcome === 'INCONCLUSIVE') group.inconclusive++;
+      } else {
+        openGroups.push({ label: hit.subject_label, total: 1, inconclusive: hit.outcome === 'INCONCLUSIVE' ? 1 : 0 });
+      }
+    }
+    const openInconclusive = openGroups.reduce((n, g) => n + g.inconclusive, 0);
+    // Bij één subject staat het totaal al in de zin; aantallen per subject
+    // alleen bij meerdere subjecten.
+    const openSummary = openGroups.length === 1
+      ? (openGroups[0]?.label ?? '')
+      : openGroups.map((g) => (g.total === 1 ? g.label : `${g.label} (${g.total})`)).join(', ');
+    const openSuffix = openInconclusive > 0 ? ` (waarvan ${openInconclusive} onbeslist)` : '';
     return html`
       <section class="wwft-osr-section">
         <h4>Open Source Research</h4>
         <p class="field-hint">
           Handmatig onderzoeksinstrument met voorgedefinieerde zoekopdrachten voor
-          doorlopend cliëntenonderzoek en monitoring (art. 3 Wwft); geen
+          doorlopend cliëntenonderzoek en monitoring (art. 3 WWFT); geen
           sanctiescreening. Een hit
           is nog geen risicofactor: pas een bevestigde, relevante integriteit-bevinding
-          wordt onderbouwd als negatieve berichtgeving (RF_ADVERSE) vastgelegd. Valideer
+          wordt onderbouwd als negatieve berichtgeving vastgelegd. Valideer
           altijd eerst of het om hetzelfde subject gaat (identiteitsmatch). Gegevens
           alleen voor WWFT-naleving, niet voor commerciële doelen.
         </p>
         ${openHits.length > 0
           ? html`<p class="field-hint" role="note">
               ${openHits.length === 1
-                ? `Eén openstaande bevinding (${openHits[0]?.subject_label ?? ''})`
-                : `${openHits.length} openstaande bevindingen (${openHits.map((hit) => hit.subject_label).join(', ')})`}:
-              beoordeel voor goedkeuring; dit blokkeert de goedkeuring niet.
+                ? `Eén openstaande bevinding voor ${openSummary}${openSuffix}.`
+                : `${openHits.length} openstaande bevindingen: ${openSummary}${openSuffix}.`}
+              Beoordeel vóór goedkeuring; dit blokkeert de goedkeuring niet.
             </p>`
           : ''}
         ${wf?.osr_review_due === true
@@ -323,30 +410,18 @@ export function renderOsr(host: WwftDetailHost) {
         ${subjects.map((subject) => {
           const subjectKey = `${subject.type}:${subject.id}`;
           return html`
-            <details class="wwft-osr-subject" data-osr-subject=${subjectKey}>
+            <details
+              class="wwft-osr-subject"
+              data-osr-subject=${subjectKey}
+              ?open=${host.osrOpen[`subject:${subjectKey}`] === true}
+              @toggle=${(e: Event) => host._toggleOsrOpen(`subject:${subjectKey}`, (e.target as HTMLDetailsElement).open)}
+            >
               <summary>
                 <strong>${OSR_SUBJECT_LABELS[subject.type]}: ${subject.label}</strong>
               </summary>
-              <div class="wwft-osr-subject-actions">
-                <a
-                  class="btn-sm"
-                  href=${osrSearchUrl('google', buildOsrCombinedQuery(subject))}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Brede zoekopdracht met alle categorie-trefwoorden in één keer"
-                >
-                  Alle categorieën in Google
-                </a>
-                <a
-                  class="btn-sm"
-                  href=${osrSearchUrl('opensanctions', subject.label)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  OpenSanctions
-                </a>
-              </div>
-              <div class="wwft-osr-query-list">
+              <div class="wwft-osr-engine">
+                <h5>Google (open web)</h5>
+                <div class="wwft-osr-query-list">
                 ${OSR_CATEGORIES.map((category) => {
                   const hit = host._osrHitFor(subject, category.key);
                   const q = buildOsrQuery(subject, category.key);
@@ -387,8 +462,14 @@ export function renderOsr(host: WwftDetailHost) {
                         </button>
                       </div>
                       ${osrSearchLine(host.osr.research?.researchLog ?? [], subject, category.key)}
-                      <fieldset class="wwft-osr-hit-form">
-                        <legend>Bevinding (optioneel)</legend>
+                      <details
+                        class="wwft-osr-hit-details"
+                        ?open=${host.osrOpen[`hit:${subjectKey}:${category.key}`] === true}
+                        @toggle=${(e: Event) => host._toggleOsrOpen(`hit:${subjectKey}:${category.key}`, (e.target as HTMLDetailsElement).open)}
+                      >
+                        <summary>Bevinding vastleggen (optioneel)</summary>
+                        <fieldset class="wwft-osr-hit-form">
+                          <legend>Bevinding (optioneel)</legend>
                         <div class="wwft-grid">
                           <label class="form-group">Bron (naam)
                             <input type="text" maxlength="255" .value=${hit.sourceName} @input=${(e: Event) => host._setOsrHitDraft(subject, category.key, { sourceName: (e.target as HTMLInputElement).value } as Partial<WwftOsrHit>)} />
@@ -443,13 +524,21 @@ export function renderOsr(host: WwftDetailHost) {
                             Bevinding opslaan
                           </button>
                         </div>
-                        ${host._canReviewOsr() && hit.id != null
+                        <p class="field-hint">Het eindresultaat vastleggen is voor de reviewer of beheerder.</p>
+                        ${host._canReviewOsr()
                           ? html`
-                              <div class="wwft-actions">
-                                <button class="btn-sm" type="button" @click=${() => host._reviewOsrHit(hit, 'HIT')}>Bevestig als bevinding</button>
-                                <button class="btn-sm" type="button" @click=${() => host._reviewOsrHit(hit, 'CLEAR')}>CLEAR (false positive)</button>
-                                <button class="btn-sm" type="button" @click=${() => host._reviewOsrHit(hit, 'INCONCLUSIVE')}>Onbeslist</button>
-                              </div>
+                              ${hit.id != null
+                                ? html`
+                                    <div class="wwft-actions">
+                                      <span class="w-badge ${OSR_OUTCOME_LABELS.CLEAR.cls}">${OSR_OUTCOME_LABELS.CLEAR.label}</span>
+                                      <span class="w-badge ${OSR_OUTCOME_LABELS.INCONCLUSIVE.cls}">${OSR_OUTCOME_LABELS.INCONCLUSIVE.label}</span>
+                                    </div>
+                                    <div class="wwft-actions">
+                                      <button class="btn-sm" type="button" @click=${() => host._reviewOsrHit(hit, 'CLEAR')}>Geen risico</button>
+                                      <button class="btn-sm" type="button" @click=${() => host._reviewOsrHit(hit, 'INCONCLUSIVE')}>Onbeslist</button>
+                                    </div>
+                                  `
+                                : html`<p class="field-hint">Na opslaan verschijnt de bevinding hier als te beoordelen.</p>`}
                             `
                           : hit.confirmedAt
                             ? html`<p class="field-hint">Bevestigd op ${formatDateTimeNL(hit.confirmedAt)}.</p>`
@@ -461,10 +550,45 @@ export function renderOsr(host: WwftDetailHost) {
                               ${hit.title ? html`<strong>${hit.title}</strong> — ` : ''}${hit.relevanceNote}
                             </p>`
                           : ''}
-                      </fieldset>
+                        </fieldset>
+                      </details>
                     </div>
                   `;
                 })}
+                </div>
+              </div>
+              <div class="wwft-osr-engine">
+                <h5>OpenSanctions (lijsten)</h5>
+                <p class="field-hint">Doorzoekt sanctielijsten, PEP-registers en opsporingslijsten op naam.</p>
+                <div class="wwft-osr-subject-actions">
+                  <a
+                    class="btn-sm"
+                    href=${osrSearchUrl('opensanctions', subject.label)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Zoek in OpenSanctions
+                  </a>
+                  <label class="wwft-osr-outcome">Resultaat
+                    <select data-osr-outcome>
+                      <option value="">— kies resultaat —</option>
+                      <option value="NO_HIT">${OSR_SEARCH_OUTCOME_LABELS.NO_HIT}</option>
+                      <option value="HIT_PENDING">${OSR_SEARCH_OUTCOME_LABELS.HIT_PENDING}</option>
+                    </select>
+                  </label>
+                  <button
+                    class="btn-sm"
+                    type="button"
+                    @click=${(e: Event) => {
+                      const actions = (e.currentTarget as HTMLElement).closest('.wwft-osr-subject-actions');
+                      const sel = actions?.querySelector<HTMLSelectElement>('select[data-osr-outcome]');
+                      host._logOsrSubjectSearch(subject, (sel?.value ?? '') as WwftOsrSearchOutcome | '');
+                    }}
+                  >
+                    Registreer OpenSanctions
+                  </button>
+                </div>
+                ${osrSubjectSearchLine(host.osr.research?.researchLog ?? [], subject)}
               </div>
             </details>
           `;
