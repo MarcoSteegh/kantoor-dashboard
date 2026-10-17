@@ -595,6 +595,8 @@ export interface WwftAuditTrailEntry {
   dossier_id: number | null;
   timestamp: string;
   user_id: number;
+  /** Naam van de uitvoerder (server-JOIN); null bij systeemacties en verwijderde gebruikers. */
+  user_name?: string | null;
   action: string;
   entity: string;
   entity_id: string;

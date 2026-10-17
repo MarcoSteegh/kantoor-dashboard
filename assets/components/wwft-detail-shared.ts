@@ -97,6 +97,8 @@ export interface WwftDetailHost extends LitElement {
   reviewerId: number | null;
   osr: { research: WwftOsrResearch | null; hits: WwftOsrHit[] };
   osrError: string | null;
+  /** Open/dicht-stand van OSR-subjecten en bevindingblokken; overleeft re-renders. */
+  osrOpen: Record<string, boolean>;
 
   readonly _uboVisible: boolean;
   _uboEngine(): UboGraphEngine;
@@ -123,9 +125,11 @@ export interface WwftDetailHost extends LitElement {
   _osrResearchStatusChanged(status: WwftOsrResearch['status']): void;
   _saveOsrResearch(status: WwftOsrResearch['status'], nextSearchAt: string | null): Promise<void>;
   _logOsrSearch(subject: WwftOsrSubject, category: WwftOsrCategoryKey, outcome: WwftOsrSearchOutcome | ''): Promise<void>;
+  _logOsrSubjectSearch(subject: WwftOsrSubject, outcome: WwftOsrSearchOutcome | ''): Promise<void>;
   _saveOsrHit(hit: WwftOsrHit, subject: WwftOsrSubject): Promise<void>;
   _reviewOsrHit(hit: WwftOsrHit, outcome: 'CLEAR' | 'INCONCLUSIVE' | 'HIT'): Promise<void>;
   _osrHitFor(subject: WwftOsrSubject, category: WwftOsrCategoryKey): WwftOsrHit;
+  _toggleOsrOpen(key: string, open: boolean): void;
   _setOsrHitDraft(
     subject: WwftOsrSubject,
     category: WwftOsrCategoryKey,

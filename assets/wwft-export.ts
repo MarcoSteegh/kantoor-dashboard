@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, PDFPage } from 'pdf-lib';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType, AlignmentType } from 'docx';
 import { formatDateNL, formatDateTimeNL } from './utils.js';
-import { WWFT_STATUS_LABELS, wwftRiskBadge, WWFT_UBO_STATUS_LABELS, WWFT_IDENTITY_ROLE_LABELS, WWFT_IDENTITY_DOCUMENT_TYPE_LABELS, WWFT_IDENTITY_GENDER_LABELS } from './wwft.js';
+import { WWFT_STATUS_LABELS, wwftRiskBadge, wwftAuditActorName, WWFT_UBO_STATUS_LABELS, WWFT_IDENTITY_ROLE_LABELS, WWFT_IDENTITY_DOCUMENT_TYPE_LABELS, WWFT_IDENTITY_GENDER_LABELS } from './wwft.js';
 import type { WwftAuditTrailEntry, WwftDossierDetail, WwftIdentityVerification, WwftStep, WwftUboRegisterCheck } from './wwft.js';
 import type { WwftOsrHit, WwftOsrResearch } from './wwft-osr.js';
 import {
@@ -20,13 +20,16 @@ import {
  * Eén regel per geregistreerde zoekopdracht: wie zocht wanneer naar wie met
  * welke uitkomst. Oudere regels zonder uitkomst tonen een terugvaltekst.
  */
-export function osrSearchLogLine(logRow: { at: string; byName: string | null; entry: { subjectLabel: string; subjectType: string; category: string; outcome?: string } }): string {
+export function osrSearchLogLine(logRow: { at: string; byName: string | null; entry: { subjectLabel: string; subjectType: string; category: string; query: string; outcome?: string; engine?: string } }): string {
   const outcome = logRow.entry.outcome;
   const label = outcome === 'NO_HIT' || outcome === 'HIT_PENDING'
     ? OSR_SEARCH_OUTCOME_LABELS[outcome]
     : 'uitkomst niet vastgelegd';
-  const category = OSR_CATEGORY_LABELS[logRow.entry.category as keyof typeof OSR_CATEGORY_LABELS] ?? logRow.entry.category;
-  return `- ${logRow.entry.subjectLabel} (${category}): ${label}, ${formatDateTimeNL(logRow.at)} door ${logRow.byName ?? 'onbekende medewerker'}`;
+  // OpenSanctions-registraties zijn subject-breed (geen categorie).
+  const scope = logRow.entry.engine === 'opensanctions'
+    ? 'OpenSanctions'
+    : (OSR_CATEGORY_LABELS[logRow.entry.category as keyof typeof OSR_CATEGORY_LABELS] ?? logRow.entry.category);
+  return `- ${logRow.entry.subjectLabel} (${scope}): ${label}, ${formatDateTimeNL(logRow.at)} door ${logRow.byName ?? 'onbekende medewerker'}`;
 }
 
 /**
@@ -488,7 +491,7 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   if (auditTrail && auditTrail.length > 0) {
     writeHeading(`Audittrail (${auditTrail.length} gebeurtenissen)`, 2);
     for (const entry of auditTrail) {
-      writeText(`${formatDateTimeNL(entry.timestamp)} · ${entry.action} · ${entry.entity} #${entry.entity_id} · gebruiker #${entry.user_id}`, 8, boldFont);
+      writeText(`${formatDateTimeNL(entry.timestamp)} · ${entry.action} · ${entry.entity} #${entry.entity_id} · ${wwftAuditActorName(entry)}`, 8, boldFont);
       if (entry.field) writeText(`  Veld: ${entry.field}`, 8);
       if (entry.old_value_json !== null) writeText(`  Oud: ${formatSnapshot(entry.old_value_json)}`, 7);
       if (entry.new_value_json !== null) writeText(`  Nieuw: ${formatSnapshot(entry.new_value_json)}`, 7);
@@ -802,7 +805,7 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
     addHeading(`Audittrail (${auditTrail.length} gebeurtenissen)`);
     for (const entry of auditTrail) {
       rows.push(new Paragraph({
-        children: [new TextRun({ text: `${formatDateTimeNL(entry.timestamp)} · ${entry.action} · ${entry.entity} #${entry.entity_id} · gebruiker #${entry.user_id}`, bold: true, size: 20 })],
+        children: [new TextRun({ text: `${formatDateTimeNL(entry.timestamp)} · ${entry.action} · ${entry.entity} #${entry.entity_id} · ${wwftAuditActorName(entry)}`, bold: true, size: 20 })],
         spacing: { after: 60 },
       }));
       if (entry.field) rows.push(new Paragraph({ text: `Veld: ${entry.field}`, spacing: { after: 40 } }));

@@ -667,7 +667,10 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $dossierId = (int)($query['dossier_id'] ?? 0);
             $limit = min((int)($query['limit'] ?? 50), 100);
             $offset = max((int)($query['offset'] ?? 0), 0);
-            $stmt = $pdo->prepare("SELECT * FROM wwft_audit_trail WHERE dossier_id = ? ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?");
+            // Naam van de uitvoerder meeleveren (zelfde patroon als de
+            // generieke audit_log): user_id 0 is een systeemactie zonder
+            // ingelogde gebruiker (zoals CLI-backfills) en levert null.
+            $stmt = $pdo->prepare("SELECT t.*, u.name AS user_name FROM wwft_audit_trail t LEFT JOIN users u ON u.id = t.user_id WHERE t.dossier_id = ? ORDER BY t.timestamp DESC, t.id DESC LIMIT ? OFFSET ?");
             $stmt->execute([$dossierId, $limit, $offset]);
             return ok($stmt->fetchAll());
         }
@@ -792,6 +795,11 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 if (array_key_exists('outcome', $logEntry) && $logEntry['outcome'] !== null && $logEntry['outcome'] !== '') {
                     if (!in_array($logEntry['outcome'], ['NO_HIT', 'HIT_PENDING'], true)) return error('Ongeldige zoekuitkomst.');
                     $logEntry['outcome'] = (string)$logEntry['outcome'];
+                }
+                // Zoekmachine: oudere regels zonder engine zijn Google-regels.
+                if (array_key_exists('engine', $logEntry) && $logEntry['engine'] !== null && $logEntry['engine'] !== '') {
+                    if (!in_array($logEntry['engine'], ['google', 'opensanctions'], true)) return error('Ongeldige zoekmachine.');
+                    $logEntry['engine'] = (string)$logEntry['engine'];
                 }
             }
 
@@ -956,8 +964,10 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             if ($dossierId <= 0 || $hitId <= 0) return error('Ongeldig dossier_id of hit_id.');
             if ($outcome !== 'CLEAR' && $outcome !== 'INCONCLUSIVE' && $outcome !== 'HIT') return error('Ongeldige outcome.');
 
-            // Segregatie van taken: de reviewer bevestigt de bevinding; de
-            // onderzoeker (found_by) kan de eigen bevinding niet bevestigen.
+            // Segregatie van taken: bevindingen worden altijd door twee personen
+            // vastgelegd. Wie de bevinding heeft opgeslagen (found_by) mag de
+            // eindresultaat niet zelf vastleggen; een andere bevoegde persoon wel.
+            // Zo blijft de tweedeling wanneer de vastlegger even afwezig is.
             $stmt = $pdo->prepare("SELECT handler_id, reviewer_id FROM wwft_dossiers WHERE id = ?");
             $stmt->execute([$dossierId]);
             $team = $stmt->fetch();
@@ -976,18 +986,23 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 }
                 if ((int)$hitRow['found_by'] === (int)$user['id']) {
                     $pdo->rollBack();
-                    return error('De onderzoeker kan de eigen bevinding niet bevestigen.', 409);
+                    return error('De vastlegger kan het eindresultaat van een eigen bevinding niet bevestigen; vraag een collega.', 409);
                 }
 
                 if ($outcome === 'INCONCLUSIVE') {
+                    // Een onbesliste bevinding is geen vastlegging: de uitslag
+                    // krijgt pas zodra hit daadwerkelijk een eindresultaat is.
+                    $motivation = trim((string)($hitRow['relevance_note'] ?? ''));
+                    if ($motivation === '') {
+                        $pdo->rollBack();
+                        return error('Een onbesliste bevinding vereist een toelichting op de bevinding.', 422);
+                    }
                     $researchStmt = $pdo->prepare("SELECT next_search_at FROM wwft_open_source_research WHERE dossier_id = ?");
                     $researchStmt->execute([$dossierId]);
                     $researchRow = $researchStmt->fetch();
-                    $motivation = trim((string)($hitRow['relevance_note'] ?? ''));
-                    $hasDeadline = $researchRow !== false && $researchRow['next_search_at'] !== null;
-                    if ($motivation === '' || !$hasDeadline) {
+                    if ($researchRow === false || $researchRow['next_search_at'] === null) {
                         $pdo->rollBack();
-                        return error('Een onbesliste bevinding vereist een toelichting op het onderzoeksdossier en een heronderzoek-datum.', 422);
+                        return error('Een onbesliste bevinding vereist een heronderzoek-datum op het onderzoeksdossier.', 422);
                     }
                 }
 

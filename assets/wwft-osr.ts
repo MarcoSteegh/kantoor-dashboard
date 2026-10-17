@@ -88,6 +88,8 @@ export interface WwftOsrSearchLogEntry {
     category: string;
     query: string;
     outcome?: string;
+    /** Zoekmachine; ontbreekt bij oudere regels, die altijd Google-regels zijn. */
+    engine?: string;
   };
 }
 
@@ -97,22 +99,48 @@ export const OSR_SEARCH_OUTCOME_LABELS: Record<WwftOsrSearchOutcome, string> = {
 };
 
 /**
- * Jongste logregel voor één subject/categorie-combinatie, of null als die
- * zoekopdracht nog nooit is geregistreerd. Het logboek is append-only, dus
- * achteraan zoeken volstaat.
+ * Jongste logregel voor één subject/categorie-combinatie en zoekmachine, of
+ * null als die zoekopdracht nog nooit is geregistreerd. Oudere regels zonder
+ * engine tellen als Google-regels. Het logboek is append-only, dus achteraan
+ * zoeken volstaat.
  */
 export function latestOsrSearchFor(
   log: WwftOsrSearchLogEntry[],
   subjectType: string,
   subjectId: string,
   category: string,
+  engine = 'google',
 ): WwftOsrSearchLogEntry | null {
   for (let i = log.length - 1; i >= 0; i--) {
     const row = log[i];
     if (
       row.entry.subjectType === subjectType &&
       row.entry.subjectId === subjectId &&
-      row.entry.category === category
+      row.entry.category === category &&
+      (row.entry.engine ?? 'google') === engine
+    ) {
+      return row;
+    }
+  }
+  return null;
+}
+
+/**
+ * Jongste OpenSanctions-registratie voor één subject (subject-breed, zonder
+ * categorie), of null als er nog geen is. Alleen regels met expliciet de
+ * OpenSanctions-engine tellen mee.
+ */
+export function latestOsrSubjectSearch(
+  log: WwftOsrSearchLogEntry[],
+  subjectType: string,
+  subjectId: string,
+): WwftOsrSearchLogEntry | null {
+  for (let i = log.length - 1; i >= 0; i--) {
+    const row = log[i];
+    if (
+      row.entry.subjectType === subjectType &&
+      row.entry.subjectId === subjectId &&
+      row.entry.engine === 'opensanctions'
     ) {
       return row;
     }
@@ -230,17 +258,6 @@ export function buildOsrQuery(subject: WwftOsrSubject, categoryKey: WwftOsrCateg
   const parts = [...core];
   parts.push(`(${keywords})`);
   return parts.join('  ');
-}
-
-/**
- * Combineert alle categorie-trefwoorden in één brede zoekopdracht. Bedoeld als
- * eerste, snelle veegactie per subject (één tab); de per-categorie queries
- * blijven beschikbaar voor verdieping.
- */
-export function buildOsrCombinedQuery(subject: WwftOsrSubject): string {
-  const core = subjectCoreTerms(subject);
-  const keywords = OSR_CATEGORIES.flatMap((c) => c.keywords).join(' OR ');
-  return [...core, `(${keywords})`].join('  ');
 }
 
 export function buildOsrQueries(subject: WwftOsrSubject, categoryKeys: WwftOsrCategoryKey[]): WwftOsrQueryTemplate[] {

@@ -292,6 +292,7 @@ function normalizeOsrSearchLog(row: unknown): WwftOsrSearchLogEntry | null {
       category: e.category,
       query: typeof e.query === 'string' ? e.query : '',
       ...(typeof e.outcome === 'string' ? { outcome: e.outcome } : {}),
+      ...(typeof e.engine === 'string' ? { engine: e.engine } : {}),
     },
   };
 }
@@ -609,6 +610,17 @@ export async function fetchWwftAuditTrail(
     `${API_BASE}/api/wwft.php?${params.toString()}`,
   );
   return Array.isArray(res.data) ? res.data : [];
+}
+
+/**
+ * Uitvoerder van een auditregel in menselijke vorm: de naam bij een bekende
+ * gebruiker, "Systeem" bij systeemacties zonder ingelogde gebruiker
+ * (user_id 0, zoals CLI-backfills) en een terugval met id bij verwijderde
+ * gebruikers.
+ */
+export function wwftAuditActorName(entry: Pick<WwftAuditTrailEntry, 'user_id' | 'user_name'>): string {
+  if (entry.user_id === 0) return 'Systeem';
+  return entry.user_name ?? `Gebruiker ${entry.user_id}`;
 }
 
 export async function saveWwftRegulatoryContext(
