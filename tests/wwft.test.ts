@@ -21,6 +21,7 @@ import {
   updateWwftDossier,
   deleteWwftDossier,
   initWwft,
+  wwftAuditActorName,
   WWFT_RISK_FACTORS,
   WWFT_STATUS_LABELS,
 } from '../assets/wwft.ts';
@@ -305,5 +306,13 @@ describe('labels', () => {
     expect(Object.keys(WWFT_STATUS_LABELS)).toHaveLength(6);
     expect(WWFT_RISK_FACTORS.some((f) => f.code === 'pep')).toBe(true);
     expect(WWFT_RISK_FACTORS.every((f) => f.code && f.label && f.group)).toBe(true);
+  });
+});
+
+describe('wwftAuditActorName', () => {
+  it('toont de naam, Systeem bij user_id 0 en een terugval bij verwijderde gebruikers', () => {
+    expect(wwftAuditActorName({ user_id: 3, user_name: 'Marco' })).toBe('Marco');
+    expect(wwftAuditActorName({ user_id: 0, user_name: null })).toBe('Systeem');
+    expect(wwftAuditActorName({ user_id: 99, user_name: null })).toBe('Gebruiker 99');
   });
 });

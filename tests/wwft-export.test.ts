@@ -378,6 +378,13 @@ describe('wwft-export', () => {
           entry: { subjectType: 'UBO', subjectId: 'UBO-1', subjectLabel: 'Jan Jansen', category: 'financieel' },
         }),
       ).toContain('uitkomst niet vastgelegd');
+      expect(
+        osrSearchLogLine({
+          at: '2026-10-16 11:00:00',
+          byName: 'Medewerker',
+          entry: { subjectType: 'UBO', subjectId: 'UBO-1', subjectLabel: 'Jan Jansen', category: '', query: 'Jan Jansen', outcome: 'NO_HIT', engine: 'opensanctions' },
+        }),
+      ).toContain('Jan Jansen (OpenSanctions): Geen bevinding, 16-10-2026 11:00 door Medewerker');
     });
   });
 

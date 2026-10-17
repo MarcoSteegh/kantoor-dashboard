@@ -755,6 +755,7 @@ describe('KcWwftDetail', () => {
         dossier_id: 5,
         timestamp: '2026-10-01 12:00:00',
         user_id: 7,
+        user_name: 'Bianca',
         action: 'update',
         entity: 'wwft',
         entity_id: '5',
@@ -775,8 +776,9 @@ describe('KcWwftDetail', () => {
     disclosure.dispatchEvent(new Event('toggle'));
     await settle(el);
 
-    expect(el.textContent).toContain('Gebeurtenislog (gedeeltelijk)');
-    expect(el.textContent).toContain('Gebruiker 7');
+    expect(el.textContent).toContain('Wijzigingslogboek');
+    expect(el.textContent).toContain('Bianca');
+    expect(el.textContent).not.toContain('Gebruiker 7');
     expect(el.textContent).toContain('dossier_status');
     expect(el.textContent).toContain('in_onderzoek');
     expect(el.textContent).not.toContain('203.0.113.42');
@@ -1667,18 +1669,18 @@ describe('KcWwftDetail', () => {
       expect(googleAnchors[0].href).toContain('%22Test%20BV%22');
       expect(rowAnchors.some((a) => a.href.includes('opensanctions'))).toBe(false);
 
+      // Geen brede veegactie: elke uitgevoerde zoekopdracht wordt per
+      // categorie geregistreerd, dus het subject biedt alleen OpenSanctions.
       const subjectActions = el.querySelector('.wwft-osr-subject-actions');
       expect(subjectActions).not.toBeNull();
-      expect(subjectActions?.textContent).toContain('Alle categorieën in Google');
+      expect(subjectActions?.textContent).not.toContain('Alle categorieën in Google');
       const subjectAnchors = Array.from(
         subjectActions!.querySelectorAll<HTMLAnchorElement>('a'),
       );
-      const combinedGoogle = subjectAnchors.filter((a) => a.href.includes('google.com/search'));
+      expect(subjectAnchors.filter((a) => a.href.includes('google.com/search'))).toHaveLength(0);
       const subjectSanctions = subjectAnchors.filter((a) =>
         a.href.includes('opensanctions.org/search'),
       );
-      expect(combinedGoogle).toHaveLength(1);
-      expect(combinedGoogle[0].href).toContain('q=%22Test%20BV%22');
       expect(subjectSanctions).toHaveLength(1);
       expect(subjectSanctions[0].href).toBe('https://www.opensanctions.org/search/?q=Test%20BV');
 
@@ -1688,7 +1690,19 @@ describe('KcWwftDetail', () => {
       }
     });
 
-    it('toont een bevestigde-pending bevinding en biedt bevestiging alleen aan de reviewer', async () => {
+    it('biedt per subject een OpenSanctions-registratie met resultaatkeuze', async () => {
+      const el = await makeDetail(detail());
+      expect(el.textContent).toContain('Google (open web)');
+      expect(el.textContent).toContain('OpenSanctions (lijsten)');
+      expect(el.textContent).toContain('sanctielijsten, PEP-registers en opsporingslijsten');
+      const subjectActions = el.querySelector('.wwft-osr-subject-actions');
+      expect(subjectActions?.textContent).toContain('Zoek in OpenSanctions');
+      expect(subjectActions?.textContent).toContain('Registreer OpenSanctions');
+      expect(subjectActions?.querySelector('select[data-osr-outcome]')).not.toBeNull();
+      expect(el.textContent).toContain('OpenSanctions: nog niet uitgevoerd.');
+    });
+
+    it('toont een bevestigde-pending bevinding met beoordelaar-labels en uitleg', async () => {
       const previousUser = store.currentUser;
       const osr = {
         research: {
@@ -1711,19 +1725,23 @@ describe('KcWwftDetail', () => {
         const workerButtons = Array.from(workerView.querySelectorAll<HTMLButtonElement>(
           '.wwft-osr-hit-form button',
         ));
-        expect(workerButtons).toHaveLength(6); // alleen één "opslaan" per categorie
-        expect(workerButtons.map((b) => b.textContent?.trim()).join(' ')).not.toContain('Bevestig als bevinding');
+        // Zes "opslaan" (één per categorie) en geen beoordelingsknoppen.
+        expect(workerButtons.map((b) => b.textContent?.trim())).toEqual(['Bevinding opslaan', 'Bevinding opslaan', 'Bevinding opslaan', 'Bevinding opslaan', 'Bevinding opslaan', 'Bevinding opslaan']);
+        expect(workerView.textContent).toContain('Het eindresultaat vastleggen is voor de reviewer of beheerder.');
 
         store.currentUser = { id: 3, name: 'Senior', role: 'senior_goedkeurder' };
         const reviewerView = await makeDetail(detail({ reviewer_id: 3 }), null, [], [], osr);
-        const confirmButtons = Array.from(reviewerView.querySelectorAll<HTMLButtonElement>(
-          '.wwft-osr-hit-form button',
-        )).filter((b) =>
-          ['Bevestig als bevinding', 'CLEAR (false positive)', 'Onbeslist'].includes(
-            b.textContent?.trim() ?? '',
-          ),
-        );
-        expect(confirmButtons).toHaveLength(3);
+        (reviewerView as unknown as { _toggleOsrOpen: (key: string, open: boolean) => void })
+          ._toggleOsrOpen('hit:CLIENT:client:financieel', true);
+        await settle(reviewerView);
+        // Labels nu zonder Engelse uitkomsten; de uitleg is duidelijk.
+        expect(reviewerView.textContent).toContain('Het eindresultaat vastleggen is voor de reviewer of beheerder.');
+        expect(reviewerView.textContent).toContain('CLEAR (false positive)');
+        expect(reviewerView.textContent).not.toContain('Bevestig als bevinding');
+        const labels = Array.from(reviewerView.querySelectorAll<HTMLButtonElement>(
+          '.wwft-osr-hit-details button',
+        )).filter((b) => ['Geen risico', 'Onbeslist'].includes(b.textContent?.trim() ?? ''));
+        expect(labels.map((b) => b.textContent?.trim())).toEqual(['Geen risico', 'Onbeslist']);
       } finally {
         store.currentUser = previousUser;
       }
@@ -1738,9 +1756,13 @@ describe('KcWwftDetail', () => {
       try {
         store.currentUser = { id: 3, name: 'Senior', role: 'senior_goedkeurder' };
         const el = await makeDetail(detail({ reviewer_id: 3 }), null, [], [], osr);
+        // Bevindingblok staat dicht; open het voordat je de knop aanklikt.
+        (el as unknown as { _toggleOsrOpen: (key: string, open: boolean) => void })
+          ._toggleOsrOpen('hit:CLIENT:client:financieel', true);
+        await settle(el);
         const hitButton = Array.from(el.querySelectorAll<HTMLButtonElement>(
-          '.wwft-osr-hit-form button',
-        )).find((b) => b.textContent?.includes('Bevestig als bevinding'));
+          '.wwft-osr-hit-details button',
+        )).find((b) => b.textContent?.includes('Geen risico'));
         expect(hitButton).toBeDefined();
         hitButton!.click();
         await settle(el);
@@ -1753,11 +1775,39 @@ describe('KcWwftDetail', () => {
         expect(reviewCall![2]).toMatchObject({
           dossier_id: 5,
           hit_id: 11,
-          outcome: 'HIT',
+          outcome: 'CLEAR',
         });
       } finally {
         store.currentUser = previousUser;
       }
+    });
+
+    it('start dicht en onthoudt open/dicht per subject en bevindingblok', async () => {
+      const osr = {
+        research: {
+          id: 1,
+          dossierId: 5,
+          status: 'IN_PROGRESS',
+          nextSearchAt: null,
+          lastRunAt: null,
+          lastRunBy: null,
+          reviewedBy: null,
+          reviewedAt: null,
+        },
+        hits: [osrRow],
+      };
+      const el = await makeDetail(detail(), null, [], [], osr);
+      expect(el.querySelector<HTMLDetailsElement>('.wwft-osr-subject')?.open).toBe(false);
+      // Ook een opgeslagen bevinding start dicht.
+      expect(el.querySelector<HTMLDetailsElement>('.wwft-osr-hit-details')?.open).toBe(false);
+      (el as unknown as { _toggleOsrOpen: (key: string, open: boolean) => void })
+        ._toggleOsrOpen('subject:CLIENT:client', true);
+      await settle(el);
+      expect(el.querySelector<HTMLDetailsElement>('.wwft-osr-subject')?.open).toBe(true);
+      // De open-stand overleeft een re-render (zoals na typen of opslaan).
+      el.requestUpdate();
+      await settle(el);
+      expect(el.querySelector<HTMLDetailsElement>('.wwft-osr-subject')?.open).toBe(true);
     });
   });
 });
@@ -1897,6 +1947,31 @@ describe('open source research (signalen)', () => {
     expect(el.textContent).toContain('openstaande bevinding');
     expect(el.textContent).toContain('Jan Jansen');
     expect(el.textContent).toContain('blokkeert de goedkeuring niet');
+    // Bij één subject geen dubbel aantal.
+    expect(el.textContent).not.toContain('Jan Jansen (1)');
+  });
+
+  it('groepeert openstaande bevindingen per subject in plaats van namen te herhalen', async () => {
+    const el = await makeDetail(
+      detail({
+        workflow: {
+          ...workflowBase,
+          open_osr_hits: [
+            { id: 11, subject_label: '100% vakwerk B.V.', outcome: 'PENDING' },
+            { id: 12, subject_label: '100% vakwerk B.V.', outcome: 'PENDING' },
+            { id: 13, subject_label: '100% vakwerk B.V.', outcome: 'INCONCLUSIVE' },
+            { id: 14, subject_label: 'Jan Jansen', outcome: 'PENDING' },
+          ],
+          osr_review_due: false,
+        },
+      }),
+      null,
+      [],
+      [],
+      { research: null, hits: [] },
+    );
+    expect(el.textContent).toContain('4 openstaande bevindingen: 100% vakwerk B.V. (3), Jan Jansen (waarvan 1 onbeslist).');
+    expect(el.textContent).toContain('Beoordeel vóór goedkeuring; dit blokkeert de goedkeuring niet.');
   });
 
   it('signaleert een verstreken heronderzoekdatum', async () => {

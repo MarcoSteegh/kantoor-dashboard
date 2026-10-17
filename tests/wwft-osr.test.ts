@@ -3,12 +3,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildOsrCombinedQuery,
   buildOsrQuery,
   buildOsrQueries,
   OSR_CATEGORIES,
   OSR_SEARCH_OUTCOME_LABELS,
   latestOsrSearchFor,
+  latestOsrSubjectSearch,
   osrCategoryByKey,
   osrSearchUrl,
 } from '../assets/wwft-osr.js';
@@ -62,18 +62,6 @@ describe('Open Source Research — template-engine', () => {
     expect(q).toContain('"Jan Jansen"');
     expect(q).toContain('~1975');
     expect(q).toContain('veroordeeld');
-  });
-
-  it('combineert alle categorie-trefwoorden in één brede zoekopdracht', () => {
-    const q = buildOsrCombinedQuery(client);
-    expect(q).toContain('"Bouwbedrijf Jansen B.V."');
-    expect(q).toContain('12345678');
-    expect(q).toContain('fraude');
-    expect(q).toContain('faillissement');
-    expect(q).toContain('FIOD');
-    expect(q).toContain('sanctielijst');
-    expect(q).toContain('PEP');
-    expect(q).toMatch(/\(identiteitsfraude OR .* OR internationale media\)/);
   });
 
   it('bouwt een Google-deeplink met de URL-geëncodeerde zoekopdracht', () => {
@@ -148,5 +136,35 @@ describe('latestOsrSearchFor', () => {
   it('geeft null bij een leeg logboek en laat oude regels zonder uitkomst door', () => {
     expect(latestOsrSearchFor([], 'UBO', 'UBO-1', 'financieel')).toBeNull();
     expect(latestOsrSearchFor([logRow({})], 'UBO', 'UBO-1', 'financieel')?.entry.outcome).toBeUndefined();
+  });
+
+  it('houdt Google- en OpenSanctions-regels uit elkaar via de engine', () => {
+    const log = [
+      logRow({ at: '2026-10-15 09:00:00', entry: { outcome: 'NO_HIT' } }),
+      logRow({ at: '2026-10-16 10:00:00', entry: { category: '', query: 'Jan Jansen', engine: 'opensanctions', outcome: 'HIT_PENDING' } }),
+    ];
+    // Oudere regel zonder engine telt als Google-regel.
+    expect(latestOsrSearchFor(log, 'UBO', 'UBO-1', 'financieel')?.at).toBe('2026-10-15 09:00:00');
+    expect(latestOsrSearchFor(log, 'UBO', 'UBO-1', '', 'opensanctions')?.entry.outcome).toBe('HIT_PENDING');
+    expect(latestOsrSearchFor(log, 'UBO', 'UBO-1', 'financieel', 'opensanctions')).toBeNull();
+  });
+});
+
+describe('latestOsrSubjectSearch', () => {
+  it('geeft de jongste OpenSanctions-registratie van het subject', () => {
+    const log = [
+      logRow({ at: '2026-10-15 09:00:00', entry: { outcome: 'NO_HIT' } }),
+      logRow({ at: '2026-10-16 10:00:00', entry: { category: '', query: 'Jan Jansen', engine: 'opensanctions', outcome: 'NO_HIT' } }),
+    ];
+    expect(latestOsrSubjectSearch(log, 'UBO', 'UBO-1')?.at).toBe('2026-10-16 10:00:00');
+  });
+
+  it('negeert Google-regels en andere subjecten', () => {
+    const log = [
+      logRow({ entry: { outcome: 'NO_HIT' } }),
+      logRow({ entry: { subjectId: 'UBO-2', category: '', query: 'x', engine: 'opensanctions', outcome: 'NO_HIT' } }),
+    ];
+    expect(latestOsrSubjectSearch(log, 'UBO', 'UBO-1')).toBeNull();
+    expect(latestOsrSubjectSearch([], 'UBO', 'UBO-1')).toBeNull();
   });
 });
