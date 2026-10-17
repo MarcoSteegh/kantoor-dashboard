@@ -10,7 +10,7 @@ import {
 import type { WwftDossierDetail, WwftWorkflowSnapshot, WwftStepStatus } from '../wwft.ts';
 import type { WwftDetailHost } from './wwft-detail-shared.ts';
 
-export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail, currentStep: number) {
+export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail) {
     const applicable = host._applicableStepNumbers();
     const excluded = WWFT_STEPS.filter((def) => !applicable.includes(def.number));
     const category = d.workflow?.client_category ?? 'rechtspersoon';
@@ -41,9 +41,8 @@ export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail, currentS
         ${WWFT_STEPS.map((def) => {
           const step = d.steps.find((s) => s.step_number === def.number);
           if (!applicable.includes(def.number) || !step) return html``;
-          const isCurrent = def.number === currentStep;
           return html`
-            <details class="wwft-step" data-step-number=${def.number} ?open=${isCurrent}>
+            <details class="wwft-step" data-step-number=${def.number}>
               <summary>
                 <span class="wwft-step-nr">${def.number}</span>
                 <span class="wwft-step-title">${def.title}</span>

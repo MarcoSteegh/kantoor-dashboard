@@ -23,6 +23,7 @@ import {
   saveWwftSuspicions,
   fetchWwftOsrResearch,
   regulatoryContextFor,
+  wwftAuditActorName,
   WWFT_STEPS,
   WWFT_STORAGE_CODE,
   WWFT_STATUS_LABELS,
@@ -89,6 +90,7 @@ import {
   osrResearchStatusChanged,
   saveOsrResearch,
   logOsrSearch,
+  logOsrSubjectSearch,
   saveOsrHit,
   reviewOsrHit,
   osrHitFor,
@@ -139,6 +141,7 @@ export class KcWwftDetail extends LitElement {
     handlerId: { type: Number },
     reviewerId: { type: Number },
     osr: { type: Object },
+    osrOpen: { state: true },
     osrLoading: { type: Boolean },
     osrError: { type: String },
   };
@@ -177,6 +180,8 @@ export class KcWwftDetail extends LitElement {
   declare reviewerId: number | null;
   /** Open Source Research: status + hits voor dit dossier. */
   declare osr: { research: WwftOsrResearch | null; hits: WwftOsrHit[] };
+  /** Open/dicht-stand van OSR-subjecten en bevindingblokken; overleeft re-renders. */
+  declare osrOpen: Record<string, boolean>;
   declare osrLoading: boolean;
   declare osrError: string | null;
   /** Welke export momenteel loopt, of null als er geen export bezig is. */
@@ -207,6 +212,7 @@ export class KcWwftDetail extends LitElement {
     this.handlerId = null;
     this.reviewerId = null;
     this.osr = { research: null, hits: [] };
+    this.osrOpen = {};
     this.osrLoading = false;
     this.osrError = null;
     this.exporting = null;
@@ -882,8 +888,8 @@ export class KcWwftDetail extends LitElement {
     return clearLegacySoleProprietorUbo(this as unknown as WwftDetailHost);
   }
 
-  private _renderSteps(d: WwftDossierDetail, currentStep: number) {
-    return renderSteps(this as unknown as WwftDetailHost, d, currentStep);
+  private _renderSteps(d: WwftDossierDetail) {
+    return renderSteps(this as unknown as WwftDetailHost, d);
   }
 
   private _renderStepSpecificContent(stepNumber: number) {
@@ -925,6 +931,13 @@ export class KcWwftDetail extends LitElement {
     return logOsrSearch(this as unknown as WwftDetailHost, subject, category, outcome);
   }
 
+  private async _logOsrSubjectSearch(
+    subject: WwftOsrSubject,
+    outcome: WwftOsrSearchOutcome | '',
+  ): Promise<void> {
+    return logOsrSubjectSearch(this as unknown as WwftDetailHost, subject, outcome);
+  }
+
   private async _saveOsrHit(hit: WwftOsrHit, subject: WwftOsrSubject): Promise<void> {
     return saveOsrHit(this as unknown as WwftDetailHost, hit, subject);
   }
@@ -938,6 +951,10 @@ export class KcWwftDetail extends LitElement {
 
   private _osrHitFor(subject: WwftOsrSubject, category: WwftOsrCategoryKey): WwftOsrHit {
     return osrHitFor(this as unknown as WwftDetailHost, subject, category);
+  }
+
+  private _toggleOsrOpen(key: string, open: boolean): void {
+    this.osrOpen = { ...this.osrOpen, [key]: open };
   }
 
   private _setOsrHitDraft(
@@ -994,7 +1011,6 @@ export class KcWwftDetail extends LitElement {
       const d = this.draft;
       const status = WWFT_STATUS_LABELS[d.dossier_status];
       const riskLabel = WWFT_RISK_LABELS[this.riskClassDraft];
-      const currentStep = d.steps.find((s) => s.status !== 'gereed')?.step_number ?? 8;
       const allowed = d.workflow?.allowed_statuses ?? [];
       // De huidige status blijft altijd kiesbaar; alle andere statussen alleen
       // wanneer de server ze als toegestane overgang noemt.
@@ -1291,7 +1307,7 @@ ${this._renderWorkflow(d)}
 
             ${this._renderSeniorApprovals()}
 
-            ${this._renderSteps(d, currentStep)}
+            ${this._renderSteps(d)}
 
             ${this._renderIdentities()}
 
@@ -1299,9 +1315,18 @@ ${this._renderWorkflow(d)}
 
             <section class="wwft-retention-section">
               <details>
-                <summary>Retentieankers</summary>
+                <summary>Begin bewaartermijn</summary>
                 <p class="field-hint">
-                  Leg alleen de gebeurtenisdatum vast; een dossierstatus vult deze niet automatisch in. Transactie- en weigeringstransactiedatums worden extern bijgehouden. Daarom berekent dit scherm geen verwijderdatum.
+                  WWFT-bewaarplicht: cliëntgegevens blijven na afloop van de relatie bewaard. De termijn begint te lopen
+                  op de datum die je hier invult: het einde van de zakelijke relatie, of de weigering ervan. Het systeem
+                  neemt deze datum niet automatisch over uit de dossierstatus; (geweigerde) transactiedata staan elders.
+                  Daarom toont dit scherm geen verwijderdatum — verwijderen gebeurt via de gecontroleerde wis-functie in
+                  het overzicht.
+                </p>
+                <p class="field-hint">
+                  De duur van de bewaartermijn staat in het kantoorbeleid (Compliance-instellingen). De datum die je hier
+                  invult is de ankerdatum: de termijn begint op het einde van de relatie, niet op het aanmaken van het
+                  dossier.
                 </p>
                 <div class="wwft-grid">
                   <label class="form-group">
@@ -1330,9 +1355,12 @@ ${this._renderWorkflow(d)}
 
             <section class="wwft-audit-section">
               <details @toggle=${this._onAuditTrailToggle}>
-                <summary>Gebeurtenislog (gedeeltelijk)</summary>
+                <summary>Wijzigingslogboek</summary>
                 <p class="field-hint">
-                  Alleen gebeurtenissen die het systeem heeft geregistreerd worden getoond. Eerdere waarden ontbreken soms; dit overzicht is geen volledige reconstructie van het dossier.
+                  Automatisch verslag van elke opslag: wie wat wanneer wijzigde, met waar mogelijk de oude en nieuwe
+                  waarde (uitklapbaar per regel). De nieuwste gebeurtenissen staan bovenaan; oudere laad je bij met de
+                  knop onderaan. Van de oudste wijzigingen ontbreekt soms de eerdere waarde — dit overzicht is daarom
+                  geen volledige reconstructie van het dossier.
                 </p>
                 ${this.auditTrailLoading
                   ? html`<p class="field-hint">Gebeurtenissen laden…</p>`
@@ -1356,7 +1384,7 @@ ${this._renderWorkflow(d)}
                               <time datetime=${entry.timestamp}>${formatDateTimeNL(entry.timestamp)}</time>
                             </div>
                             <p class="field-hint">
-                              Gebruiker ${entry.user_id} · ${entry.entity}${entry.field ? ` · ${entry.field}` : ''} · ${entry.regime}
+                              ${wwftAuditActorName(entry)} · ${entry.entity}${entry.field ? ` · ${entry.field}` : ''} · ${entry.regime}
                             </p>
                             ${entry.old_value_json !== null || entry.new_value_json !== null
                               ? html`
