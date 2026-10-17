@@ -95,6 +95,23 @@ th { font-weight: 600; }
 
   <p>Huidige databaseversie: <strong>v<?= $currentVersion ?></strong></p>
 
+  <?php if ($currentVersion < 2): ?>
+    <div class="error">
+      <strong>Verse installatie: de migraties hieronder zijn verplicht.</strong><br>
+      De installer (<code>install.php</code>) laadt alleen <code>schema.sql</code> met de
+      basistabellen van het kantoorgedeelte. De WWFT/AMLR-module, de kantoorbrede
+      instellingen en alle overige onderdelen komen uit migratiebestanden.
+      Voer alles hieronder uit, anders ontbreekt de cliëntenonderzoek-module.
+    </div>
+  <?php elseif (count($pending) > 0): ?>
+    <div class="error">
+      Er staan <strong><?= count($pending) ?></strong> migratie(s) open. De app werkt
+      niet volledig zolang die niet zijn uitgevoerd.
+    </div>
+  <?php else: ?>
+    <div class="success">De database is bij; er zijn geen migraties open.</div>
+  <?php endif; ?>
+
   <?php if ($backupError): ?><div class="error"><?= htmlspecialchars($backupError) ?></div><?php endif; ?>
 
   <?php if ($results): ?>
