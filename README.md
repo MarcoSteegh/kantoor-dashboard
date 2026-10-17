@@ -40,8 +40,8 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 - **MFA (2FA/TOTP)** — Verplicht bij inloggen voor `beheerder` en `senior_goedkeurder`; self-service enrollment en beheer met QR-code of handmatige sleutel (`api/mfa.php` + `api/totp.php`)
 - **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer); raadpleegbaar met paginering
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner; alle vier de `KantoorDashboard_*`-taken (sync, alerts, backup, restore-test) in één keer via `scripts/register-scheduled-tasks.ps1`
-- **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker)
-- **Web Updater** — `update.php` voor schema-migraties met backup vooraf
+- **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker). Laadt `schema.sql` (basistabellen) en zet `db_version = 1`; draai daarna `update.php` of `scripts/migrate.php` om de WWFT/AMLR-module en de overige migraties te laden. Hernoemt zich daarna naar `install.php.bak`
+- **Web Updater** — `update.php` voor schema-migraties met backup vooraf; beheerders-only
 - **CLI-migratierunner** — `scripts/migrate.php`: idempotent, `--dry-run`/`--backup`, exit-codes (voor lokale updates en deploy-pipeline). Voert elke migratie statement-per-statement uit en negeert uitsluitend DDL-fouten die betekenen "deze kolom/tabel/index bestaat al" (1050, 1060, 1061, 1091, 1826); echte syntaxfouten (bijv. 1146) laten de migratie wél falen. Het aantal overgeslagen statements wordt gerapporteerd.
 - **Hardening-checklist** — `scripts/security-check.php`: CLI-controle op PHP ≥ 8.2, `APP_DEBUG`, `CREDENTIALS_KEY`, `install.php`, `.env/.bak/.sql/.log`-bescherming, back-upmap buiten webroot en cookie-flags; exit-code 0/1 voor de pipeline
 - **Status** — Healthcheck voor beheerders (`api/health.php` + Status-knop in header): DB/migratiestatus, foutenlogboek 24u/7d (alleen openstaande), actieve sessies, gebruiksoverzicht per module/medewerker, request-timing (totaal/per-endpoint); drempel-alerting toont waarschuwingen/kritieke meldingen bovenaan (trage response-tijden, veel fouten, openstaande migraties, `APP_DEBUG`, DB/CREDENTIALS_KEY-problemen, geen HTTPS, onvertrouwde reverse proxy); fouten worden centraal gelogd in `app_log` en kunnen als opgelost worden gemarkeerd (`api/errors.php`)
@@ -151,18 +151,55 @@ Het installatieformulier vraagt om:
 - **Database-gegevens** — de host, poort, database, gebruiker en wachtwoord uit stap 2
 - **Eerste beheerder** — naam en wachtwoord voor de admin-gebruiker
 
-Na het invullen maakt de installer automatisch de tabellen aan en schrijft het `.env`-bestand.
+Na het invullen maakt de installer de basistabellen aan en schrijft het `.env`-bestand.
+De installer zet de database daarna op `db_version = 1`.
 
-### 4. Beveiliging
+### 4. Migraties draaien — verplicht
+
+> **Dit is de stap die je niet mag overslaan.** `install.php` laadt alleen
+> `schema.sql`, en dat bestand bevat uitsluitend de basistabellen van het
+> kantoorgedeelte (`users`, `tasks`, `clients`, `planning_items`,
+> `credentials`, `templates`, …). De volledige **WWFT/AMLR-module** en alle
+> kantoorbrede instellingen komen uit migratiebestanden. Zonder deze stap is
+> het dashboard technisch gestart maar ontbreekt de cliëntenonderzoek-module.
+
+Open in de browser (inloggen als de beheerder die je zojuist hebt aangemaakt):
+
+```
+http://server/kantoor-dashboard/update.php
+```
+
+De pagina toont de huidige versie en de beschikbare migraties. Maak eerst een
+back-up en voer ze daarna uit. Of via de CLI:
+
+```
+php scripts/migrate.php --dry-run    # toont wat er zou draaien
+php scripts/migrate.php --backup     # back-up buiten de webroot, daarna migreren
+```
+
+Klaar wanneer `php scripts/migrate.php` meldt dat er geen migraties meer
+beschikbaar zijn. `scripts/security-check.php` controleert dit voortaan ook en
+geeft een fout als de database achterloopt.
+
+### 5. Beveiliging
 
 Verwijder na installatie `install.php` van de server — deze mag niet toegankelijk blijven.
+De installer doet dat overigens zelf: hij hernoemt zich naar `install.php.bak`.
+Blokkeer `update.php` na de eerste migraties, of laat hem beheerders-only.
 
-### 5. Klaar
+### 6. Klaar
 
 Het dashboard is bereikbaar op:
 
 ```
 http://server/kantoor-dashboard/
+```
+
+Draai vóór ingebruikname de hardingchecklist (zie onder
+**Productieserver-harden**); die controleert ook de migratiestatus:
+
+```
+php scripts/security-check.php
 ```
 
 ## Configuratie (`.env`)
@@ -189,7 +226,10 @@ php scripts/security-check.php
 
 Controles: PHP ≥ 8.2, `APP_DEBUG=false`, geldige `CREDENTIALS_KEY` (64 hex-tekens),
 `install.php` geblokkeerd/hernieuwd, `.env/.bak/.sql/.log` niet downloadbaar
-(`.htaccess` of `web.config`), back-upmap buiten de webroot en de session-cookie-flags.
+(`.htaccess` of `web.config`), back-upmap buiten de webroot, de session-cookie-flags
+en of de databasemigraties bij zijn (verouderde `db_version` is een kritieke fout,
+omdat dan de WWFT/AMLR-module ontbreekt). Zonder databaseverbinding blijft die laatste
+controle informatief en wordt alleen de verwachte versie getoond.
 Exit-code `0` = alles ok, `1` = minimaal één controle gefaald.
 
 Het Status-scherm waarschuwt daarnaast op transportbeveiliging:
