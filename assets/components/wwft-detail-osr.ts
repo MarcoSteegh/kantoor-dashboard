@@ -443,7 +443,7 @@ export function renderOsr(host: WwftDetailHost) {
                           Zoek in Google
                         </a>
                         <label class="wwft-osr-outcome">Resultaat
-                          <select data-osr-outcome>
+                          <select name="wwft_osr_outcome" data-osr-outcome>
                             <option value="">— kies resultaat —</option>
                             <option value="NO_HIT">${OSR_SEARCH_OUTCOME_LABELS.NO_HIT}</option>
                             <option value="HIT_PENDING">${OSR_SEARCH_OUTCOME_LABELS.HIT_PENDING}</option>
@@ -472,13 +472,13 @@ export function renderOsr(host: WwftDetailHost) {
                           <legend>Bevinding (optioneel)</legend>
                         <div class="wwft-grid">
                           <label class="form-group">Bron (naam)
-                            <input type="text" maxlength="255" .value=${hit.sourceName} @input=${(e: Event) => host._setOsrHitDraft(subject, category.key, { sourceName: (e.target as HTMLInputElement).value } as Partial<WwftOsrHit>)} />
+                            <input type="text" name="osr_source_name" maxlength="255" .value=${hit.sourceName} @input=${(e: Event) => host._setOsrHitDraft(subject, category.key, { sourceName: (e.target as HTMLInputElement).value } as Partial<WwftOsrHit>)} />
                           </label>
                           <label class="form-group">URL
-                            <input type="url" maxlength="1024" .value=${hit.url ?? ''} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { url: (e.target as HTMLInputElement).value || null } as Partial<WwftOsrHit>)} />
+                            <input type="url" name="osr_url" maxlength="1024" .value=${hit.url ?? ''} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { url: (e.target as HTMLInputElement).value || null } as Partial<WwftOsrHit>)} />
                           </label>
                           <label class="form-group">Identiteitsmatch
-                            <select .value=${hit.identityMatch} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { identityMatch: (e.target as HTMLSelectElement).value as WwftOsrHit['identityMatch'] } as Partial<WwftOsrHit>)}>
+                            <select name="osr_identity_match" .value=${hit.identityMatch} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { identityMatch: (e.target as HTMLSelectElement).value as WwftOsrHit['identityMatch'] } as Partial<WwftOsrHit>)}>
                               <option value="">—</option>
                               ${Object.entries(OSR_IDENTITY_MATCH_LABELS)
                                 .filter(([k]) => k !== '')
@@ -486,7 +486,7 @@ export function renderOsr(host: WwftDetailHost) {
                             </select>
                           </label>
                           <label class="form-group">Brontype
-                            <select .value=${hit.sourceType} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { sourceType: (e.target as HTMLSelectElement).value as WwftOsrHit['sourceType'] } as Partial<WwftOsrHit>)}>
+                            <select name="osr_source_type" .value=${hit.sourceType} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { sourceType: (e.target as HTMLSelectElement).value as WwftOsrHit['sourceType'] } as Partial<WwftOsrHit>)}>
                               <option value="">—</option>
                               ${Object.entries(OSR_SOURCE_TYPE_LABELS)
                                 .filter(([k]) => k !== '')
@@ -494,7 +494,7 @@ export function renderOsr(host: WwftDetailHost) {
                             </select>
                           </label>
                           <label class="form-group">Bronbetrouwbaarheid
-                            <select .value=${hit.sourceReliability} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { sourceReliability: (e.target as HTMLSelectElement).value as WwftOsrHit['sourceReliability'] } as Partial<WwftOsrHit>)}>
+                            <select name="osr_source_reliability" .value=${hit.sourceReliability} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { sourceReliability: (e.target as HTMLSelectElement).value as WwftOsrHit['sourceReliability'] } as Partial<WwftOsrHit>)}>
                               <option value="">—</option>
                               ${Object.entries(OSR_SOURCE_RELIABILITY_LABELS)
                                 .filter(([k]) => k !== '')
@@ -502,7 +502,7 @@ export function renderOsr(host: WwftDetailHost) {
                             </select>
                           </label>
                           <label class="form-group">Relevantie
-                            <select .value=${hit.wwftRelevance} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { wwftRelevance: (e.target as HTMLSelectElement).value as WwftOsrHit['wwftRelevance'] } as Partial<WwftOsrHit>)}>
+                            <select name="osr_wwft_relevance" .value=${hit.wwftRelevance} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { wwftRelevance: (e.target as HTMLSelectElement).value as WwftOsrHit['wwftRelevance'] } as Partial<WwftOsrHit>)}>
                               <option value="">—</option>
                               ${Object.entries(OSR_RELEVANCE_LABELS)
                                 .filter(([k]) => k !== '')
@@ -510,13 +510,13 @@ export function renderOsr(host: WwftDetailHost) {
                             </select>
                           </label>
                           <label class="form-group">Risicocategorie
-                            <select .value=${hit.riskFactorCategory} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { riskFactorCategory: (e.target as HTMLSelectElement).value as WwftOsrHit['riskFactorCategory'] } as Partial<WwftOsrHit>)}>
+                            <select name="osr_risk_factor_category" .value=${hit.riskFactorCategory} @change=${(e: Event) => host._setOsrHitDraft(subject, category.key, { riskFactorCategory: (e.target as HTMLSelectElement).value as WwftOsrHit['riskFactorCategory'] } as Partial<WwftOsrHit>)}>
                               <option value="">Geen risicofactor</option>
                               <option value="integriteit">Integriteit</option>
                             </select>
                           </label>
                           <label class="form-group wwft-osr-full">Toelichting
-                            <textarea maxlength="4000" rows="2" .value=${hit.relevanceNote ?? ''} @input=${(e: Event) => host._setOsrHitDraft(subject, category.key, { relevanceNote: (e.target as HTMLTextAreaElement).value } as Partial<WwftOsrHit>)}></textarea>
+                            <textarea name="osr_relevance_note" maxlength="4000" rows="2" .value=${hit.relevanceNote ?? ''} @input=${(e: Event) => host._setOsrHitDraft(subject, category.key, { relevanceNote: (e.target as HTMLTextAreaElement).value } as Partial<WwftOsrHit>)}></textarea>
                           </label>
                         </div>
                         <div class="wwft-actions">
@@ -570,7 +570,7 @@ export function renderOsr(host: WwftDetailHost) {
                     Zoek in OpenSanctions
                   </a>
                   <label class="wwft-osr-outcome">Resultaat
-                    <select data-osr-outcome>
+                    <select name="wwft_osr_outcome" data-osr-outcome>
                       <option value="">— kies resultaat —</option>
                       <option value="NO_HIT">${OSR_SEARCH_OUTCOME_LABELS.NO_HIT}</option>
                       <option value="HIT_PENDING">${OSR_SEARCH_OUTCOME_LABELS.HIT_PENDING}</option>
