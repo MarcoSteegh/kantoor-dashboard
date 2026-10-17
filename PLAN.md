@@ -9,11 +9,11 @@ van de onderstaande werkboomwijzigingen.
 
 | Dimensie | Score | Toelichting |
 |---|---|---|
-| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 820 Vitest-unit-tests + 906 API-integratietests, ESLint, API-contract check |
+| CI/CD & tooling | 🟢 9/10 | GitHub Actions, Vite, PHPStan, 838 Vitest-unit-tests + 985 API-integratietests, ESLint, API-contract check |
 | Security | 🟢 9/10 | bcrypt, prepared statements, CSRF, rate limiting, CSP, account lockout, AES-256-GCM versleuteling |
 | API-design | 🟢 8/10 | RESTful, contract-validatie (Python, method-scoped), response helpers |
 | Backend-architectuur | 🟢 8/10 | PHPStan level 5, centrale validatie, response format, audit- en foutenlogging |
-| Testdekking | 🟢 9/10 | 820 Vitest + 64 Playwright E2E + 906 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** geforceerd in CI, laatste meting 14-10-2026: 84.55/71.32/85.41/87.48 |
+| Testdekking | 🟢 9/10 | 838 Vitest + 64 Playwright E2E + 985 API-integratietests; **frontend-dekkingsdrempel 75% stmts/funcs/lines en 70% branches** geforceerd in CI, laatste meting 14-10-2026: 84.55/71.32/85.41/87.48 |
 | Frontend-architectuur | 🟢 9/10 | 12+ Lit componenten, TypeScript strict, dashboard + toegang + mappenstructuur + modellenbank |
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
@@ -21,7 +21,7 @@ van de onderstaande werkboomwijzigingen.
 ## Werkboomstatus 2026-10-14 (uitgebracht als 1.15.0)
 
 Versie `1.15.0` in `api/version.php`, `package.json` en `openapi.yaml` (info-versie).
-Migraties tot `db_version = 67`, 906 HTTP-integratiechecks, 820 Vitest-tests
+Migraties tot `db_version = 69`, 985 HTTP-integratiechecks, 838 Vitest-tests
 (45 bestanden), 64 E2E. Sinds 2026-10-07 is uitgebracht: WWFT fasen 0–3
 (office-compliance, entiteitsgegevens + bron, KRA/risicobeleid-versies,
 UBO-registercontrole, onderzoeksvorm + acceptatiebeslissing, actualisatie +

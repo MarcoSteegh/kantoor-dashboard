@@ -5,11 +5,11 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-10-14)
+## Werkboomstatus (2026-10-17)
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
-Migraties tot `db_version = 67` (66 bestanden, `001`–`067`; `018` ontbreekt),
-820 Vitest-tests (45 bestanden), 906 HTTP-integratiechecks en 64 Playwright-tests.
+Migraties tot `db_version = 69` (68 bestanden, `001`–`069`; `018` ontbreekt),
+838 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
 - **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
@@ -60,6 +60,21 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   bevinding is vereist; de heronderzoek-datum telt pas mee zodra hit een
   eindresultaat krijgt. De beoordelingsknoppen zijn hernoemd naar "Geen risico" en
   "Onbeslist" met een duidelijke uitlegregel.
+- **Wachtrij voor te bevestigen bevindingen**: de tweedeling werkte, maar de reviewer
+  of beheerder hoorde nergens dat er iets lag. De lijst-actie levert nu per dossier
+  `osr_pending` (aantal bevindingen met `confirmed_at IS NULL`) en het WWFT-overzicht
+  toont bovenin een "Wacht op jou" met de dossiers waarvan de ingelogde gebruiker
+  reviewer is, plus een teller in een nieuwe kolom Aandacht. Een beheerder ziet alle
+  dossiers; bevindingen in dossiers van collega's worden apart benoemd zodat duidelijk
+  is dat het werk bestaat maar niet van jou is. Let op de andere voorwaarde dan de al
+  bestaande `open_osr_hits`: die telt `outcome IN ('PENDING','INCONCLUSIVE')`, een
+  inhoudelijke conclusie, geen openstaande handeling.
+- **Toegankelijkheid**: alle 122 labels in de WWFT-formulieren zijn nu aan een veld
+  gekoppeld. Waar het veld als zusterelement na het label stond, kreeg het een `for`
+  plus een `id`; per stap loopt het stapnummer in de id mee, anders zou elke stap
+  dezelfde id krijgen. Ook kregen de overige formuliervelden een `id` of `name` zodat
+  de browser ze kan autofillen. Verder is een losse puntkomma buiten een Lit-template
+  opgeruimd en is het contrast van de wachtrij hersteld (1:1 → 12:1).
 - **Wijzigingslogboek met namen**: de audit trail levert per regel de uitvoerdersnaam
   mee (`user_name`-JOIN); de UI en de PDF/DOCX-export tonen de naam in plaats van
   een kaal gebruikersnummer. Systeemacties zonder ingelogde gebruiker (user_id 0,
@@ -265,10 +280,10 @@ BSN in het CDD-dossier (dataminimalisatie AVG art. 5 lid 1 sub c, Wwft art. 46).
 ### Database (MySQL/MariaDB)
 Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `planning_items`, `credentials`, `templates`, `app_log`, `usage_log`, `request_log`, `alert_state`, `deadline_email_state` en `db_version`.
 
-WWFT/AMLR-tabellen (migraties 036–067): `wwft_dossiers` (+ regime/team/retentie/entiteits/acceptatie/monitoring/derden/informatievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions` (+ aanleiding), `wwft_ubo_structure` + nodes/edges, `wwft_ubo_register_checks`, `wwft_monitoring_signals`, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications` (+ identificatiewijze), `wwft_purge_log`, `wwft_office_documents`, `wwft_open_source_research` + `wwft_osr_hits`, `office_compliance_settings`
+WWFT/AMLR-tabellen (migraties 036–069): `wwft_dossiers` (+ regime/team/retentie/entiteits/acceptatie/monitoring/derden/informatievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions` (+ aanleiding), `wwft_ubo_structure` + nodes/edges, `wwft_ubo_register_checks`, `wwft_monitoring_signals`, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications` (+ identificatiewijze), `wwft_purge_log`, `wwft_office_documents`, `wwft_open_source_research` + `wwft_osr_hits`, `office_compliance_settings`
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`, `country` (ISO-landcode voor de WWFT-prefill)
 
-Een verse installatie staat op `db_version = 67`: `schema.sql` zet versie 1, daarna draait de runner de resterende 65 migraties. Er zijn 66 migratiebestanden (001–067; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
+Een verse installatie staat op `db_version = 69`: `schema.sql` zet versie 1, daarna draait de runner de resterende 67 migraties. Er zijn 68 migratiebestanden (001–069; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |
@@ -276,7 +291,7 @@ Een verse installatie staat op `db_version = 67`: `schema.sql` zet versie 1, daa
 | `install.php` | Web-installer: DB aanmaken, schema laden, admin-account, `.env` schrijven; hernoemt naar `.bak` na installatie |
 | `update.php` | Web-updater: DB backup + migraties draaien |
 | `scripts/migrate.php` | CLI-migratierunner: idempotent, `--dry-run`/`--backup`/`--env`, exit-codes (pipeline + lokaal) |
-| `scripts/api-integration.php` | HTTP-integratietests (906 checks) tegen echte MySQL, incl. WWFT-fasen (entiteit, register, vorm/acceptatie, monitoring, aanleiding, purge, derden, identificatiewijze, cliëntinformatie, prefill), verdenkinginvoer, audit, actorvelden, senior approvals, de P1-02-identificatieketen, toepasselijke stappen per cliëntcategorie en dashboard-nieuws |
+| `scripts/api-integration.php` | HTTP-integratietests (985 checks) tegen echte MySQL, incl. WWFT-fasen (entiteit, register, vorm/acceptatie, monitoring, aanleiding, purge, derden, identificatiewijze, cliëntinformatie, prefill), verdenkinginvoer, audit, actorvelden, senior approvals, de P1-02-identificatieketen, toepasselijke stappen per cliëntcategorie en dashboard-nieuws |
 | `scripts/api-integration-setup.php` | Idempotente test-DB-opbouw voor CI en lokaal |
 | `.github/workflows/test.yml` | CI: frontend (lint/typecheck/contract/unit/build), PHPStan, backup-scripts, API-integratietests |
 | `.github/workflows/deploy.yml` | Deploy-template: handmatige start, gate op groene CI, build → tarball (incl. vendor) → self-hosted runner op kantoor-LAN → `migrate.php --backup` |
@@ -284,7 +299,7 @@ Een verse installatie staat op `db_version = 67`: `schema.sql` zet versie 1, daa
 | `scripts/register-scheduled-tasks.ps1` | Registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00) |
 | `scripts/backfill-wwft-prefill.php` | Eenmalige WWFT-prefill-backfill (dry-run default, `--apply`/`--live`) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 820 Vitest unit tests + 64 Playwright E2E tests |
+| `tests/` | 838 Vitest unit tests + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
@@ -371,8 +386,8 @@ Een verse installatie staat op `db_version = 67`: `schema.sql` zet versie 1, daa
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 820 Vitest tests (45 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts` en de componente-suites voor identiteitsverificatie, derden-onderzoek, identificatiewijze, cliëntinformatie en dashboard-nieuws
-- 906 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. fasen 0–3 en prefill, P1-02-identificatie, toepasselijke stappen per categorie, bewaartermijn-purge, dashboard-nieuws)
+- 838 Vitest tests (45 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts` en de componente-suites voor identiteitsverificatie, derden-onderzoek, identificatiewijze, cliëntinformatie en dashboard-nieuws
+- 985 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. fasen 0–3 en prefill, P1-02-identificatie, toepasselijke stappen per categorie, bewaartermijn-purge, dashboard-nieuws)
 - 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
 - 64 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export, WWFT-seniorapproval)
 - TypeScript strict mode — 0 fouten; PHPStan level 5 — 0 fouten
@@ -405,7 +420,7 @@ Werkboomreview: 2026-10-14.
 - **Taakplanner**: `scripts/register-scheduled-tasks.ps1` registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00); README beschrijft de kantooromgeving-route.
 - **Nieuw voor jou**: `api/news.php` + dashboardkaart met badge (toegewezen/gewijzigd werk sinds vorig bezoek; lezen markeert als gezien; eerste bezoek 7 dagen terug), live-verversing elke 30 seconden, Gezien-knop, klikbare rijen naar taken/planning; grid `minmax(min(280px, 100%), 1fr)` voor zes kaarten naast elkaar.
 - **Over-dialog**: toont de versie dynamisch uit `api/version.php` (nu `1.15.0`, ook `package.json` en `openapi.yaml` info-versie).
-- **Gates**: 820 Vitest-tests (45 bestanden), 906 HTTP-integratiechecks, 64 E2E; tsc/lint/PHPStan/validate:api/build groen; branches 71,3% boven de 70%-drempel.
+- **Gates**: 838 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks, 64 E2E; tsc/lint/PHPStan/validate:api/build groen; branches 71,3% boven de 70%-drempel.
 
 ## Eerdere fases
 

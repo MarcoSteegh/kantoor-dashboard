@@ -2,9 +2,9 @@
 
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
-**Implementatiestatus gecontroleerd op 2026-10-14**: app-versie `1.15.0`.
-De huidige branch heeft migraties tot `db_version = 67` en 906 HTTP-integratiechecks
-(820 Vitest-tests in 45 bestanden, 64 Playwright E2E-tests). De server leidt
+**Implementatiestatus gecontroleerd op 2026-10-17**: app-versie `1.15.0`.
+De huidige branch heeft migraties tot `db_version = 69` en 985 HTTP-integratiechecks
+(838 Vitest-tests in 45 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
 (`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052
@@ -26,7 +26,7 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 
 - **Dashboard** — Overzichtspagina met "Nieuw voor jou" (toegewezen/gewijzigd werk sinds het vorige bezoek, met badge en live-verversing), "Mijn taken vandaag", verlopen deadlines, aankomende deadlines (7 dagen), verjaardagen, jaarkalender
 - **Dossiermodule** — Kanban-bord, kalenderweergave, managementoverzicht; drag & drop wijzigt status; filteren op medewerker/status/type/prioriteit/zoekterm
-- **WWFT/AMLR-module** — Een dossier per bestaande klant met 8 stappen; de vijf identiteitsverificatievelden zijn vereist bij de eerste afronding van stap 1. Verder: UBO-identiteits-/relatiegegevens en bewijsnotities, risicoklassevoorstel, screening, CDD en server-afgeleide PEP-maatregelen. Gemarkeerde maatregelen vereisen voorafgaande goedkeuring door een afzonderlijke `senior_goedkeurder`-rol met MFA en auditbaar besluit. De audittrail bevat old/new-snapshots en is zichtbaar in dossierdetail en PDF/DOCX-export; database-triggers blokkeren directe audittrail-`UPDATE`/`DELETE` zolang actief. Verdenkingen worden alleen als metadata geëxporteerd. Relatie-einde en relatieweigering zijn retentieankers: de bewaartermijn is een kantoorbrede instelling (`retentionYears`, standaard 5 jaar) en de server berekent per dossier de vervaldatum, zichtbaar in het dossierdetail en in een overzicht voor beheerders; na de termijn kan een beheerder gecontroleerd wissen via `retention_purge` (dry-run + expliciete bevestiging, met `wwft_purge_log`; audit trail blijft intact). Volledige entiteitsgegevens (art. 33 lid 2, met bronverwijzing), KRA/risicobeleid-versies, UBO-registercontrole met terugmelding, vorm van het cliëntenonderzoek met acceptatiebeslissing, actualisatie met monitoringsignalen, verdenkingen met aanleiding en koppeling, derden-onderzoek (uitbesteed/overgenomen), identificatiewijze (in persoon/afstand/overgenomen) en cliëntinformatie (art. 34a, soft requirement) zijn vastlegbaar; Simplicate-gegevens zijn als geverifieerde prefill over te nemen. Hard-delete is geblokkeerd. AMLR-regels gelden vanaf 10-07-2027. Migraties 036–067.
+- **WWFT/AMLR-module** — Een dossier per bestaande klant met 8 stappen; de vijf identiteitsverificatievelden zijn vereist bij de eerste afronding van stap 1. Verder: UBO-identiteits-/relatiegegevens en bewijsnotities, risicoklassevoorstel, screening, CDD en server-afgeleide PEP-maatregelen. Gemarkeerde maatregelen vereisen voorafgaande goedkeuring door een afzonderlijke `senior_goedkeurder`-rol met MFA en auditbaar besluit. De audittrail bevat old/new-snapshots en is zichtbaar in dossierdetail en PDF/DOCX-export; database-triggers blokkeren directe audittrail-`UPDATE`/`DELETE` zolang actief. Verdenkingen worden alleen als metadata geëxporteerd. Relatie-einde en relatieweigering zijn retentieankers: de bewaartermijn is een kantoorbrede instelling (`retentionYears`, standaard 5 jaar) en de server berekent per dossier de vervaldatum, zichtbaar in het dossierdetail en in een overzicht voor beheerders; na de termijn kan een beheerder gecontroleerd wissen via `retention_purge` (dry-run + expliciete bevestiging, met `wwft_purge_log`; audit trail blijft intact). Volledige entiteitsgegevens (art. 33 lid 2, met bronverwijzing), KRA/risicobeleid-versies, UBO-registercontrole met terugmelding, vorm van het cliëntenonderzoek met acceptatiebeslissing, actualisatie met monitoringsignalen, verdenkingen met aanleiding en koppeling, derden-onderzoek (uitbesteed/overgenomen), identificatiewijze (in persoon/afstand/overgenomen) en cliëntinformatie (art. 34a, soft requirement) zijn vastlegbaar; Simplicate-gegevens zijn als geverifieerde prefill over te nemen. Open Source Research legt per zoekopdracht een resultaat vast (`google` of `opensanctions`; het onderzoekslogboek is append-only en vermeldt de zoekmachine); wie een bevinding vastlegt mag het eindresultaat niet zelf bevestigen (functionele scheiding), en de wachtrij "Wacht op jou" boven het WWFT-overzicht toont de dossiers waarvan de ingelogde gebruiker reviewer is en die nog te bevestigen bevindingen hebben, met een teller in de kolom Aandacht. Hard-delete is geblokkeerd. AMLR-regels gelden vanaf 10-07-2027. Migraties 036–069.
 - **Canonieke WWFT-regels** — De regels die de server hanteert staan in [`CANONIEKE_ARCHITECTUUR.md`](CANONIEKE_ARCHITECTUUR.md): regime-afleiding, risicofactorcanon (`RiskFactorRegistry`), goedkeuringsblokkades en de regels waarom PEP of een CDD-failure *niet* automatisch tot HIGH of STR leidt.
 - **Compliance-beoordeling WWFT-dossier** — De gap-analyse van de dossiervastlegging tegen de Wwft, de BFT-leidraad, de NOB/RB/NBA-richtsnoeren en de AMLR (vanaf 10-07-2027) staat in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md), met bronverwijzingen en `file:line`-bewijs. **Status: voldoet op dit moment niet** — zie dat document voor de herstelvolgorde.
 - **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
@@ -107,6 +107,18 @@ Kopieer de map naar de webserver, bijvoorbeeld:
 |---|---|
 | **IIS** | `C:\inetpub\wwwroot\kantoor-dashboard\` |
 | **Apache/XAMPP** | `C:\xampp\htdocs\kantoor-dashboard\` |
+
+> **Let op — wat je níét alleen kunt kopiëren**: de map `dist/` bevat alleen de
+> gebouwde frontend. Daarin zitten géén PHP-routes, geen `api/` en geen `vendor/`.
+> Een webroot die alleen uit `dist/` bestaat serveert de interface maar heeft geen
+> enkele API: het scherm blijft leeg en elke aanvraag geeft een 404. Zet daarom de
+> **hele projectmap** in de webroot, mét `api/`, `vendor/`, `install.php` en
+> `index.html`. Alleen `index.html` wordt overschreven door de build; de rest van de
+> PHP-backend blijft ongewijzigd staan.
+>
+> Gebruik je liever `npm run deploy:local`, dan wordt `dist/` over de bestaande map heen
+> gekopieerd en blijft de PHP-backend dus staan. `scripts/report-deploy-state.mjs`
+> controleert na afloop of `index.html` de gebouwde versie is en waarschuwt anders.
 
 ### 2. MySQL-gebruiker aanmaken
 
@@ -282,11 +294,11 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (820 in 45 bestanden)
+npm test          # Vitest unit tests (838 in 45 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 70% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
-php scripts/api-integration.php   # HTTP-integratietests (906 checks, echte MySQL, incl. WWFT/AMLR-keten, P1-02-identificatie en toepasselijke stappen per categorie)
+php scripts/api-integration.php   # HTTP-integratietests (985 checks, echte MySQL, incl. WWFT/AMLR-keten, P1-02-identificatie en toepasselijke stappen per categorie)
 php scripts/load-concurrency.php [--users=10]  # gelijktijdigheidsproef tegen Apache (N gebruikers tegelijk, incl. muterende requests; `--cleanup` ruimt testrijen op)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
@@ -433,12 +445,17 @@ een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
 
 ### Migraties
 
-Er staan 66 migratiebestanden (`001`–`067`; migratie `018` is in 1.13.0 verwijderd nadat
+Er staan 68 migratiebestanden (`001`–`069`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie bestaat uit
-twee stappen en landt op `db_version = 67`:
+twee stappen en landt op `db_version = 69`:
 
 1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
-2. De runner draait daarna de resterende 65 migraties.
+2. De runner draait daarna de resterende 67 migraties.
+
+**Vereiste voor de productieserver: `db_version = 69`.** Draai `php scripts/migrate.php
+--dry-run` op de server om de huidige versie te achterhalen; staat die lager, dan draai
+`php scripts/migrate.php --backup` voordat de app in gebruik wordt genomen. De Status-knop
+in de header meldt openstaande migraties ook zelf.
 
 De runner is tolerant voor historische migraties die niet idempotent geschreven zijn
 (zie bovenstaande tabel): een echte installatie én een herhaalde run geven allebei
