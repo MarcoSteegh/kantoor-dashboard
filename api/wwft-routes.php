@@ -65,12 +65,30 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
                 ];
             }
 
+            // Aantal OSR-bevindingen dat nog bevestigd moet worden. Een
+            // bevinding is klaar voor bevestiging zodra de vastlegger hem
+            // heeft opgeslagen (confirmed_at NULL); de uitkomst PENDING of
+            // INCONCLUSIVE is een inhoudelijke conclusie, geen openstaand
+            // signaal, dus die telt hier niet mee.
+            $osrStmt = $pdo->prepare("
+                SELECT h.dossier_id, COUNT(*) AS pending
+                FROM wwft_osr_hits h
+                WHERE h.confirmed_at IS NULL
+                GROUP BY h.dossier_id
+            ");
+            $osrStmt->execute();
+            $osrCounts = [];
+            foreach ($osrStmt->fetchAll() as $row) {
+                $osrCounts[(int)$row['dossier_id']] = (int)$row['pending'];
+            }
+
             $dossiers = [];
             foreach ($rows as $row) {
                 $item = wwftDecodeDossier($row);
                 $id = (int)$row['id'];
                 $item['steps_total'] = $counts[$id]['total'] ?? 8;
                 $item['steps_done'] = $counts[$id]['done'] ?? 0;
+                $item['osr_pending'] = $osrCounts[$id] ?? 0;
                 $dossiers[] = $item;
             }
             return ok([

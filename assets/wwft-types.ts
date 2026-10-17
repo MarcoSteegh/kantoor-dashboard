@@ -89,6 +89,8 @@ export interface WwftDossier {
   reviewer_id?: number | null;
   steps_total?: number;
   steps_done?: number;
+  /** OSR-bevindingen in dit dossier die nog bevestigd moeten worden. */
+  osr_pending?: number;
 }
 
 export interface WwftDossierDetail extends WwftDossier {

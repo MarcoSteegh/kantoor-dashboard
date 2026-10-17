@@ -139,6 +139,70 @@ export class KcWwftOverview extends LitElement {
   }
 
   /**
+   * Dossiers waarvan een OSR-bevinding nog bevestigd moet worden door de
+   * ingelogde gebruiker. Diegene die de bevinding vastlegde mag het
+   * eindresultaat niet zelf vastleggen (art. 8 Wwft, functionele
+   * scheiding), dus het werk ligt bij de reviewer van het dossier of, voor
+   * een beheerder, bij wie het dossier op dat moment opent. Zonder deze
+   * lijst zou iemand het alleen tegenkomen door elk dossier open te klappen.
+   */
+  private _renderQueue() {
+    const user = store.currentUser;
+    if (!user) return nothing;
+    const isAdmin = user.role === 'beheerder';
+    const waiting = this._visibleDossiers.filter((d) => {
+      if ((d.osr_pending ?? 0) === 0) return false;
+      // De beheerder mag elk dossier afhandelen; anderen alleen het dossier
+      // waarvan zij de reviewer zijn.
+      return isAdmin || d.reviewer_id === user.id;
+    });
+    const elsewhere = isAdmin
+      ? 0
+      : this._visibleDossiers.filter(
+          (d) => (d.osr_pending ?? 0) > 0 && d.reviewer_id !== user.id,
+        ).length;
+    if (waiting.length === 0 && elsewhere === 0) return nothing;
+    return html`
+      <section class="wwft-queue" aria-label="Bevindingen wachten op bevestiging">
+        <h4>Wacht op jou</h4>
+        ${waiting.length > 0
+          ? html`
+              <p class="field-hint">
+                ${waiting.length === 1
+                  ? 'Er staat 1 dossier klaar om af te handelen.'
+                  : `Er staan ${waiting.length} dossiers klaar om af te handelen.`}
+                Je mag het eindresultaat niet zelf vastleggen als je de bevinding ook hebt gevonden.
+              </p>
+              <ul class="wwft-queue-list">
+                ${waiting.map(
+                  (d) => html`
+                    <li>
+                      <button class="wwft-queue-item" @click=${() => this._onOpen(d.id)}>
+                        <span class="wwft-queue-client">${d.client_name}</span>
+                        <span class="wwft-queue-count"
+                          >${d.osr_pending}
+                          ${d.osr_pending === 1 ? 'bevinding' : 'bevindingen'} te bevestigen</span
+                        >
+                      </button>
+                    </li>
+                  `,
+                )}
+              </ul>
+            `
+          : html`<p class="field-hint">Niets te doen. Er staan geen bevindingen open waarvan jij de reviewer bent.</p>`}
+        ${elsewhere > 0
+          ? html`
+              <p class="field-hint">
+                Daarnaast staan er bevindingen open in ${elsewhere === 1 ? '1 dossier' : `${elsewhere} dossiers`}
+                waar een collega de reviewer is. Die kan die afhandelen.
+              </p>
+            `
+          : ''}
+      </section>
+    `;
+  }
+
+  /**
    * Bewaartermijn-overzicht (F7) ophalen. Read-only: toont welke termijnen
    * verstreken zijn. De API beperkt dit tot de rol beheerder; de knop is voor
    * andere rollen niet zichtbaar.
@@ -310,7 +374,7 @@ export class KcWwftOverview extends LitElement {
                               })}
                         </tbody>
                       </table>
-                      ${this._renderPurgePreview(data)};
+                      ${this._renderPurgePreview(data)}
                     `
                   : html`<p class="empty-state">Overzicht niet beschikbaar.</p>`}
             `
@@ -534,6 +598,7 @@ export class KcWwftOverview extends LitElement {
       return html`
         <div class="wwft-overview">
           ${this._renderOfficeBanner()}
+          ${this._renderQueue()}
           <div class="wwft-head">
             <h3>Cliëntenonderzoeken</h3>
             <div class="wwft-head-actions">
@@ -611,6 +676,7 @@ export class KcWwftOverview extends LitElement {
                       <th>Status</th>
                       <th>Risico</th>
                       <th>Voortgang</th>
+                      <th>Aandacht</th>
                       <th>Volgende review</th>
                       <th></th>
                     </tr>
@@ -650,6 +716,15 @@ export class KcWwftOverview extends LitElement {
                             <div class="w-progress">
                               <span style="width:${pct}%"></span>
                             </div>
+                          </td>
+                          <td>
+                            ${(d.osr_pending ?? 0) > 0
+                              ? html`<span
+                                  class="w-badge w-badge-attention"
+                                  title="${d.osr_pending} bevinding(en) wachten op bevestiging van het eindresultaat"
+                                  >${d.osr_pending} te bevestigen</span
+                                >`
+                              : html`<span class="w-badge w-badge-none">—</span>`}
                           </td>
                           <td>${d.next_review_date ? formatDateNL(d.next_review_date) : '—'}</td>
                           <td>

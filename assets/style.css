@@ -1532,6 +1532,45 @@ kc-wwft-detail {
 .w-osr-hit-inconclusive { background: rgba(128, 90, 213, 0.15); color: #6b46c1; }
 .w-osr-hit-hit { background: rgba(229, 62, 62, 0.16); color: var(--error); }
 
+/* Bevindingen die nog bevestigd moeten worden (functionele scheiding) */
+.w-badge-attention { background: rgba(214, 158, 46, 0.18); color: #b7791f; }
+.w-badge-none { background: transparent; color: var(--muted); }
+
+/* Wachtrij: dossiers waarvan de ingelogde gebruiker de bevinding moet bevestigen */
+.wwft-queue {
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-left: 3px solid #b7791f;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.wwft-queue h4 { margin: 0 0 var(--space-xs); font-size: var(--font-md); }
+.wwft-queue-list { list-style: none; margin: 0; padding: 0; }
+.wwft-queue-list li + li { margin-top: var(--space-xs); }
+.wwft-queue-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.wwft-queue-item:hover { border-color: #b7791f; background: var(--muted-panel); }
+.wwft-queue-client { font-weight: 600; color: var(--text); }
+.wwft-queue-count {
+  color: #8a5a12;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .wwft-osr-section > .field-hint { max-width: 100%; }
 .wwft-osr-status { margin-bottom: var(--space-md); }
 .wwft-osr-subject { border: 1px solid var(--border, rgba(128, 128, 128, 0.25)); border-radius: var(--radius); padding: var(--space-sm) var(--space-md); margin-bottom: var(--space-sm); }

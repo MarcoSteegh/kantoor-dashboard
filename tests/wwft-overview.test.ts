@@ -88,6 +88,67 @@ describe('KcWwftOverview klantfilter', () => {
     expect(clientOptions(el)).toEqual(['Bouwbedrijf VOF', 'Jan Jansen', 'Bakkerij B.V.']);
   });
 
+  it('zet dossiers met openstaande bevindingen in de wachtrij van de reviewer', async () => {
+    const el = await makeOverview();
+    // De wachtrij geldt voor de reviewer van het dossier (id 7).
+    const previousUser = store.currentUser;
+    store.currentUser = { id: 7, name: 'Reviewer', role: 'medewerker' } as typeof store.currentUser;
+    el.dossiers = [
+      {
+        id: 1,
+        client_id: 1,
+        client_name: 'Bouwbedrijf VOF',
+        dossier_status: 'in_onderzoek',
+        risk_class: 'normaal',
+        steps_done: 4,
+        steps_total: 8,
+        osr_pending: 2,
+        reviewer_id: 7,
+        updated_at: '2026-09-29 09:00:00',
+      },
+      {
+        id: 2,
+        client_id: 2,
+        client_name: 'Jan Jansen',
+        dossier_status: 'in_onderzoek',
+        risk_class: 'laag',
+        steps_done: 4,
+        steps_total: 8,
+        osr_pending: 1,
+        reviewer_id: 9,
+        updated_at: '2026-09-29 09:00:00',
+      },
+      {
+        id: 3,
+        client_id: 3,
+        client_name: 'Bakkerij B.V.',
+        dossier_status: 'goedgekeurd',
+        risk_class: 'laag',
+        steps_done: 8,
+        steps_total: 8,
+        osr_pending: 0,
+        reviewer_id: 7,
+        updated_at: '2026-09-29 09:00:00',
+      },
+    ] as WwftDossier[];
+    await settle(el);
+
+    // Alleen het dossier waarvan de ingelogde gebruiker reviewer is en dat
+    // openstaande bevindingen heeft, staat in de wachtrij.
+    const queue = el.querySelector('.wwft-queue');
+    expect(queue).not.toBeNull();
+    const items = el.querySelectorAll('.wwft-queue-item');
+    expect(items).toHaveLength(1);
+    const itemText = (items[0].textContent ?? '').replace(/\s+/g, ' ').trim();
+    expect(itemText).toContain('Bouwbedrijf VOF');
+    expect(itemText).toContain('2 bevindingen te bevestigen');
+    // Het andere dossier ligt bij een collega en wordt benoemd, niet geladen.
+    expect(queue?.textContent).toContain('waar een collega de reviewer is');
+    // In de tabel staat een teller per dossier.
+    expect(el.querySelector('.w-badge-attention')?.textContent).toContain('2 te bevestigen');
+    store.currentUser = previousUser;
+  });
+
   it('houdt de dossierlijst in een toegankelijke scrollcontainer zonder hard-deleteacties', async () => {
     const el = await makeOverview();
     el.dossiers = [{
@@ -104,7 +165,9 @@ describe('KcWwftOverview klantfilter', () => {
     const tableWrap = el.querySelector('.wwft-table-wrap');
 
     expect(tableWrap?.getAttribute('tabindex')).toBe('0');
-    expect(tableWrap?.querySelectorAll('thead th')).toHaveLength(7);
+    // 8 kolommen: Klant, KvK, Status, Risico, Voortgang, Aandacht,
+    // Volgende review en de actieknop.
+    expect(tableWrap?.querySelectorAll('thead th')).toHaveLength(8);
     expect(el.querySelector('.wwft-head-actions')).not.toBeNull();
     expect(tableWrap?.querySelector('table.wwft-table')).not.toBeNull();
     expect(el.querySelector('tbody input[type="checkbox"]')).toBeNull();
