@@ -1192,10 +1192,19 @@ function section_dossierteam_handler_id_reviewer_id_team_(TestContext $ctx): voi
     $t->eq('handler wissen wordt geweigerd', $r['httpCode'], 400);
 
     // De lijstweergave levert hetzelfde teamcontract.
-    $r = $admin->request('GET', '/api/wwft.php?action=list&page_size=200');
+    // De lijst is gepagineerd en bevat alle dossiers in de database. Op een
+    // vervuilde testdatabase valt dit verse dossier buiten pagina 1, dus we
+    // lopen de pagina's door tot we het gezochte id tegenkomen.
+    $r = $admin->request('GET', '/api/wwft.php?action=list&page=1&page_size=200');
     $listTeam = null;
-    foreach (($r['json']['data']['data'] ?? []) as $row) {
-        if ((int)($row['id'] ?? 0) === $ti) { $listTeam = $row['team'] ?? null; break; }
+    $listPages = (int)($r['json']['data']['pagination']['total_pages'] ?? 1);
+    for ($page = 1; $page <= max(1, $listPages) && $listTeam === null; $page++) {
+        if ($page > 1) {
+            $r = $admin->request('GET', '/api/wwft.php?action=list&page=' . $page . '&page_size=200');
+        }
+        foreach (($r['json']['data']['data'] ?? []) as $row) {
+            if ((int)($row['id'] ?? 0) === $ti) { $listTeam = $row['team'] ?? null; break; }
+        }
     }
     $t->eq('lijst levert team.handlerId', $listTeam['handlerId'] ?? null, 2);
 
