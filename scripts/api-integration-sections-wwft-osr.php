@@ -116,11 +116,27 @@ function section_wwft_osr(TestContext $ctx): void
 
     // Functiescheiding: zonder reviewer/beheerdersrol geen bevestiging; wie
     // wél mag bevestigen kan alsnog niet het eigen werk bevestigen (409).
+    // De vastlegger mag de eindresultaat niet zelf vastleggen — een andere
+    // bevoegde persoon kan dat direct mee (geen wachtrij op de reviewer).
     $r = $finder->request('POST', '/api/wwft.php', ['action' => 'osr_review', 'dossier_id' => $osrDossier, 'hit_id' => $hitId, 'outcome' => 'HIT']);
     $t->status($r, 'F-osr vinder zonder reviewerrol geweigerd', 403);
     $r = $reviewer->request('POST', '/api/wwft.php', ['action' => 'osr_review', 'dossier_id' => $osrDossier, 'hit_id' => $hitId, 'outcome' => 'HIT']);
     $t->status($r, 'F-osr derde zonder reviewerrol geweigerd', 403);
-    // De beheerder mag bevestigen, maar niet zijn eigen bevinding: eerst een
+    // De vinder (vastlegger) bevoegt de eigen bevinding niet zelf; de
+    // beheerder (niet de vastlegger) wel — zo hoeft niemand te wachten op de
+    // reviewer. De 409 voor de vastlegger zelf wordt hieronder bewezen met de
+    // beheerder als vastlegger.
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'osr_review', 'dossier_id' => $osrDossier, 'hit_id' => $hitId, 'outcome' => 'HIT']);
+    $t->status($r, 'F-osr bevoegde bevestigt bevinding van collega', 200);
+    $r = $admin->request('GET', '/api/wwft.php?action=open_source_research&dossier_id=' . $osrDossier);
+    $confirmed = null;
+    foreach ((array)($r['json']['data']['hits'] ?? []) as $row) {
+        if ((int)($row['id'] ?? 0) === $hitId) $confirmed = $row;
+    }
+    $t->eq('F-osr uitkomst HIT bewaard', $confirmed['outcome'] ?? null, 'HIT');
+    $t->ok('F-osr bevestiger is de beheerder', ((int)($confirmed['confirmedBy'] ?? 0)) === 1);
+
+    // Een beheerder mag bevestigen, maar niet zijn eigen bevinding: eerst een
     // melding als beheerder vastleggen en die dan zelf beoordelen.
     $r = $admin->request('POST', '/api/wwft.php', ['action' => 'osr_hits', 'dossier_id' => $osrDossier, 'hit' => $hit]);
     $adminHitId = (int)($r['json']['data']['id'] ?? 0);
@@ -130,9 +146,10 @@ function section_wwft_osr(TestContext $ctx): void
     $r = $admin->request('POST', '/api/wwft.php', ['action' => 'osr_review', 'dossier_id' => $osrDossier, 'hit_id' => $hitId, 'outcome' => 'MISSCHIEN']);
     $t->status($r, 'F-osr onbekende uitkomst geweigerd', 400);
 
-    // Onbeslist vereist toelichting én heronderzoek-datum (422). De eerste
-    // bevinding heeft beide (note + nextSearchAt), dus een tweede zonder
-    // toelichting is nodig om de weigering te bewijzen.
+    // Onbeslist vereist een toelichting (422) en pas een eindresultaat zodra een
+    // heronderzoek-datum op het onderzoeksdossier staat. De eerste bevinding
+    // heeft beide (note + nextSearchAt), dus een tweede zonder toelichting is
+    // nodig om de weigering te bewijzen.
     $r = $finder->request('POST', '/api/wwft.php', [
         'action' => 'osr_hits', 'dossier_id' => $osrDossier,
         'hit' => array_merge($hit, ['subjectLabel' => 'Jansen, A.', 'relevanceNote' => '']),
@@ -141,6 +158,9 @@ function section_wwft_osr(TestContext $ctx): void
     $t->ok('F-osr tweede bevinding zonder toelichting vastgelegd', $bareHitId > 0);
     $r = $admin->request('POST', '/api/wwft.php', ['action' => 'osr_review', 'dossier_id' => $osrDossier, 'hit_id' => $bareHitId, 'outcome' => 'INCONCLUSIVE']);
     $t->status($r, 'F-osr onbeslist zonder toelichting geweigerd', 422);
+    // Zonder toelichting is alleen een CLEAR-mogelijk.
+    $r = $admin->request('POST', '/api/wwft.php', ['action' => 'osr_review', 'dossier_id' => $osrDossier, 'hit_id' => $bareHitId, 'outcome' => 'CLEAR']);
+    $t->status($r, 'F-osr onbeslist zonder toelichting afgehandeld als CLEAR', 200);
 
     // Bevestigen als beheerder: uitkomst + bevestiger vastgelegd.
     $r = $admin->request('POST', '/api/wwft.php', ['action' => 'osr_review', 'dossier_id' => $osrDossier, 'hit_id' => $hitId, 'outcome' => 'HIT']);
@@ -223,6 +243,28 @@ function section_wwft_osr(TestContext $ctx): void
     $lastLog = end($logRows);
     $t->eq('F-osr jongste logregel heeft uitkomst', $lastLog['entry']['outcome'] ?? null, 'HIT_PENDING');
     $t->eq('F-osr uitvoerder bij naam bekend', $lastLog['byName'] ?? null, $osrReviewerName);
+
+    // OpenSanctions-registratie (subject-breed): dezelfde resultaatkeuze als
+    // bij Google; de engine staat in de regel zodat beide uit elkaar blijven.
+    $r = $reviewer->request('POST', '/api/wwft.php', [
+        'action' => 'open_source_research',
+        'dossier_id' => $osrDossier,
+        'status' => 'IN_PROGRESS',
+        'logEntry' => ['subjectType' => 'UBO', 'subjectId' => 'UBO-1', 'subjectLabel' => 'Jan Jansen', 'category' => '', 'query' => 'Jan Jansen', 'engine' => 'opensanctions', 'outcome' => 'NO_HIT'],
+    ]);
+    $t->status($r, 'F-osr OpenSanctions-zoekopdracht registreren', 200);
+    $r = $reviewer->request('POST', '/api/wwft.php', [
+        'action' => 'open_source_research',
+        'dossier_id' => $osrDossier,
+        'status' => 'IN_PROGRESS',
+        'logEntry' => ['query' => 'x', 'engine' => 'bing', 'outcome' => 'NO_HIT'],
+    ]);
+    $t->status($r, 'F-osr ongeldige zoekmachine geweigerd', 400);
+    $r = $admin->request('GET', '/api/wwft.php?action=open_source_research&dossier_id=' . $osrDossier);
+    $logRows = $r['json']['data']['research']['researchLog'] ?? [];
+    $lastLog = end($logRows);
+    $t->eq('F-osr jongste logregel is OpenSanctions', $lastLog['entry']['engine'] ?? null, 'opensanctions');
+    $t->eq('F-osr OpenSanctions-uitvoerder bekend', $lastLog['byName'] ?? null, $osrReviewerName);
 
     // Vertrekkende onderzoeker: verwijderen lukt (SET NULL) en de bevinding
     // blijft bewaard met het actor-spoor in de audit.

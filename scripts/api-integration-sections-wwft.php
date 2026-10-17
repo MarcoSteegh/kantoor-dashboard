@@ -190,6 +190,10 @@ function section_wwft_amlr(TestContext $ctx): void
     $t->ok('oude stapnotitie expliciet null in audit-snapshot', is_array($anchorAudit['old']['steps']['1'] ?? null) && array_key_exists('notes', $anchorAudit['old']['steps']['1']) && $anchorAudit['old']['steps']['1']['notes'] === null);
     $t->eq('nieuwe stapnotitie in audit-snapshot', $anchorAudit['new']['steps']['1']['notes'] ?? null, 'Controle opnieuw uitgevoerd');
     $t->eq('from_status blijft de dossierstatus', $anchorAudit['new']['from_status'] ?? null, 'nieuw');
+    // Uitvoerdersnaam: audit-regels vermelden wie wijzigde (user_name-JOIN);
+    // user_id 0 is een systeemactie zonder ingelogde gebruiker.
+    $auditNames = array_column(($r['json']['data'] ?? []), 'user_name');
+    $t->ok('audit-regels vermelden de uitvoerdersnaam', in_array('admin', $auditNames, true));
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $wwftId, [
         'relationship_ended_at' => 'niet-een-datum',
     ]);
