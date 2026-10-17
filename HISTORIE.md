@@ -46,6 +46,25 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   geen is), zodat "niet gezocht" te onderscheiden is van "gezocht, niets
   gevonden". Het zoeklogboek staat ook in de PDF/DOCX-export. Oudere regels
   zonder uitkomst blijven geldig en tonen een terugvaltekst.
+- **OSR-OpenSanctions-registratie**: ook de subject-brede OpenSanctions-zoekopdracht
+  krijgt een resultaatkeuze met registreerknop en een jongste-registratieregel per
+  subject. Elke logregel vermeldt de zoekmachine (`engine`: `google` of
+  `opensanctions`; oudere regels zonder engine tellen als Google), zodat beide
+  zoekstromen in de UI, de export en de tests uit elkaar blijven. Onbekende
+  engines worden geweigerd (400).
+- **OSR-tweedeling praktisch toepasbaar**: de eindresultaat van een bevinding mag
+  niet door de vastlegger zelf worden vastgelegd (409), maar elke andere
+  bevoegde persoon (reviewer of beheerder) kan die direct mee — de reviewer hoeft
+  dus niet per subject naast de medewerker te zitten. De 422-grens voor onbeslist
+  is verplaatst van het dossier naar de bevinding: alleen een toelichting op de
+  bevinding is vereist; de heronderzoek-datum telt pas mee zodra hit een
+  eindresultaat krijgt. De beoordelingsknoppen zijn hernoemd naar "Geen risico" en
+  "Onbeslist" met een duidelijke uitlegregel.
+- **Wijzigingslogboek met namen**: de audit trail levert per regel de uitvoerdersnaam
+  mee (`user_name`-JOIN); de UI en de PDF/DOCX-export tonen de naam in plaats van
+  een kaal gebruikersnummer. Systeemacties zonder ingelogde gebruiker (user_id 0,
+  zoals CLI-backfills) tonen "Systeem"; verwijderde gebruikers houden een
+  terugval met id.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 
