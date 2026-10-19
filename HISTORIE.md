@@ -5,11 +5,11 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-10-17)
+## Werkboomstatus (2026-10-19)
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
 Migraties tot `db_version = 69` (68 bestanden, `001`–`069`; `018` ontbreekt),
-838 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+852 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
 - **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
@@ -93,6 +93,59 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   structuur waarin de keten nog niet tot personen is opgehelderd. De nieuwe status
   is toegevoegd aan `UboDeterminationStatus`, `WWFT_UBO_STATUS_LABELS` en de
   API-whitelist; vijf nieuwe engine-tests dekken dit af.
+- **UBO-structuur vanaf nul vast te leggen** (`assets/components/wwft-detail-ubo.ts`):
+  de structuureditor was alleen zichtbaar als er al een opgeslagen structuur was —
+  `renderUbo` toonde zonder structuur uitsluitend de registercontrole, terwijl niets
+  in de UI die eerste structuur aanmaakte. De UBO-determinatie was daardoor voor
+  nieuwe dossiers onbereikbaar (de "Registercontrole opslaan"-knop hoort bij een
+  aparte module). Voor een rechtspersoon toont stap 4 nu ook zonder opgeslagen
+  structuur de editor met de determinatieregel ("Niet onderzocht") en de
+  node-/relatieformulieren; een lege structuur mag worden opgeslagen. De eerst
+  toegevoegde node wordt als wortel (`rootNodeId`) vastgelegd, zodat de engine de
+  keten ook na herladen kan volgen. Twee componenttests dekken dit af.
+- **UBO-stap 4 herontworpen voor niet-ontwikkelaars** (`assets/components/wwft-detail-ubo.ts`):
+  de editor las als een datastructuur ("node", `root->p1`) in plaats van als een
+  keten van personen en organisaties. De sectie is opnieuw opgebouwd in vier
+  blokken — **Beoordeling → 1. Wie zijn er betrokken? → 2. Wie houdt belang in wie?
+  → UBO-registerontrole** — met de kop "UBO's (uiteindelijk belanghebbenden)".
+  "Node" heet nu overal "persoon of organisatie"; eigendomspercentages en
+  "zeggenschap via" zitten achter een uitklapbaar **Geavanceerd**. Relaties zijn
+  leesbare zinnen ("Jan Jansen houdt 60% van de aandelen in Test BV") waarin de
+  houder (`to`) en de organisatie (`from`) in de juiste volgorde staan; de
+  bewijsnotitie hoort nu bij het relatieformulier in plaats van bij de node.
+  Doorgerekende redenen tonen namen (`Test BV → Jan Jansen`) in plaats van id's.
+- **Juridische basis en drempel regime-afhankelijk** (`assets/wwft-ubo-engine.ts`,
+  `assets/wwft-catalog.ts`): de engine kreeg een expliciet `UboRegime`
+  (`UboGraphEngine(clientId, regime)` / `UboGraphEngine.import(data, regime)`).
+  Onder de Wwft geldt de drempel **> 25%** met als juridische basis "Wwft
+  (uiteindelijk belanghebbende, > 25%)"; onder de AMLR **≥ 25%** met "AMLR Art.
+  51-53, Art. 57". De determiniatieregel en de tekst kiezen de juiste basis op
+  grond van het regime van het dossier. Een engine-test dekt de 25%-grens per
+  regime af, een componenttest de AMLR-basis.
+- **UBO-model belang-gedreven i.p.v. structuur-gedreven** (`assets/wwft-ubo-engine.ts`,
+  `assets/wwft-domain.ts`, `assets/wwft-types.ts`, `assets/wwft-catalog.ts`): de
+  UBO-bepaling volgt nu het KvK-belangsmodel in plaats van een vaste eigendom- of
+  zeggenschapsroute. Elke relatie draagt een **belangtype**
+  (`UboInterestType`: `SHAREHOLDING`, `VOTING`, `ECONOMIC`, `ENTITLEMENT`,
+  `FACTUAL`) en een **rol** op de persoon (`UboPersonRole`: `DIRECTOR`, `PARTNER`,
+  `OTHER`). De **rechtsvorm bepaalt de rangorde** (`uboLegalFormGroup`: bv/nv→G1,
+  stichting→G2, vof/cv/maatschap/eenmanszaak→G3, vereniging/coöperatie→G4) en
+  `WWFT_UBO_INTEREST_RANK` geeft per groep de volgorde waarin het **eerst geldende
+  belang** wordt gekozen (> 25% aandeelhouder → stemrecht → economisch belang →
+  feitelijke zeggenschap; G3 valt direct op stemrecht). Alleen het eerst geldende
+  belang kwalificeert als UBO-grond, zodat iemand met meerdere belangen niet
+  dubbel telt. **Feitelijke zeggenschap** vereist > 50% (door de keten
+  vermenigvuldigd), de overige belangen de WWFT-drempel > 25%. De uitkomst is een
+  **bandbreedte** (`> 25–50%`, `> 50–75%`, `> 75–100%`) — nooit een schijnprecies
+  percentage. Voldoet niemand, dan is de **bestuurder/vennoot de pseudo-UBO**
+  (sluitpost; `WWFT_UBO_PSEUDO_ROLE`: G1/G2/G4→bestuurder, G3→vennoot), maar
+  alleen bij een expliciet toegekende rol — niet bij een lege rol. Zonder ingevuld
+  belang is er géén UBO en blijft de status `NOT_INVESTIGATED`/`INFORMATION_MISSING`.
+  De **cliënt is expliciet de wortel** (`setRoot`); een persoon wordt nooit
+  automatisch wortel. `addNode` zet de wortel niet meer zelf; de UI levert het
+  belangtype per relatie mee. 32 engine-tests dekken de rangorde per rechtsvorm,
+  de strikte > 25%-grens, de pseudo-UBO-sluitpost, "geen belang → geen UBO",
+  wortel=clients en de bandbreedte af.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

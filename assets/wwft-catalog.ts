@@ -17,20 +17,31 @@ import type {
   WwftRegulatoryContext,
 } from './wwft-types.ts';
 
-/** Labels voor de UBO-determiniestatus (Art. 51-60 / Art. 57). */
+/** Labels voor de UBO-determiniestatus (Wwft / AMLR art. 51-60 / art. 57). */
 export const WWFT_UBO_STATUS_LABELS: Record<string, string> = {
   NOT_INVESTIGATED: 'Niet onderzocht',
   INFORMATION_MISSING: 'Informatie ontbreekt',
   CONFLICTING_INFORMATION: 'Tegenstrijdige informatie',
-  IDENTIFIED: 'Geïdentificeerd — Art. 51-53',
-  CANNOT_BE_ESTABLISHED: 'Niet vast te stellen — Art. 57 (senior official)',
-  SENIOR_OFFICIAL_DESIGNATED: 'Senior official aangewezen — Art. 57',
+  IDENTIFIED: 'Geïdentificeerd',
+  CANNOT_BE_ESTABLISHED: 'Niet vast te stellen — senior official aangewezen',
+  SENIOR_OFFICIAL_DESIGNATED: 'Senior official aangewezen',
+};
+
+/**
+ * Juridische basis onder de UBO-determinatie, per toepasselijk regime. De Wwft
+ * noemt de UBO in art. 1 lid 1 en werkt de drempel (> 25%) uit in het
+ * Uitvoeringsbesluit Wwft 2018; de AMLR kent een eigen hoofdstuk (art. 51-60)
+ * met een drempel van minimaal 25%.
+ */
+export const WWFT_UBO_LEGAL_BASIS: Record<'WWFT' | 'AMLR', string[]> = {
+  WWFT: ['Wwft (uiteindelijk belanghebbende, > 25%)'],
+  AMLR: ['AMLR Art. 51-53', 'AMLR Art. 57'],
 };
 
 export const WWFT_UBO_TYPE_LABELS: Record<string, string> = {
-  PERSON: 'Natuurlijke persoon',
-  ENTITY: 'Rechtspersoon',
-  CONSTRUCTION: 'Constructie',
+  PERSON: 'Persoon',
+  ENTITY: 'Organisatie',
+  CONSTRUCTION: 'Constructie (bijv. trust of stichting)',
 };
 
 export const WWFT_UBO_CONTROL_LABELS: Record<string, string> = {
@@ -39,6 +50,71 @@ export const WWFT_UBO_CONTROL_LABELS: Record<string, string> = {
   CONTRACT: 'Contract',
   OTHER: 'Overig',
   INDIRECT: 'Indirect',
+};
+
+/** Soort belang op een relatie (KvK-rangorde). */
+export const WWFT_UBO_INTEREST_LABELS: Record<string, string> = {
+  SHAREHOLDING: 'Aandeelhouderschap',
+  VOTING: 'Stemrecht',
+  ECONOMIC: 'Economisch belang',
+  ENTITLEMENT: 'Gerechtigd tot vermogen',
+  FACTUAL: 'Feitelijke zeggenschap',
+};
+
+/** Rol van een persoon los van een belang; de KvK-sluitpost. */
+export const WWFT_UBO_ROLE_LABELS: Record<string, string> = {
+  DIRECTOR: 'Bestuurder',
+  PARTNER: 'Vennoot, maat of lid',
+  OTHER: 'Overige rol',
+};
+
+/**
+ * Rechtsvorm-groep conform de KvK-voorlichting over de UBO (G1-G4). De groep
+ * bepaalt welke belangsoorten gelden en in welke rangorde; de bron is het
+ * `legal_form`-veld van de cliënt.
+ */
+export type UboLegalFormGroup = 'G1' | 'G2' | 'G3' | 'G4';
+
+const WWFT_UBO_LEGAL_FORM_GROUPS: Record<string, UboLegalFormGroup> = {
+  bv: 'G1',
+  nv: 'G1',
+  stichting: 'G2',
+  vof: 'G3',
+  cv: 'G3',
+  maatschap: 'G3',
+  eenmanszaak: 'G3',
+  vereniging: 'G4',
+  cooperatie: 'G4',
+};
+
+/** Puur: rechtsvorm -> KvK-groep, met de meest voorkomende soorten als G1. */
+export function uboLegalFormGroup(legalForm: string | null | undefined): UboLegalFormGroup | null {
+  const key = (legalForm ?? '').trim().toLowerCase();
+  return WWFT_UBO_LEGAL_FORM_GROUPS[key] ?? null;
+}
+
+/**
+ * Rangorde van belangsoorten per rechtsvorm-groep. Per persoon telt het eerst
+ * geldende belang; zodra een belang geldt, zijn de lagere soorten niet meer
+ * nodig voor de UBO-vaststelling.
+ */
+export const WWFT_UBO_INTEREST_RANK: Record<UboLegalFormGroup, string[]> = {
+  G1: ['SHAREHOLDING', 'VOTING', 'ECONOMIC', 'FACTUAL'],
+  G2: ['ENTITLEMENT', 'VOTING', 'FACTUAL'],
+  G3: ['ENTITLEMENT', 'VOTING', 'FACTUAL'],
+  G4: ['ENTITLEMENT', 'VOTING', 'FACTUAL'],
+};
+
+/**
+ * De KvK-sluitpost (pseudo-UBO) bij een rechtsvorm-groep: geldt geen enkel
+ * belang, dan zijn dit de personen die als UBO worden aangemerkt. `DIRECTOR`
+ * dekt bestuurders, `PARTNER` vennoten, maten en leden.
+ */
+export const WWFT_UBO_PSEUDO_ROLE: Record<UboLegalFormGroup, 'DIRECTOR' | 'PARTNER'> = {
+  G1: 'DIRECTOR',
+  G2: 'DIRECTOR',
+  G3: 'PARTNER',
+  G4: 'DIRECTOR',
 };
 
 export const WWFT_IDENTITY_ROLE_LABELS: Record<WwftIdentityRole, string> = {

@@ -193,6 +193,7 @@ export interface WwftUboNode {
   ownershipPct?: number;
   controlPct?: number;
   controlType?: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  role?: 'DIRECTOR' | 'PARTNER' | 'OTHER';
   identifiers?: WwftUboIdentifier[];
   address?: WwftUboAddress | null;
   nationality?: string | null;
@@ -223,6 +224,7 @@ export interface WwftUboEdge {
   ownershipPct: number;
   controlPct: number;
   controlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  interest?: 'SHAREHOLDING' | 'VOTING' | 'ECONOMIC' | 'ENTITLEMENT' | 'FACTUAL';
   evidence?: { note?: string } | null;
   legalBasis?: string | null;
 }

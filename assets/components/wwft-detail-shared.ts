@@ -33,10 +33,12 @@ export interface UboForm {
   nodeOwnership: string;
   nodeControl: string;
   nodeControlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  nodeRole: 'DIRECTOR' | 'PARTNER' | 'OTHER';
   from: string;
   to: string;
   edgeOwnership: string;
   edgeControl: string;
+  edgeInterest: 'SHAREHOLDING' | 'VOTING' | 'ECONOMIC' | 'ENTITLEMENT' | 'FACTUAL';
   edgeEvidence: string;
   edgeControlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
 }
@@ -47,10 +49,12 @@ export const EMPTY_UBO_FORM: UboForm = {
   nodeOwnership: '',
   nodeControl: '',
   nodeControlType: 'SHARES',
+  nodeRole: 'DIRECTOR',
   from: '',
   to: '',
   edgeOwnership: '',
   edgeControl: '',
+  edgeInterest: 'SHAREHOLDING',
   edgeEvidence: '',
   edgeControlType: 'SHARES',
 };
@@ -58,6 +62,16 @@ export const EMPTY_UBO_FORM: UboForm = {
 export const CONTROL_TYPES: Array<
   'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT'
 > = ['SHARES', 'VOTING', 'CONTRACT', 'OTHER', 'INDIRECT'];
+
+export const UBO_INTEREST_TYPES: Array<
+  'SHAREHOLDING' | 'VOTING' | 'ECONOMIC' | 'ENTITLEMENT' | 'FACTUAL'
+> = ['SHAREHOLDING', 'VOTING', 'ECONOMIC', 'ENTITLEMENT', 'FACTUAL'];
+
+export const UBO_PERSON_ROLES: Array<'DIRECTOR' | 'PARTNER' | 'OTHER'> = [
+  'DIRECTOR',
+  'PARTNER',
+  'OTHER',
+];
 
 export function formatAuditValue(value: unknown): string {
   if (value === null || value === undefined) return '—';

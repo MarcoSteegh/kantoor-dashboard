@@ -1618,6 +1618,17 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 }
 .wwft-step-module > h5:first-child { margin-top: 0; }
 .wwft-ubo-node-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.wwft-ubo-block { margin-top: var(--space-lg); }
+.wwft-ubo-block > h6:first-child { margin: 0 0 var(--space-xs); font-size: var(--font-md); }
+.wwft-ubo-status { margin: var(--space-xs) 0; }
+.wwft-ubo-add { margin-top: var(--space-md); padding: var(--space-md); border: 1px solid var(--line); border-radius: 8px; }
+.wwft-ubo-add .wwft-grid { margin-bottom: var(--space-sm); }
+.wwft-ubo-add .wwft-actions { margin-top: 0; }
+.wwft-ubo-advanced { margin-top: var(--space-sm); }
+.wwft-ubo-advanced > summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); }
+.wwft-ubo-advanced > .wwft-grid { margin-top: var(--space-sm); }
+.wwft-ubo-save { margin-top: var(--space-lg); }
+.wwft-ubo-empty { font-style: italic; }
 .wwft-ubo-verification { margin-top: var(--space-xs); }
 .wwft-ubo-verification > summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); }
 .wwft-ubo-verification > .field-hint { margin: var(--space-sm) 0; }

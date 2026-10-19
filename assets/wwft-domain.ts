@@ -366,6 +366,25 @@ export interface UboStructure {
   };
 }
 
+/**
+ * Soort belang op een relatie, in de rangorde die de KvK hanteert. Per persoon
+ * telt het eerst geldende belang; de rechtsvorm bepaalt welke soorten en welke
+ * rangorde gelden (zie `uboLegalFormGroup`).
+ */
+export type UboInterestType =
+  | 'SHAREHOLDING'   // aandeelhouder (bv/nv)
+  | 'VOTING'         // stemrecht
+  | 'ECONOMIC'       // economisch belang, bijv. certificaten (bv/nv)
+  | 'ENTITLEMENT'    // gerechtigde/begunstigde tot het vermogen (stichting, vof, vereniging)
+  | 'FACTUAL';       // feitelijke zeggenschap, anders dan aandeelhouder/bestuurder
+
+/**
+ * Expliciete rol van een natuurlijk persoon los van een belang. De KvK-sluitpost
+ * ("pseudo-UBO") is de bestuurder, vennoot, maat of lid dat UBO is omdat geen
+ * enkel belang geldt. Alleen `DIRECTOR` en `PARTNER` tellen als sluitpost.
+ */
+export type UboPersonRole = 'DIRECTOR' | 'PARTNER' | 'OTHER';
+
 export interface UboNode {
   id: string;
   type: 'PERSON' | 'ENTITY' | 'CONSTRUCTION';
@@ -379,6 +398,7 @@ export interface UboNode {
   ownershipPct?: number;
   controlPct?: number;
   controlType?: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  role?: UboPersonRole;                      // bestuurder/vennoot voor de pseudo-UBO-sluitpost
   dataQuality: 'VERIFIED' | 'SELF_DECLARED' | 'UNVERIFIED';
   legalBasis?: string;
 }
@@ -389,6 +409,7 @@ export interface UboEdge {
   ownershipPct: number;
   controlPct: number;
   controlType: 'SHARES' | 'VOTING' | 'CONTRACT' | 'OTHER' | 'INDIRECT';
+  interest?: UboInterestType;                // soort belang in de KvK-rangorde
   evidence?: { note?: string };
   legalBasis?: string;
 }

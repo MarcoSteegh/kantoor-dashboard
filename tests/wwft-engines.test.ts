@@ -118,22 +118,25 @@ describe('UBO invarianten', () => {
     expect(validateCddFailure(metStappen)).toHaveLength(0);
   });
 
-  it('berekent UBO’s op basis van eigendom én controle apart (≥25% of controle)', () => {
-    const engine = new UboGraphEngine(100);
+  it('berekent UBO’s via het eerst geldende belang (aandeelhouderschap > drempel)', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
     engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
-    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 30, isUbo: false });
-    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 30, controlPct: 100, controlType: 'SHARES' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 30, controlPct: 100, controlType: 'SHARES', interest: 'SHAREHOLDING' });
     const ubos = engine.calculateUBOs();
     expect(ubos.some((u) => u.nodeId === 'p1')).toBe(true);
+    expect(ubos[0].pseudo).toBe(false);
   });
 
   it('herkent meerdere UBO’s naast elkaar afzonderlijk (50/50)', () => {
-    const engine = new UboGraphEngine(100);
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
     engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
     engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
     engine.addNode({ id: 'p2', type: 'PERSON', name: 'Bram' });
-    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 50, controlPct: 50, controlType: 'SHARES' });
-    engine.addEdge({ from: 'root', to: 'p2', ownershipPct: 50, controlPct: 50, controlType: 'SHARES' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 50, controlPct: 50, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'root', to: 'p2', ownershipPct: 50, controlPct: 50, controlType: 'SHARES', interest: 'SHAREHOLDING' });
 
     const ids = engine.calculateUBOs().map((u) => u.nodeId).sort();
     expect(ids).toEqual(['p1', 'p2']);
@@ -141,72 +144,173 @@ describe('UBO invarianten', () => {
   });
 
   it('markeert een minderheidsaandeelhouder achter een gecontroleerde holding NIET als UBO', () => {
-    const engine = new UboGraphEngine(100);
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
     engine.addNode({ id: 'root', type: 'ENTITY', name: 'Topco BV' });
+    engine.setRoot('root');
     engine.addNode({ id: 'hold', type: 'ENTITY', name: 'Holding BV' });
     engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
     engine.addNode({ id: 'p2', type: 'PERSON', name: 'Bram' });
     engine.addNode({ id: 'p3', type: 'PERSON', name: 'Cato' });
-    engine.addEdge({ from: 'root', to: 'hold', ownershipPct: 100, controlPct: 100, controlType: 'SHARES' });
-    engine.addEdge({ from: 'hold', to: 'p1', ownershipPct: 40, controlPct: 40, controlType: 'SHARES' });
-    engine.addEdge({ from: 'hold', to: 'p2', ownershipPct: 40, controlPct: 40, controlType: 'SHARES' });
-    engine.addEdge({ from: 'hold', to: 'p3', ownershipPct: 20, controlPct: 20, controlType: 'SHARES' });
+    engine.addEdge({ from: 'root', to: 'hold', ownershipPct: 100, controlPct: 100, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'hold', to: 'p1', ownershipPct: 40, controlPct: 40, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'hold', to: 'p2', ownershipPct: 40, controlPct: 40, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'hold', to: 'p3', ownershipPct: 20, controlPct: 20, controlType: 'SHARES', interest: 'SHAREHOLDING' });
 
-    // p3 heeft 20% en geen zeggenschap; de 100% controle op de holding mag niet
-    // doorwerken op alles daaronder.
+    // p3 houdt 20% (doorrekening 100% × 20%); de 100% controle op de holding
+    // mag niet doorwerken op alles daaronder.
     const ids = engine.calculateUBOs().map((u) => u.nodeId).sort();
     expect(ids).toEqual(['p1', 'p2']);
   });
 
-  it('geeft een contract volledige zeggenschap op die schakel, ook zonder belang', () => {
-    const engine = new UboGraphEngine(100);
+  it('geeft feitelijke zeggenschap via een contract (>50% langs de keten)', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
     engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
     engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
-    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'CONTRACT' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'CONTRACT', interest: 'FACTUAL' });
 
     expect(engine.calculateUBOs().some((u) => u.nodeId === 'p1')).toBe(true);
   });
 
-  it('laat zeggenschap via een contract meeverzwakken door de keten', () => {
-    const engine = new UboGraphEngine(100);
+  it('laat feitelijke zeggenschap via een contract meeverzwakken door de keten', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
     engine.addNode({ id: 'root', type: 'ENTITY', name: 'Topco BV' });
+    engine.setRoot('root');
     engine.addNode({ id: 'hold', type: 'ENTITY', name: 'Holding BV' });
     engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
-    engine.addEdge({ from: 'root', to: 'hold', ownershipPct: 30, controlPct: 30, controlType: 'SHARES' });
-    engine.addEdge({ from: 'hold', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'CONTRACT' });
+    engine.addEdge({ from: 'root', to: 'hold', ownershipPct: 30, controlPct: 30, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'hold', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'CONTRACT', interest: 'FACTUAL' });
 
     // 100% zeggenschap over de holding, maar die houdt 30% van de cliënt:
     // 100% × 30% = 30%, dus geen UBO via zeggenschap.
     expect(engine.calculateUBOs().some((u) => u.nodeId === 'p1')).toBe(false);
   });
 
-  it('onderscheidt "UBO gevonden", "geen UBO" (Art. 57) en "nog niet compleet"', () => {
+  it('geeft de cliënt (wortel) nooit als UBO van zichzelf', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 60, controlPct: 60, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    // Ook wanneer de wortel een persoon is, mag die nooit UBO van zichzelf zijn.
+    expect(engine.calculateUBOs().some((u) => u.nodeId === 'root')).toBe(false);
+  });
+
+  it('onderscheidt "UBO gevonden", "geen belang → sluitpost" en "nog niet compleet"', () => {
     // UBO gevonden → geïdentificeerd
-    const met = new UboGraphEngine(100);
+    const met = new UboGraphEngine(100, 'WWFT', 'bv');
     met.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
-    met.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 60 });
-    met.addEdge({ from: 'root', to: 'p1', ownershipPct: 60, controlPct: 60, controlType: 'SHARES' });
+    met.setRoot('root');
+    met.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter' });
+    met.addEdge({ from: 'root', to: 'p1', ownershipPct: 60, controlPct: 60, controlType: 'SHARES', interest: 'SHAREHOLDING' });
     expect(met.determineUboStatus()).toBe('IDENTIFIED');
 
-    // Personen in kaart gebracht, maar geen enkele kwalificeert → Art. 57
-    const geenUbo = new UboGraphEngine(100);
+    // Persoon in kaart, maar geen belang én geen bestuurdersrol → geen UBO
+    const geenUbo = new UboGraphEngine(100, 'WWFT', 'bv');
     geenUbo.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
-    geenUbo.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 10 });
-    geenUbo.addEdge({ from: 'root', to: 'p1', ownershipPct: 10, controlPct: 10, controlType: 'SHARES' });
+    geenUbo.setRoot('root');
+    geenUbo.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', role: 'OTHER' });
+    geenUbo.addEdge({ from: 'root', to: 'p1', ownershipPct: 10, controlPct: 10, controlType: 'SHARES', interest: 'SHAREHOLDING' });
     expect(geenUbo.determineUboStatus()).toBe('CANNOT_BE_ESTABLISHED');
 
     // Alleen de cliënt zelf: het UBO-onderzoek is nog niet gedaan
-    const onbeoordeeld = new UboGraphEngine(100);
+    const onbeoordeeld = new UboGraphEngine(100, 'WWFT', 'bv');
     onbeoordeeld.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    onbeoordeeld.setRoot('root');
     expect(onbeoordeeld.determineUboStatus()).toBe('INFORMATION_MISSING');
 
     // Entiteit met >25% belang waarvan de aandeelhouders nog niet zijn
     // opgehelderd → onderzoek nog niet compleet
-    const onvolledig = new UboGraphEngine(100);
+    const onvolledig = new UboGraphEngine(100, 'WWFT', 'bv');
     onvolledig.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
-    onvolledig.addNode({ id: 'hold', type: 'ENTITY', name: 'Holding BV', ownershipPct: 100 });
-    onvolledig.addEdge({ from: 'root', to: 'hold', ownershipPct: 100, controlPct: 100, controlType: 'SHARES' });
+    onvolledig.setRoot('root');
+    onvolledig.addNode({ id: 'hold', type: 'ENTITY', name: 'Holding BV' });
+    onvolledig.addEdge({ from: 'root', to: 'hold', ownershipPct: 100, controlPct: 100, controlType: 'SHARES', interest: 'SHAREHOLDING' });
     expect(onvolledig.determineUboStatus()).toBe('INFORMATION_MISSING');
+  });
+
+  it('hanteert per regime de juiste eigendomsdrempel (Wwft > 25%, AMLR ≥ 25%)', () => {
+    const build = (regime: 'WWFT' | 'AMLR') => {
+      const engine = new UboGraphEngine(100, regime, 'bv');
+      engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+      engine.setRoot('root');
+      engine.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', role: 'OTHER' });
+      engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 25, controlPct: 0, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+      return engine;
+    };
+
+    // Precies 25%: onder de Wwft geen UBO (méér dan 25%), onder de AMLR wel.
+    expect(build('WWFT').calculateUBOs()).toHaveLength(0);
+    expect(build('AMLR').calculateUBOs()).toHaveLength(1);
+
+    // 25,5% is onder beide regimes een UBO.
+    const boven = new UboGraphEngine(100, 'WWFT', 'bv');
+    boven.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    boven.setRoot('root');
+    boven.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', role: 'OTHER' });
+    boven.addEdge({ from: 'root', to: 'p1', ownershipPct: 25.5, controlPct: 0, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    expect(boven.calculateUBOs()).toHaveLength(1);
+  });
+
+  it('past de KvK-rangorde per rechtsvorm toe (eerst geldende belang)', () => {
+    // G1 (bv): aandeelhouderschap staat boven stemrecht.
+    const g1 = new UboGraphEngine(100, 'WWFT', 'bv');
+    g1.addNode({ id: 'root', type: 'ENTITY', name: 'BV' });
+    g1.setRoot('root');
+    g1.addNode({ id: 'p1', type: 'PERSON', name: 'Anna', role: 'OTHER' });
+    g1.addEdge({ from: 'root', to: 'p1', ownershipPct: 40, controlPct: 40, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    const [f1] = g1.assessInterests();
+    expect(f1.interest).toBe('SHAREHOLDING');
+
+    // G2 (stichting): het belang van begunstigde (ENTITLEMENT) geldt eerst.
+    const g2 = new UboGraphEngine(100, 'WWFT', 'stichting');
+    g2.addNode({ id: 'root', type: 'ENTITY', name: 'Stichting' });
+    g2.setRoot('root');
+    g2.addNode({ id: 'p1', type: 'PERSON', name: 'Anna', role: 'OTHER' });
+    g2.addEdge({ from: 'root', to: 'p1', ownershipPct: 40, controlPct: 40, controlType: 'OTHER', interest: 'ENTITLEMENT' });
+    const [f2] = g2.assessInterests();
+    expect(f2.interest).toBe('ENTITLEMENT');
+
+    // G3 (vof): ook ENTITLEMENT eerst.
+    const g3 = new UboGraphEngine(100, 'WWFT', 'vof');
+    g3.addNode({ id: 'root', type: 'ENTITY', name: 'VOF' });
+    g3.setRoot('root');
+    g3.addNode({ id: 'p1', type: 'PERSON', name: 'Anna', role: 'OTHER' });
+    g3.addEdge({ from: 'root', to: 'p1', ownershipPct: 40, controlPct: 40, controlType: 'OTHER', interest: 'ENTITLEMENT' });
+    expect(g3.assessInterests()[0].interest).toBe('ENTITLEMENT');
+  });
+
+  it('toont het belang als bandbreedte in de reden', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', role: 'OTHER' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 60, controlPct: 60, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    const [ubo] = engine.calculateUBOs();
+    expect(ubo.reasons[0]).toContain('meer dan 50% tot 75%');
+  });
+
+  it('markeert de KvK-sluitpost (bestuurder) als pseudo-UBO zonder belang', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Bestuurder', role: 'DIRECTOR' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'OTHER', interest: 'FACTUAL' });
+    const ubos = engine.calculateUBOs();
+    expect(ubos).toHaveLength(1);
+    expect(ubos[0].nodeId).toBe('p1');
+    expect(ubos[0].pseudo).toBe(true);
+  });
+
+  it('gebruikt de vennoot als sluitpost bij een vof', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'vof');
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'VOF' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Vennoot', role: 'PARTNER' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'OTHER', interest: 'FACTUAL' });
+    const ubos = engine.calculateUBOs();
+    expect(ubos).toHaveLength(1);
+    expect(ubos[0].pseudo).toBe(true);
   });
 });
 

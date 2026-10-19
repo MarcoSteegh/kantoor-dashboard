@@ -1076,11 +1076,63 @@ describe('KcWwftDetail', () => {
 
     it('toont determinatie, eigendom én controle apart', async () => {
       const el = await makeDetail(bv, struktuur);
-      expect(el.textContent).toContain('UBO-structuur (art. 51-60 AMLR)');
+      const text = el.textContent!.replace(/\s+/g, ' ');
+      expect(text).toContain('UBO’s (uiteindelijk belanghebbenden)');
+      expect(text).toContain('Determinatie:');
+      expect(text).toContain('Test BV');
+      expect(text).toContain('Jan Jansen houdt 60% van de aandelen in Test BV');
+      expect(text).toContain('Juridische basis: Wwft (uiteindelijk belanghebbende, > 25%)');
+    });
+
+    it('toont de structuureditor ook zonder opgeslagen structuur', async () => {
+      const el = await makeDetail(bv);
+      expect(el.querySelector('details[data-step-number="4"] .wwft-ubo-structure')).not.toBeNull();
+      expect(el.querySelector('details[data-step-number="4"] #wwft-ubo-node-name')).not.toBeNull();
+      expect(el.querySelector('details[data-step-number="4"] .wwft-ubo-register')).not.toBeNull();
       expect(el.textContent).toContain('Determinatie:');
-      expect(el.textContent).toContain('Jan Jansen');
-      expect(el.textContent).toContain('eigendom 60%');
-      expect(el.textContent).toContain('Aandelen');
+      expect(el.textContent).toContain('Niet onderzocht');
+    });
+
+    it('toont onder het AMLR-regime de AMLR als juridische basis', async () => {
+      const el = await makeDetail(
+        detail({ legal_form: 'bv', regime: 'AMLR', regime_effective_date: '2027-07-10' }),
+      );
+      expect(el.textContent).toContain('Juridische basis: AMLR Art. 51-53, AMLR Art. 57');
+    });
+
+    it('bouwt een structuur vanaf nul op met de eerste node als wortel', async () => {
+      const el = await makeDetail(bv);
+      const setForm = (el as unknown as { _setUboForm: (p: Record<string, unknown>) => void })._setUboForm;
+      const addNode = (el as unknown as { _uboAddNode: (e: Event) => void })._uboAddNode;
+      const addEdge = (el as unknown as { _uboAddEdge: (e: Event) => void })._uboAddEdge;
+
+      setForm.call(el, { name: 'Test BV', type: 'ENTITY', nodeOwnership: '0', nodeControl: '0' });
+      addNode.call(el, { preventDefault: vi.fn() } as unknown as Event);
+      expect(el.ubo!.rootNodeId).toBe('Test BV');
+
+      setForm.call(el, { name: 'Jan Jansen', type: 'PERSON', nodeOwnership: '60', nodeControl: '0' });
+      addNode.call(el, { preventDefault: vi.fn() } as unknown as Event);
+
+      setForm.call(el, { from: 'Test BV', to: 'Jan Jansen', edgeOwnership: '60', edgeControl: '0', edgeControlType: 'SHARES' });
+      addEdge.call(el, { preventDefault: vi.fn() } as unknown as Event);
+      await el.updateComplete;
+
+      await (el as unknown as { _uboSave: (e: Event) => Promise<void> })._uboSave({
+        preventDefault: vi.fn(),
+      } as unknown as Event);
+
+      const post = vi
+        .mocked(apiRequest)
+        .mock.calls.find(
+          (c) =>
+            c[0] === 'POST' &&
+            (c[2] as Record<string, unknown>)?.action === 'ubo_structure',
+        );
+      const payload = post![2] as Record<string, unknown>;
+      expect(payload.rootNodeId).toBe('Test BV');
+      const jan = (payload.nodes as Array<Record<string, unknown>>).find((n) => n.id === 'Jan Jansen')!;
+      expect(jan.isUbo).toBe(true);
+      expect((payload.assessment as Record<string, unknown>).determinationStatus).toBe('IDENTIFIED');
     });
 
     it('bewaart bestaande UBO-identiteits- en verificatiegegevens bij aanpassen', async () => {
@@ -1149,8 +1201,9 @@ describe('KcWwftDetail', () => {
 
     it('leidt de UBO-conclusie af uit de keten (60% eigendom)', async () => {
       const el = await makeDetail(bv, struktuur);
-      expect(el.textContent).toContain('Geïdentificeerde UBO');
-      expect(el.textContent).toContain('Eigendomsbelang 60.00%');
+      expect(el.textContent).toContain('geïdentificeerde UBO');
+      expect(el.textContent).toContain('Aandeelhouderschap');
+      expect(el.textContent).toContain('meer dan 50% tot 75%');
     });
 
     it('markeert een node als UBO en slaat de beoordeling op', async () => {
@@ -1175,7 +1228,7 @@ describe('KcWwftDetail', () => {
       const assessment = payload.assessment as Record<string, unknown>;
       expect(assessment.uboIdentified).toBe(true);
       expect(assessment.determinationStatus).toBe('IDENTIFIED');
-      expect(assessment.legalBasis).toContain('AMLR Art. 51-53');
+      expect(assessment.legalBasis).toContain('Wwft (uiteindelijk belanghebbende, > 25%)');
       expect(assessment.legalBasis).not.toContain('AMLR Art. 57');
     });
 
@@ -1203,7 +1256,7 @@ describe('KcWwftDetail', () => {
       expect(stichting.controlPct).toBe(51);
       expect(stichting.controlType).toBe('VOTING');
       expect(stichting.dataQuality).toBe('UNVERIFIED');
-      expect(el.textContent).toContain('controle 51%');
+      expect(el.textContent).toContain('Stichting Pensioenfonds');
     });
 
     it('weigert een relatie zonder volledige keuze', async () => {
@@ -1216,7 +1269,7 @@ describe('KcWwftDetail', () => {
       )._uboAddEdge({ preventDefault: vi.fn() } as unknown as Event);
       expect(el.ubo!.edges).toHaveLength(1);
       const notice = vi.mocked(showNotice).mock.calls.at(-1)![0];
-      expect(notice).toBe('Kies zowel de bron als de doelnode.');
+      expect(notice).toBe('Kies wie het belang houdt en in welke organisatie.');
     });
 
     it('bewaart de relatie-onderbouwing in evidence_json via de bestaande save', async () => {
