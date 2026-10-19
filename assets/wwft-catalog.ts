@@ -22,6 +22,7 @@ export const WWFT_UBO_STATUS_LABELS: Record<string, string> = {
   NOT_INVESTIGATED: 'Niet onderzocht',
   INFORMATION_MISSING: 'Informatie ontbreekt',
   CONFLICTING_INFORMATION: 'Tegenstrijdige informatie',
+  IDENTIFIED: 'Geïdentificeerd — Art. 51-53',
   CANNOT_BE_ESTABLISHED: 'Niet vast te stellen — Art. 57 (senior official)',
   SENIOR_OFFICIAL_DESIGNATED: 'Senior official aangewezen — Art. 57',
 };

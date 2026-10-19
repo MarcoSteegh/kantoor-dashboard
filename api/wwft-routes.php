@@ -1820,7 +1820,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
             $edges = $body['edges'] ?? [];
             if (!is_array($nodes) || !is_array($edges)) return error('nodes en edges moeten lijsten zijn.');
             // Valideer determinationStatus tegen canonical waarden (UboDeterminationStatus)
-            $allowedDeterminationStatus = ['NOT_INVESTIGATED', 'INFORMATION_MISSING', 'CONFLICTING_INFORMATION', 'CANNOT_BE_ESTABLISHED', 'SENIOR_OFFICIAL_DESIGNATED'];
+            $allowedDeterminationStatus = ['NOT_INVESTIGATED', 'INFORMATION_MISSING', 'CONFLICTING_INFORMATION', 'IDENTIFIED', 'CANNOT_BE_ESTABLISHED', 'SENIOR_OFFICIAL_DESIGNATED'];
             $assessment = $body['assessment'] ?? [];
             $determinationStatus = $assessment['determinationStatus'] ?? 'NOT_INVESTIGATED';
             if (!in_array($determinationStatus, $allowedDeterminationStatus, true)) {

@@ -122,14 +122,18 @@ export class UboGraphEngine {
           }
         }
 
-        // Check control paths
+        // Check control paths. Zeggenschap verzwakt net als eigendom door de
+        // keten: elke schakel weegt mee. Een relatie van het type CONTRACT
+        // geeft volledige zeggenschap over die schakel, ongeacht het percentage.
         const controlPaths = this.findControlPaths(this.structure.rootNodeId, node.id);
         for (const path of controlPaths) {
-          // Controle kan indirect zijn via contracten, stemrechten, etc.
-          const hasControl = path.some(edge => edge.controlPct > 50 || edge.controlType === 'CONTRACT');
-          if (hasControl) {
+          const totalControl =
+            path.reduce((acc, edge) => acc * this.controlFactor(edge), 1) * 100;
+          if (totalControl > 50) {
             isUbo = true;
-            reasons.push(`Controle via ${path.map(e => `${e.from}->${e.to}`).join(' > ')}`);
+            reasons.push(
+              `Zeggenschap ${totalControl.toFixed(2)}% via ${path.map(e => `${e.from}->${e.to}`).join(' > ')}`,
+            );
           }
         }
 
@@ -190,6 +194,15 @@ export class UboGraphEngine {
     }
 
     return paths;
+  }
+
+  /**
+   * Zeggenschapsfactor van één schakel (0..1). Een contract geeft volledige
+   * zeggenschap over die schakel; anders telt het ingevulde percentage.
+   */
+  private controlFactor(edge: WwftUboEdge): number {
+    if (edge.controlType === 'CONTRACT') return 1;
+    return edge.controlPct / 100;
   }
 
   /**
@@ -262,7 +275,11 @@ export class UboGraphEngine {
       return 'CONFLICTING_INFORMATION';
     }
 
-    return 'SENIOR_OFFICIAL_DESIGNATED'; // Als alles onderzocht maar geen UBO gevonden
+    // Een daadwerkelijk gevonden UBO is de normale, geslaagde uitkomst
+    // (Art. 51-53). De Art. 57-statussen blijven gereserveerd voor het geval
+    // dat de UBO niet kan worden vastgesteld, en worden niet automatisch
+    // afgeleid door deze engine.
+    return 'IDENTIFIED';
   }
 
   private hasConflictingPaths(): boolean {

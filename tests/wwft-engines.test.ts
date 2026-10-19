@@ -126,6 +126,73 @@ describe('UBO invarianten', () => {
     const ubos = engine.calculateUBOs();
     expect(ubos.some((u) => u.nodeId === 'p1')).toBe(true);
   });
+
+  it('herkent meerdere UBO’s naast elkaar afzonderlijk (50/50)', () => {
+    const engine = new UboGraphEngine(100);
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
+    engine.addNode({ id: 'p2', type: 'PERSON', name: 'Bram' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 50, controlPct: 50, controlType: 'SHARES' });
+    engine.addEdge({ from: 'root', to: 'p2', ownershipPct: 50, controlPct: 50, controlType: 'SHARES' });
+
+    const ids = engine.calculateUBOs().map((u) => u.nodeId).sort();
+    expect(ids).toEqual(['p1', 'p2']);
+    expect(engine.determineUboStatus()).toBe('IDENTIFIED');
+  });
+
+  it('markeert een minderheidsaandeelhouder achter een gecontroleerde holding NIET als UBO', () => {
+    const engine = new UboGraphEngine(100);
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Topco BV' });
+    engine.addNode({ id: 'hold', type: 'ENTITY', name: 'Holding BV' });
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
+    engine.addNode({ id: 'p2', type: 'PERSON', name: 'Bram' });
+    engine.addNode({ id: 'p3', type: 'PERSON', name: 'Cato' });
+    engine.addEdge({ from: 'root', to: 'hold', ownershipPct: 100, controlPct: 100, controlType: 'SHARES' });
+    engine.addEdge({ from: 'hold', to: 'p1', ownershipPct: 40, controlPct: 40, controlType: 'SHARES' });
+    engine.addEdge({ from: 'hold', to: 'p2', ownershipPct: 40, controlPct: 40, controlType: 'SHARES' });
+    engine.addEdge({ from: 'hold', to: 'p3', ownershipPct: 20, controlPct: 20, controlType: 'SHARES' });
+
+    // p3 heeft 20% en geen zeggenschap; de 100% controle op de holding mag niet
+    // doorwerken op alles daaronder.
+    const ids = engine.calculateUBOs().map((u) => u.nodeId).sort();
+    expect(ids).toEqual(['p1', 'p2']);
+  });
+
+  it('geeft een contract volledige zeggenschap op die schakel, ook zonder belang', () => {
+    const engine = new UboGraphEngine(100);
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'CONTRACT' });
+
+    expect(engine.calculateUBOs().some((u) => u.nodeId === 'p1')).toBe(true);
+  });
+
+  it('laat zeggenschap via een contract meeverzwakken door de keten', () => {
+    const engine = new UboGraphEngine(100);
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Topco BV' });
+    engine.addNode({ id: 'hold', type: 'ENTITY', name: 'Holding BV' });
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
+    engine.addEdge({ from: 'root', to: 'hold', ownershipPct: 30, controlPct: 30, controlType: 'SHARES' });
+    engine.addEdge({ from: 'hold', to: 'p1', ownershipPct: 0, controlPct: 0, controlType: 'CONTRACT' });
+
+    // 100% zeggenschap over de holding, maar die houdt 30% van de cliënt:
+    // 100% × 30% = 30%, dus geen UBO via zeggenschap.
+    expect(engine.calculateUBOs().some((u) => u.nodeId === 'p1')).toBe(false);
+  });
+
+  it('leidt geen Art. 57-status af wanneer er juist wél een UBO is', () => {
+    const met = new UboGraphEngine(100);
+    met.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    met.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 60 });
+    met.addEdge({ from: 'root', to: 'p1', ownershipPct: 60, controlPct: 60, controlType: 'SHARES' });
+    expect(met.determineUboStatus()).toBe('IDENTIFIED');
+
+    const zonder = new UboGraphEngine(100);
+    zonder.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    zonder.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 10 });
+    zonder.addEdge({ from: 'root', to: 'p1', ownershipPct: 10, controlPct: 10, controlType: 'SHARES' });
+    expect(zonder.determineUboStatus()).not.toBe('IDENTIFIED');
+  });
 });
 
 describe('Art. 21 — consequentie is geen automatische STR', () => {

@@ -346,6 +346,7 @@ export type UboDeterminationStatus =
   | 'NOT_INVESTIGATED'
   | 'INFORMATION_MISSING'
   | 'CONFLICTING_INFORMATION'
+  | 'IDENTIFIED'                      // Art. 51-53: UBO('s) vastgesteld
   | 'CANNOT_BE_ESTABLISHED'          // Art. 57: na uitputting middelen
   | 'SENIOR_OFFICIAL_DESIGNATED';    // Art. 57
 
@@ -358,7 +359,7 @@ export interface UboStructure {
     uboIdentified: boolean;
     gaps: UboGap[];
     complexStructure: boolean;
-    determinationStatus: 'NOT_INVESTIGATED' | 'INFORMATION_MISSING' | 'CONFLICTING_INFORMATION' | 'CANNOT_BE_ESTABLISHED' | 'SENIOR_OFFICIAL_DESIGNATED';
+    determinationStatus: UboDeterminationStatus;
     legalBasis: string[];
     lastAssessedAt: string;
     assessedBy: number;
@@ -528,7 +529,7 @@ export interface CddDossier {
     nodes: Array<{ id: string; type: 'PERSON'|'ENTITY'|'CONSTRUCTION'; name: string; identifiers: unknown[]; address?: unknown; nationality?: string; fin?: string; dateOfBirth?: string; isUbo: boolean; ownershipPct?: number; controlPct?: number; controlType?: string; dataQuality: 'VERIFIED'|'SELF_DECLARED'|'UNVERIFIED'; legalBasis?: string }>;
     edges: Array<{ from: string; to: string; ownershipPct: number; controlPct: number; controlType: string; evidence?: unknown; legalBasis?: string }>;
     rootNodeId: string;
-    assessment: { uboIdentified: boolean; gaps: unknown[]; complexStructure: boolean; determinationStatus: 'NOT_INVESTIGATED'|'INFORMATION_MISSING'|'CONFLICTING_INFORMATION'|'CANNOT_BE_ESTABLISHED'|'SENIOR_OFFICIAL_DESIGNATED'; legalBasis: string[]; lastAssessedAt: string; assessedBy: number };
+    assessment: { uboIdentified: boolean; gaps: unknown[]; complexStructure: boolean; determinationStatus: UboDeterminationStatus; legalBasis: string[]; lastAssessedAt: string; assessedBy: number };
   };
   businessRelationship: {
     purpose: string;

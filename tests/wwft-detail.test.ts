@@ -1174,8 +1174,9 @@ describe('KcWwftDetail', () => {
       expect(jan.isUbo).toBe(true);
       const assessment = payload.assessment as Record<string, unknown>;
       expect(assessment.uboIdentified).toBe(true);
-      expect(assessment.determinationStatus).toBe('SENIOR_OFFICIAL_DESIGNATED');
-      expect(assessment.legalBasis).toContain('AMLR Art. 57');
+      expect(assessment.determinationStatus).toBe('IDENTIFIED');
+      expect(assessment.legalBasis).toContain('AMLR Art. 51-53');
+      expect(assessment.legalBasis).not.toContain('AMLR Art. 57');
     });
 
     it('registreert een node met zowel eigendom als controle', async () => {
