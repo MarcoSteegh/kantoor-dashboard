@@ -287,7 +287,7 @@ describe('UBO invarianten', () => {
     engine.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', role: 'OTHER' });
     engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 60, controlPct: 60, controlType: 'SHARES', interest: 'SHAREHOLDING' });
     const [ubo] = engine.calculateUBOs();
-    expect(ubo.reasons[0]).toContain('meer dan 50% tot 75%');
+    expect(ubo.reasons[0]).toContain('> 50% tot en met 75%');
   });
 
   it('markeert de KvK-sluitpost (bestuurder) als pseudo-UBO zonder belang', () => {

@@ -24,9 +24,9 @@ export function uboOwnershipThreshold(regime: UboRegime): { pct: number; inclusi
  * percentage blijft de bron van waarheid.
  */
 export function uboInterestBand(pct: number): string {
-  if (pct > 75) return 'meer dan 75%';
-  if (pct > 50) return 'meer dan 50% tot 75%';
-  if (pct > 25) return 'meer dan 25% tot 50%';
+  if (pct > 75) return '> 75% tot en met 100%';
+  if (pct > 50) return '> 50% tot en met 75%';
+  if (pct > 25) return '> 25% tot en met 50%';
   return 'tot en met 25%';
 }
 

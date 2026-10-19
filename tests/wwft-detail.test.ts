@@ -1214,7 +1214,7 @@ describe('KcWwftDetail', () => {
       const el = await makeDetail(bv, struktuur);
       expect(el.textContent).toContain('geïdentificeerde UBO');
       expect(el.textContent).toContain('Aandeelhouderschap');
-      expect(el.textContent).toContain('meer dan 50% tot 75%');
+      expect(el.textContent).toContain('> 50% tot en met 75%');
     });
 
     it('markeert een node als UBO en slaat de beoordeling op', async () => {
