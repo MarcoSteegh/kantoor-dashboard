@@ -180,18 +180,33 @@ describe('UBO invarianten', () => {
     expect(engine.calculateUBOs().some((u) => u.nodeId === 'p1')).toBe(false);
   });
 
-  it('leidt geen Art. 57-status af wanneer er juist wél een UBO is', () => {
+  it('onderscheidt "UBO gevonden", "geen UBO" (Art. 57) en "nog niet compleet"', () => {
+    // UBO gevonden → geïdentificeerd
     const met = new UboGraphEngine(100);
     met.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
     met.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 60 });
     met.addEdge({ from: 'root', to: 'p1', ownershipPct: 60, controlPct: 60, controlType: 'SHARES' });
     expect(met.determineUboStatus()).toBe('IDENTIFIED');
 
-    const zonder = new UboGraphEngine(100);
-    zonder.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
-    zonder.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 10 });
-    zonder.addEdge({ from: 'root', to: 'p1', ownershipPct: 10, controlPct: 10, controlType: 'SHARES' });
-    expect(zonder.determineUboStatus()).not.toBe('IDENTIFIED');
+    // Personen in kaart gebracht, maar geen enkele kwalificeert → Art. 57
+    const geenUbo = new UboGraphEngine(100);
+    geenUbo.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    geenUbo.addNode({ id: 'p1', type: 'PERSON', name: 'Pieter', ownershipPct: 10 });
+    geenUbo.addEdge({ from: 'root', to: 'p1', ownershipPct: 10, controlPct: 10, controlType: 'SHARES' });
+    expect(geenUbo.determineUboStatus()).toBe('CANNOT_BE_ESTABLISHED');
+
+    // Alleen de cliënt zelf: het UBO-onderzoek is nog niet gedaan
+    const onbeoordeeld = new UboGraphEngine(100);
+    onbeoordeeld.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    expect(onbeoordeeld.determineUboStatus()).toBe('INFORMATION_MISSING');
+
+    // Entiteit met >25% belang waarvan de aandeelhouders nog niet zijn
+    // opgehelderd → onderzoek nog niet compleet
+    const onvolledig = new UboGraphEngine(100);
+    onvolledig.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    onvolledig.addNode({ id: 'hold', type: 'ENTITY', name: 'Holding BV', ownershipPct: 100 });
+    onvolledig.addEdge({ from: 'root', to: 'hold', ownershipPct: 100, controlPct: 100, controlType: 'SHARES' });
+    expect(onvolledig.determineUboStatus()).toBe('INFORMATION_MISSING');
   });
 });
 

@@ -80,16 +80,19 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   een kaal gebruikersnummer. Systeemacties zonder ingelogde gebruiker (user_id 0,
   zoals CLI-backfills) tonen "Systeem"; verwijderde gebruikers houden een
   terugval met id.
-- **UBO-determinatie juridisch gecorrigeerd** (`assets/wwft-ubo-engine.ts`): twee
+- **UBO-determinatie juridisch gecorrigeerd** (`assets/wwft-ubo-engine.ts`): drie
   fouten hersteld. (1) Zeggenschap verzwakt nu net als eigendom door de keten —
   elke schakel telt mee, een `CONTRACT`-relatie geeft volledige zeggenschap op die
   schakel, en de drempel blijft > 50%. Voorheen besmette één 100%-controle-edge
   alle nakomelingen. (2) Een daadwerkelijk gevonden UBO levert de nieuwe status
   `IDENTIFIED` (Art. 51-53) op; voorheen werd dan ten onrechte
-  `SENIOR_OFFICIAL_DESIGNATED` (Art. 57) gezet. `CANNOT_BE_ESTABLISHED` en
-  `SENIOR_OFFICIAL_DESIGNATED` blijven geldige opgeslagen waarden, maar worden niet
-  meer automatisch afgeleid. De status is toegevoegd aan `UboDeterminationStatus`,
-  `WWFT_UBO_STATUS_LABELS` en de API-whitelist; vijf nieuwe engine-tests.
+  `SENIOR_OFFICIAL_DESIGNATED` (Art. 57) gezet. (3) "Geen UBO gevonden" is
+  gescheiden van "onderzoek nog niet compleet": zijn er wél natuurlijke personen in
+  kaart maar kwalificeert geen van hen, dan volgt `CANNOT_BE_ESTABLISHED` (Art. 57)
+  in plaats van `INFORMATION_MISSING`; `MISSING_UBO` blijft gereserveerd voor een
+  structuur waarin de keten nog niet tot personen is opgehelderd. De nieuwe status
+  is toegevoegd aan `UboDeterminationStatus`, `WWFT_UBO_STATUS_LABELS` en de
+  API-whitelist; vijf nieuwe engine-tests dekken dit af.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

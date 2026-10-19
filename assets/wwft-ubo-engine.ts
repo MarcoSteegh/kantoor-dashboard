@@ -210,12 +210,17 @@ export class UboGraphEngine {
    */
   identifyGaps(): UboGap[] {
     const gaps: UboGap[] = [];
-    
-    // Check voor ontbrekende UBO's
+
+    // Check voor ontbrekende UBO's. Er is pas sprake van ontbrekende informatie
+    // als de structuur nog niet tot natuurlijke personen is opgehelderd. Zijn er
+    // wél personen in kaart gebracht maar kwalificeert geen van hen als UBO, dan
+    // is dat een bevinding (Art. 57), geen gap.
     const uboResults = this.calculateUBOs();
     const uboPersons = uboResults.filter(r => r.isUbo);
-    
-    if (uboPersons.length === 0) {
+    const heeftNatuurlijkePersonen = Array.from(this.structure.nodes.values())
+      .some(n => n.type === 'PERSON');
+
+    if (uboPersons.length === 0 && !heeftNatuurlijkePersonen) {
       return [{
         type: 'MISSING_UBO',
         description: 'Geen UBO geïdentificeerd in de structuur',
