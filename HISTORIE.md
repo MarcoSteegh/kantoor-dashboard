@@ -80,6 +80,16 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   een kaal gebruikersnummer. Systeemacties zonder ingelogde gebruiker (user_id 0,
   zoals CLI-backfills) tonen "Systeem"; verwijderde gebruikers houden een
   terugval met id.
+- **UBO-determinatie juridisch gecorrigeerd** (`assets/wwft-ubo-engine.ts`): twee
+  fouten hersteld. (1) Zeggenschap verzwakt nu net als eigendom door de keten —
+  elke schakel telt mee, een `CONTRACT`-relatie geeft volledige zeggenschap op die
+  schakel, en de drempel blijft > 50%. Voorheen besmette één 100%-controle-edge
+  alle nakomelingen. (2) Een daadwerkelijk gevonden UBO levert de nieuwe status
+  `IDENTIFIED` (Art. 51-53) op; voorheen werd dan ten onrechte
+  `SENIOR_OFFICIAL_DESIGNATED` (Art. 57) gezet. `CANNOT_BE_ESTABLISHED` en
+  `SENIOR_OFFICIAL_DESIGNATED` blijven geldige opgeslagen waarden, maar worden niet
+  meer automatisch afgeleid. De status is toegevoegd aan `UboDeterminationStatus`,
+  `WWFT_UBO_STATUS_LABELS` en de API-whitelist; vijf nieuwe engine-tests.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 
@@ -459,7 +469,7 @@ Werkboomreview: 2026-10-14.
 - **Klanttype-filter in WWFT-dropdown**: naast "Kies klant..." een filter (Alles / Ondernemingen / Personen) op `clients.type` (person/organization). Selectie reset bij filterwijziging. Nieuwe component-test `tests/wwft-overview.test.ts`.
 - **Juridisch gecorrigeerde workflow**: volledige herstructurering naar feiten → risicofactoren → risicobeoordeling → CDD-maatregelen, met afzonderlijke PEP-maatregelen (Art. 42), sancties-compliance, CDD-failure (Art. 21), STR (Art. 69), adverse media (INTERNAL_POLICY), UBO-graafmodel (Art. 51-60). Gescheiden concepten: `RiskProfile ≠ MandatoryMeasure ≠ ScreeningFinding ≠ CDDFailure ≠ Suspicion`.
 - **RegulatoryContext engine**: `RegulatoryContext` leidend voor toepasselijke regels; AMLR-regels pas na 10-07-2027. `RegulatoryContext` per dossier met `applicableArticles`. `PENDING_LEGAL_REVIEW` status voor onzekere regels.
-- **UBO-graafmodel**: nodes/edges met ownership & control apart, `UboDeterminationStatus` (NOT_INVESTIGATED → CANNOT_BE_ESTABLISHED → SENIOR_OFFICIAL_DESIGNATED). Geen `ownershipPct >= 25` only.
+- **UBO-graafmodel**: nodes/edges met ownership & control apart, `UboDeterminationStatus` (NOT_INVESTIGATED → INFORMATION_MISSING → IDENTIFIED (Art. 51-53) / CANNOT_BE_ESTABLISHED (Art. 57) / SENIOR_OFFICIAL_DESIGNATED (Art. 57)). Geen `ownershipPct >= 25` only.
 - **Review engine**: Art. 26 lid 5-6, `ReviewPolicy` met `maxIntervalMonths` (wettelijk maximum), `eventDrivenTriggers`, `nextReviewDate`.
 - **Audit-punten afgerond** (post-implementatie-review):
   - **State machine in de API**: `api/wwft.php` dwingt statusovergangen af (`wwftValidateStatusTransition`; `geweigerd` is terminal, `verlopen` → kan naar `herbeoordeling`). `goedgekeurd` vereist alle 8 stappen gereed **én** alle `blocks_completion`-verplichte maatregelen (status COMPLETED/WAIVED/NOT_APPLICABLE) afgerond.
