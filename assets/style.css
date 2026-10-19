@@ -1623,6 +1623,10 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 .wwft-ubo-edge-sentence { margin: 0 0 var(--space-xs); }
 .wwft-ubo-edge-edit { align-items: end; margin-bottom: var(--space-sm); }
 .wwft-ubo-edge-edit > .btn-sm { align-self: end; margin-bottom: var(--space-md); }
+.wwft-pct { display: flex; align-items: center; gap: var(--space-xs); }
+.wwft-pct input { flex: 1; }
+.wwft-pct-unit { color: var(--muted); font-variant-numeric: tabular-nums; }
+.w-ubo-warning { color: var(--error, #b71c1c); }
 .wwft-ubo-block { margin-top: var(--space-lg); }
 .wwft-ubo-block > h6:first-child { margin: 0 0 var(--space-xs); font-size: var(--font-md); }
 .wwft-ubo-status { margin: var(--space-xs) 0; }

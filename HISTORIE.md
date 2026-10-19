@@ -9,7 +9,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
 Migraties tot `db_version = 69` (68 bestanden, `001`–`069`; `018` ontbreekt),
-855 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+856 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
 - **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
@@ -163,6 +163,22 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   opslag valt zo nodig terug op de eerste organisatie, nooit op een persoon.
   Drie componenttests dekken het aanwijzen van de wortel, het bijwerken/verwijderen
   van een relatie en de sluitpost-rol af.
+- **UBO-editor: cliënt als vaste wortel** (`assets/components/wwft-detail-ubo.ts`,
+  `assets/components/wwft-detail-shared.ts`, `assets/components/wwft-detail.ts`,
+  `assets/style.css`): de cliënt staat nu automatisch als vaste, niet-verwijderbare
+  wortelnode bovenaan de betrokkenen en kan niet meer als losse node worden
+  toegevoegd; de knop "Dit is de cliënt" is vervallen. De **rolkeuze is uit het
+  betrokkenen-formulier gehaald** (belang ≠ rol): een rol bestaat alleen nog als
+  **sluitpost-rol** in de inline bewerking, en de sluitpost geldt uitsluitend als
+  geen belang geldt én de persoon een expliciete rol heeft. De dropdowns zijn
+  strikt gesplitst: "In welke organisatie?" toont alleen entiteiten (cliënt +
+  organisaties), "Wie houdt het belang?" alleen personen en entiteiten behalve de
+  cliënt. Percentage-invoervelden tonen nu een **%**-teken. De cliënt wordt
+  virtueel geïnjecteerd zolang er een onderzoek loopt, zodat een leeg dossier
+  `Niet onderzocht` blijft. Verificatie: 856 Vitest-tests groen (45 bestanden),
+  `tsc --noEmit` schoon, eslint schoon; de UI is in een headless browser
+  nagelopen (cliënt als wortel met badge "de cliënt", gescheiden dropdowns,
+  %-teken).
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

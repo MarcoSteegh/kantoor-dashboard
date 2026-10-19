@@ -79,6 +79,8 @@ import {
   uboAddEdge,
   uboAddNode,
   uboAssessment,
+  uboClientRootName,
+  uboClientRootNode,
   uboEngine,
   uboRemoveNode,
   uboSave,
@@ -830,6 +832,14 @@ export class KcWwftDetail extends LitElement {
 
   private _uboEngine(): UboGraphEngine {
     return uboEngine(this as unknown as WwftDetailHost);
+  }
+
+  private _uboClientRootName(): string {
+    return uboClientRootName(this as unknown as WwftDetailHost);
+  }
+
+  private _uboClientRootNode(): WwftUboNode | null {
+    return uboClientRootNode(this as unknown as WwftDetailHost);
   }
 
   private _uboAssessment(): WwftUboAssessment {

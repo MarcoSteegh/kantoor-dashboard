@@ -117,6 +117,8 @@ export interface WwftDetailHost extends LitElement {
 
   readonly _uboVisible: boolean;
   _uboEngine(): UboGraphEngine;
+  _uboClientRootName(): string;
+  _uboClientRootNode(): WwftUboNode | null;
   _uboAssessment(): WwftUboAssessment;
   _setUboForm(patch: Partial<UboForm>): void;
   _uboAddNode(e: Event): void;

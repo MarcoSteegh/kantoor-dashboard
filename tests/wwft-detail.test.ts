@@ -1102,15 +1102,21 @@ describe('KcWwftDetail', () => {
       expect(el.textContent).toContain('Juridische basis: AMLR Art. 51-53, AMLR Art. 57');
     });
 
-    it('bouwt een structuur vanaf nul op met de eerste node als wortel', async () => {
+    it('bouwt een structuur vanaf nul op met de cliënt als vaste wortel', async () => {
       const el = await makeDetail(bv);
       const setForm = (el as unknown as { _setUboForm: (p: Record<string, unknown>) => void })._setUboForm;
       const addNode = (el as unknown as { _uboAddNode: (e: Event) => void })._uboAddNode;
       const addEdge = (el as unknown as { _uboAddEdge: (e: Event) => void })._uboAddEdge;
 
-      setForm.call(el, { name: 'Test BV', type: 'ENTITY', nodeOwnership: '0', nodeControl: '0' });
+      // De cliënt (Test BV) staat vast als wortel, ook zonder opgeslagen structuur.
+      expect(el.textContent).toContain('de cliënt');
+
+      // De cliënt als losse node toevoegen wordt geweigerd: die staat er al.
+      setForm.call(el, { name: 'Test BV', type: 'ENTITY' });
       addNode.call(el, { preventDefault: vi.fn() } as unknown as Event);
-      expect(el.ubo!.rootNodeId).toBe('Test BV');
+      expect(vi.mocked(showNotice).mock.calls.at(-1)![0]).toBe(
+        'De cliënt staat al in de keten als vaste wortel.',
+      );
 
       setForm.call(el, { name: 'Jan Jansen', type: 'PERSON', nodeOwnership: '60', nodeControl: '0' });
       addNode.call(el, { preventDefault: vi.fn() } as unknown as Event);
@@ -1131,8 +1137,11 @@ describe('KcWwftDetail', () => {
             (c[2] as Record<string, unknown>)?.action === 'ubo_structure',
         );
       const payload = post![2] as Record<string, unknown>;
+      // De cliënt is de wortel, ook zonder dat die als aparte node is toegevoegd.
       expect(payload.rootNodeId).toBe('Test BV');
-      const jan = (payload.nodes as Array<Record<string, unknown>>).find((n) => n.id === 'Jan Jansen')!;
+      const payloadNodes = payload.nodes as Array<Record<string, unknown>>;
+      expect(payloadNodes.some((n) => n.id === 'Test BV' && n.type === 'ENTITY')).toBe(true);
+      const jan = payloadNodes.find((n) => n.id === 'Jan Jansen')!;
       expect(jan.isUbo).toBe(true);
       expect((payload.assessment as Record<string, unknown>).determinationStatus).toBe('IDENTIFIED');
     });
@@ -1271,7 +1280,23 @@ describe('KcWwftDetail', () => {
       )._uboAddEdge({ preventDefault: vi.fn() } as unknown as Event);
       expect(el.ubo!.edges).toHaveLength(1);
       const notice = vi.mocked(showNotice).mock.calls.at(-1)![0];
-      expect(notice).toBe('Kies wie het belang houdt en in welke organisatie.');
+      expect(notice).toBe('Kies in welke organisatie het belang zit en wie het belang houdt.');
+    });
+
+    it('scheidt de organisatie- en personenkeuze in het relatieformulier', async () => {
+      const el = await makeDetail(bv, struktuur);
+      const fromOptions = [
+        ...el.querySelectorAll<HTMLOptionElement>('#wwft-ubo-edge-from option'),
+      ].map((o) => o.value);
+      const toOptions = [
+        ...el.querySelectorAll<HTMLOptionElement>('#wwft-ubo-edge-to option'),
+      ].map((o) => o.value);
+      // Organisatie: alleen de cliënt/entiteiten, nooit een persoon.
+      expect(fromOptions).toContain('Test BV');
+      expect(fromOptions).not.toContain('Jan Jansen');
+      // Belanghouder: de persoon, nooit de cliënt zelf.
+      expect(toOptions).toContain('Jan Jansen');
+      expect(toOptions).not.toContain('Test BV');
     });
 
     it('bewaart de relatie-onderbouwing in evidence_json via de bestaande save', async () => {
