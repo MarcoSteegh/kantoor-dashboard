@@ -5,6 +5,7 @@ import type {
   WwftStoredUboStructure,
   WwftThirdPartyCdd,
   WwftUboNode,
+  WwftUboEdge,
   WwftUboIdentifier,
   WwftUboAssessment,
   WwftUboRegisterCheck,
@@ -122,6 +123,9 @@ export interface WwftDetailHost extends LitElement {
   _uboAddEdge(e: Event): void;
   _uboRemoveNode(e: Event): void;
   _updateUboNode(nodeId: string, patch: Partial<WwftUboNode>): void;
+  _setUboRoot(nodeId: string): void;
+  _updateUboEdge(index: number, patch: Partial<WwftUboEdge>): void;
+  _removeUboEdge(index: number): void;
   _updateUboIdentifier(
     nodeId: string,
     index: number,

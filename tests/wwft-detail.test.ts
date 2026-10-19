@@ -1080,7 +1080,9 @@ describe('KcWwftDetail', () => {
       expect(text).toContain('UBO’s (uiteindelijk belanghebbenden)');
       expect(text).toContain('Determinatie:');
       expect(text).toContain('Test BV');
-      expect(text).toContain('Jan Jansen houdt 60% van de aandelen in Test BV');
+      expect(text).toContain('Jan Jansen');
+      expect(text).toContain('Aandeelhouderschap');
+      expect(text).toContain('in Test BV');
       expect(text).toContain('Juridische basis: Wwft (uiteindelijk belanghebbende, > 25%)');
     });
 
@@ -1319,6 +1321,43 @@ describe('KcWwftDetail', () => {
       } as unknown as Event);
       expect(el.ubo!.nodes).toHaveLength(1);
       expect(el.ubo!.edges).toHaveLength(0);
+    });
+
+    it('wijst de cliënt expliciet als wortel aan', async () => {
+      const el = await makeDetail(bv, struktuur);
+      (
+        el as unknown as { _setUboRoot: (e: Event) => void }
+      )._setUboRoot({
+        currentTarget: { dataset: { id: 'Jan Jansen' } },
+      } as unknown as Event);
+      expect(el.ubo!.rootNodeId).toBe('Jan Jansen');
+    });
+
+    it('werkt een relatie bij en verwijdert die weer', async () => {
+      const el = await makeDetail(bv, struktuur);
+      expect(el.ubo!.edges).toHaveLength(1);
+      (
+        el as unknown as { _updateUboEdge: (i: number, p: Record<string, unknown>) => void }
+      )._updateUboEdge(0, { interest: 'FACTUAL', controlPct: 60 });
+      expect(el.ubo!.edges[0].interest).toBe('FACTUAL');
+      expect(el.ubo!.edges[0].controlPct).toBe(60);
+
+      (
+        el as unknown as { _removeUboEdge: (i: number) => void }
+      )._removeUboEdge(0);
+      expect(el.ubo!.edges).toHaveLength(0);
+    });
+
+    it('toont de rol van een persoon als sluitpost', async () => {
+      const el = await makeDetail(bv, {
+        ...struktuur,
+        nodes_json: [
+          struktuur.nodes_json[0],
+          { ...struktuur.nodes_json[1], role: 'DIRECTOR' },
+        ],
+      });
+      expect(el.textContent).toContain('Bestuurder');
+      expect(el.textContent).toContain('de cliënt');
     });
 
     it('verbergt de UBO-sectie bij een eenmanszaak en biedt auditbare legacy-opschoning', async () => {

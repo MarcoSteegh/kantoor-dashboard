@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit';
 import { showNotice } from '../render.ts';
 import { UboGraphEngine } from '../wwft-ubo-engine.js';
+import { uboInterestBand } from '../wwft-ubo-engine.js';
 import {
   notifyWwftChanged,
   saveWwftUboStructure,
@@ -9,16 +10,25 @@ import {
   WWFT_UBO_STATUS_LABELS,
   WWFT_UBO_TYPE_LABELS,
   WWFT_UBO_CONTROL_LABELS,
+  WWFT_UBO_INTEREST_LABELS,
+  WWFT_UBO_ROLE_LABELS,
   WWFT_UBO_LEGAL_BASIS,
 } from '../wwft.ts';
 import type {
   WwftStoredUboStructure,
   WwftUboNode,
+  WwftUboEdge,
   WwftUboIdentifier,
   WwftUboAssessment,
   WwftUboRegisterCheck,
 } from '../wwft.ts';
-import { CONTROL_TYPES, EMPTY_UBO_FORM, toNumber } from './wwft-detail-shared.ts';
+import {
+  CONTROL_TYPES,
+  EMPTY_UBO_FORM,
+  UBO_INTEREST_TYPES,
+  UBO_PERSON_ROLES,
+  toNumber,
+} from './wwft-detail-shared.ts';
 import type { UboForm, WwftDetailHost } from './wwft-detail-shared.ts';
 
 export function isUboVisible(host: WwftDetailHost): boolean {
@@ -113,14 +123,26 @@ export function uboAddEdge(host: WwftDetailHost, e: Event): void {
       showNotice('Kies wie het belang houdt en in welke organisatie.', 'error');
       return;
     }
+    if (from === to) {
+      showNotice('Een persoon of organisatie kan geen belang in zichzelf houden.', 'error');
+      return;
+    }
+    const interest = host.uboForm.edgeInterest;
+    // Het percentage hoort bij het gekozen belang: feitelijke zeggenschap loopt
+    // via `controlPct`, stemrecht via het stemrecht- of aandelenpercentage en de
+    // overige belangen via het eigendomspercentage.
+    const pct = toNumber(host.uboForm.edgeOwnership) ?? 0;
+    const controlPct = interest === 'FACTUAL' || interest === 'VOTING'
+      ? (toNumber(host.uboForm.edgeControl) ?? pct)
+      : 0;
     const edges = [...(host.ubo?.edges ?? [])];
     edges.push({
       from,
       to,
-      ownershipPct: toNumber(host.uboForm.edgeOwnership) ?? 0,
-      controlPct: toNumber(host.uboForm.edgeControl) ?? 0,
-      controlType: host.uboForm.edgeControlType,
-      interest: host.uboForm.edgeInterest,
+      ownershipPct: interest === 'VOTING' ? controlPct : pct,
+      controlPct: interest === 'FACTUAL' ? controlPct : (interest === 'VOTING' ? controlPct : 0),
+      controlType: interest === 'FACTUAL' ? host.uboForm.edgeControlType : 'SHARES',
+      interest,
       evidence: host.uboForm.edgeEvidence.trim()
         ? { note: host.uboForm.edgeEvidence.trim() }
         : undefined,
@@ -149,6 +171,35 @@ export function updateUboNode(host: WwftDetailHost, nodeId: string, patch: Parti
       nodes: host.ubo.nodes.map((node) =>
         node.id === nodeId ? { ...node, ...patch } : node,
       ),
+    };
+  }
+
+/**
+ * Wijs één node expliciet als cliënt (de wortel van de keten) aan. Zonder
+ * expliciete wortel kan de engine de keten niet volgen; een persoon wordt nooit
+ * automatisch wortel.
+ */
+export function setUboRoot(host: WwftDetailHost, nodeId: string): void {
+    if (!host.ubo) return;
+    if (!host.ubo.nodes.some((node) => node.id === nodeId)) return;
+    host.ubo = { ...host.ubo, rootNodeId: nodeId };
+  }
+
+/** Werk één relatie (edge) bij op zijn positie in de lijst. */
+export function updateUboEdge(host: WwftDetailHost, index: number, patch: Partial<WwftUboEdge>): void {
+    if (!host.ubo) return;
+    const edges = [...host.ubo.edges];
+    if (index < 0 || index >= edges.length) return;
+    edges[index] = { ...edges[index], ...patch };
+    host.ubo = { ...host.ubo, edges };
+  }
+
+/** Verwijder een relatie (edge) op zijn positie in de lijst. */
+export function removeUboEdge(host: WwftDetailHost, index: number): void {
+    if (!host.ubo) return;
+    host.ubo = {
+      ...host.ubo,
+      edges: host.ubo.edges.filter((_, i) => i !== index),
     };
   }
 
@@ -188,7 +239,13 @@ export async function uboSave(host: WwftDetailHost, e: Event): Promise<void> {
         isUbo: isUbo.get(n.id) ?? false,
       })),
       edges: host.ubo?.edges ?? [],
-      rootNodeId: host.ubo?.rootNodeId || host.ubo?.nodes[0]?.id || '',
+      // De cliënt is de wortel. Is die niet expliciet aangewezen, dan valt de
+      // wortel terug op de eerste organisatie (nooit op een persoon).
+      rootNodeId:
+        host.ubo?.rootNodeId ||
+        host.ubo?.nodes.find((n) => n.type === 'ENTITY')?.id ||
+        host.ubo?.nodes[0]?.id ||
+        '',
       determinationStatus: assessment.determinationStatus,
       assessment,
     };
@@ -368,18 +425,83 @@ export function renderUbo(host: WwftDetailHost) {
                           <span>
                             <strong>${n.name}</strong>
                             (${WWFT_UBO_TYPE_LABELS[n.type] ?? n.type})
-                            ${n.id === host.ubo?.rootNodeId || nodes[0]?.id === n.id
+                            ${n.type === 'PERSON' && n.role
+                              ? html` · ${WWFT_UBO_ROLE_LABELS[n.role] ?? n.role}`
+                              : ''}
+                            ${n.id === host.ubo?.rootNodeId
                               ? html`<span class="w-badge">de cliënt</span>`
                               : ''}
                           </span>
-                          <button
-                            type="button"
-                            class="btn-sm"
-                            data-id=${n.id}
-                            @click=${host._uboRemoveNode}
-                          >
-                            Verwijderen
-                          </button>
+                          <span class="wwft-ubo-node-actions">
+                            ${n.id === host.ubo?.rootNodeId
+                              ? ''
+                              : html`
+                                  <button
+                                    type="button"
+                                    class="btn-sm"
+                                    data-id=${n.id}
+                                    @click=${host._setUboRoot}
+                                  >
+                                    Dit is de cliënt
+                                  </button>
+                                `}
+                            <button
+                              type="button"
+                              class="btn-sm"
+                              data-id=${n.id}
+                              @click=${host._uboRemoveNode}
+                            >
+                              Verwijderen
+                            </button>
+                          </span>
+                        </div>
+                        <div class="wwft-grid wwft-ubo-node-edit">
+                          <label class="form-group">
+                            Naam
+                            <input
+                              type="text"
+                              data-ubo-field="name"
+                              .value=${n.name}
+                              @change=${(e: Event) => {
+                                const value = (e.target as HTMLInputElement).value.trim();
+                                if (value) host._updateUboNode(n.id, { name: value });
+                              }}
+                            />
+                          </label>
+                          <label class="form-group">
+                            Soort
+                            <select
+                              data-ubo-field="type"
+                              .value=${n.type}
+                              @change=${(e: Event) =>
+                                host._updateUboNode(n.id, {
+                                  type: (e.target as HTMLSelectElement).value as WwftUboNode['type'],
+                                })}
+                            >
+                              ${Object.entries(WWFT_UBO_TYPE_LABELS).map(
+                                ([value, label]) => html`<option value=${value}>${label}</option>`,
+                              )}
+                            </select>
+                          </label>
+                          ${n.type === 'PERSON'
+                            ? html`
+                                <label class="form-group">
+                                  Rol
+                                  <select
+                                    data-ubo-field="role"
+                                    .value=${n.role ?? 'OTHER'}
+                                    @change=${(e: Event) =>
+                                      host._updateUboNode(n.id, {
+                                        role: (e.target as HTMLSelectElement).value as WwftUboNode['role'],
+                                      })}
+                                  >
+                                    ${UBO_PERSON_ROLES.map(
+                                      (role) => html`<option value=${role}>${WWFT_UBO_ROLE_LABELS[role]}</option>`,
+                                    )}
+                                  </select>
+                                </label>
+                              `
+                            : ''}
                         </div>
                         <details class="wwft-ubo-verification" data-node-id=${n.id}>
                           <summary>Identiteits- en verificatiegegevens</summary>
@@ -600,6 +722,29 @@ export function renderUbo(host: WwftDetailHost) {
                   )}
                 </select>
               </div>
+              ${host.uboForm.type === 'PERSON'
+                ? html`
+                    <div class="form-group">
+                      <label for="wwft-ubo-node-role">Rol (sluitpost)</label>
+                      <select
+                        id="wwft-ubo-node-role"
+                        .value=${host.uboForm.nodeRole}
+                        @change=${(e: Event) =>
+                          host._setUboForm({
+                            nodeRole: (e.target as HTMLSelectElement).value as UboForm['nodeRole'],
+                          })}
+                      >
+                        ${UBO_PERSON_ROLES.map(
+                          (role) => html`<option value=${role}>${WWFT_UBO_ROLE_LABELS[role]}</option>`,
+                        )}
+                      </select>
+                      <span class="field-hint">
+                        Alleen van belang als niemand een belang boven de drempel houdt:
+                        dan is de bestuurder of vennoot de pseudo-UBO.
+                      </span>
+                    </div>
+                  `
+                : ''}
             </div>
             <div class="wwft-actions">
               <button class="btn-sm" type="submit">Persoon of organisatie toevoegen</button>
@@ -610,28 +755,97 @@ export function renderUbo(host: WwftDetailHost) {
         <section class="wwft-ubo-block">
           <h6>2. Wie houdt belang in wie?</h6>
           <p class="field-hint">
-            Leg een relatie vast als iemand aandelen, stemrecht of feitelijke
-            zeggenschap heeft in een organisatie. Een belang van meer dan 25%
-            maakt de houder UBO.
+            Leg per relatie vast welk belang iemand in een organisatie houdt:
+            aandeelhouderschap, stemrecht, economisch belang, gerechtigdheid tot
+            het vermogen of feitelijke zeggenschap. Het percentage wordt als
+            bandbreedte weergegeven. Alleen het eerst geldende belang telt mee;
+            bij feitelijke zeggenschap is meer dan 50% vereist.
           </p>
           ${edges.length === 0
             ? html`<p class="field-hint w-ubo-empty">Nog geen belangen vastgelegd.</p>`
             : html`
                 <ul class="wwft-ubo-list">
                   ${edges.map(
-                    (edge) => html`
+                    (edge, index) => html`
                       <li>
-                        <span>
+                        <p class="wwft-ubo-edge-sentence">
                           <strong>${nameOf(edge.to)}</strong> houdt
-                          ${edge.ownershipPct > 0 ? `${edge.ownershipPct}% van de aandelen` : 'geen aandeel'}
+                          ${WWFT_UBO_INTEREST_LABELS[edge.interest ?? 'SHAREHOLDING'] ?? 'belang'}
+                          (${uboInterestBand(edge.interest === 'FACTUAL' ? edge.controlPct : edge.ownershipPct)})
                           in <strong>${nameOf(edge.from)}</strong>
-                          ${edge.controlPct > 0 || edge.controlType === 'CONTRACT'
-                            ? ` · zeggenschap via ${WWFT_UBO_CONTROL_LABELS[edge.controlType] ?? edge.controlType}${edge.controlPct > 0 ? ` (${edge.controlPct}%)` : ''}`
+                        </p>
+                        <div class="wwft-grid wwft-ubo-edge-edit">
+                          <label class="form-group">
+                            Soort belang
+                            <select
+                              data-ubo-edge-field="interest"
+                              .value=${edge.interest ?? 'SHAREHOLDING'}
+                              @change=${(e: Event) =>
+                                host._updateUboEdge(index, {
+                                  interest: (e.target as HTMLSelectElement).value as WwftUboEdge['interest'],
+                                })}
+                            >
+                              ${UBO_INTEREST_TYPES.map(
+                                (t) => html`<option value=${t}>${WWFT_UBO_INTEREST_LABELS[t]}</option>`,
+                              )}
+                            </select>
+                          </label>
+                          <label class="form-group">
+                            Percentage
+                            <input
+                              type="number"
+                              step="0.1"
+                              min="0"
+                              max="100"
+                              data-ubo-edge-field="pct"
+                              .value=${edge.interest === 'FACTUAL' ? String(edge.controlPct) : String(edge.ownershipPct)}
+                              @change=${(e: Event) => {
+                                const pct = toNumber((e.target as HTMLInputElement).value) ?? 0;
+                                host._updateUboEdge(index, edge.interest === 'FACTUAL'
+                                  ? { controlPct: pct }
+                                  : { ownershipPct: pct });
+                              }}
+                            />
+                          </label>
+                          ${edge.interest === 'FACTUAL'
+                            ? html`
+                                <label class="form-group">
+                                  Zeggenschap via
+                                  <select
+                                    data-ubo-edge-field="control-type"
+                                    .value=${edge.controlType}
+                                    @change=${(e: Event) =>
+                                      host._updateUboEdge(index, {
+                                        controlType: (e.target as HTMLSelectElement).value as WwftUboEdge['controlType'],
+                                      })}
+                                  >
+                                    ${CONTROL_TYPES.map(
+                                      (t) => html`<option value=${t}>${WWFT_UBO_CONTROL_LABELS[t]}</option>`,
+                                    )}
+                                  </select>
+                                </label>
+                              `
                             : ''}
-                        </span>
-                        ${edge.evidence?.note
-                          ? html`<p class="wwft-ubo-evidence">Onderbouwing: ${edge.evidence.note}</p>`
-                          : ''}
+                          <button
+                            type="button"
+                            class="btn-sm w-btn-danger"
+                            @click=${() => host._removeUboEdge(index)}
+                          >
+                            Verwijderen
+                          </button>
+                        </div>
+                        <label class="form-group">
+                          Onderbouwing of bewijsnotitie
+                          <textarea
+                            rows="2"
+                            data-ubo-edge-field="evidence"
+                            .value=${edge.evidence?.note ?? ''}
+                            @change=${(e: Event) => {
+                              const note = (e.target as HTMLTextAreaElement).value.trim();
+                              host._updateUboEdge(index, { evidence: note ? { note } : undefined });
+                            }}
+                          ></textarea>
+                        </label>
                       </li>
                     `,
                   )}
@@ -664,57 +878,77 @@ export function renderUbo(host: WwftDetailHost) {
             </div>
             <div class="wwft-grid">
               <div class="form-group">
-                <label for="wwft-ubo-edge-ownership">Aandelenbelang %</label>
+                <label for="wwft-ubo-edge-interest">Soort belang</label>
+                <select
+                  id="wwft-ubo-edge-interest"
+                  .value=${host.uboForm.edgeInterest}
+                  @change=${(e: Event) =>
+                    host._setUboForm({
+                      edgeInterest: (e.target as HTMLSelectElement).value as UboForm['edgeInterest'],
+                    })}
+                >
+                  ${UBO_INTEREST_TYPES.map(
+                    (t) => html`<option value=${t}>${WWFT_UBO_INTEREST_LABELS[t]}</option>`,
+                  )}
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="wwft-ubo-edge-ownership">Percentage</label>
                 <input
                   id="wwft-ubo-edge-ownership"
                   type="number"
                   step="0.1"
+                  min="0"
+                  max="100"
                   .value=${host.uboForm.edgeOwnership}
                   @input=${(e: Event) => host._setUboForm({ edgeOwnership: (e.target as HTMLInputElement).value })}
                 />
               </div>
             </div>
-            <details class="wwft-ubo-advanced">
-              <summary>Geavanceerd: feitelijke zeggenschap</summary>
-              <div class="wwft-grid">
-                <div class="form-group">
-                  <label for="wwft-ubo-edge-control">Zeggenschap %</label>
-                  <input
-                    id="wwft-ubo-edge-control"
-                    type="number"
-                    step="0.1"
-                    .value=${host.uboForm.edgeControl}
-                    @input=${(e: Event) => host._setUboForm({ edgeControl: (e.target as HTMLInputElement).value })}
-                  />
-                </div>
-                <div class="form-group">
-                  <label for="wwft-ubo-edge-control-type">Zeggenschap via</label>
-                  <select
-                    id="wwft-ubo-edge-control-type"
-                    .value=${host.uboForm.edgeControlType}
-                    @change=${(e: Event) =>
-                      host._setUboForm({
-                        edgeControlType: (e.target as HTMLSelectElement)
-                          .value as UboForm['edgeControlType'],
-                      })}
-                  >
-                    ${CONTROL_TYPES.map(
-                      (t) => html`<option value=${t}>${WWFT_UBO_CONTROL_LABELS[t]}</option>`,
-                    )}
-                  </select>
-                </div>
-              </div>
-              <div class="form-group">
-                <label for="wwft-ubo-edge-evidence">Onderbouwing of bewijsnotitie</label>
-                <textarea
-                  id="wwft-ubo-edge-evidence"
-                  rows="2"
-                  .value=${host.uboForm.edgeEvidence}
-                  @input=${(e: Event) => host._setUboForm({ edgeEvidence: (e.target as HTMLTextAreaElement).value })}
-                ></textarea>
-                <span class="field-hint">Deze notitie vervangt geen verwijzing naar het brondocument in stap 4.</span>
-              </div>
-            </details>
+            ${host.uboForm.edgeInterest === 'FACTUAL'
+              ? html`
+                  <div class="wwft-grid">
+                    <div class="form-group">
+                      <label for="wwft-ubo-edge-control">Zeggenschap %</label>
+                      <input
+                        id="wwft-ubo-edge-control"
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        .value=${host.uboForm.edgeControl}
+                        @input=${(e: Event) => host._setUboForm({ edgeControl: (e.target as HTMLInputElement).value })}
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label for="wwft-ubo-edge-control-type">Zeggenschap via</label>
+                      <select
+                        id="wwft-ubo-edge-control-type"
+                        .value=${host.uboForm.edgeControlType}
+                        @change=${(e: Event) =>
+                          host._setUboForm({
+                            edgeControlType: (e.target as HTMLSelectElement)
+                              .value as UboForm['edgeControlType'],
+                          })}
+                      >
+                        ${CONTROL_TYPES.map(
+                          (t) => html`<option value=${t}>${WWFT_UBO_CONTROL_LABELS[t]}</option>`,
+                        )}
+                      </select>
+                    </div>
+                  </div>
+                `
+              : ''}
+            <div class="form-group">
+              <label for="wwft-ubo-edge-evidence">Onderbouwing of bewijsnotitie</label>
+              <textarea
+                id="wwft-ubo-edge-evidence"
+                rows="2"
+                .value=${host.uboForm.edgeEvidence}
+                @input=${(e: Event) => host._setUboForm({ edgeEvidence: (e.target as HTMLTextAreaElement).value })}
+              ></textarea>
+              <span class="field-hint">Deze notitie vervangt geen verwijzing naar het brondocument in stap 4.</span>
+            </div>
             <div class="wwft-actions">
               <button class="btn-sm" type="submit">Belang toevoegen</button>
             </div>

@@ -1618,6 +1618,11 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 }
 .wwft-step-module > h5:first-child { margin-top: 0; }
 .wwft-ubo-node-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
+.wwft-ubo-node-actions { display: flex; gap: var(--space-sm); flex-shrink: 0; }
+.wwft-ubo-node-edit { margin-top: var(--space-sm); }
+.wwft-ubo-edge-sentence { margin: 0 0 var(--space-xs); }
+.wwft-ubo-edge-edit { align-items: end; margin-bottom: var(--space-sm); }
+.wwft-ubo-edge-edit > .btn-sm { align-self: end; margin-bottom: var(--space-md); }
 .wwft-ubo-block { margin-top: var(--space-lg); }
 .wwft-ubo-block > h6:first-child { margin: 0 0 var(--space-xs); font-size: var(--font-md); }
 .wwft-ubo-status { margin: var(--space-xs) 0; }

@@ -9,7 +9,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
 Migraties tot `db_version = 69` (68 bestanden, `001`–`069`; `018` ontbreekt),
-852 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+855 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
 - **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
@@ -146,6 +146,23 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   belangtype per relatie mee. 32 engine-tests dekken de rangorde per rechtsvorm,
   de strikte > 25%-grens, de pseudo-UBO-sluitpost, "geen belang → geen UBO",
   wortel=clients en de bandbreedte af.
+- **UBO-editor op het belang-gedreven model** (`assets/components/wwft-detail-ubo.ts`,
+  `assets/components/wwft-detail-shared.ts`, `assets/components/wwft-detail.ts`): de
+  structuureditor volgt nu hetzelfde belangmodel als de engine. Het relatieformulier
+  begint met de **keuze van het belangtype** (aandeelhouderschap, stemrecht,
+  economisch belang, gerechtigdheid tot het vermogen of feitelijke zeggenschap) met
+  daarnaast het percentage; alleen bij feitelijke zeggenschap verschijnen de
+  zeggenschap-velden. Elke bestaande relatie is **inline te bewerken** (belangtype,
+  percentage, bewijsnotitie) en te verwijderen, en wordt als leesbare zin met een
+  **bandbreedte** getoond ("Jan Jansen houdt Aandeelhouderschap (meer dan 50% tot
+  75%) in Test BV") in plaats van een schijnprecies percentage. Personen en
+  organisaties zijn inline te bewerken (naam, soort, en voor personen de
+  **sluitpost-rol** bestuurder/vennoot/overige). De **cliënt is expliciet de
+  wortel**: de editor markeert die node als "de cliënt" en biedt per andere node
+  "Dit is de cliënt" (`setUboRoot`); de eerste-node-terugval is vervallen en de
+  opslag valt zo nodig terug op de eerste organisatie, nooit op een persoon.
+  Drie componenttests dekken het aanwijzen van de wortel, het bijwerken/verwijderen
+  van een relatie en de sluitpost-rol af.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

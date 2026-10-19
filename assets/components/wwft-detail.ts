@@ -54,6 +54,7 @@ import type {
   WwftThirdPartyCdd,
   WwftAuditTrailEntry,
   WwftUboNode,
+  WwftUboEdge,
   WwftUboIdentifier,
   WwftUboAssessment,
   WwftUboRegisterCheck,
@@ -81,7 +82,10 @@ import {
   uboEngine,
   uboRemoveNode,
   uboSave,
+  removeUboEdge,
   saveUboRegister,
+  setUboRoot,
+  updateUboEdge,
   updateUboIdentifier,
   updateUboNode,
 } from './wwft-detail-ubo.ts';
@@ -850,6 +854,19 @@ export class KcWwftDetail extends LitElement {
 
   private _updateUboNode(nodeId: string, patch: Partial<WwftUboNode>): void {
     return updateUboNode(this as unknown as WwftDetailHost, nodeId, patch);
+  }
+
+  private _setUboRoot(e: Event): void {
+    const nodeId = (e.currentTarget as HTMLElement).dataset.id ?? '';
+    return setUboRoot(this as unknown as WwftDetailHost, nodeId);
+  }
+
+  private _updateUboEdge(index: number, patch: Partial<WwftUboEdge>): void {
+    return updateUboEdge(this as unknown as WwftDetailHost, index, patch);
+  }
+
+  private _removeUboEdge(index: number): void {
+    return removeUboEdge(this as unknown as WwftDetailHost, index);
   }
 
   private _updateUboIdentifier(
