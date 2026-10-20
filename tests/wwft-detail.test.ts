@@ -1109,7 +1109,9 @@ describe('KcWwftDetail', () => {
       const addEdge = (el as unknown as { _uboAddEdge: (e: Event) => void })._uboAddEdge;
 
       // De cliënt (Test BV) staat vast als wortel, ook zonder opgeslagen structuur.
-      expect(el.textContent).toContain('de cliënt');
+      expect(el.textContent).toContain('Test BV');
+      // Geen aparte "de cliënt"-badge; de wortel volgt uit de vaste eerste rij.
+      expect(el.querySelector('.wwft-ubo-node-row .w-badge')).toBeNull();
 
       // De cliënt als losse node toevoegen wordt geweigerd: die staat er al.
       setForm.call(el, { name: 'Test BV', type: 'ENTITY' });
@@ -1382,7 +1384,7 @@ describe('KcWwftDetail', () => {
         ],
       });
       expect(el.textContent).toContain('Bestuurder');
-      expect(el.textContent).toContain('de cliënt');
+      expect(el.textContent).toContain('Test BV');
     });
 
     it('verbergt de UBO-sectie bij een eenmanszaak en biedt auditbare legacy-opschoning', async () => {

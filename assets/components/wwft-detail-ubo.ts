@@ -499,15 +499,14 @@ export function renderUbo(host: WwftDetailHost) {
           <ul class="wwft-ubo-list">
             ${clientRoot
               ? html`
-                  <li>
-                    <div class="wwft-ubo-node-row">
-                      <span>
-                        <strong>${clientRoot.name}</strong>
-                        (${WWFT_UBO_TYPE_LABELS.ENTITY})
-                        <span class="w-badge">de cliënt</span>
-                      </span>
-                    </div>
-                  </li>
+                   <li>
+                     <div class="wwft-ubo-node-row">
+                       <span>
+                         <strong>${clientRoot.name}</strong>
+                         (${WWFT_UBO_TYPE_LABELS.ENTITY})
+                       </span>
+                     </div>
+                   </li>
                 `
               : ''}
             ${nodes.length === 0
