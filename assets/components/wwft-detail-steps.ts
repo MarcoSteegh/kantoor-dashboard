@@ -83,8 +83,7 @@ export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail) {
                       id="wwft-step-${def.number}-reference"
                       type="text"
                       maxlength="255"
-                      placeholder=""
-                      .value=${step.reference_detail ?? ''}
+                      .value=${step.reference_detail ?? `P0 - WWFT\\${String(def.number).padStart(2, '0')} - ${def.title}`}
                       @input=${(e: Event) =>
                         host._setStep(def.number, {
                           reference_detail: (e.target as HTMLInputElement).value,
