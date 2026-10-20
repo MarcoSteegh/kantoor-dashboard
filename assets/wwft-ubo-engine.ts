@@ -38,6 +38,20 @@ export interface UboInterestFinding {
   pseudo: boolean;
 }
 
+/**
+ * Opgeteld eigendoms-/stemrechtbelang dat in één organisatie binnenkomt. De som
+ * kan niet boven 100% uitkomen; blijft die eronder, dan is een deel van het
+ * belang (nog) niet aan een houder toegerekend.
+ */
+export interface UboOwnershipSum {
+  nodeId: string;
+  name: string;
+  total: number;
+  incomplete: boolean;
+  exceeded: boolean;
+  edgeLabels: string[];
+}
+
 type UboStructureState = Omit<WwftStoredUboStructure, 'nodes' | 'edges' | 'assessment'> & {
   clientId: number;
   nodes: Map<string, WwftUboNode>;
@@ -249,6 +263,51 @@ export class UboGraphEngine {
 
   private nameOf(id: string): string {
     return this.structure.nodes.get(id)?.name ?? id;
+  }
+
+  /**
+   * Som per organisatie van alle inkomende eigendoms-/stemrechtbelangen. Een
+   * aandeelhouderrelatie (SHAREHOLDING, VOTING, ECONOMIC, ENTITLEMENT) telt mee;
+   * feitelijke zeggenschap (FACTUAL) is geen percentage van het aandelenkapitaal
+   * en telt niet mee. Alleen organisaties (inclusief de cliënt als wortel) komen
+   * in aanmerking; natuurlijke personen houden geen belang in zichzelf.
+   */
+  ownershipSums(): UboOwnershipSum[] {
+    const sums: UboOwnershipSum[] = [];
+
+    for (const node of this.structure.nodes.values()) {
+      if (node.type === 'PERSON') continue;
+
+      let total = 0;
+      const edgeLabels: string[] = [];
+      for (const edge of this.structure.edges.values()) {
+        // Conventie: `from` is de organisatie, `to` de houder van het belang.
+        if (edge.from !== node.id) continue;
+        const interest = this.edgeInterest(edge);
+        if (interest === 'FACTUAL') continue;
+        total += this.interestPct(edge, interest);
+        edgeLabels.push(`${this.nameOf(edge.to)} (${this.interestPct(edge, interest)}%)`);
+      }
+
+      if (edgeLabels.length === 0) continue;
+
+      const rounded = Math.round(total * 100) / 100;
+      sums.push({
+        nodeId: node.id,
+        name: node.name,
+        total: rounded,
+        incomplete: rounded < 100,
+        exceeded: rounded > 100,
+        edgeLabels,
+      });
+    }
+
+    return sums;
+  }
+
+  /** Organisaties waarvan het opgetelde belang boven 100% uitkomt: onmogelijk. */
+  ownershipSumErrors(): UboOwnershipSum[] {
+    return this.ownershipSums().filter((s) => s.exceeded);
   }
 
   /**

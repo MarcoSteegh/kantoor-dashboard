@@ -1323,6 +1323,61 @@ describe('KcWwftDetail', () => {
       expect(rows.filter((name) => name === 'Test BV')).toHaveLength(1);
     });
 
+    it('weigert een belang dat de organisatie boven 100% brengt', async () => {
+      const el = await makeDetail(bv);
+      const setForm = (el as unknown as { _setUboForm: (p: Record<string, unknown>) => void })._setUboForm;
+      const addNode = (el as unknown as { _uboAddNode: (e: Event) => void })._uboAddNode;
+      const addEdge = (el as unknown as { _uboAddEdge: (e: Event) => void })._uboAddEdge;
+
+      setForm.call(el, { name: 'Jan Jansen', type: 'PERSON' });
+      addNode.call(el, { preventDefault: vi.fn() } as unknown as Event);
+      setForm.call(el, { name: 'Bram de Vries', type: 'PERSON' });
+      addNode.call(el, { preventDefault: vi.fn() } as unknown as Event);
+
+      setForm.call(el, { from: 'Test BV', to: 'Jan Jansen', edgeOwnership: '70', edgeControlType: 'SHARES' });
+      addEdge.call(el, { preventDefault: vi.fn() } as unknown as Event);
+      setForm.call(el, { from: 'Test BV', to: 'Bram de Vries', edgeOwnership: '60', edgeControlType: 'SHARES' });
+      addEdge.call(el, { preventDefault: vi.fn() } as unknown as Event);
+
+      expect(el.ubo?.edges).toHaveLength(1);
+      const notice = vi.mocked(showNotice).mock.calls.at(-1)!;
+      expect(notice[1]).toBe('error');
+      expect(String(notice[0])).toContain('meer dan 100%');
+    });
+
+    it('toont een waarschuwing bij een onvolledige belangensom', async () => {
+      const el = await makeDetail(bv, struktuur);
+      expect(el.textContent).toContain('niet het volledige belang');
+      expect(el.querySelector('.w-ubo-partial')).not.toBeNull();
+    });
+
+    it('blokkeert opslaan wanneer een organisatie boven 100% uitkomt', async () => {
+      const el = await makeDetail(bv, {
+        ...struktuur,
+        nodes_json: [
+          struktuur.nodes_json[0],
+          struktuur.nodes_json[1],
+          { id: 'Bram de Vries', type: 'PERSON', name: 'Bram de Vries', isUbo: false },
+        ],
+        edges_json: [
+          { from: 'Test BV', to: 'Jan Jansen', ownershipPct: 70, controlPct: 0, controlType: 'SHARES', interest: 'SHAREHOLDING' },
+          { from: 'Test BV', to: 'Bram de Vries', ownershipPct: 60, controlPct: 0, controlType: 'SHARES', interest: 'SHAREHOLDING' },
+        ],
+      });
+      vi.mocked(apiRequest).mockClear();
+      await (el as unknown as { _uboSave: (e: Event) => Promise<void> })._uboSave({
+        preventDefault: vi.fn(),
+      } as unknown as Event);
+
+      const post = vi
+        .mocked(apiRequest)
+        .mock.calls.find(
+          (c) => c[0] === 'POST' && (c[2] as Record<string, unknown>)?.action === 'ubo_structure',
+        );
+      expect(post).toBeUndefined();
+      expect(el.querySelector('.w-ubo-warning')).not.toBeNull();
+    });
+
     it('bewaart de relatie-onderbouwing in evidence_json via de bestaande save', async () => {
       const el = await makeDetail(bv, struktuur);
       (

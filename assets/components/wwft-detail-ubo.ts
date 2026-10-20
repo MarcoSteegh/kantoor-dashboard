@@ -186,7 +186,30 @@ export function uboAddEdge(host: WwftDetailHost, e: Event): void {
       ? (toNumber(host.uboForm.edgeControl) ?? pct)
       : 0;
     const edges = [...(host.ubo?.edges ?? [])];
-    edges.push({
+    const newPct = interest === 'VOTING' ? controlPct : pct;
+    // De opgetelde belangen in de organisatie mogen niet boven 100% uitkomen.
+    // Conventie: `from` is de organisatie, `to` de houder van het belang. Een
+    // bestaande relatie tussen hetzelfde tweetal wordt vervangen, niet opgeteld.
+    if (interest !== 'FACTUAL') {
+      const existing = edges
+        .filter(
+          (edge) =>
+            edge.from === from &&
+            edge.to !== to &&
+            (edge.interest ?? 'SHAREHOLDING') !== 'FACTUAL',
+        )
+        .reduce((sum, edge) => sum + edge.ownershipPct, 0);
+      const nieuwTotaal = Math.round((existing + newPct) * 100) / 100;
+      if (nieuwTotaal > 100) {
+        const naam = host.ubo?.nodes.find((n) => n.id === from)?.name ?? from;
+        showNotice(
+          `De belangen in ${naam} zouden optellen tot ${nieuwTotaal}%, meer dan 100%. Verlaag het percentage.`,
+          'error',
+        );
+        return;
+      }
+    }
+    const nextEdge: WwftUboEdge = {
       from,
       to,
       ownershipPct: interest === 'VOTING' ? controlPct : pct,
@@ -196,7 +219,15 @@ export function uboAddEdge(host: WwftDetailHost, e: Event): void {
       evidence: host.uboForm.edgeEvidence.trim()
         ? { note: host.uboForm.edgeEvidence.trim() }
         : undefined,
-    });
+    };
+    // Dezelfde relatie (zelfde organisatie en houder) wordt bijgewerkt in plaats
+    // van dubbel toegevoegd.
+    const bestaandeIndex = edges.findIndex((edge) => edge.from === from && edge.to === to);
+    if (bestaandeIndex >= 0) {
+      edges[bestaandeIndex] = nextEdge;
+    } else {
+      edges.push(nextEdge);
+    }
     // Garandeer de cliëntnode: ook een relatie als "100% in de cliënt" moet
     // kunnen bestaan voordat er losse nodes zijn toegevoegd.
     const nodes = ensureClientNode(host);
@@ -302,6 +333,15 @@ export async function uboSave(host: WwftDetailHost, e: Event): Promise<void> {
     e.preventDefault();
     const engine = host._uboEngine();
     const results = engine.calculateUBOs();
+    const sumErrors = engine.ownershipSumErrors();
+    if (sumErrors.length > 0) {
+      const first = sumErrors[0];
+      showNotice(
+        `De belangen in ${first.name} tellen op tot ${first.total}%, meer dan 100%. Corrigeer de percentages voordat je opslaat.`,
+        'error',
+      );
+      return;
+    }
     const isUbo = new Map(results.map((r) => [r.nodeId, r.isUbo]));
     const assessment = host._uboAssessment();
     const structure: WwftStoredUboStructure = {
@@ -440,6 +480,7 @@ export function renderUbo(host: WwftDetailHost) {
     const otherNodes = nodes.filter((n) => n.id !== clientRootId);
     const assessment = host._uboAssessment();
     const results = host._uboEngine().calculateUBOs();
+    const ownershipSums = host._uboEngine().ownershipSums();
     const statusLabel =
       WWFT_UBO_STATUS_LABELS[assessment.determinationStatus] ??
       assessment.determinationStatus;
@@ -483,6 +524,33 @@ export function renderUbo(host: WwftDetailHost) {
                     `,
                   )}
                 </ul>
+              `
+            : ''}
+          ${ownershipSums.some((s) => s.exceeded)
+            ? html`
+                <p class="field-hint w-ubo-warning" role="alert">
+                  De belangen in
+                  ${ownershipSums
+                    .filter((s) => s.exceeded)
+                    .map((s) => `${s.name} (${s.total}%)`)
+                    .join(', ')}
+                  tellen op tot meer dan 100%. Dat kan niet; corrigeer de percentages
+                  voordat je opslaat.
+                </p>
+              `
+            : ''}
+          ${ownershipSums.some((s) => s.incomplete)
+            ? html`
+                <p class="field-hint w-ubo-partial">
+                  Let op: in
+                  ${ownershipSums
+                    .filter((s) => s.incomplete)
+                    .map((s) => `${s.name} (${s.total}%)`)
+                    .join(', ')}
+                  is nog niet het volledige belang aan een houder toegerekend. Vul de
+                  ontbrekende houder(s) aan of leg vast dat het resterende belang
+                  elders belegd is.
+                </p>
               `
             : ''}
         </section>
@@ -1024,7 +1092,7 @@ export function renderUbo(host: WwftDetailHost) {
                 .value=${host.uboForm.edgeEvidence}
                 @input=${(e: Event) => host._setUboForm({ edgeEvidence: (e.target as HTMLTextAreaElement).value })}
               ></textarea>
-              <span class="field-hint">Deze notitie vervangt geen verwijzing naar het brondocument in stap 4.</span>
+              <span class="field-hint">Deze notitie vervangt de verwijzing naar het brondocument in stap 4 niet.</span>
             </div>
             <div class="wwft-actions">
               <button class="btn-sm" type="submit">Belang toevoegen</button>

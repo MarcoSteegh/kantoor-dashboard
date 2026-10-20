@@ -143,6 +143,55 @@ describe('UBO invarianten', () => {
     expect(engine.determineUboStatus()).toBe('IDENTIFIED');
   });
 
+  it('sommeert de inkomende belangen per organisatie en signaleert een onvolledige som', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
+    engine.addNode({ id: 'p2', type: 'PERSON', name: 'Bram' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 50, controlPct: 50, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'root', to: 'p2', ownershipPct: 30, controlPct: 30, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+
+    const sums = engine.ownershipSums();
+    expect(sums).toHaveLength(1);
+    expect(sums[0].nodeId).toBe('root');
+    expect(sums[0].total).toBe(80);
+    expect(sums[0].incomplete).toBe(true);
+    expect(sums[0].exceeded).toBe(false);
+    expect(engine.ownershipSumErrors()).toHaveLength(0);
+  });
+
+  it('signaleert een opgeteld belang boven 100% als onmogelijk', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
+    engine.addNode({ id: 'p2', type: 'PERSON', name: 'Bram' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 70, controlPct: 70, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'root', to: 'p2', ownershipPct: 60, controlPct: 60, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+
+    const sums = engine.ownershipSums();
+    expect(sums[0].total).toBe(130);
+    expect(sums[0].exceeded).toBe(true);
+    expect(engine.ownershipSumErrors()).toHaveLength(1);
+    expect(engine.ownershipSumErrors()[0].edgeLabels).toContain('Anna (70%)');
+  });
+
+  it('laat feitelijke zeggenschap niet meewegen in de belangensom', () => {
+    const engine = new UboGraphEngine(100, 'WWFT', 'bv');
+    engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });
+    engine.setRoot('root');
+    engine.addNode({ id: 'p1', type: 'PERSON', name: 'Anna' });
+    engine.addNode({ id: 'p2', type: 'PERSON', name: 'Bram' });
+    engine.addEdge({ from: 'root', to: 'p1', ownershipPct: 100, controlPct: 100, controlType: 'SHARES', interest: 'SHAREHOLDING' });
+    engine.addEdge({ from: 'root', to: 'p2', ownershipPct: 0, controlPct: 90, controlType: 'CONTRACT', interest: 'FACTUAL' });
+
+    const sums = engine.ownershipSums();
+    expect(sums[0].total).toBe(100);
+    expect(sums[0].incomplete).toBe(false);
+    expect(sums[0].exceeded).toBe(false);
+  });
+
   it('markeert een minderheidsaandeelhouder achter een gecontroleerde holding NIET als UBO', () => {
     const engine = new UboGraphEngine(100, 'WWFT', 'bv');
     engine.addNode({ id: 'root', type: 'ENTITY', name: 'Topco BV' });

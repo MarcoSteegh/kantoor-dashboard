@@ -9,7 +9,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
 Migraties tot `db_version = 69` (68 bestanden, `001`–`069`; `018` ontbreekt),
-857 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+863 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
 - **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
@@ -191,6 +191,18 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   tweemaal in "Wie zijn er betrokken?" — éénmaal als vaste wortelrij en éénmaal
   in de bewaarde nodelijst. De bewaarde cliëntnode wordt nu uit de lijst
   gefilterd, zodat de cliënt altijd exact één keer verschijnt.
+- **Som-controle op aandeelhoudersbelangen** (`assets/wwft-ubo-engine.ts`,
+  `assets/components/wwft-detail-ubo.ts`, `assets/style.css`): per organisatie
+  worden de inkomende eigendoms-/stemrechtbelangen opgeteld
+  (`ownershipSums()` / `ownershipSumErrors()`). Feitelijke zeggenschap
+  (`FACTUAL`) telt niet mee, want dat is geen percentage van het kapitaal. Komt de
+  som **boven 100%**, dan is dat onmogelijk: de UI weigert zo'n relatie meteen toe
+  te voegen én blokkeert opslaan met een rode melding. Blijft de som **onder 100%**,
+  dan verschijnt een amberkleurige waarschuwing dat nog niet het volledige belang
+  aan een houder is toegerekend. Een bestaande relatie tussen hetzelfde tweetal
+  wordt nu bijgewerkt (niet dubbel opgeteld). Acht nieuwe tests (engine + component)
+  dekken de onvolledige som, de > 100%-blokkade en het uitsluiten van feitelijke
+  zeggenschap af.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

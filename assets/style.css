@@ -1637,6 +1637,7 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 }
 .wwft-pct-unit { color: var(--muted); font-variant-numeric: tabular-nums; }
 .w-ubo-warning { color: var(--error, #b71c1c); }
+.w-ubo-partial { color: var(--warning, #aa7814); }
 .wwft-ubo-block { margin-top: var(--space-lg); }
 .wwft-ubo-block > h6:first-child { margin: 0 0 var(--space-xs); font-size: var(--font-md); }
 .wwft-ubo-status { margin: var(--space-xs) 0; }
