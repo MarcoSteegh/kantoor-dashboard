@@ -900,7 +900,7 @@ export function renderUbo(host: WwftDetailHost) {
                     (edge, index) => html`
                       <li>
                         <p class="wwft-ubo-edge-sentence">
-                          <strong>${nameOf(edge.to)}</strong> houdt
+                          <strong>${nameOf(edge.to)}</strong> :
                           ${WWFT_UBO_INTEREST_LABELS[edge.interest ?? 'SHAREHOLDING'] ?? 'belang'}
                           (${uboInterestBand(edge.interest === 'FACTUAL' ? edge.controlPct : edge.ownershipPct)})
                           in <strong>${nameOf(edge.from)}</strong>

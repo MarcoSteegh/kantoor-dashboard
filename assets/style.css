@@ -1623,7 +1623,7 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 .wwft-ubo-node-edit > .form-group { margin-bottom: 0; }
 .wwft-ubo-edge-sentence { margin: 0 0 var(--space-xs); }
 .wwft-ubo-edge-edit { align-items: end; margin-bottom: var(--space-sm); }
-.wwft-ubo-edge-edit > .btn-sm { align-self: end; margin-bottom: var(--space-md); flex: 0 0 auto; width: auto; white-space: nowrap; }
+.wwft-ubo-edge-edit > .btn-sm { align-self: end; margin-bottom: var(--space-md); white-space: nowrap; flex: 0 0 auto; width: fit-content; }
 .wwft-pct { position: relative; display: block; }
 .wwft-pct input { width: 100%; padding-right: 2.25rem; font-variant-numeric: tabular-nums; }
 .wwft-pct[data-unit]::after {
