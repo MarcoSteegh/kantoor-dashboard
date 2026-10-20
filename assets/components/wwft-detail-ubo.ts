@@ -899,12 +899,23 @@ export function renderUbo(host: WwftDetailHost) {
                   ${edges.map(
                     (edge, index) => html`
                       <li>
-                        <p class="wwft-ubo-edge-sentence">
-                          <strong>${nameOf(edge.to)}</strong> :
-                          ${WWFT_UBO_INTEREST_LABELS[edge.interest ?? 'SHAREHOLDING'] ?? 'belang'}
-                          (${uboInterestBand(edge.interest === 'FACTUAL' ? edge.controlPct : edge.ownershipPct)})
-                          in <strong>${nameOf(edge.from)}</strong>
-                        </p>
+                        <div class="wwft-ubo-edge-row">
+                          <p class="wwft-ubo-edge-sentence">
+                            <strong>${nameOf(edge.to)}</strong> :
+                            ${WWFT_UBO_INTEREST_LABELS[edge.interest ?? 'SHAREHOLDING'] ?? 'belang'}
+                            (${uboInterestBand(edge.interest === 'FACTUAL' ? edge.controlPct : edge.ownershipPct)})
+                            in <strong>${nameOf(edge.from)}</strong>
+                          </p>
+                          <span class="wwft-ubo-edge-actions">
+                            <button
+                              type="button"
+                              class="btn-sm"
+                              @click=${() => host._removeUboEdge(index)}
+                            >
+                              Verwijderen
+                            </button>
+                          </span>
+                        </div>
                         <div class="wwft-grid wwft-ubo-edge-edit">
                           <label class="form-group">
                             Soort belang
