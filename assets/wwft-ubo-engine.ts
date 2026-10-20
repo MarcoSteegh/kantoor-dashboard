@@ -35,7 +35,6 @@ export interface UboInterestFinding {
   interest: 'SHAREHOLDING' | 'VOTING' | 'ECONOMIC' | 'ENTITLEMENT' | 'FACTUAL';
   pct: number;
   band: string;
-  via: string;
   pseudo: boolean;
 }
 
@@ -182,7 +181,6 @@ export class UboGraphEngine {
             interest,
             pct,
             band: uboInterestBand(pct),
-            via: path.map(e => `${this.nameOf(e.from)} houdt belang in ${this.nameOf(e.to)}`).join(' > '),
             pseudo: false,
           };
         }
@@ -226,7 +224,6 @@ export class UboGraphEngine {
           interest: 'FACTUAL',
           pct: totalControl,
           band: uboInterestBand(totalControl),
-          via: path.map(e => `${this.nameOf(e.from)} heeft zeggenschap over ${this.nameOf(e.to)}`).join(' > '),
           pseudo: false,
         };
       }
@@ -275,7 +272,7 @@ export class UboGraphEngine {
       results.push({
         nodeId: finding.nodeId,
         isUbo: true,
-        reasons: [`${label} ${finding.band} via ${finding.via}`],
+        reasons: [`${label} ${finding.band}`],
         pseudo: false,
       });
     }

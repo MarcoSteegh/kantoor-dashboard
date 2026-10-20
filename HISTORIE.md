@@ -179,6 +179,13 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   `tsc --noEmit` schoon, eslint schoon; de UI is in een headless browser
   nagelopen (cliënt als wortel met badge "de cliënt", gescheiden dropdowns,
   %-teken).
+- **UBO-detailtekst opgeschoond** (`assets/wwft-ubo-engine.ts`,
+  `assets/components/wwft-detail-ubo.ts`): de bandbreedte is nu aan de
+  bovengrens **inclusief** (`tot en met 25%`, `> 25% tot en met 50%`,
+  `> 50% tot en met 75%`, `> 75% tot en met 100%`). In de **determinatie** werd
+  het groter-dan-teken `>` per abuis als padpijl weergegeven; de reden toont nu
+  alleen nog het belang met de bandbreedte ("Aandeelhouderschap > 25% tot en met
+  50%") zonder de onduidelijke "via ... houdt belang in ..."-toevoeging.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

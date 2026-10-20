@@ -440,13 +440,13 @@ export function renderUbo(host: WwftDetailHost) {
     const statusLabel =
       WWFT_UBO_STATUS_LABELS[assessment.determinationStatus] ??
       assessment.determinationStatus;
-    // Vertaal de technische padnotatie (id->id > id) naar leesbare namen.
+    // Vertaal de technische padnotatie (id->id) naar leesbare namen.
     const renderReason = (reason: string) => {
       const byLength = [...nodes].sort((a, b) => b.id.length - a.id.length);
       return byLength.reduce(
         (text, node) => text.split(node.id).join(node.name),
         reason,
-      ).replace(/->/g, ' → ').replace(/ > /g, ' → ');
+      ).replace(/->/g, ' → ');
     };
 
     return html`
