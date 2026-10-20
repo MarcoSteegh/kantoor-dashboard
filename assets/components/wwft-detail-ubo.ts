@@ -567,9 +567,10 @@ export function renderUbo(host: WwftDetailHost) {
                           </label>
                           ${n.type === 'PERSON'
                             ? html`
-                                <label class="form-group">
-                                  Sluitpost-rol
+                                <div class="form-group">
+                                  <label for=${`wwft-ubo-node-role-${n.id}`}>Sluitpost-rol</label>
                                   <select
+                                    id=${`wwft-ubo-node-role-${n.id}`}
                                     data-ubo-field="role"
                                     .value=${n.role ?? 'OTHER'}
                                     @change=${(e: Event) =>
@@ -581,12 +582,11 @@ export function renderUbo(host: WwftDetailHost) {
                                       (role) => html`<option value=${role}>${WWFT_UBO_ROLE_LABELS[role]}</option>`,
                                     )}
                                   </select>
-                                  <span class="field-hint">
-                                    Alleen van belang als niemand een belang boven de
-                                    drempel houdt: dan is de bestuurder of vennoot de
-                                    pseudo-UBO.
+                                  <span class="field-hint wwft-ubo-role-hint">
+                                    Alleen van belang als niemand een belang boven de drempel
+                                    houdt: dan is de bestuurder of vennoot de pseudo-UBO.
                                   </span>
-                                </label>
+                                </div>
                               `
                             : ''}
                         </div>
