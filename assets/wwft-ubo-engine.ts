@@ -331,7 +331,7 @@ export class UboGraphEngine {
       results.push({
         nodeId: finding.nodeId,
         isUbo: true,
-        reasons: [`${label} ${finding.band}`],
+        reasons: [`${label} (${finding.band})`],
         pseudo: false,
       });
     }
