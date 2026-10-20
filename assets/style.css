@@ -1656,8 +1656,10 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 .wwft-ubo-verification > summary { width: fit-content; color: var(--text-secondary); cursor: pointer; font-size: var(--font-sm); }
 .wwft-ubo-verification > .field-hint { margin: var(--space-sm) 0; }
 .wwft-ubo-role-hint { display: block; font-weight: 400; margin: var(--space-xs) 0 0; max-width: 40rem; }
-.wwft-ubo-node-edit { margin-top: var(--space-sm); align-items: center; }
-.wwft-ubo-node-edit > .form-group { margin-bottom: 0; }
+.wwft-ubo-node-edit { margin-top: var(--space-sm); align-items: start; }
+.wwft-ubo-node-edit > .form-group { margin-bottom: 0; position: static; }
+.wwft-ubo-node-edit .form-group:has(.wwft-ubo-role-hint) { position: static; padding-bottom: 0; align-self: start; }
+.wwft-ubo-role-hint { display: block !important; font-weight: 400; margin: var(--space-xs) 0 0 !important; max-width: 40rem; position: static !important; left: auto !important; right: auto !important; bottom: auto !important; top: auto !important; inset: auto !important; transform: none !important; }
 .wwft-ubo-role-hint { display: block; font-weight: 400; margin: 0; max-width: 40rem; position: absolute; left: 0; right: 0; bottom: 0; }
 .wwft-ubo-verification h6 { margin: var(--space-md) 0 var(--space-xs); color: var(--text-secondary); font-size: var(--font-sm); }
 .wwft-ubo-identifier-row { align-items: end; }
