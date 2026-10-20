@@ -1301,6 +1301,28 @@ describe('KcWwftDetail', () => {
       expect(toOptions).not.toContain('Test BV');
     });
 
+    it('toont de cliënt niet dubbel in de betrokkenenlijst na het vastleggen van een belang', async () => {
+      const el = await makeDetail(bv);
+      (
+        el as unknown as { _setUboForm: (p: Record<string, unknown>) => void }
+      )._setUboForm({ name: 'Jan Jansen', type: 'PERSON' });
+      (
+        el as unknown as { _uboAddNode: (e: Event) => void }
+      )._uboAddNode({ preventDefault: vi.fn() } as unknown as Event);
+      (
+        el as unknown as { _setUboForm: (p: Record<string, unknown>) => void }
+      )._setUboForm({ from: 'Test BV', to: 'Jan Jansen', edgeOwnership: '60', edgeControlType: 'SHARES' });
+      (
+        el as unknown as { _uboAddEdge: (e: Event) => void }
+      )._uboAddEdge({ preventDefault: vi.fn() } as unknown as Event);
+      await el.updateComplete;
+
+      const rows = [
+        ...el.querySelectorAll<HTMLElement>('.wwft-ubo-node-row strong'),
+      ].map((s) => s.textContent?.trim());
+      expect(rows.filter((name) => name === 'Test BV')).toHaveLength(1);
+    });
+
     it('bewaart de relatie-onderbouwing in evidence_json via de bestaande save', async () => {
       const el = await makeDetail(bv, struktuur);
       (

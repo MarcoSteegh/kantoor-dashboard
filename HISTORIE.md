@@ -9,7 +9,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
 Migraties tot `db_version = 69` (68 bestanden, `001`–`069`; `018` ontbreekt),
-856 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+857 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
 - **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
@@ -186,6 +186,11 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   het groter-dan-teken `>` per abuis als padpijl weergegeven; de reden toont nu
   alleen nog het belang met de bandbreedte ("Aandeelhouderschap > 25% tot en met
   50%") zonder de onduidelijke "via ... houdt belang in ..."-toevoeging.
+- **Dubbele cliëntrij gefixt** (`assets/components/wwft-detail-ubo.ts`): zodra een
+  belang werd vastgelegd, werd de cliëntnode bewaard en verscheen de cliënt
+  tweemaal in "Wie zijn er betrokken?" — éénmaal als vaste wortelrij en éénmaal
+  in de bewaarde nodelijst. De bewaarde cliëntnode wordt nu uit de lijst
+  gefilterd, zodat de cliënt altijd exact één keer verschijnt.
 - Eerdere details hieronder blijven staan als historie; bij tegenspraak is deze
   status leidend.
 

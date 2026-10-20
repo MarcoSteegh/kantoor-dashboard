@@ -435,6 +435,9 @@ export function renderUbo(host: WwftDetailHost) {
       ? [clientRoot, ...nodes.filter((n) => n.type !== 'PERSON' && n.id !== clientRoot.id)]
       : nodes.filter((n) => n.type !== 'PERSON');
     const personNodes = nodes.filter((n) => n.type === 'PERSON');
+    // De cliënt staat als vaste wortelrij in de lijst; de bewaarde cliëntnode
+    // wordt daar niet nog eens getoond.
+    const otherNodes = nodes.filter((n) => n.id !== clientRootId);
     const assessment = host._uboAssessment();
     const results = host._uboEngine().calculateUBOs();
     const statusLabel =
@@ -509,10 +512,10 @@ export function renderUbo(host: WwftDetailHost) {
                    </li>
                 `
               : ''}
-            ${nodes.length === 0
+            ${otherNodes.length === 0
               ? html`<li><p class="field-hint w-ubo-empty">Nog geen personen of organisaties toegevoegd.</p></li>`
               : ''}
-            ${nodes.map(
+            ${otherNodes.map(
               (n) => html`
                       <li>
                         <div class="wwft-ubo-node-row">
