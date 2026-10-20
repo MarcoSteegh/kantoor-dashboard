@@ -648,13 +648,14 @@ export function renderUbo(host: WwftDetailHost) {
                                     ${UBO_PERSON_ROLES.map(
                                       (role) => html`<option value=${role}>${WWFT_UBO_ROLE_LABELS[role]}</option>`,
                                     )}
-                                  </select>
-                                  <span class="field-hint wwft-ubo-role-hint">
-                                    Alleen van belang als niemand een belang boven de drempel
-                                    houdt: dan is de bestuurder of vennoot de pseudo-UBO.
-</span>
+</select>
+                          <span class="field-hint wwft-ubo-role-hint">
+                            Alleen van belang als niemand een belang boven de drempel
+                            houdt: dan is de bestuurder of vennoot de pseudo-UBO.
+                          </span>
                         </div>
                       `
+                    : ''
                     )}
           </ul>
           <form class="wwft-ubo-add" @submit=${host._uboAddNode}>
