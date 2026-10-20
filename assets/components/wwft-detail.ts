@@ -298,7 +298,7 @@ export class KcWwftDetail extends LitElement {
       detail.steps = this._allSteps(detail);
       this.draft = detail;
       this.factors = Array.isArray(detail.risk_factors) ? [...detail.risk_factors] : [];
-      this.riskClassDraft = detail.risk_class;
+      this.riskClassDraft = detail.risk_class ?? 'normaal';
       this.handlerId = detail.handler_id ?? null;
       this.reviewerId = detail.reviewer_id ?? null;
 
