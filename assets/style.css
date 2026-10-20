@@ -1621,7 +1621,9 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 .wwft-ubo-node-actions { display: flex; gap: var(--space-sm); flex-shrink: 0; }
 .wwft-ubo-node-edit { margin-top: var(--space-sm); align-items: flex-end; }
 .wwft-ubo-node-edit > .form-group { margin-bottom: 0; }
-.wwft-ubo-edge-sentence { margin: 0 0 var(--space-xs); }
+.wwft-ubo-edge-row { display: flex; align-items: start; justify-content: space-between; gap: var(--space-md); }
+.wwft-ubo-edge-sentence { margin: 0; flex: 1 1 auto; }
+.wwft-ubo-edge-actions { display: flex; gap: var(--space-sm); flex-shrink: 0; }
 .wwft-ubo-edge-edit { align-items: start; margin-bottom: var(--space-sm); }
 .wwft-ubo-edge-edit > .btn-sm { align-self: start; margin-top: var(--space-md); margin-bottom: 0; white-space: nowrap; flex: 0 0 auto; width: fit-content; }
 .wwft-pct { position: relative; display: block; }
