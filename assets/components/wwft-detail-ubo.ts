@@ -548,9 +548,8 @@ export function renderUbo(host: WwftDetailHost) {
                     .map((s) => `${s.name} (${s.total}%)`)
                     .join(', ')}
                   is nog niet het volledige belang aan een houder toegerekend. Vul de
-                  ontbrekende houder(s) aan of leg vast dat het resterende belang
-                  elders belegd is.
-                </p>
+                  ontbrekende houder(s) aan.
+                  </p>
               `
             : ''}
         </section>
@@ -970,13 +969,6 @@ export function renderUbo(host: WwftDetailHost) {
                                 </label>
                               `
                             : ''}
-                          <button
-                            type="button"
-                            class="btn-sm"
-                            @click=${() => host._removeUboEdge(index)}
-                          >
-                            Verwijderen
-                          </button>
                         </div>
                         <label class="form-group">
                           Onderbouwing of bewijsnotitie
