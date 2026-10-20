@@ -855,10 +855,10 @@ export function renderUbo(host: WwftDetailHost) {
                           </label>
                           <label class="form-group">
                             Percentage
-                            <span class="wwft-pct">
+                            <span class="wwft-pct" data-unit="%">
                               <input
                                 type="number"
-                                step="0.1"
+                                step="0.01"
                                 min="0"
                                 max="100"
                                 data-ubo-edge-field="pct"
@@ -870,7 +870,6 @@ export function renderUbo(host: WwftDetailHost) {
                                     : { ownershipPct: pct });
                                 }}
                               />
-                              <span class="wwft-pct-unit">%</span>
                             </span>
                           </label>
                           ${edge.interest === 'FACTUAL'
@@ -968,17 +967,16 @@ export function renderUbo(host: WwftDetailHost) {
               </div>
               <div class="form-group">
                 <label for="wwft-ubo-edge-ownership">Percentage</label>
-                <span class="wwft-pct">
+                <span class="wwft-pct" data-unit="%">
                   <input
                     id="wwft-ubo-edge-ownership"
                     type="number"
-                    step="0.1"
+                    step="0.01"
                     min="0"
                     max="100"
                     .value=${host.uboForm.edgeOwnership}
                     @input=${(e: Event) => host._setUboForm({ edgeOwnership: (e.target as HTMLInputElement).value })}
                   />
-                  <span class="wwft-pct-unit">%</span>
                 </span>
               </div>
             </div>
@@ -987,17 +985,16 @@ export function renderUbo(host: WwftDetailHost) {
                   <div class="wwft-grid">
                     <div class="form-group">
                       <label for="wwft-ubo-edge-control">Zeggenschap</label>
-                      <span class="wwft-pct">
+                      <span class="wwft-pct" data-unit="%">
                         <input
                           id="wwft-ubo-edge-control"
                           type="number"
-                          step="0.1"
+                          step="0.01"
                           min="0"
                           max="100"
                           .value=${host.uboForm.edgeControl}
                           @input=${(e: Event) => host._setUboForm({ edgeControl: (e.target as HTMLInputElement).value })}
                         />
-                        <span class="wwft-pct-unit">%</span>
                       </span>
                     </div>
                     <div class="form-group">

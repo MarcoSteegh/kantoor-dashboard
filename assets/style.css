@@ -1623,8 +1623,18 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
 .wwft-ubo-edge-sentence { margin: 0 0 var(--space-xs); }
 .wwft-ubo-edge-edit { align-items: end; margin-bottom: var(--space-sm); }
 .wwft-ubo-edge-edit > .btn-sm { align-self: end; margin-bottom: var(--space-md); }
-.wwft-pct { display: flex; align-items: center; gap: var(--space-xs); }
-.wwft-pct input { flex: 1; }
+.wwft-pct { position: relative; display: block; }
+.wwft-pct input { width: 100%; padding-right: 2.25rem; font-variant-numeric: tabular-nums; }
+.wwft-pct[data-unit]::after {
+  content: attr(data-unit);
+  position: absolute;
+  right: var(--space-sm);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .wwft-pct-unit { color: var(--muted); font-variant-numeric: tabular-nums; }
 .w-ubo-warning { color: var(--error, #b71c1c); }
 .wwft-ubo-block { margin-top: var(--space-lg); }
