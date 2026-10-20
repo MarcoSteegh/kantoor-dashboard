@@ -961,7 +961,7 @@ export function renderUbo(host: WwftDetailHost) {
                             : ''}
                           <button
                             type="button"
-                            class="btn-sm w-btn-danger"
+                            class="btn-sm"
                             @click=${() => host._removeUboEdge(index)}
                           >
                             Verwijderen
