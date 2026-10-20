@@ -656,7 +656,7 @@ export function renderUbo(host: WwftDetailHost) {
                         </div>
                       `
                     : ''
-                    )}
+                    }
           </ul>
           <form class="wwft-ubo-add" @submit=${host._uboAddNode}>
             <div class="wwft-grid">
