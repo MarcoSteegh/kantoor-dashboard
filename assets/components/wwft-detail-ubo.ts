@@ -652,12 +652,14 @@ export function renderUbo(host: WwftDetailHost) {
                           <span class="field-hint wwft-ubo-role-hint">
                             Alleen van belang als niemand een belang boven de drempel
                             houdt: dan is de bestuurder of vennoot de pseudo-UBO.
-                          </span>
+</span>
                         </div>
                       `
                     : ''
                     }
-          </ul>
+                  </li>
+                `
+              )}
           <form class="wwft-ubo-add" @submit=${host._uboAddNode}>
             <div class="wwft-grid">
               <div class="form-group">
