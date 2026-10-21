@@ -497,7 +497,7 @@ export interface WwftClient {
 export interface WwftStepDef {
   number: number;
   title: string;
-  description: string;
+  description?: string;
   amlr?: string;
   /** Label boven het vrije "wat is er gevonden" veld; valt terug op "Extra gegevens". */
   extraLabel?: string;

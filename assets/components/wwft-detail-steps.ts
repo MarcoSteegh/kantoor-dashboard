@@ -55,7 +55,7 @@ export function renderSteps(host: WwftDetailHost, d: WwftDossierDetail) {
                 >
               </summary>
               <div class="wwft-step-body">
-                <p class="field-hint">${def.description}</p>
+                ${def.description ? html`<p class="field-hint">${def.description}</p>` : ''}
                 ${def.amlr && host._regime === 'AMLR'
                   ? html`<p class="w-amlr">${def.amlr}</p>`
                   : ''}

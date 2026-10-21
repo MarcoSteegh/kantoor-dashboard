@@ -199,8 +199,6 @@ export const WWFT_STEPS: WwftStepDef[] = [
   {
     number: 6,
     title: 'Risico\u2019s beoordelen',
-    description:
-      'Loop de risico-indicatoren na en bepaal de risicoklasse. Het systeem doet een voorstel; je kunt dat aanpassen.',
     amlr: 'AMLR: vereenvoudigd, standaard of verscherpt cliëntenonderzoek afhankelijk van de risicoklasse.',
     extraLabel: 'Risico-onderbouwing',
     extraPlaceholder:
