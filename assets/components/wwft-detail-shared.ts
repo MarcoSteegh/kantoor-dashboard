@@ -178,6 +178,7 @@ export interface WwftDetailHost extends LitElement {
 
   factors: string[];
   riskClassDraft: WwftRiskClass;
+  riskIndicatorsReviewed: boolean;
   mandatoryMeasures: WwftMandatoryMeasure[];
   seniorApprovalNotes: Record<string, string>;
   users: Array<{ id: number; name: string }>;
@@ -192,6 +193,7 @@ export interface WwftDetailHost extends LitElement {
   _setStep(stepNumber: number, patch: Partial<WwftStep>): void;
   _toggleFactor(code: string): void;
   _setRiskClass(e: Event): void;
+  _toggleRiskIndicatorsReviewed(): void;
   _selectedFactorsDisplay(): string;
 
   _renderStepSpecificContent(stepNumber: number): unknown;

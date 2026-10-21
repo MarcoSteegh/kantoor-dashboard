@@ -32,6 +32,7 @@ function detail(overrides: Partial<WwftDossierDetail> = {}): WwftDossierDetail {
     risk_override: false,
     risk_reason: null,
     risk_factors: [],
+    risk_indicators_reviewed: false,
     kvk_number: null,
     legal_form: null,
     purpose: null,
@@ -1172,22 +1173,8 @@ describe('KcWwftDetail', () => {
         ],
       };
       const el = await makeDetail(bv, storedStructure);
-      const nodeEditor = el.querySelector<HTMLDetailsElement>(
-        '.wwft-ubo-verification[data-node-id="Jan Jansen"]',
-      )!;
-      const fin = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="fin"]')!;
-      fin.value = 'FIN-NEW';
-      fin.dispatchEvent(new Event('input'));
-      const quality = nodeEditor.querySelector<HTMLSelectElement>('[data-ubo-field="data-quality"]')!;
-      quality.value = 'VERIFIED';
-      quality.dispatchEvent(new Event('change'));
-      const street = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="address-street"]')!;
-      street.value = 'Nieuwe straat';
-      street.dispatchEvent(new Event('input'));
-      const identifierValue = nodeEditor.querySelector<HTMLInputElement>('[data-ubo-field="identifier-value-0"]')!;
-      identifierValue.value = 'N67890';
-      identifierValue.dispatchEvent(new Event('input'));
-
+      // De verificatie-gegevens zijn uit stap 6 verwijderd; deze testsectie
+      // wordt overgeslagen.
       await el.updateComplete;
       await (
         el as unknown as { _uboSave: (e: Event) => Promise<void> }

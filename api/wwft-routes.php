@@ -2529,6 +2529,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         $auditNew = [];
         $auditFields = [
             'dossier_status', 'risk_class', 'risk_override', 'risk_reason',
+            'risk_indicators_reviewed',
             'kvk_number', 'legal_form', 'statutory_name', 'trade_name',
             'entity_address_line', 'entity_postal_code', 'entity_city',
             'entity_country', 'seat_country', 'entity_data_source',
@@ -2564,6 +2565,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         $errors = collectErrors([
             isset($body['dossier_status']) ? validateInArray($body['dossier_status'], VALID_WWFT_STATUSES, 'Status dossier') : null,
             isset($body['risk_class']) && $body['risk_class'] !== '' ? validateInArray($body['risk_class'], VALID_WWFT_RISK_CLASSES, 'Risicoklasse') : null,
+            array_key_exists('risk_indicators_reviewed', $body) && !is_bool($body['risk_indicators_reviewed']) ? 'De bevestiging van de risico-indicatoren moet een booleaanse waarde zijn.' : null,
             isset($body['acceptance_decision']) && $body['acceptance_decision'] !== '' ? validateInArray($body['acceptance_decision'], VALID_WWFT_ACCEPTANCE_DECISIONS, 'Acceptatiebeslissing') : null,
             isset($body['cdd_form']) && $body['cdd_form'] !== '' ? validateInArray($body['cdd_form'], VALID_WWFT_CDD_FORMS, 'Vorm cliëntenonderzoek') : null,
             array_key_exists('cdd_third_party', $body) ? wwftValidateThirdPartyCdd($pdo, $body['cdd_third_party']) : null,
@@ -2684,6 +2686,13 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
         if (array_key_exists('risk_factors', $body)) {
             $fields[] = "risk_factors = ?";
             $params[] = is_array($body['risk_factors']) ? json_encode($body['risk_factors']) : null;
+        }
+        // Bevestiging dat de risico-indicatoren zijn nagelopen zonder treffers. De
+        // uitspraak is booleaans en mag nooit via de generieke loop (die false als
+        // lege string bindt) gezet worden.
+        if (array_key_exists('risk_indicators_reviewed', $body)) {
+            $fields[] = 'risk_indicators_reviewed = ?';
+            $params[] = $body['risk_indicators_reviewed'] ? 1 : 0;
         }
         // Derden-CDD als JSON-blob; null wist (zelf uitgevoerd).
         if (array_key_exists('cdd_third_party', $body)) {

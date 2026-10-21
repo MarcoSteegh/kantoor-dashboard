@@ -1741,7 +1741,8 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
   align-items: center;
   cursor: pointer;
   user-select: none;
-  gap: var(--space-xs, 4px);
+  gap: var(--space-xs, 8px);
+  margin-top: var(--space-sm);
 }
 .wwft-check input {
   position: absolute;

@@ -376,6 +376,24 @@ export function renderRiskAssessment(host: WwftDetailHost) {
           `,
         )}
 
+        ${host.factors.length === 0
+          ? html`
+              <label class="wwft-check">
+                <input
+                  type="checkbox"
+                  data-risk-reviewed
+                  .checked=${host.riskIndicatorsReviewed}
+                  @change=${() => host._toggleRiskIndicatorsReviewed()}
+                />
+                <span class="checkmark" aria-hidden="true"></span>
+                <span>
+                  Alle indicatoren beoordeeld. Geen van deze indicatoren zijn van
+                  toepassing.
+                </span>
+              </label>
+            `
+          : ''}
+
         <div class="wwft-risk-result">
           ${host._selectedFactorsDisplay()
             ? html`<p class="field-hint">${host._selectedFactorsDisplay()}. <em>Deze factoren bepalen het risicoprofiel.</em></p>`

@@ -127,6 +127,7 @@ export class KcWwftDetail extends LitElement {
     draft: { type: Object },
     factors: { type: Array },
     riskClassDraft: { type: String },
+    riskIndicatorsReviewed: { type: Boolean },
     loading: { type: Boolean },
     saving: { type: Boolean },
     loadError: { type: String },
@@ -156,6 +157,7 @@ export class KcWwftDetail extends LitElement {
   declare draft: WwftDossierDetail | null;
   declare factors: string[];
   declare riskClassDraft: WwftRiskClass;
+  declare riskIndicatorsReviewed: boolean;
   declare loading: boolean;
   declare saving: boolean;
   declare loadError: string | null;
@@ -199,6 +201,7 @@ export class KcWwftDetail extends LitElement {
     this.draft = null;
     this.factors = [];
     this.riskClassDraft = 'normaal';
+    this.riskIndicatorsReviewed = false;
     this.loading = true;
     this.saving = false;
     this.loadError = null;
@@ -299,6 +302,7 @@ export class KcWwftDetail extends LitElement {
       this.draft = detail;
       this.factors = Array.isArray(detail.risk_factors) ? [...detail.risk_factors] : [];
       this.riskClassDraft = detail.risk_class ?? 'normaal';
+      this.riskIndicatorsReviewed = detail.risk_indicators_reviewed ?? false;
       this.handlerId = detail.handler_id ?? null;
       this.reviewerId = detail.reviewer_id ?? null;
 
@@ -562,6 +566,14 @@ export class KcWwftDetail extends LitElement {
     if (set.has(code)) set.delete(code);
     else set.add(code);
     this.factors = Array.from(set).sort();
+    // Zodra een indicator van toepassing is, valt de "geen indicatoren"-
+    // bevestiging weg; de uitspraak is dan niet meer waar.
+    if (this.factors.length > 0) this.riskIndicatorsReviewed = false;
+  }
+
+  private _toggleRiskIndicatorsReviewed(): void {
+    this.riskIndicatorsReviewed = !this.riskIndicatorsReviewed;
+    this.requestUpdate();
   }
 
   private _setRiskClass(e: Event): void {
@@ -665,6 +677,7 @@ export class KcWwftDetail extends LitElement {
         risk_override: override,
         risk_reason: override ? (this.draft.risk_reason?.trim() || null) : null,
         risk_factors: this.factors,
+        risk_indicators_reviewed: this.riskIndicatorsReviewed,
         handler_id: this.handlerId,
         reviewer_id: this.reviewerId,
         steps,

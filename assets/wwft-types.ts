@@ -40,6 +40,8 @@ export interface WwftDossier {
   risk_override: boolean;
   risk_reason?: string | null;
   risk_factors: string[];
+  /** Bevestiging dat de risico-indicatoren zijn nagelopen zonder treffers. */
+  risk_indicators_reviewed: boolean;
   kvk_number?: string | null;
   legal_form?: string | null;
   /** Wettelijke minimumgegevens (art. 33 lid 2); alleen van toepassing bij een rechtspersoon. */
@@ -549,6 +551,7 @@ export interface WwftDossierPayload {
   risk_override?: boolean;
   risk_reason?: string | null;
   risk_factors?: string[];
+  risk_indicators_reviewed?: boolean;
   kvk_number?: string | null;
   legal_form?: string | null;
   statutory_name?: string | null;

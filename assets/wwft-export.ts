@@ -344,6 +344,8 @@ export async function generatePdf(data: WwftExportData): Promise<Uint8Array> {
   const riskFactors = (dossier.risk_factors as string[]) ?? [];
   if (riskFactors.length > 0) {
     for (const f of riskFactors) writeText(`- ${f}`, 9);
+  } else if (dossier.risk_indicators_reviewed) {
+    writeText('Alle indicatoren beoordeeld. Geen van deze indicatoren zijn van toepassing.', 9);
   } else {
     writeText('Geen risicofactoren aangevinkt', 9);
   }
@@ -674,7 +676,12 @@ export async function generateDocx(data: WwftExportData): Promise<Blob> {
     rows.push(new Paragraph({ text: `- ${f}`, spacing: { after: 60 } }));
   }
   if (riskFactors.length === 0) {
-    rows.push(new Paragraph({ text: 'Geen risicofactoren aangevinkt', spacing: { after: 60 } }));
+    rows.push(new Paragraph({
+      text: dossier.risk_indicators_reviewed
+        ? 'Alle indicatoren beoordeeld. Geen van deze indicatoren zijn van toepassing.'
+        : 'Geen risicofactoren aangevinkt',
+      spacing: { after: 60 },
+    }));
   }
   if (dossier.risk_override && dossier.risk_reason) {
     rows.push(new Paragraph({

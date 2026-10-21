@@ -31,6 +31,7 @@ function dossier(overrides: Partial<WwftDossierDetail> = {}): WwftDossierDetail 
     risk_override: false,
     risk_reason: null,
     risk_factors: [],
+    risk_indicators_reviewed: false,
     kvk_number: '87654321',
     legal_form: 'bv',
     purpose: 'Aanvraag hypotheek',

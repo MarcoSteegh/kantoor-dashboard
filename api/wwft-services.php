@@ -15,6 +15,7 @@ function wwftDecodeDossier(array $row): array {
     $decoded['id'] = (int)$row['id'];
     $decoded['client_id'] = (int)$row['client_id'];
     $decoded['risk_override'] = (int)$row['risk_override'] === 1;
+    $decoded['risk_indicators_reviewed'] = (int)($row['risk_indicators_reviewed'] ?? 0) === 1;
     if (trim((string)($decoded['legal_form'] ?? '')) === '' && isset($row['client_legal_form'])) {
         $decoded['legal_form'] = $row['client_legal_form'];
     }
