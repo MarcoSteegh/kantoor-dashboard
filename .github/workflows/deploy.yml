@@ -143,8 +143,8 @@ jobs:
     needs: build
     runs-on: [self-hosted, kantoor-lan]
     env:
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-      PHP_BIN: ${{ vars.PHP_BIN }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || 'C:\xampp\htdocs\kantoor-dashboard' }}
+      PHP_BIN: ${{ vars.PHP_BIN || 'C:\xampp\php\php.exe' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
