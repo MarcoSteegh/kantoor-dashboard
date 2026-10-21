@@ -346,7 +346,7 @@ export function renderRiskAssessment(host: WwftDetailHost) {
       <div class="wwft-step-module wwft-risk-assessment">
         <p class="field-hint">
           Vink de indicatoren aan die op deze relatie van toepassing zijn.
-          Het systeem doet een voorstel; je kunt de klasse daarna aanpassen.
+          Het systeem doet een voorstel. Je kunt de klasse daarna aanpassen.
         </p>
 
         ${host._override
