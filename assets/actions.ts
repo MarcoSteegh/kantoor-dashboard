@@ -315,6 +315,26 @@ export const ACTIONS: Record<string, ActionHandler> = {
     const id = idOf(el);
     if (id) void deleteTask(id);
   },
+  'reject-task': async ({ el }) => {
+    const id = idOf(el);
+    if (!id) return;
+    const confirmed = await askConfirm('Weet je zeker dat je deze taak wilt weigeren? Je moet een reden opgeven.');
+    if (!confirmed) return;
+    const reason = prompt('Reden voor weigeren (verplicht):');
+    if (!reason || reason.trim() === '') {
+      showNotice('Reden voor weigeren is verplicht.', 'error');
+      return;
+    }
+    try {
+      await apiRequest('POST', `${API_BASE}/api/tasks.php?action=reject&id=${id}`, {
+        reason: reason.trim(),
+      });
+      showNotice('Taak geweigerd en teruggegeven aan maker.');
+      refreshViews();
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : 'Weigeren mislukt.', 'error');
+    }
+  },
 
   'audit-prev': () => void loadAudit(store.currentAuditPage - 1),
   'audit-next': () => void loadAudit(store.currentAuditPage + 1),

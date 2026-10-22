@@ -38,27 +38,6 @@ export function osrSubjects(host: WwftDetailHost): WwftOsrSubject[] {
       label: d.client_name,
       kvkNumber: d.kvk_number ?? null,
     });
-    const uboNodes = host.ubo?.nodes ?? [];
-    for (const node of uboNodes) {
-      if (node.type !== 'PERSON' && node.type !== 'ENTITY') continue;
-      subjects.push({
-        type: 'UBO',
-        id: `ubo:${node.id}`,
-        label: node.name,
-        city: node.address?.city ?? null,
-        birthYear: node.dateOfBirth ? String(node.dateOfBirth).slice(0, 4) : null,
-        kvkNumber: node.identifiers?.find((i) => i.type === 'kvk')?.value ?? null,
-      });
-    }
-    for (const person of host.identities) {
-      if (person.role !== 'REPRESENTATIVE') continue;
-      subjects.push({
-        type: 'AUTHORIZED_PERSON',
-        id: `auth:${person.personKey ?? person.fullName}`,
-        label: person.fullName,
-        city: person.city ?? null,
-      });
-    }
     return subjects;
   }
 

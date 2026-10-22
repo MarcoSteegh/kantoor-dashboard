@@ -10,11 +10,20 @@ require_once __DIR__ . '/validate.php';
 
 const TITLE_MAX = 200;
 const NOTES_MAX = 2000;
+const REJECTION_REASON_MAX = 500;
 
 handleApiRequest(function($method, $query, $body) {
     try {
         $user = requireAuth();
         $pdo = db();
+
+        $action = $query['action'] ?? '';
+        if ($action === 'reject') {
+            return handleTaskReject($pdo, $query, $body, $user);
+        }
+        if ($action === 'reassign') {
+            return handleTaskReassign($pdo, $query, $body, $user);
+        }
 
         // POST — nieuw dossier
         if ($method === 'POST') {
@@ -203,3 +212,106 @@ handleApiRequest(function($method, $query, $body) {
         return error('Databasefout.');
     }
 });
+
+function handleTaskReject(PDO $pdo, array $query, array $body, array $user): array {
+    $id = $query['id'] ?? null;
+    if (!$id) return error('ID ontbreekt.');
+
+    $reason = trim($body['reason'] ?? '');
+    if ($reason === '') {
+        return error('Reden voor weigeren is verplicht.');
+    }
+    if (mb_strlen($reason) > REJECTION_REASON_MAX) {
+        return error('Reden mag maximaal ' . REJECTION_REASON_MAX . ' tekens zijn.');
+    }
+
+    // Huidige taak ophalen
+    $stmt = $pdo->prepare('SELECT id, title, user_id, status, rejected_at FROM tasks WHERE id = ?');
+    $stmt->execute([(int)$id]);
+    $task = $stmt->fetch();
+
+    if (!$task) return error('Taak niet gevonden.');
+
+    if ($task['status'] === 'gereed') {
+        return error('Een gereede taak kan niet worden geweigerd.');
+    }
+    if ($task['rejected_at'] !== null) {
+        return error('Deze taak is al geweigerd.');
+    }
+
+    $rejectorId = (int)$user['id'];
+    $now = date('Y-m-d H:i:s');
+    $reasonText = mb_substr(trim($_POST['reason'] ?? ''), 0, REJECTION_REASON_MAX);
+
+    $pdo->beginTransaction();
+    try {
+        // Oorspronkelijke toewijzing onthouden als original_assignee nog niet gevuld is
+        $currentAssignee = $task['user_id'] !== null ? (int)$task['user_id'] : null;
+        $originalAssignee = $task['original_assignee'] !== null ? (int)$task['original_assignee'] : $currentAssignee;
+
+        $stmt = $pdo->prepare('UPDATE tasks SET rejected_at = ?, rejected_by = ?, rejection_reason = ?, original_assignee = ?, status = "geweigerd", user_id = NULL WHERE id = ?');
+        $stmt->execute([date('Y-m-d H:i:s'), (int)$user['id'], mb_substr(trim($body['reason'] ?? ''), 0, REJECTION_REASON_MAX), $originalAssignee, (int)$id]);
+
+        logAudit($pdo, 'update', 'task', (int)$query['id'], 'Taak geweigerd: ' . mb_substr(trim($body['reason'] ?? ''), 0, 200), (int)$user['id']);
+
+        // Notificatie aan maker sturen (indien anders dan weigerer)
+        $creatorId = (int)$task['created_by'] ?? null; // we moeten created_by ophalen
+        if ($creatorId && $creatorId !== (int)$user['id']) {
+            // Log notificatie (kan later uitgebreid worden met e-mail/push)
+            logAudit($pdo, 'create', 'task_notification', 0, "Taak #{$query['id']} geweigerd door {$user['name']}: " . mb_substr(trim($body['reason'] ?? ''), 0, 200), $creatorId);
+        }
+
+        $pdo->commit();
+        return ok(['message' => 'Taak geweigerd en teruggegeven aan maker.']);
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function handleTaskReassign(PDO $pdo, array $query, array $body, array $user): array {
+    $id = $query['id'] ?? null;
+    if (!$id) return error('ID ontbreekt.');
+
+    $newUserId = $body['user_id'] ?? null;
+    if ($newUserId === null || $newUserId === '') {
+        return error('Nieuwe toewijzing is verplicht.');
+    }
+    $newUserId = (int)$newUserId;
+
+    $reason = trim($body['reason'] ?? '');
+
+    // Taak ophalen
+    $stmt = $pdo->prepare('SELECT id, title, user_id, original_assignee, status FROM tasks WHERE id = ?');
+    $stmt->execute([(int)$query['id']]);
+    $task = $stmt->fetch();
+
+    if (!$task) return error('Taak niet gevonden.');
+
+    if ($task['status'] === 'gereed') {
+        return error('Een gereede taak kan niet worden hertoegewezen.');
+    }
+
+    // Controleer of nieuwe gebruiker bestaat
+    $userStmt = $pdo->prepare('SELECT id, name FROM users WHERE id = ?');
+    $userStmt->execute([$newUserId]);
+    $newUser = $userStmt->fetch();
+    if (!$newUser) return error('Geselecteerde medewerker bestaat niet.');
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('UPDATE tasks SET user_id = ?, status = "toegewezen", rejected_at = NULL, rejected_by = NULL, rejection_reason = NULL WHERE id = ?');
+        $stmt->execute([$newUserId, (int)$query['id']]);
+
+        logAudit($pdo, 'update', 'task', (int)$query['id'], 'Taak hertoegewezen aan ' . $newUser['name'] . ($reason ? ': ' . $reason : ''), (int)$user['id']);
+
+        // Notificatie aan nieuwe toewijzing
+        logAudit($pdo, 'create', 'task_notification', 0, "Taak #{$query['id']} hertoegewezen aan u door {$user['name']}" . ($reason ? ': ' . $reason : ''), $newUserId);
+
+        $pdo->commit();
+        return ok(['message' => 'Taak hertoegewezen.']);
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}

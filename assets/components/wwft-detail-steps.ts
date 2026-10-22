@@ -349,10 +349,6 @@ export function renderRiskAssessment(host: WwftDetailHost) {
           Het systeem doet een voorstel. Je kunt de klasse daarna aanpassen.
         </p>
 
-        ${host._override
-          ? html`<p class="field-hint">Je wijkt af van het voorstel. <span class="field-hint">Uw reden: ${host.draft?.risk_reason ?? ''}</span></p>`
-          : ''}
-
         ${WWFT_RISK_GROUPS.map(
           (group) => html`
             <div class="wwft-risk-group">

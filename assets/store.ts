@@ -83,7 +83,7 @@ export interface PlanningItem {
  * dashboardbezoek (api/news.php).
  */
 export interface NewsItem {
-  kind: 'task' | 'planning';
+  kind: 'task' | 'planning' | 'rejected_task';
   id: number;
   /** Taak: titel. Planning: typecode (label via PLANNING_TYPE_CFG). */
   title?: string;
@@ -94,6 +94,10 @@ export interface NewsItem {
   status?: string | null;
   /** Voor samenvoegen bij live verversen: nieuwste eerst. */
   updated_at?: string | null;
+  /** Alleen voor rejected_task: wie heeft geweigerd */
+  rejected_by_name?: string;
+  /** Alleen voor rejected_task: reden */
+  rejection_reason?: string;
 }
 
 export interface AuditEntry {

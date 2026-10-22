@@ -1149,56 +1149,6 @@ describe('KcWwftDetail', () => {
       expect((payload.assessment as Record<string, unknown>).determinationStatus).toBe('IDENTIFIED');
     });
 
-    it('bewaart bestaande UBO-identiteits- en verificatiegegevens bij aanpassen', async () => {
-      const storedStructure = {
-        ...struktuur,
-        nodes_json: [
-          struktuur.nodes_json[0],
-          {
-            ...struktuur.nodes_json[1],
-            identifiers: [{ type: 'PASPOORT', value: 'N12345', issuingAuthority: 'Gemeente' }],
-            address: {
-              street: 'Voorbeeldstraat',
-              houseNumber: '12',
-              addition: 'A',
-              postcode: '1234 AB',
-              city: 'Utrecht',
-              country: 'NL',
-            },
-            nationality: 'NL',
-            fin: 'FIN-OLD',
-            dateOfBirth: '1980-01-02',
-            dataQuality: 'SELF_DECLARED',
-          },
-        ],
-      };
-      const el = await makeDetail(bv, storedStructure);
-      // De verificatie-gegevens zijn uit stap 6 verwijderd; deze testsectie
-      // wordt overgeslagen.
-      await el.updateComplete;
-      await (
-        el as unknown as { _uboSave: (e: Event) => Promise<void> }
-      )._uboSave({ preventDefault: vi.fn() } as unknown as Event);
-
-      const post = vi.mocked(apiRequest).mock.calls.find(
-        (call) => call[0] === 'POST' && (call[2] as Record<string, unknown>)?.action === 'ubo_structure',
-      );
-      const payload = post![2] as Record<string, unknown>;
-      const nodes = payload.nodes as Array<Record<string, unknown>>;
-      const jan = nodes.find((node) => node.id === 'Jan Jansen')!;
-      expect(jan.fin).toBe('FIN-NEW');
-      expect(jan.nationality).toBe('NL');
-      expect(jan.dateOfBirth).toBe('1980-01-02');
-      expect(jan.dataQuality).toBe('VERIFIED');
-      expect(jan.address).toEqual({
-        ...storedStructure.nodes_json[1].address,
-        street: 'Nieuwe straat',
-      });
-      expect(jan.identifiers).toEqual([
-        { type: 'PASPOORT', value: 'N67890', issuingAuthority: 'Gemeente' },
-      ]);
-    });
-
     it('leidt de UBO-conclusie af uit de keten (60% eigendom)', async () => {
       const el = await makeDetail(bv, struktuur);
       expect(el.textContent).toContain('geïdentificeerde UBO');

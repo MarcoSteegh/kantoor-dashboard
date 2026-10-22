@@ -79,6 +79,29 @@ handleApiRequest(function($method, $query, $body) {
             ];
         }
 
+        // Teruggegeven (geweigerde) taken waarvan de ingelogde gebruiker de maker is
+        $rejectedStmt = $pdo->prepare("
+            SELECT t.id, t.title, t.deadline, t.status, t.updated_at, t.rejection_reason,
+                   u.name AS rejected_by_name
+            FROM tasks t
+            LEFT JOIN users u ON u.id = t.rejected_by
+            WHERE t.created_by = ? AND t.rejected_at > ?
+            ORDER BY t.rejected_at DESC
+        ");
+        $rejectedStmt->execute([$userId, $since]);
+        foreach ($rejectedStmt->fetchAll() as $row) {
+            $items[] = [
+                'kind' => 'rejected_task',
+                'id' => (int)$row['id'],
+                'title' => (string)$row['title'],
+                'deadline' => $row['deadline'] ?? null,
+                'status' => (string)$row['status'],
+                'updated_at' => (string)$row['rejected_at'],
+                'rejected_by_name' => $row['rejected_by_name'] ?? null,
+                'rejection_reason' => $row['rejection_reason'] ?? null,
+            ];
+        }
+
         usort($items, static fn($a, $b) => strcmp((string)$b['updated_at'], (string)$a['updated_at']));
         $hasMore = count($items) > NEWS_LIMIT;
         $items = array_slice($items, 0, NEWS_LIMIT);
