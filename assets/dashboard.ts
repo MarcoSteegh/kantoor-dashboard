@@ -213,20 +213,20 @@ export function renderDashboard(): void {
   </div>`;
 
   html += `<div class="dash-card dash-card-link" data-on="dashboard-tasks">
-    <h3>Verlopen deadlines ${tasksOverdue.length > 0 ? `<span class="badge overdue">${tasksOverdue.length}</span>` : ''}</h3>
-    ${tasksOverdue.length === 0
-      ? `<div class="empty-state">Geen verlopen deadlines.</div>`
-      : tasksOverdue.map(t => renderTask(t, true)).join('')}
-  </div>`;
-
-  html += `<div class="dash-card dash-card-link" data-on="dashboard-tasks">
-    <h3>Komende deadlines (7 dagen) <span class="badge">${tasksUpcoming.length}</span></h3>
+    <h3>Komende taken (7 dagen) <span class="badge">${tasksUpcoming.length}</span></h3>
     ${tasksUpcoming.length === 0
-      ? `<div class="empty-state">Geen deadlines in de komende 7 dagen.</div>`
+      ? `<div class="empty-state">Geen taken in de komende 7 dagen.</div>`
       : tasksUpcoming.map(t => {
         const diff = Math.ceil((new Date(t.deadline!).getTime() - new Date(today).getTime()) / 86400000);
         return renderTask(t, false, diff);
       }).join('')}
+  </div>`;
+
+  html += `<div class="dash-card dash-card-link" data-on="dashboard-tasks">
+    <h3>Verlopen taken ${tasksOverdue.length > 0 ? `<span class="badge overdue">${tasksOverdue.length}</span>` : ''}</h3>
+    ${tasksOverdue.length === 0
+      ? `<div class="empty-state">Geen verlopen taken.</div>`
+      : tasksOverdue.map(t => renderTask(t, true)).join('')}
   </div>`;
 
   html += `<div class="dash-card dash-card-link" data-on="dashboard-clients">

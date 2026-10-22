@@ -3,6 +3,32 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
+  LEGAL_FORM_LABELS: {
+    bv: 'B.V.',
+    nv: 'N.V.',
+    vof: 'V.O.F.',
+    cv: 'C.V.',
+    maatschap: 'Maatschap',
+    eenmanszaak: 'Eenmanszaak',
+    stichting: 'Stichting',
+    vereniging: 'Vereniging',
+    cooperatie: 'Coöperatie',
+  },
+  legalFormLabel: (form: string | null | undefined) => {
+    if (!form) return '';
+    const labels: Record<string, string> = {
+      bv: 'B.V.',
+      nv: 'N.V.',
+      vof: 'V.O.F.',
+      cv: 'C.V.',
+      maatschap: 'Maatschap',
+      eenmanszaak: 'Eenmanszaak',
+      stichting: 'Stichting',
+      vereniging: 'Vereniging',
+      cooperatie: 'Coöperatie',
+    };
+    return labels[form?.toLowerCase()] || form;
+  },
 }));
 
 vi.mock('../assets/api.ts', () => ({

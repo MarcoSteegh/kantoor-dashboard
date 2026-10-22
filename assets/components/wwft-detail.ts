@@ -29,6 +29,7 @@ import {
   WWFT_STATUS_LABELS,
   WWFT_RISK_LABELS,
 } from '../wwft.ts';
+import { legalFormLabel } from '../config.ts';
 import type {
   WwftOsrSubject,
   WwftOsrHit,
@@ -1143,10 +1144,10 @@ export class KcWwftDetail extends LitElement {
                     id="wwft-legal-form"
                     type="text"
                     maxlength="120"
-                    .value=${d.legal_form ?? ''}
+                    .value=${d.legal_form ? legalFormLabel(d.legal_form) : ''}
                     ?disabled=${this._isParticulier}
                     @input=${(e: Event) =>
-                      this._setDraftField('legal_form', (e.target as HTMLInputElement).value)}
+                      this._setDraftField('legal_form', (e.target as HTMLInputElement).value.toLowerCase())}
                   />
                   ${this._isParticulier
                     ? html`<p class="field-hint">

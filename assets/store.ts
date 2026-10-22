@@ -25,6 +25,11 @@ export interface Task {
   notes: string;
   meta: TaskMeta;
   user: string;
+  createdBy?: number | null;
+  rejectedAt?: string | null;
+  rejectedBy?: number | null;
+  rejectionReason?: string | null;
+  originalAssignee?: number | null;
 }
 
 export interface User {

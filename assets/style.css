@@ -939,10 +939,18 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   font-size: var(--font-h3);
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  flex-wrap: nowrap;
   gap: var(--space-sm);
 }
+.dash-card h3 > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 .dash-card h3 .badge {
+  flex-shrink: 0;
   background: var(--accent);
   color: #fff;
   font-size: var(--font-sm);
@@ -956,10 +964,12 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .task-row {
   display: flex;
   align-items: center;
-  padding: var(--space-sm) 0;
+  padding: var(--space-sm) var(--space-sm);
   border-bottom: 1px solid var(--muted-panel);
   gap: var(--space-sm);
   font-size: var(--font-base);
+  width: 100%;
+  box-sizing: border-box;
 }
 .task-row:last-child { border-bottom: none; }
 .task-row .task-status {
@@ -967,8 +977,8 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 }
 .task-row .task-status.open { background: var(--warning); }
 .task-row .task-status.bezig { background: var(--accent); }
-.task-row .task-title { flex: 1; }
-.task-row .task-deadline { color: var(--muted); font-size: var(--font-sm); white-space: nowrap; }
+.task-row .task-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.task-row .task-deadline { color: var(--muted); font-size: var(--font-sm); white-space: nowrap; flex-shrink: 0; }
 .task-row.clickable { cursor: pointer; }
 .task-row.clickable:hover { background: var(--muted-panel); }
 .task-row .task-deadline.overdue { color: var(--overdue); font-weight: 600; }

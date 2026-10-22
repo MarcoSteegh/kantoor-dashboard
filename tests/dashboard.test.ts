@@ -51,8 +51,8 @@ describe('renderDashboard', () => {
     ];
     renderDashboard();
     const html = document.getElementById('dashboard-panel')!.innerHTML;
-    expect(html).toContain('Verlopen deadlines');
-    expect(html).toContain('Komende deadlines');
+    expect(html).toContain('Verlopen taken');
+    expect(html).toContain('Komende taken (7 dagen)');
     expect(html).toContain('Te laat');
     expect(html).toContain('Binnenkort');
   });
@@ -97,8 +97,8 @@ describe('renderDashboard', () => {
     renderDashboard();
     const html = document.getElementById('dashboard-panel')!.innerHTML;
     expect(html).toContain('Geen taken met deadline vandaag.');
-    expect(html).toContain('Geen verlopen deadlines.');
-    expect(html).toContain('Geen deadlines in de komende 7 dagen.');
+    expect(html).toContain('Geen verlopen taken.');
+    expect(html).toContain('Geen taken in de komende 7 dagen.');
     expect(html).toContain('Geen verjaardagen deze week.');
   });
 

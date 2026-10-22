@@ -13,6 +13,23 @@ export let defaultMeta: TaskMeta = Object.freeze({ client: '', dossierNumber: ''
 interface TypeLabel { code: string; label: string }
 interface StatusLabel { label: string; class: string }
 
+export const LEGAL_FORM_LABELS: Record<string, string> = {
+  bv: 'B.V.',
+  nv: 'N.V.',
+  vof: 'V.O.F.',
+  cv: 'C.V.',
+  maatschap: 'Maatschap',
+  eenmanszaak: 'Eenmanszaak',
+  stichting: 'Stichting',
+  vereniging: 'Vereniging',
+  cooperatie: 'Coöperatie',
+};
+
+export function legalFormLabel(form: string | null | undefined): string {
+  if (!form) return '';
+  return LEGAL_FORM_LABELS[form.toLowerCase()] || form;
+}
+
 export let PLANNING_TYPE_CFG: Record<string, TypeLabel> = {};
 export let PLANNING_STATUS_CFG: Record<string, StatusLabel> = {};
 export let APP_VERSION = '';
