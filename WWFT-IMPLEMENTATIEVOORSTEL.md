@@ -4,8 +4,9 @@
 [`WWFT-GAPNOTITIE-TOETSING.md`](WWFT-GAPNOTITIE-TOETSING.md) in de **huidige** app worden
 ingebouwd. Dit is een ontwerp/plan, nog geen uitvoering. Technisch, geen juridisch advies.
 
-**Stand 2026-10-14**: fasen 0–3 zijn uitgevoerd (zie de fasetabel); alleen fase 4
-(kantoor-governance) is open. De planbeschrijving hieronder blijft staan als
+**Stand 2026-10-23**: fasen 0–3 zijn uitgevoerd (zie de fasetabel); alleen fase 4
+(kantoor-governance) is open. Migraties 070 en 071 zijn toegevoegd voor risico-indicatoren
+en taakweigering/teruggeven. De planbeschrijving hieronder blijft staan als
 ontwerpverantwoording.
 
 **Uitgangspunt**: volg de bestaande architectuur en conventies in plaats van nieuwe
@@ -15,10 +16,12 @@ patronen te introduceren:
   `wwftApprovalBlockers()`, `wwftDossierClientCategory()`/`wwftDossierApplicableSteps()` en
   `wwftRetentionStatus()` in `api/wwft-services.php`/`api/wwft-persistence.php` (routes in
   `api/wwft-routes.php`, façade `api/wwft.php`). De UI spiegelt alleen.
-- **Migrations** in `api/migrations/NNN_snake_case.sql`; hoogste is **067**. Uitgevoerd:
+- **Migrations** in `api/migrations/NNN_snake_case.sql`; hoogste is **071**. Uitgevoerd:
   **055** (risicoklasse `normaal`), **056** (entiteitsgegevens), **057**
   (kantoordocumenten), **058–059**, **060–062**, **063** (landcode klanten),
-  **064–066** (fase 3). Resterend werk (fase 4) start op **068**. Uitgerold via
+  **064–066** (fase 3), **067** (users.last_seen_at), **068–069** (kantoor-governance/OSR),
+  **070** (risk_indicators_reviewed), **071** (task reject/return workflow).
+  Resterend werk (fase 4) start op **068**. Uitgerold via
   `scripts/migrate.php` (met back-up) en in CI via
   `scripts/api-integration-setup.php`.
 - **Nieuwe actie toevoegen** = één `if ($action === '…')` in het juiste
@@ -47,6 +50,8 @@ patronen te introduceren:
 | 2 | P1: actualisatie/monitoring, meldplicht compleet, bewaar-/wisbeweging | 060-062 | L | **klaar** |
 | 3 | P2: derden/overname, identificatiewijze, cliëntinformatie | 064-066 | M | **klaar** (+ 063 landcode als voorwerk) |
 | 4 | Kantoor-governance buiten de app (documentatie/beleid) | 068 (optioneel) | S | open |
+| — | Risico-indicatoren bevestiging | 070 | S | **klaar** |
+| — | Taakweigering/teruggeven workflow | 071 | S | **klaar** |
 
 Per fase: migratie → API + gate → snapshot → `assets/wwft.ts` types/wrappers → UI →
 export → openapi → tests → docs.

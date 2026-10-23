@@ -1,8 +1,8 @@
 # Canonieke Architectuur - Wwft/AMLR-module
 
-**Versie:** 1.6
-**Datum:** 2026-10-14
-**Fase:** 5B - Canonicalisatie afgerond, op één naamkeuze na; fasen 0–3 uitgevoerd
+**Versie:** 1.7
+**Datum:** 2026-10-23
+**Fase:** 5B - Canonicalisatie afgerond, op één naamkeuze na; fasen 0–3 uitgevoerd; migraties 070–071 toegevoegd
 
 Dit document beschrijft welke implementatie per domein leidend is, zodat er geen twee
 regelmotoren ontstaan. De server is de enige bron van waarheid; de frontend spiegelt en
@@ -165,7 +165,11 @@ De suite telt 838 Vitest-tests in 45 bestanden. `wwft-workflow-engine.ts` bevat 
 | `065_wwft_identification_mode.sql` | `identification_mode` + `mode_reason` op identiteiten |
 | `066_wwft_client_informed.sql` | `client_informed_at` + `client_info_method` (art. 34a, soft) |
 | `067_users_last_seen.sql` | `last_seen_at` op gebruikers (Nieuw-voor-jou; fase 4 schuift naar 068) |
+| `068_wwft_staff_compliance.sql` | `wwft_staff_compliance` tabel voor kantoor-governance (fase 4) |
+| `069_osr_found_by_set_null.sql` | OSR `found_by` op `NULL` bij verwijdering gebruiker |
+| `070_wwft_risk_indicators_reviewed.sql` | `risk_indicators_reviewed` op `wwft_dossiers` (bevestiging risico-indicatoren nagelopen) |
+| `071_task_reject_return.sql` | Taakweigering/teruggeven: `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks` |
 
-Er zijn 68 migratiebestanden (`001`–`069`; migratie `018` is in 1.13.0 verwijderd nadat
+Er zijn 71 migratiebestanden (`001`–`071`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie is `schema.sql`
-(zet `db_version = 1`) plus de resterende 67 migraties, en eindigt op `db_version = 69`.
+(zet `db_version = 1`) plus de resterende 70 migraties, en eindigt op `db_version = 71`.

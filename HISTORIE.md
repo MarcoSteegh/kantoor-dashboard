@@ -5,11 +5,11 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-10-19)
+## Werkboomstatus (2026-10-23)
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
-Migraties tot `db_version = 69` (68 bestanden, `001`–`069`; `018` ontbreekt),
-863 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+Migraties tot `db_version = 71` (71 bestanden, `001`–`071`; `018` ontbreekt),
+862 Vitest-tests (45 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
 - **WWFT fasen 0–3** (voorstel `WWFT-IMPLEMENTATIEVOORSTEL.md`): refactor van vijf
@@ -36,6 +36,8 @@ Sinds 2026-10-08 is vastgesteld en uitgebracht:
   (lezen markeert als gezien; eerste bezoek kijkt 7 dagen terug), live-verversing
   elke 30 seconden bij zichtbaar dashboard, Gezien-knop, klikbare rijen.
   Dashboard-grid past zes kaarten naast elkaar (`minmax(min(280px, 100%), 1fr)`).
+- **Migratie 070** (`070_wwft_risk_indicators_reviewed.sql`): kolom `risk_indicators_reviewed` op `wwft_dossiers` — bevestiging dat risico-indicatoren nagelopen zijn.
+- **Migratie 071** (`071_task_reject_return.sql`): taakweigering/teruggeven-workflow — `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks`; API-acties `reject`/`reassign`; notificatie naar maker.
 - **OSR-zoekregistratie met uitkomst**: per voorgedefinieerde zoekopdracht kiest de
   medewerker bij het registreren het resultaat (`NO_HIT` geen bevinding of
   `HIT_PENDING` bevinding volgt, daarna uit te werken in het bevindingformulier);

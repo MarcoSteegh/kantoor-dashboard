@@ -2,9 +2,9 @@
 
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
-**Implementatiestatus gecontroleerd op 2026-10-17**: app-versie `1.15.0`.
-De huidige branch heeft migraties tot `db_version = 69` en 985 HTTP-integratiechecks
-(838 Vitest-tests in 45 bestanden, 64 Playwright E2E-tests). De server leidt
+**Implementatiestatus gecontroleerd op 2026-10-23**: app-versie `1.15.0`.
+De huidige branch heeft migraties tot `db_version = 71` en 985 HTTP-integratiechecks
+(862 Vitest-tests in 45 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
 (`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052
@@ -502,6 +502,9 @@ De runner is tolerant voor historische migraties die niet idempotent geschreven 
 een groene uitkomst. De web-`update.php` toont hetzelfde, inclusief het aantal
 statements dat al aanwezig was.
 
+### Recente wijzigingen (vanaf db_version 69)
+- **Migratie 070** (`070_wwft_risk_indicators_reviewed.sql`): kolom `risk_indicators_reviewed` op `wwft_dossiers` — bevestiging dat de risico-indicatoren zijn nagelopen en geen van toepassing is (WWFT art. 9 / AMLR art. 14).
+- **Migratie 071** (`071_task_reject_return.sql`): taakweigering/teruggeven-workflow — kolommen `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks`; API-acties `reject`/`reassign`; notificatie naar maker van de taak bij weigering.
 
 ## Licentie
 
