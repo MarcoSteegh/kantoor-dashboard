@@ -1,3 +1,5 @@
+@import './design-tokens.css';
+
 :root {
   --bg: #f5f7fa;
   --panel: #ffffff;
@@ -2137,4 +2139,218 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
   .wwft-new-dossier { align-items: stretch; flex-direction: column; }
   .wwft-new-client { width: 100%; max-width: none; }
   .wwft-new-dossier .btn { width: 100%; }
+}
+
+/* ==================== UI Componenten (Shared Primitives) ==================== */
+/* Geïmporteerd via design-tokens.css; onderstaande styles gebruiken de tokens */
+
+/* --- KcIcon --- */
+.kc-icon {
+  display: inline-block;
+  vertical-align: middle;
+  overflow: visible;
+}
+.kc-icon--sm { width: 1em; height: 1em; }
+.kc-icon--md { width: 1.25em; height: 1.25em; }
+.kc-icon--lg { width: 1.5em; height: 1.5em; }
+.kc-icon--spin {
+  animation: kcSpin 1s linear infinite;
+}
+@keyframes kcSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* --- KcSpinner --- */
+.kc-spinner {
+  display: inline-block;
+  border-radius: 50%;
+  border-style: solid;
+  animation: kcSpin 0.8s linear infinite;
+}
+
+/* --- KcPill --- */
+.kc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--pill-padding-md);
+  font-size: var(--pill-font-size-md);
+  border-radius: var(--pill-radius);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  line-height: 1;
+}
+.kc-pill--sm { padding: var(--pill-padding-sm); font-size: var(--pill-font-size-sm); }
+.kc-pill--default { background: var(--pill-bg); color: var(--pill-text); }
+.kc-pill--primary { background: var(--pill-normal-bg); color: var(--primary); }
+.kc-pill--success { background: var(--pill-low-bg); color: var(--success); }
+.kc-pill--warning { background: var(--pill-high-bg); color: var(--warning); }
+.kc-pill--error { background: var(--pill-high-bg); color: var(--error); }
+.kc-pill--info { background: var(--accent-soft); color: var(--accent); }
+.kc-pill-label { flex: 1; }
+.kc-pill-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.2em;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  opacity: 0.7;
+}
+.kc-pill-remove:hover {
+  background: var(--surface);
+  opacity: 1;
+}
+.kc-pill-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- KcButton --- */
+.kc-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  padding: var(--button-padding-md);
+  font-size: var(--button-font-size);
+  border-radius: var(--button-radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--button-transition);
+  font-family: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.kc-button--sm { padding: var(--button-padding-sm); font-size: var(--font-sm); }
+.kc-button--lg { padding: var(--button-padding-lg); font-size: var(--font-md); }
+.kc-button--full { width: 100%; }
+.kc-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kc-button--disabled, .kc-button[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.kc-button--loading {
+  position: relative;
+  color: transparent !important;
+}
+.kc-button--loading .kc-button-label { visibility: hidden; }
+
+/* Button variants */
+.kc-button--primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.kc-button--primary:hover:not(:disabled):not([disabled]) {
+  opacity: 0.92;
+}
+.kc-button--secondary {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+}
+.kc-button--secondary:hover:not(:disabled):not([disabled]) {
+  background: var(--surface);
+}
+.kc-button--danger {
+  background: var(--error);
+  color: #fff;
+  border-color: var(--error);
+}
+.kc-button--danger:hover:not(:disabled):not([disabled]) {
+  opacity: 0.92;
+}
+.kc-button--ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: transparent;
+}
+.kc-button--ghost:hover:not(:disabled):not([disabled]) {
+  background: var(--surface);
+}
+.kc-button--outline {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--line);
+}
+.kc-button--outline:hover:not(:disabled):not([disabled]) {
+  background: var(--surface);
+}
+
+/* --- KcInput / KcSelect / KcTextarea --- */
+.kc-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-lg);
+}
+.kc-form-field.full, .kc-form-field[fullwidth] {
+  width: 100%;
+}
+.kc-label {
+  display: block;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-xs);
+}
+.kc-label-required {
+  color: var(--error);
+  margin-left: 2px;
+}
+.kc-input, .kc-select, .kc-textarea {
+  width: 100%;
+  padding: var(--input-padding);
+  font-size: var(--input-font-size);
+  border-radius: var(--input-radius);
+  border: var(--input-border-width) solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  transition: border-color var(--input-transition), box-shadow var(--input-transition);
+  box-sizing: border-box;
+}
+.kc-input:focus, .kc-select:focus, .kc-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(44, 82, 130, 0.1);
+}
+.kc-input--error, .kc-select--error, .kc-textarea--error {
+  border-color: var(--error);
+}
+.kc-input--error:focus, .kc-select--error:focus, .kc-textarea--error:focus {
+  box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.1);
+}
+.kc-input::placeholder, .kc-textarea::placeholder {
+  color: var(--muted);
+}
+.kc-textarea {
+  min-height: 80px;
+  vertical-align: top;
+}
+
+/* Form field states */
+.kc-form-field--error .kc-label { color: var(--error); }
+.kc-error {
+  display: block;
+  font-size: var(--font-sm);
+  color: var(--error);
+  margin-top: var(--space-xs);
+}
+.kc-hint {
+  display: block;
+  font-size: var(--font-sm);
+  color: var(--muted);
+  margin-top: var(--space-xs);
 }

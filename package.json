@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "preddev": "node scripts/ensure-dev-index.mjs",
-    "build": "vite build",
+    "build:tokens": "node scripts/generate-tokens.mjs",
+    "build": "npm run build:tokens && vite build",
     "preview": "vite preview",
     "deploy:local": "npm run build && xcopy /E /Y dist\\* C:\\xampp\\htdocs\\kantoor-dashboard\\ && node scripts/report-deploy-state.mjs",
     "deploy:lan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-lan.ps1",
