@@ -255,7 +255,7 @@ function handleTaskReject(PDO $pdo, array $query, array $body, array $user): arr
         logAudit($pdo, 'update', 'task', (int)$query['id'], 'Taak geweigerd: ' . mb_substr(trim($body['reason'] ?? ''), 0, 200), (int)$user['id']);
 
         // Notificatie aan maker sturen (indien anders dan weigerer)
-        $creatorId = (int)$task['created_by'] ?? null; // we moeten created_by ophalen
+        $creatorId = $task['created_by'] === null ? null : (int)$task['created_by'];
         if ($creatorId && $creatorId !== (int)$user['id']) {
             // Log notificatie (kan later uitgebreid worden met e-mail/push)
             logAudit($pdo, 'create', 'task_notification', 0, "Taak #{$query['id']} geweigerd door {$user['name']}: " . mb_substr(trim($body['reason'] ?? ''), 0, 200), $creatorId);
