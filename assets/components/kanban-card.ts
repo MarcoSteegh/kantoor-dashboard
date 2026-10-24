@@ -1,6 +1,7 @@
 import { LitElement, html } from 'lit';
 import { getDueMeta, normalizeMeta } from '../utils.ts';
 import { Task } from '../store.ts';
+import { KcPill } from './ui/KcPill.ts';
 
 export class KcKanbanCard extends LitElement {
   static properties = {
@@ -31,15 +32,15 @@ export class KcKanbanCard extends LitElement {
           <small>${this.task.user || 'Ongekoppeld'}</small>
         </div>
         <div class="pill-row">
-          <span class="pill">${meta.dossierType}</span>
-          <span class="pill priority-${prio}">${prio}</span>
-          ${meta.dossierNumber ? html`<span class="pill">${meta.dossierNumber}</span>` : ''}
+          <kc-pill label=${meta.dossierType || ''} size="sm"></kc-pill>
+          <kc-pill label=${prio || ''} variant="primary" size="sm"></kc-pill>
+          ${meta.dossierNumber ? html`<kc-pill label=${meta.dossierNumber} size="sm"></kc-pill>` : ''}
         </div>
         <div class="card-meta"><strong>Deadline:</strong> ${due.formattedDeadline || 'geen datum'} ${due.message ? `- ${due.message}` : ''}</div>
         <div class="card-meta"><strong>Notitie:</strong> ${meta.note || 'geen'}</div>
         <div class="card-actions">
-          <button class="btn-sm" data-on="edit-task" data-id="${this.task.id}">Bewerken</button>
-          <button class="btn-sm" data-on="delete-task" data-id="${this.task.id}">Verwijderen</button>
+          <kc-button size="sm" variant="secondary" @click=${() => this.dispatchEvent(new CustomEvent('kc-edit-task', {detail: this.task?.id, bubbles: true}))}>Bewerken</kc-button>
+          <kc-button size="sm" variant="danger" @click=${() => this.dispatchEvent(new CustomEvent('kc-delete-task', {detail: this.task?.id, bubbles: true}))}>Verwijderen</kc-button>
         </div>
       </div>
     `;
