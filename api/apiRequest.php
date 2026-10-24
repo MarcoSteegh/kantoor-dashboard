@@ -25,7 +25,7 @@ function logRequestTiming(): void {
         $start = $GLOBALS['__request_start'] ?? null;
         if ($start === null) return;
         $durationMs = (int)round((microtime(true) - $start) * 1000);
-        $method = mb_substr((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), 0, 10);
+        $method = substr((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), 0, 10);
         $endpoint = parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
         if (!is_string($endpoint) || $endpoint === '') $endpoint = '/';
         $status = (int)(http_response_code() ?: 200);
@@ -34,7 +34,7 @@ function logRequestTiming(): void {
 
         $pdo = db();
         $stmt = $pdo->prepare('INSERT INTO request_log (user_id, method, endpoint, status, duration_ms, correlation_id) VALUES (?, ?, ?, ?, ?, ?)');
-        $stmt->execute([$userId, $method, mb_substr($endpoint, 0, 200), $status, $durationMs, $correlationId]);
+        $stmt->execute([$userId, $method, substr($endpoint, 0, 200), $status, $durationMs, $correlationId]);
     } catch (\Throwable $e) {
         // request_log ontbreekt nog (vóór migratie 028/053) of DB niet bereikbaar.
         error_log('Request-logging mislukt: ' . $e->getMessage());

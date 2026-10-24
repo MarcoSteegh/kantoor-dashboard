@@ -593,11 +593,11 @@
     <form id="login-form" data-on="login-form" onsubmit="return false">
       <div class="form-group">
         <label for="login-name">Naam</label>
-        <input id="login-name" type="text" placeholder="Je naam" autocomplete="username" maxlength="100">
+        <input id="login-name" name="login_name" type="text" placeholder="Je naam" autocomplete="username" maxlength="100">
       </div>
       <div class="form-group">
         <label for="login-password">Wachtwoord</label>
-        <input id="login-password" type="password" placeholder="Je wachtwoord" autocomplete="current-password">
+        <input id="login-password" name="login_password" type="password" placeholder="Je wachtwoord" autocomplete="current-password">
       </div>
       <div id="login-error" class="form-group" style="color:var(--error);display:none"></div>
       <div class="actions">
@@ -648,13 +648,17 @@
   </div>
 </div>
 
-<kc-modal id="confirm-modal" title="Bevestigen" size="sm">
-  <div slot="body"><p id="confirm-text"></p></div>
-  <div slot="footer">
-    <button type="button" id="confirm-cancel-btn" style="padding:.5rem 1rem">Annuleren</button>
-    <button type="button" id="confirm-ok-btn" style="padding:.5rem 1rem">Bevestigen</button>
+<div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="confirm-modal" aria-label="Sluiten">&times;</button>
+    <h3 id="confirm-title">Bevestigen</h3>
+    <p id="confirm-text"></p>
+    <div class="actions">
+      <button class="cancel" data-on="confirm-false">Annuleren</button>
+      <button id="confirm-ok-button" data-on="confirm-true">Bevestigen</button>
+    </div>
   </div>
-</kc-modal>
+</div>
 
 <div id="similar-clients-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="similar-clients-title">
   <div class="modal-content narrow">

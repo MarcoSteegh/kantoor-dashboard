@@ -45,8 +45,8 @@ function logAppError(string $message, string $context = '', ?int $userId = null)
         $stmt = $pdo->prepare('INSERT INTO app_log (level, message, context, user_id, ip_address) VALUES (?, ?, ?, ?, ?)');
         $stmt->execute([
             'error',
-            mb_substr($message, 0, 4000),
-            $context !== '' ? mb_substr($context, 0, 255) : null,
+            substr($message, 0, 4000),
+            $context !== '' ? substr($context, 0, 255) : null,
             $userId,
             getClientIp() ?: null,
         ]);

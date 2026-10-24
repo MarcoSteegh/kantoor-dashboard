@@ -24,8 +24,10 @@ handleApiRequest(function ($method, $query, $body) {
         if ($viewId === '') {
             $viewId = $mode;
         }
-        if (mb_strlen($viewId) > 50) {
-            $viewId = mb_substr($viewId, 0, 50);
+        // view_id is an identifier, so byte-safe truncation is sufficient and
+        // does not require the optional mbstring extension on XAMPP.
+        if (strlen($viewId) > 50) {
+            $viewId = substr($viewId, 0, 50);
         }
 
         $stmt = $pdo->prepare('INSERT INTO usage_log (user_id, mode, view_id) VALUES (?, ?, ?)');
