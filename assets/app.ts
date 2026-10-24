@@ -9,6 +9,7 @@ import { openAuditModal, closeAuditModal, clearAuditLog } from './audit.ts';
 import { showHealthButton, openHealthModal, closeHealthModal, loadHealth } from './health.ts';
 import { resolveConfirm } from './confirm.ts';
 import { addUserFromModule, removeUserFromModule, populateEditUserFields } from './users-admin.ts';
+import './components/ui/index.ts';
 import { showNotice } from './render.ts';
 import { buildPlanningTabs, planningCard, initPlanning } from './planning.ts';
 import { login, checkAuth, setOnLogin, submitMfa, isMfaStepVisible } from './auth.ts';
