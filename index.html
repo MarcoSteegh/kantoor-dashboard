@@ -576,7 +576,7 @@
     <h2 id="about-title">Over dit dashboard</h2>
     <div class="about-info">
       <p><strong>Versie:</strong> <span id="about-version"></span></p>
-      <p>Taken, planning, WWFT/AMLR-dossiers en Simplicate-koppeling voor het kantoor.</p>
+      <p>Planning, Taken, Mappenstructuur, Modellenbank, AI, WWFT/AMLR voor het kantoor.</p>
       <p><strong>Maker:</strong> mr. M.L.M.A. Steegh RB</p>
       <p><strong>Laatste wijziging:</strong> oktober 2026</p>
       <p style="margin-top:1.2em;padding-top:1em;border-top:1px solid var(--muted-panel);font-size:.85rem;color:var(--muted)">&copy; 2026 mr. M.L.M.A. Steegh RB. Alle rechten voorbehouden.</p>
@@ -843,5 +843,7 @@
   </div>
 </div>
 
+    <div id="space-invaders-easter" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.95); z-index:9999; color:#f8fafc; font-family:var(--token-font-sans); text-align:center; padding-top:15vh; font-size:3rem;"><h1 style="color:#2c5282; font-family:var(--token-font-sans);">SPACE INVADERS</h1><p style="font-size:1.25rem; color:#94a3b8;">Design-system level 9000 geladen</p><button onclick="document.getElementById('space-invaders-easter').style.display='none'; document.getElementById('click-count').textContent='0';" style="margin-top:2rem; padding:.75rem 1.5rem; background:#2c5282; color:#fff; border:none; border-radius:var(--token-radius-md); font-size:1.2rem; cursor:pointer;">Sluiten</button></div>
+    <script>let _clickCount=0; document.querySelector('[data-on=\"open-help\"]')?.addEventListener('click',()=>{ _clickCount++; if(_clickCount>=3){ document.getElementById('space-invaders-easter').style.display='block'; _clickCount=0; } });</script>
 </body>
 </html>

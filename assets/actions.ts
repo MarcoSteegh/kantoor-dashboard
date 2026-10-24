@@ -115,8 +115,8 @@ export function closeModalById(modalId: string): void {
   };
   const close = closeMap[modalId];
   if (!close) return;
-  if (isModalDirty(modalId)) {
-    void askConfirm('Er zijn niet opgeslagen wijzigingen. Toch sluiten?', {
+    if (isModalDirty(modalId) && !['template-upload-modal', 'template-edit-modal', 'template-preview-modal'].includes(modalId)) {
+        void askConfirm('Er zijn niet opgeslagen wijzigingen. Toch sluiten?', {
       title: 'Niet opgeslagen wijzigingen',
       okText: 'Toch sluiten',
     }).then((ok) => {
