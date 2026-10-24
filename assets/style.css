@@ -1,9 +1,7 @@
 @import './design-tokens.css';
 
-:root {
-  --bg: #f5f7fa;
-  --panel: #ffffff;
-  --muted-panel: #edf2f7;
+/* Component-level tokens only — no root duplication */
+:root { --btn-height: var(--token-btn-height); --input-height: var(--token-input-height); --muted-panel: #edf2f7;
   --surface: #e2e8f0;
   --text: #2d3748;
   --text-secondary: #4a5568;
@@ -2354,3 +2352,87 @@ a.btn-sm { display: inline-block; text-decoration: none; cursor: pointer; }
   color: var(--muted);
   margin-top: var(--space-xs);
 }
+
+/* --- KcToastContainer --- */
+.kc-toast-container {
+  position: fixed;
+  z-index: var(--zindex-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  pointer-events: none;
+  max-width: var(--toast-max-width);
+}
+.kc-toast-container--bottom-right {
+  bottom: 1.5rem;
+  right: 1.5rem;
+}
+.kc-toast-container--bottom-left {
+  bottom: 1.5rem;
+  left: 1.5rem;
+}
+.kc-toast-container--top-right {
+  top: 1.5rem;
+  right: 1.5rem;
+}
+.kc-toast-container--top-left {
+  top: 1.5rem;
+  left: 1.5rem;
+}
+
+/* --- KcToast --- */
+.kc-toast {
+  pointer-events: auto;
+  padding: var(--toast-padding);
+  border-radius: var(--toast-radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  border-left: 4px solid var(--accent);
+  animation: kcToastIn 0.25s ease;
+  font-size: var(--font-md);
+  line-height: 1.4;
+  word-break: break-word;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.kc-toast:hover { box-shadow: var(--shadow-lg); }
+
+.kc-toast-message { flex: 1; }
+
+.kc-toast-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+.kc-toast-close:hover { background: var(--muted-panel); color: var(--text); }
+
+.kc-toast--success { border-left-color: var(--success); }
+.kc-toast--error { border-left-color: var(--error); }
+.kc-toast--warning { border-left-color: var(--warning); }
+
+.kc-toast-action {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: var(--font-sm);
+  padding: 0 var(--space-xs);
+}
+.kc-toast-action:hover { text-decoration: underline; }
+
+.kc-toast--persistent .kc-toast-close { opacity: 0.6; }
+
+@keyframes kcToastIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* --- KcToastProvider (geen extra styles) --- */

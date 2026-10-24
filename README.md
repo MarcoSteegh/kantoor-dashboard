@@ -506,6 +506,23 @@ statements dat al aanwezig was.
 - **Migratie 070** (`070_wwft_risk_indicators_reviewed.sql`): kolom `risk_indicators_reviewed` op `wwft_dossiers` — bevestiging dat de risico-indicatoren zijn nagelopen en geen van toepassing is (WWFT art. 9 / AMLR art. 14).
 - **Migratie 071** (`071_task_reject_return.sql`): taakweigering/teruggeven-workflow — kolommen `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks`; API-acties `reject`/`reassign`; notificatie naar maker van de taak bij weigering.
 
+## Centrale server-installatie (toevoeging voor beheerder)
+
+Voordat installatie op centrale server: vraag systeembeheerder (Punt 9): OS, ruimte, PHP/DB versies, webserver, beheerder, toegang, URL, firewall, back-up/herstel, updates.
+
+Vereisten (bestaande; expliciet voor server):
+- PHP **≥8.2.35** (update van 8.2.12 voor CVE-2026-109618/109619)
+- MariaDB 10.5+ of MySQL 8.0+
+- Webserver (Apache/IIS/Nginx) met root = app-map
+- Interne URL / servernaam; HTTPS-certificaat; CSP-header (`default-src 'self'`; `unsafe-inline` verwijderen in productie via nonce/hash)
+- `.env`: `DB_HOST=localhost`, `DB_USER`, `DB_PASS`, `CREDENTIALS_KEY` (64 hex), `APP_DEBUG=false`, `TRUSTED_PROXY_IPS` indien reverse proxy
+- Back-upmap **buiten webroot** (`BACKUP_DIR`); `mysqldump`-back-up testen
+- `TRIGGER`-recht bij DB-account voor audit-triggers; `install.php` na eerste inrichting verplaatsen naar `.bak`
+- Netwerk: poort 443 intern open voor kantoor; **3306 gesloten** voor kantoor-pc's (DB alleen op server)
+- Testplan: interne URL bereikbaar; 2+ tabbladen gelijktijdig; DB-transacties (tasks, dossiers); server-restart; back-up/restore; `update.php` met back-up vooraf
+
+Installatievolgorde: 1) Server-identificatie (§9). 2) `.env` + DB-aanmaak. 3) `install.php` / `update.php` for 71 migraties. 4) `npm run build:tokens`. 5) Webserver-configuratie + HTTPS. 6) Multi-user test + CSP-check. 7) Back-up buiten webroot + restore-test.
+
 ## Licentie
 
 © 2026 mr. M.L.M.A. Steegh RB — intern gebruik.
