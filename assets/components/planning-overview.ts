@@ -1,9 +1,80 @@
 import { LitElement, html } from 'lit';
 import { store } from '../store.ts';
+import { LEGAL_FORM_LABELS, legalFormLabel } from '../config.ts';
 import { planningStatusLit } from '../planning.ts';
 
+const MONTHS_NL = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+const UNRECOGNIZED_FORM = 'Onbekend / niet ingevuld';
+
+function normalizeLegalForm(form: string | null | undefined): string {
+  const normalized = (form || '').trim().toLowerCase();
+  if (!normalized) return '';
+  if (normalized === 'bv' || normalized === 'b.v.' || normalized === 'besloten vennootschap') return 'bv';
+  if (normalized === 'nv' || normalized === 'n.v.' || normalized === 'naamloze vennootschap') return 'nv';
+  if (normalized === 'vof' || normalized === 'v.o.f.') return 'vof';
+  if (normalized === 'cv' || normalized === 'c.v.') return 'cv';
+  if (normalized === 'coöperatie') return 'cooperatie';
+  return normalized;
+}
+
+function clientLegalForm(clientId: number): string {
+  const client = store.planningClients.find(c => c.id === clientId);
+  const form = normalizeLegalForm(client?.legal_form);
+  return form && LEGAL_FORM_LABELS[form] ? legalFormLabel(form) : UNRECOGNIZED_FORM;
+}
+
 export class KcPlanningOverview extends LitElement {
+  static properties = {
+    year: { type: Number }
+  };
+  declare year: number;
+
   createRenderRoot() { return this; }
+
+  constructor() {
+    super();
+    this.year = new Date().getFullYear();
+  }
+
+  get _monthlyLegalFormTotals() {
+    const forms = new Map<string, Map<number, Set<number>>>();
+    store.planningItems.filter(pi => pi.year === this.year).forEach(pi => {
+      if (!pi.deadline) return;
+      const deadline = new Date(`${pi.deadline}T00:00:00`);
+      if (Number.isNaN(deadline.getTime()) || deadline.getFullYear() !== this.year) return;
+      const form = clientLegalForm(pi.client_id);
+      if (!forms.has(form)) forms.set(form, new Map());
+      const months = forms.get(form)!;
+      const month = deadline.getMonth();
+      if (!months.has(month)) months.set(month, new Set());
+      months.get(month)!.add(pi.client_id);
+    });
+    return [...forms.entries()].sort((a, b) => {
+      if (a[0] === UNRECOGNIZED_FORM) return 1;
+      if (b[0] === UNRECOGNIZED_FORM) return -1;
+      return a[0].localeCompare(b[0], 'nl');
+    }).map(([form, months]) => ({
+      form,
+      months: MONTHS_NL.map((_, month) => [...(months.get(month) || [])].length),
+      total: new Set([...months.values()].flatMap(clients => [...clients])).size,
+    }));
+  }
+
+  private _onLegalFormMonthClick(form: string, month: number) {
+    const clientIds = new Set(store.planningClients
+      .filter(client => clientLegalForm(client.id) === form)
+      .map(client => client.id));
+    const items = store.planningItems.filter(pi => {
+      if (pi.year !== this.year || !pi.deadline || !clientIds.has(pi.client_id)) return false;
+      const deadline = new Date(`${pi.deadline}T00:00:00`);
+      return !Number.isNaN(deadline.getTime()) && deadline.getFullYear() === this.year && deadline.getMonth() === month;
+    });
+    this.dispatchEvent(new CustomEvent('show-legal-form-month-detail', {
+      detail: { form, month, year: this.year, items },
+      bubbles: true,
+      composed: true,
+    }));
+  }
 
   get _totals() {
     type TotalEntry = { type: string; status: string; count: number; typeTotal: number; typeCode?: string; statusLabel?: string };
@@ -23,10 +94,8 @@ export class KcPlanningOverview extends LitElement {
   private _onTypeClick(type: string, typeCode: string) {
     const items = store.planningItems.filter(pi => pi.type === type);
     const total = items.length;
-
     const byStatus: Record<string, number> = { open: 0, bezig: 0, concept: 0, wacht: 0, gereed: 0 };
     items.forEach(pi => { byStatus[pi.status] = (byStatus[pi.status] || 0) + 1; });
-
     const byUser: Record<string, { name: string; open: number; bezig: number; concept: number; wacht: number; gereed: number }> = {};
     items.forEach(pi => {
       const uid = pi.user_id || 0;
@@ -36,28 +105,44 @@ export class KcPlanningOverview extends LitElement {
       }
       byUser[uid][pi.status as keyof typeof byUser[string]]++;
     });
-
-    const event = new CustomEvent('show-type-detail', {
+    this.dispatchEvent(new CustomEvent('show-type-detail', {
       detail: { type, typeCode, total, byStatus, byUser },
       bubbles: true,
       composed: true,
-    });
-    this.dispatchEvent(event);
+    }));
   }
 
   render() {
     try {
       const types = this._totals;
+      const legalForms = this._monthlyLegalFormTotals;
+      const monthGrid = legalForms.length ? html`
+        <section class="planning-legal-form-overview">
+          <h3>Gepland per rechtsvorm en maand — ${this.year}</h3>
+          <p class="planning-overview-note">Aantal unieke klanten met een deadline in de maand. Klik op een aantal voor de onderliggende planningitems.</p>
+          <div class="p-grid-wrap">
+            <table class="p-grid planning-legal-form-grid">
+              <thead><tr><th class="p-grid-client">Rechtsvorm</th>${MONTHS_NL.map(month => html`<th>${month}</th>`)}<th>Totaal klanten</th></tr></thead>
+              <tbody>
+                ${legalForms.map(row => html`<tr>
+                  <td class="p-grid-client">${row.form}</td>
+                  ${row.months.map((count, month) => html`<td class="p-grid-cell ${count ? '' : 'p-cell-empty'}">
+                    ${count ? html`<button class="planning-month-count" aria-label="Toon ${count} ${row.form}-klanten in ${MONTHS_NL[month]} ${this.year}" @click=${() => this._onLegalFormMonthClick(row.form, month)}>${count}</button>` : html`<span class="planning-month-zero">—</span>`}
+                  </td>`)}
+                  <td class="p-grid-cell planning-form-total">${row.total}</td>
+                </tr>`)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ` : html`<p class="empty-state">Geen planningitems met deadline voor ${this.year}.</p>`;
 
-      if (!types.length) {
-        return html`<p class="empty-state">Geen planningitems voor dit jaar.</p>`;
-      }
-
+      if (!types.length) return monthGrid;
       return html`
+        ${monthGrid}
+        <h3>Planning per onderwerp en status</h3>
         <table class="audit-table">
-          <thead>
-            <tr><th>Type</th><th>Status</th><th>Aantal</th><th>Totaal</th><th>%</th></tr>
-          </thead>
+          <thead><tr><th>Type</th><th>Status</th><th>Aantal</th><th>Totaal</th><th>%</th></tr></thead>
           <tbody>
             ${types.map(t => html`
               <tr>
