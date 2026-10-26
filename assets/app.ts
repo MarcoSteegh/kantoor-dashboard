@@ -1,7 +1,7 @@
 import { configReady, API_BASE, PLANNING_STATUS_CFG } from './config.ts';
 import { store, setPlanningClients, User } from './store.ts';
 import type { RawTask, Client, PlanningItem } from './store.ts';
-import { escapeText } from './utils.ts';
+import { escapeText, formatDateNL } from './utils.ts';
 import { hydrateTask } from './hydrate.ts';
 import { fillUserSelects, fillDossierTypeSelects, fillStatusSelects, fillPrioritySelects, rebuildReassignSelect } from './selects.ts';
 import { showModal, openModal, closeModal, editTask, saveTask, deleteTask as deleteTaskFunc, openUsersModal, closeUsersModal, openAboutModal, closeAboutModal, trapFocus } from './modal.ts';
@@ -303,6 +303,25 @@ setOnLogin(async () => {
     document.getElementById('templates-category-filter')?.addEventListener('change', () => applyTemplatesFilters());
     document.getElementById('templates-type-filter')?.addEventListener('change', () => applyTemplatesFilters());
     document.getElementById('template-type')?.addEventListener('change', () => updateUploadTypeHint());
+
+    document.getElementById('planning-overview-content')?.addEventListener('show-legal-form-month-detail', ((e: CustomEvent) => {
+      const { form, month, year, items } = e.detail as { form: string; month: number; year: number; items: PlanningItem[] };
+      const titleEl = document.getElementById('type-detail-title');
+      const bodyEl = document.getElementById('type-detail-body');
+      if (!titleEl || !bodyEl) return;
+      const monthName = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'][month];
+      titleEl.textContent = `${form} — ${monthName} ${year}`;
+      const uniqueClients = [...new Set(items.map(item => item.client_id))];
+      const clientCount = uniqueClients.length;
+      let detailHtml = `<p>${clientCount} unieke ${clientCount === 1 ? 'klant' : 'klanten'} met ${items.length} planningitems.</p><div class="type-detail-section"><table class="audit-table"><thead><tr><th>Klant</th><th>Werk</th><th>Deadline</th><th>Status</th><th>Medewerker</th></tr></thead><tbody>`;
+      for (const item of items) {
+        const userName = item.user_id ? store.users.find(user => user.id === item.user_id)?.name || 'Onbekend' : 'Niet toegewezen';
+        detailHtml += `<tr><td>${escapeText(item.client_name || 'Onbekende klant')}</td><td>${escapeText(item.typeLabel || item.typeCode || item.type)}</td><td>${escapeText(item.deadline ? formatDateNL(item.deadline) : 'Geen datum')}</td><td>${escapeText(item.statusLabel || item.status)}</td><td>${escapeText(userName)}</td></tr>`;
+      }
+      detailHtml += `</tbody></table></div>`;
+      bodyEl.innerHTML = detailHtml;
+      showModal('type-detail-modal');
+    }) as EventListener);
 
     document.getElementById('planning-overview-content')?.addEventListener('show-type-detail', ((e: CustomEvent) => {
       const { typeCode, total, byStatus, byUser } = e.detail;
