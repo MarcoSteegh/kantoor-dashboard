@@ -142,6 +142,7 @@
     <select id="planning-year-ovw" style="width:auto" aria-label="Filter op jaar"></select>
   </div>
   <kc-planning-overview id="planning-overview-content"></kc-planning-overview>
+  <div style="margin:1rem 0; font-family:var(--token-font-sans);"><button onclick="if(window.exportPlanningOverview){window.exportPlanningOverview('csv');}" style="padding:.5rem 1rem; background:#2c5282; color:#fff; border:none; border-radius:var(--token-radius-md); cursor:pointer;">Exporteren CSV</button> <button onclick="if(window.exportPlanningOverview){window.exportPlanningOverview('pdf');}" style="padding:.5rem 1rem; background:#475569; color:#fff; border:none; border-radius:var(--token-radius-md); cursor:pointer;">Exporteren PDF</button></div>
 </div>
 
 <div id="view-credentials" class="view" style="display:none;">
