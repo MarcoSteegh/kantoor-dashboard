@@ -14,6 +14,7 @@ export interface HTMLKcPlanningListElement extends HTMLElement {
 }
 
 export interface HTMLKcPlanningOverviewElement extends HTMLElement {
+  year: number;
   requestUpdate?: () => void;
 }
 

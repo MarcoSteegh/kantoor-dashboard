@@ -3,6 +3,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
+  LEGAL_FORM_LABELS: { bv: 'B.V.', nv: 'N.V.', vof: 'V.O.F.', cv: 'C.V.', maatschap: 'Maatschap', eenmanszaak: 'Eenmanszaak', stichting: 'Stichting', vereniging: 'Vereniging', cooperatie: 'Coöperatie' },
+  legalFormLabel: (form: string) => form,
   PLANNING_TYPE_CFG: {
     ib: { code: 'IB', label: 'Aangifte IB' },
     vpb: { code: 'VPB', label: 'Aangifte VPB' },
@@ -48,6 +50,7 @@ function makeOverview() {
 
 beforeEach(() => {
   store.planningItems = [];
+  store.planningClients = [];
   store.users = [{ id: 1, name: 'Anna' }];
   vi.clearAllMocks();
 });
@@ -79,6 +82,41 @@ describe('KcPlanningOverview', () => {
     expect(ibRows.length).toBe(2);
     expect(ibRows[0].textContent).toContain('33%');
     expect(ibRows[1].textContent).toContain('67%');
+  });
+
+  it('toont unieke klanten per rechtsvorm en deadline-maand, met Onbekend apart', async () => {
+    store.planningClients = [
+      { id: 1, name: 'BV Klant', legal_form: 'B.V.' },
+      { id: 2, name: 'Onbekend Klant', legal_form: null },
+    ];
+    store.planningItems = [
+      item({ id: 1, client_id: 1, year: 2026, deadline: '2026-10-03' }),
+      item({ id: 2, client_id: 1, year: 2026, deadline: '2026-10-28', type: 'vpb' }),
+      item({ id: 3, client_id: 2, year: 2026, deadline: '2026-11-12' }),
+      item({ id: 4, client_id: 1, year: 2027, deadline: '2027-10-15' }),
+    ];
+    const el = makeOverview();
+    el.year = 2026;
+    await el.updateComplete;
+    const rows = Array.from(el.querySelectorAll('.planning-legal-form-grid tbody tr'));
+    const bvRow = rows.find(row => row.textContent?.includes('B.V.'));
+    const unknownRow = rows.find(row => row.textContent?.includes('Onbekend / niet ingevuld'));
+    expect(bvRow?.querySelectorAll('button.planning-month-count')[0]?.textContent).toBe('1');
+    expect(bvRow?.lastElementChild?.textContent).toBe('1');
+    expect(unknownRow?.textContent).toContain('Onbekend / niet ingevuld');
+    expect(unknownRow?.lastElementChild?.textContent).toBe('1');
+  });
+
+  it('dispatches details for the clicked legal-form month', () => {
+    store.planningClients = [{ id: 1, name: 'BV Klant', legal_form: 'bv' }];
+    store.planningItems = [item({ id: 1, client_id: 1, year: 2026, deadline: '2026-10-15' })];
+    const el = makeOverview();
+    el.year = 2026;
+    const onDetail = vi.fn();
+    el.addEventListener('show-legal-form-month-detail', onDetail);
+    (el as unknown as { _onLegalFormMonthClick: (form: string, month: number) => void })._onLegalFormMonthClick('B.V.', 9);
+    expect(onDetail).toHaveBeenCalledTimes(1);
+    expect(onDetail.mock.calls[0][0].detail).toMatchObject({ form: 'B.V.', month: 9, year: 2026, items: [expect.objectContaining({ id: 1 })] });
   });
 
   it('dispatched show-type-detail met totalen per status en medewerker', () => {

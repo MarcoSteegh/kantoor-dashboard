@@ -761,6 +761,15 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 .p-status-gereed { background: var(--success); }
 
 /* Year grid */
+.planning-legal-form-overview { margin-bottom: var(--space-xl); }
+.planning-overview-note { color: var(--muted); font-size: var(--font-sm); margin: 0 0 var(--space-sm); }
+.planning-legal-form-grid { min-width: 900px; }
+.planning-legal-form-grid th, .planning-legal-form-grid td { text-align: center; }
+.planning-legal-form-grid th.p-grid-client, .planning-legal-form-grid td.p-grid-client { text-align: left; }
+.planning-month-count { border: 0; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font: inherit; font-weight: 700; min-width: 2rem; padding: 0.2rem 0.45rem; cursor: pointer; }
+.planning-month-count:hover, .planning-month-count:focus-visible { background: color-mix(in srgb, var(--accent) 25%, transparent); text-decoration: underline; }
+.planning-month-zero { color: var(--muted); }
+.planning-form-total { font-weight: 700; }
 .p-grid-wrap { overflow-x: auto; position: relative; }
 .p-grid-wrap::after {
   content: '';

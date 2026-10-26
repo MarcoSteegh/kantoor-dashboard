@@ -113,8 +113,10 @@ export class KcPlanningList extends LitElement {
 
       const now = new Date();
       const today = dateKey(now);
-      const weekEnd = new Date(now);
-      weekEnd.setDate(now.getDate() + 7);
+      const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+      const weekEnd = new Date(weekStart);  
+      weekEnd.setDate(weekEnd.getDate() + 7);
       const weekEndKey = dateKey(weekEnd);
       const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
       const monthEndKey = dateKey(monthEnd);
@@ -129,7 +131,7 @@ export class KcPlanningList extends LitElement {
           if (g.key === 'overdue') return pi.deadline < today;
           if (g.key === 'week') return pi.deadline >= today && pi.deadline < weekEndKey;
           if (g.key === 'month') return pi.deadline >= weekEndKey && pi.deadline <= monthEndKey;
-          return pi.deadline > monthEndKey;
+          return pi.deadline > monthEndKey && pi.deadline >= weekEndKey;
         }),
       })).filter(g => g.items.length > 0);
 
@@ -144,7 +146,7 @@ export class KcPlanningList extends LitElement {
               <span class="p-card-title">${pi.client_name}</span>
               <span class="p-card-type p-type-${pi.type}">${pi.typeCode}</span>
             </div>
-            <div class="p-card-meta">${pi.typeLabel} · ${formatDateNL(pi.deadline)} ${due.message ? html`<span class="${due.stateClass}">${due.message}</span>` : ''}</div>
+            <div class="p-card-meta">${pi.typeLabel} · ${formatDateNL(pi.deadline)} ${pi.deadline && [0, 6].includes(new Date(`${pi.deadline}T00:00:00`).getDay()) ? html`<span class="p-weekend">-Weekend-</span>` : ''} ${due.message ? html`<span class="${due.stateClass}">${due.message}</span>` : ''}</div>
             <div class="p-card-meta">${planningStatusLit(pi.status)} · ${userName}</div>
             <div class="p-card-actions">
               <button class="btn-sm" data-on="edit-planning" data-id="${pi.id}">Bewerken</button>

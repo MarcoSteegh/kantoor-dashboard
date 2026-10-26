@@ -292,6 +292,37 @@ describe('kc-planning-list', () => {
     expect(html.indexOf('Later')).toBeLessThan(html.indexOf('KlantC'));
   });
 
+  it('groepeert volgens kalenderweek en markeert weekenddeadlines zonder ze te verschuiven', async () => {
+    const originalNow = Date;
+    class FixedDate extends originalNow {
+      constructor(...args: ConstructorParameters<typeof Date>) {
+        if (args.length === 0) super('2026-10-26T12:00:00');
+        else super(...args);
+      }
+      static now() { return new originalNow('2026-10-26T12:00:00').getTime(); }
+    }
+    vi.stubGlobal('Date', FixedDate);
+    store.planningItems = [
+      { id: 1, client_id: 1, user_id: 1, type: 'ib', year: 2026, deadline: '2026-11-01', status: 'open', notes: '', month: 10, typeCode: 'IB', typeLabel: 'Aangifte IB', statusLabel: 'Open', client_name: 'Vakwerk BV' },
+      { id: 2, client_id: 2, user_id: 1, type: 'vpb', year: 2026, deadline: '2026-11-02', status: 'open', notes: '', month: 10, typeCode: 'VPB', typeLabel: 'Aangifte VPB', statusLabel: 'Open', client_name: 'Maandag BV' },
+    ];
+    const el = document.getElementById('planning-list') as KcPlanningList;
+    el.userId = 0;
+    el.statusFilter = '';
+    el.requestUpdate();
+    await el.updateComplete;
+
+    const html = el.innerHTML as string;
+    expect(html.indexOf('Deze week')).toBeLessThan(html.indexOf('Vakwerk BV'));
+    expect(html.indexOf('Vakwerk BV')).toBeLessThan(html.indexOf('Later'));
+    expect(html.indexOf('Later')).toBeLessThan(html.indexOf('Maandag BV'));
+    expect(html.match(/Vakwerk BV/g)).toHaveLength(1);
+    expect(html).toContain('01-11-2026');
+    expect(html).toContain('Weekend');
+    expect(html).toContain('02-11-2026');
+    vi.unstubAllGlobals();
+  });
+
   it('toont een totaal-footer als alle items zichtbaar zijn', async () => {
     store.planningItems = [
       { id: 1, client_id: 1, user_id: 0, type: 'jaarrekening', year: 2026, deadline: '2027-03-31', status: 'open', notes: '', month: 2, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Open', client_name: 'KlantA' },

@@ -58,8 +58,10 @@ export function refreshPlanningViews() {
     if (userId) renderPlanningYearGrid(Number(userId), userName);
   }
   if (store.currentViewId === 'clients') renderClientsList();
-  if (store.currentViewId === 'planning-overview') {
-    getOverview()?.requestUpdate?.();
+  const overview = getOverview();
+  if (overview) {
+    overview.year = Number(byId<HTMLSelectElement>('planning-year-ovw')?.value) || store.planningYear;
+    if (store.currentViewId === 'planning-overview') overview.requestUpdate?.();
   }
 }
 
