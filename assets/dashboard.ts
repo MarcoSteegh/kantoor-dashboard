@@ -144,7 +144,6 @@ function renderNewsItem(item: NewsItem): string {
   if (item.kind === 'rejected_task') {
     const deadline = item.deadline ? formatDateNL(item.deadline) : 'geen datum';
     const rejectedBy = item.rejected_by_name ? ` (geweigerd door ${escapeText(item.rejected_by_name)})` : '';
-    const reason = item.rejection_reason ? `<div class="rejection-reason">${escapeText(item.rejection_reason)}</div>` : '';
     return `<div class="task-row rejected-task" data-on="edit-task" data-id="${item.id}">
       <span class="task-status rejected"></span>
       <span class="badge rejected">Teruggegeven</span>

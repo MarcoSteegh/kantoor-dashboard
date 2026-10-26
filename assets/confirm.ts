@@ -1,6 +1,5 @@
 import { store } from './store.ts';
-import { showModal, hideModal } from './modal.ts';
-import { byId } from './dom.ts';
+import { hideModal } from './modal.ts';
 
 interface ConfirmOptions {
   title?: string;
@@ -16,10 +15,12 @@ export function askConfirm(message: string, options: ConfirmOptions = {}): Promi
     if (textEl) textEl.textContent = message;
     const okBtn = modal.querySelector('#confirm-ok-button') || document.getElementById('confirm-ok-btn');
     if (okBtn) okBtn.textContent = options.okText || 'Bevestigen';
-    // Show via KcModal interface if available
-    const kc = modal as any;
-    if (kc && kc.open !== undefined) kc.open = true;
-    else if (modal.style) modal.style.display = 'flex';
+    // Support both the KcModal custom element and the legacy modal container.
+    if ('open' in modal) {
+      (modal as HTMLElement & { open: boolean }).open = true;
+    } else {
+      modal.style.display = 'flex';
+    }
   }
   return new Promise(resolve => { store.pendingConfirmResolve = resolve; });
 }

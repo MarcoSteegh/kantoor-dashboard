@@ -61,7 +61,7 @@ export function refreshPlanningViews() {
   const overview = getOverview();
   if (overview) {
     overview.year = Number(byId<HTMLSelectElement>('planning-year-ovw')?.value) || store.planningYear;
-    if (store.currentViewId === 'planning-overview') overview.requestUpdate?.();
+    overview.requestUpdate?.();
   }
 }
 

@@ -17,15 +17,11 @@ function normalizeLegalForm(form: string | null | undefined): string {
   return normalized;
 }
 
-function clientLegalForm(clientId: number): string {
-  const client = store.planningClients.find(c => c.id === clientId);
-  const form = normalizeLegalForm(client?.legal_form);
-  return form && LEGAL_FORM_LABELS[form] ? legalFormLabel(form) : UNRECOGNIZED_FORM;
-}
+
 
 export class KcPlanningOverview extends LitElement {
   static properties = {
-    year: { type: Number }
+    year: { type: Number },
   };
   declare year: number;
 
@@ -38,11 +34,16 @@ export class KcPlanningOverview extends LitElement {
 
   get _monthlyLegalFormTotals() {
     const forms = new Map<string, Map<number, Set<number>>>();
-    store.planningItems.filter(pi => pi.year === this.year).forEach(pi => {
+    const formByClientId = new Map<number, string>();
+    store.planningClients.forEach(client => {
+      const normalized = normalizeLegalForm(client.legal_form);
+      formByClientId.set(client.id, normalized && LEGAL_FORM_LABELS[normalized] ? legalFormLabel(normalized) : UNRECOGNIZED_FORM);
+    });
+    store.planningItems.filter(pi => Number(pi.year) === Number(this.year)).forEach(pi => {
       if (!pi.deadline) return;
       const deadline = new Date(`${pi.deadline}T00:00:00`);
-      if (Number.isNaN(deadline.getTime()) || deadline.getFullYear() !== this.year) return;
-      const form = clientLegalForm(pi.client_id);
+      if (Number.isNaN(deadline.getTime()) || deadline.getFullYear() !== Number(this.year)) return;
+      const form = formByClientId.get(pi.client_id) || UNRECOGNIZED_FORM;
       if (!forms.has(form)) forms.set(form, new Map());
       const months = forms.get(form)!;
       const month = deadline.getMonth();
@@ -62,12 +63,16 @@ export class KcPlanningOverview extends LitElement {
 
   private _onLegalFormMonthClick(form: string, month: number) {
     const clientIds = new Set(store.planningClients
-      .filter(client => clientLegalForm(client.id) === form)
+      .filter(client => {
+        const normalized = normalizeLegalForm(client.legal_form);
+        const clientForm = normalized && LEGAL_FORM_LABELS[normalized] ? legalFormLabel(normalized) : UNRECOGNIZED_FORM;
+        return clientForm === form;
+      })
       .map(client => client.id));
     const items = store.planningItems.filter(pi => {
-      if (pi.year !== this.year || !pi.deadline || !clientIds.has(pi.client_id)) return false;
+      if (Number(pi.year) !== Number(this.year) || !pi.deadline || !clientIds.has(pi.client_id)) return false;
       const deadline = new Date(`${pi.deadline}T00:00:00`);
-      return !Number.isNaN(deadline.getTime()) && deadline.getFullYear() === this.year && deadline.getMonth() === month;
+      return !Number.isNaN(deadline.getTime()) && deadline.getFullYear() === Number(this.year) && deadline.getMonth() === month;
     });
     this.dispatchEvent(new CustomEvent('show-legal-form-month-detail', {
       detail: { form, month, year: this.year, items },

@@ -1,7 +1,6 @@
 import { LitElement, html } from 'lit';
 import { getDueMeta, normalizeMeta } from '../utils.ts';
 import { Task } from '../store.ts';
-import { KcPill } from './ui/KcPill.ts';
 
 export class KcKanbanCard extends LitElement {
   static properties = {

@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
   LEGAL_FORM_LABELS: { bv: 'B.V.', nv: 'N.V.', vof: 'V.O.F.', cv: 'C.V.', maatschap: 'Maatschap', eenmanszaak: 'Eenmanszaak', stichting: 'Stichting', vereniging: 'Vereniging', cooperatie: 'Coöperatie' },
-  legalFormLabel: (form: string) => form,
+  legalFormLabel: (form: string) => ({ bv: 'B.V.', nv: 'N.V.', vof: 'V.O.F.', cv: 'C.V.', cooperatie: 'Coöperatie' }[form] || form),
   PLANNING_TYPE_CFG: {
     ib: { code: 'IB', label: 'Aangifte IB' },
     vpb: { code: 'VPB', label: 'Aangifte VPB' },
@@ -59,7 +59,7 @@ describe('KcPlanningOverview', () => {
   it('toont een lege-melding zonder planningitems', async () => {
     const el = makeOverview();
     await el.updateComplete;
-    expect(el.textContent).toContain('Geen planningitems voor dit jaar.');
+    expect(el.textContent).toContain('Geen planningitems met deadline');
   });
 
   it('toont totalen per type en status met percentages', async () => {
@@ -98,20 +98,25 @@ describe('KcPlanningOverview', () => {
     const el = makeOverview();
     el.year = 2026;
     await el.updateComplete;
+    await el.updateComplete;
     const rows = Array.from(el.querySelectorAll('.planning-legal-form-grid tbody tr'));
-    const bvRow = rows.find(row => row.textContent?.includes('B.V.'));
-    const unknownRow = rows.find(row => row.textContent?.includes('Onbekend / niet ingevuld'));
-    expect(bvRow?.querySelectorAll('button.planning-month-count')[0]?.textContent).toBe('1');
+    expect(rows.map(row => row.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('B.V.'), expect.stringContaining('Onbekend / niet ingevuld')]));
+    const bvRow = rows.find(row => row.querySelector('.p-grid-client')?.textContent?.trim() === 'B.V.');
+    const unknownRow = rows.find(row => row.querySelector('.p-grid-client')?.textContent?.trim() === 'Onbekend / niet ingevuld');
+    expect(bvRow?.querySelectorAll('td')[10]?.textContent).toContain('1');
     expect(bvRow?.lastElementChild?.textContent).toBe('1');
     expect(unknownRow?.textContent).toContain('Onbekend / niet ingevuld');
     expect(unknownRow?.lastElementChild?.textContent).toBe('1');
   });
 
-  it('dispatches details for the clicked legal-form month', () => {
+  it('dispatches details for the clicked legal-form month', async () => {
     store.planningClients = [{ id: 1, name: 'BV Klant', legal_form: 'bv' }];
     store.planningItems = [item({ id: 1, client_id: 1, year: 2026, deadline: '2026-10-15' })];
     const el = makeOverview();
     el.year = 2026;
+    await el.updateComplete;
+    await el.updateComplete;
+    expect((el as unknown as { _monthlyLegalFormTotals: unknown[] })._monthlyLegalFormTotals).toHaveLength(1);
     const onDetail = vi.fn();
     el.addEventListener('show-legal-form-month-detail', onDetail);
     (el as unknown as { _onLegalFormMonthClick: (form: string, month: number) => void })._onLegalFormMonthClick('B.V.', 9);

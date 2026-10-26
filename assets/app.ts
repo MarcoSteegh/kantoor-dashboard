@@ -53,6 +53,7 @@ declare global {
     removeUserFromModule: typeof removeUserFromModule;
     showNotice: typeof showNotice;
     resolveConfirm: typeof resolveConfirm;
+    exportPlanningOverview: (format: 'csv' | 'pdf') => void;
   }
 }
 
@@ -358,7 +359,7 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
   const items = store.planningItems || [];
   const rows = items.map(pi => ({
     client: pi.client_name || pi.client_id || '-',
-    work: pi.title || pi.type || '-',
+    work: pi.type || '-',
     deadline: pi.deadline ? formatDateNL(pi.deadline) : '-',
     status: pi.status || '-',
     user: (store.users.find(u => u.id === pi.user_id)?.name || 'Niet toegewezen'),
@@ -375,24 +376,25 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
     URL.revokeObjectURL(url);
   } else if (format === 'pdf') {
     import('pdf-lib').then(async (PDFLib) => {
-      const { PDFDocument } = PDFLib;
+      const { PDFDocument, rgb } = PDFLib;
       const pdf = await PDFDocument.create();
       const page = pdf.addPage([595, 842]);
-      const { width, height } = page.getSize();
-      page.drawText('Planning Overzicht — Kantoor-Dashboard', { x: 50, y: height - 50, size: 18, color: ({r: 0.17, g: 0.32, b: 0.56}) });
+      const { height } = page.getSize();
+      let currentPage = page;
+      page.drawText('Planning Overzicht — Kantoor-Dashboard', { x: 50, y: height - 50, size: 18, color: rgb(0.17, 0.32, 0.56) });
       page.drawText('Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: height - 70, size: 10 });
       let y = height - 100;
       const headers = ['Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
       page.drawText(headers.join('  |  '), { x: 50, y, size: 9, color: rgb(0.15, 0.15, 0.15) });
       y -= 20;
       for (const r of rows) {
-        page.drawText(`${r.client} | ${r.work} | ${r.deadline} | ${r.status} | ${r.user}`, { x: 50, y, size: 8 });
+        currentPage.drawText(`${r.client} | ${r.work} | ${r.deadline} | ${r.status} | ${r.user}`, { x: 50, y, size: 8 });
         y -= 14;
-        if (y < 60) { y = height - 100; page.addPage([595, 842]); }
+        if (y < 60) { currentPage = pdf.addPage([595, 842]); y = height - 50; }
       }
       const pdfBytes = await pdf.save();
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([pdfBytes], { type: 'application/pdf' }));
+      link.href = URL.createObjectURL(new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }));
       link.download = `planning-overzicht-${new Date().toISOString().split('T')[0]}.pdf`;
       link.click();
     });
