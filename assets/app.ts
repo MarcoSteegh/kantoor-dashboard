@@ -379,7 +379,7 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       const pdf = await PDFDocument.create();
       const page = pdf.addPage([595, 842]);
       const { width, height } = page.getSize();
-      page.drawText('Planning Overzicht — Kantoor-Dashboard', { x: 50, y: height - 50, size: 18, color: rgb(0.17, 0.32, 0.56) });
+      page.drawText('Planning Overzicht — Kantoor-Dashboard', { x: 50, y: height - 50, size: 18, color: rgb(44, 82, 156) });
       page.drawText('Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: height - 70, size: 10 });
       let y = height - 100;
       const headers = ['Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
