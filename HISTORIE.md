@@ -934,3 +934,11 @@ Oorspronkelijk gebouwd met JSON-bestanden als opslag (`data/tasks.json`, `data/u
 Volledig herschreven in commit `cdeeff0` naar PHP/MySQL.
 
 
+
+
+## Wijzigingen vandaag (design-system + infrastructuur 2026-10-24)
+- Design-systeem Fase 0-3: tokens, primitives (KcButton/KcPill/KcInput/KcSelect/KcTextarea/KcIcon/KcSpinner), KcModal, KcTabs, KcConfirm, toast-service.
+- npm audit 0 (vitest 5.0.5, tinypool/esbuild RCE opgelost).
+- PHP 8.5.12 + pdo_mysql geverifieerd; DB 71.
+- README.md server-sectie + update-server.md toegevoegd.
+- planning-overview.ts syntax + formatDateNL toegepast.
