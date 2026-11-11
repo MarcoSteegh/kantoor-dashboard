@@ -110,7 +110,7 @@ function runSync(PDO $pdo, array $user): array {
             'records_deactivated' => $recordsDeactivated,
         ]);
 
-    } catch (\Exception $e) {
+    } catch (\Throwable $e) {
         finishSyncLog($pdo, $syncLogId, 'failed', $recordsFetched, $recordsCreated, $recordsUpdated, $recordsDeactivated, $e->getMessage());
         logAudit($pdo, 'simplicate_sync_failed', 'sync_log', $syncLogId, $e->getMessage(), (int)$user['id']);
         return error('Synchronisatie mislukt: ' . $e->getMessage());

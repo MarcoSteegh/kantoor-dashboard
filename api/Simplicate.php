@@ -119,8 +119,6 @@ class Simplicate {
             $url .= '?' . http_build_query($params);
         }
 
-        $ch = curl_init();
-
         $headers = [
             'Authentication-Key: ' . $this->apiKey,
             'Authentication-Secret: ' . $this->apiSecret,
@@ -128,37 +126,38 @@ class Simplicate {
             'Content-Type: application/json',
         ];
 
-        curl_setopt_array($ch, [
-            CURLOPT_URL => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 30,
-            CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-        ]);
+        $headerStr = implode("\r\n", $headers) . "\r\n";
 
-        switch ($method) {
-            case 'GET':
-                curl_setopt($ch, CURLOPT_HTTPGET, true);
-                break;
-            case 'POST':
-                curl_setopt($ch, CURLOPT_POST, true);
-                break;
-            case 'PUT':
-                curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PUT');
-                break;
-            case 'DELETE':
-                curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'DELETE');
-                break;
+        $contextOptions = [
+            'http' => [
+                'method' => $method,
+                'header' => $headerStr,
+                'timeout' => 30,
+                'ignore_errors' => true,  // zodat we de HTTP-code kunnen lezen bij fouten
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+            ],
+        ];
+
+        $context = stream_context_create($contextOptions);
+
+        $response = @file_get_contents($url, false, $context);
+
+        // Haal HTTP-code uit $http_response_header (gevuld door file_get_contents)
+        $httpCode = 0;
+        if (isset($http_response_header) && is_array($http_response_header)) {
+            foreach ($http_response_header as $hdr) {
+                if (preg_match('#^HTTP/\d+\.\d+\s+(\d+)#', $hdr, $m)) {
+                    $httpCode = (int)$m[1];
+                    break;
+                }
+            }
         }
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_error($ch);
-        curl_close($ch);
-
         if ($response === false) {
+            $error = error_get_last()['message'] ?? 'onbekende fout';
             return ['ok' => false, 'error' => 'Verbinding met Simplicate mislukt: ' . $error];
         }
 

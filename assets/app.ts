@@ -358,6 +358,7 @@ setOnLogin(async () => {
 function exportPlanningOverview(format: 'csv' | 'pdf') {
   const items = store.planningItems || [];
   const rows = items.map(pi => ({
+    clientNumber: store.planningClients.find(c => c.id === pi.client_id)?.client_number || '-',
     client: pi.client_name || pi.client_id || '-',
     work: pi.type || '-',
     deadline: pi.deadline ? formatDateNL(pi.deadline) : '-',
@@ -366,8 +367,8 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
   }));
   if (format === 'csv') {
     const csv = [
-      ['Rechtsvorm/Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'],
-      ...rows.map(r => [r.client, r.work, r.deadline, r.status, r.user]),
+      ['Klantnr', 'Rechtsvorm/Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'],
+      ...rows.map(r => [r.clientNumber, r.client, r.work, r.deadline, r.status, r.user]),
     ].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -383,8 +384,8 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       let currentPage = page;
       page.drawText('Planning Overzicht — Kantoor-Dashboard', { x: 50, y: height - 50, size: 18, color: rgb(0.17, 0.32, 0.56) });
       page.drawText('Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: height - 70, size: 10 });
-      const cols = [50, 140, 250, 340, 430];
-      const hdrs = ['Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
+      const cols = [50, 110, 200, 310, 400, 490];
+      const hdrs = ['Klantnr', 'Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
       const pageWidth = 595;
       let y = height - 100;
       // Header row
@@ -394,8 +395,8 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       y -= 14;
       // Data rows
       for (const r of rows) {
-        const vals = [r.client, r.work, r.deadline, r.status, r.user];
-        vals.forEach((v, i) => { currentPage.drawText(String(v).slice(0, 22), { x: cols[i], y, size: 8 }); });
+        const vals = [r.clientNumber, r.client, r.work, r.deadline, r.status, r.user];
+        vals.forEach((v, i) => { currentPage.drawText(String(v).slice(0, 16), { x: cols[i], y, size: 8 }); });
         y -= 12;
         if (y < 60) { currentPage = pdf.addPage([595, 842]); y = height - 50; }
       }
