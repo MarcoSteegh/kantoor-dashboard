@@ -21,7 +21,7 @@ handleApiRequest(function($method) {
 try {
     require_once __DIR__ . '/Simplicate.php';
     $simplicate = Simplicate::fromEnv();
-    $simplicateResult = $simplicate->getAllPersons(null, 1, 0);
+    $simplicateResult = $simplicate->getPersons(null, 1, 0);
     $health['simplicate'] = [
         'ok' => $simplicateResult['ok'],
         'message' => $simplicateResult['ok'] ? 'OK' : ($simplicateResult['error'] ?? 'onbekend'),

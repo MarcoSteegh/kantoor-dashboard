@@ -147,12 +147,10 @@ class Simplicate {
 
         // Haal HTTP-code uit $http_response_header (gevuld door file_get_contents)
         $httpCode = 0;
-        if (isset($http_response_header) && is_array($http_response_header)) {
-            foreach ($http_response_header as $hdr) {
-                if (preg_match('#^HTTP/\d+\.\d+\s+(\d+)#', $hdr, $m)) {
-                    $httpCode = (int)$m[1];
-                    break;
-                }
+        foreach (($http_response_header ?? []) as $hdr) {
+            if (preg_match('#^HTTP/\d+\.\d+\s+(\d+)#', $hdr, $m)) {
+                $httpCode = (int)$m[1];
+                break;
             }
         }
 
