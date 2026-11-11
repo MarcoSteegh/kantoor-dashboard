@@ -385,11 +385,12 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       page.drawText('Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: height - 70, size: 10 });
       const cols = [50, 140, 250, 340, 430];
       const hdrs = ['Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
+      const pageWidth = 595;
       let y = height - 100;
       // Header row
       hdrs.forEach((h, i) => { currentPage.drawText(h, { x: cols[i], y, size: 9, color: rgb(0.17, 0.32, 0.56) }); });
       y -= 6;
-      currentPage.drawLine({ start: { x: 50, y }, end: { x: width - 50, y }, thickness: 0.5 });
+      currentPage.drawLine({ start: { x: 50, y }, end: { x: pageWidth - 50, y }, thickness: 0.5 });
       y -= 14;
       // Data rows
       for (const r of rows) {
