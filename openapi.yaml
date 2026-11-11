@@ -2645,6 +2645,11 @@ components:
           type: string
           nullable: true
           example: VPB-2026-014
+        created_by: { type: integer, nullable: true }
+        rejected_at: { type: string, format: date-time, nullable: true }
+        rejected_by: { type: integer, nullable: true }
+        rejection_reason: { type: string, nullable: true, maxLength: 500 }
+        original_assignee: { type: integer, nullable: true }
       required: [id, title, status, deadline]
 
     TaskStatus:

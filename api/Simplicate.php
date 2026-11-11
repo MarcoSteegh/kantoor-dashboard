@@ -145,18 +145,20 @@ class Simplicate {
 
         $response = @file_get_contents($url, false, $context);
 
-        // Haal HTTP-code uit $http_response_header (gevuld door file_get_contents)
+        if ($response === false) {
+            $error = error_get_last()['message'] ?? 'onbekende fout';
+            return ['ok' => false, 'error' => 'Verbinding met Simplicate mislukt: ' . $error];
+        }
+
+        // Haal HTTP-code uit $http_response_header (gevuld door
+        // file_get_contents). Pas ná de foutcontrole gelezen: alleen dan is
+        // er een HTTP-response en dus gegarandeerd een header-array.
         $httpCode = 0;
-        foreach (($http_response_header ?? []) as $hdr) {
+        foreach ($http_response_header as $hdr) {
             if (preg_match('#^HTTP/\d+\.\d+\s+(\d+)#', $hdr, $m)) {
                 $httpCode = (int)$m[1];
                 break;
             }
-        }
-
-        if ($response === false) {
-            $error = error_get_last()['message'] ?? 'onbekende fout';
-            return ['ok' => false, 'error' => 'Verbinding met Simplicate mislukt: ' . $error];
         }
 
         $data = json_decode($response, true);

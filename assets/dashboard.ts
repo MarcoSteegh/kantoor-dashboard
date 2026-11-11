@@ -169,14 +169,14 @@ export function renderDashboard(): void {
   const today = new Date().toISOString().split('T')[0];
 
   const tasksToday = store.tasks.filter((t: Task) =>
-    t.userId === userId && t.status !== 'gereed' && t.deadline === today
+    t.userId === userId && !t.rejectedAt && t.status !== 'gereed' && t.deadline === today
   );
   const tasksOverdue = store.tasks.filter((t: Task) =>
-    t.userId === userId && t.status !== 'gereed' && t.deadline && t.deadline < today
+    t.userId === userId && !t.rejectedAt && t.status !== 'gereed' && t.deadline && t.deadline < today
   ).sort((a: Task, b: Task) => (a.deadline || '').localeCompare(b.deadline || ''));
 
   const tasksUpcoming = store.tasks.filter((t: Task) => {
-    if (t.userId !== userId || t.status === 'gereed' || !t.deadline) return false;
+    if (t.userId !== userId || t.rejectedAt || t.status === 'gereed' || !t.deadline) return false;
     if (t.deadline <= today) return false;
     const diff = Math.ceil((new Date(t.deadline).getTime() - new Date(today).getTime()) / 86400000);
     return diff <= 7;

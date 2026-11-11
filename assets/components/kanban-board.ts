@@ -205,8 +205,9 @@ export class KcKanbanBoard extends LitElement {
 
   render() {
     try {
-      if (!this.tasks.length) {
-      const msg = store.tasks.length
+      const activeTasks = this.tasks.filter(task => !task.rejectedAt);
+      if (!activeTasks.length) {
+      const msg = store.tasks.some(task => !task.rejectedAt)
         ? 'Geen dossiers gevonden. Pas de filters aan.'
         : 'Nog geen taken. Klik op "+ Nieuwe taak" om te beginnen.';
       return html`<p class="empty-state">${msg}</p>`;
@@ -214,7 +215,7 @@ export class KcKanbanBoard extends LitElement {
 
     const tasksByStatus: Record<string, Task[]> = {};
     STATUSES.forEach(s => { tasksByStatus[s] = []; });
-    this.tasks.forEach((t: Task) => {
+    activeTasks.forEach((t: Task) => {
       if (!tasksByStatus[t.status]) tasksByStatus[t.status] = [];
       tasksByStatus[t.status].push(t);
     });

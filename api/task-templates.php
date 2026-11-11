@@ -38,7 +38,7 @@ handleApiRequest(function($method, $query, $body) {
                     $day = min((int)($tpl['deadline_day'] ?? 1), 28);
                     $deadline = sprintf('%04d-%02d-%02d', $year, $month, $day);
 
-                    $taskStmt = $pdo->prepare('INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id) VALUES (?, ?, ?, ?, ?, ?)');
+                    $taskStmt = $pdo->prepare('INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)');
                     $taskStmt->execute([
                         $tpl['title'],
                         $tpl['status'],
@@ -46,6 +46,7 @@ handleApiRequest(function($method, $query, $body) {
                         $tpl['user_id'],
                         $tpl['notes'],
                         null,
+                        (int)$user['id'],
                     ]);
 
                     $updateStmt = $pdo->prepare('UPDATE task_templates SET last_used_year = ? WHERE id = ?');

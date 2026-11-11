@@ -41,7 +41,7 @@ handleApiRequest(function($method, $query, $body) {
         $taskStmt = $pdo->prepare("
             SELECT id, title, deadline, status, updated_at
             FROM tasks
-            WHERE user_id = ? AND GREATEST(created_at, updated_at) > ?
+            WHERE user_id = ? AND rejected_at IS NULL AND GREATEST(created_at, updated_at) > ?
             ORDER BY updated_at DESC
         ");
         $taskStmt->execute([$userId, $since]);

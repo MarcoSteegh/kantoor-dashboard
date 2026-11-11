@@ -294,6 +294,22 @@ describe('hydrateTask', () => {
     expect(t.notes).toBe('');
     expect(t.meta.dossierType).toBe('Advies');
   });
+
+  it('maps rejection metadata and nullable actor IDs', () => {
+    const raw = {
+      id: '4', title: 'Teruggegeven', status: 'In voorbereiding', deadline: null,
+      user_id: '2', notes: '', created_by: '1', rejected_at: '2026-11-10 09:30:00',
+      rejected_by: '3', rejection_reason: 'Graag aanvullen', original_assignee: '2',
+    };
+    const t = hydrateTask(raw, []);
+    expect(t).toMatchObject({
+      createdBy: 1,
+      rejectedAt: '2026-11-10 09:30:00',
+      rejectedBy: 3,
+      rejectionReason: 'Graag aanvullen',
+      originalAssignee: 2,
+    });
+  });
 });
 
 describe('getSortedUsers', () => {

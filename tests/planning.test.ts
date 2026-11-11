@@ -296,7 +296,11 @@ describe('kc-planning-list', () => {
     const originalNow = Date;
     class FixedDate extends originalNow {
       constructor(...args: ConstructorParameters<typeof Date>) {
-        if (args.length === 0) super('2026-10-26T12:00:00');
+        // ConstructorParameters<typeof Date> is een unie van tuple-overloads;
+        // TS narrowt args.length naar een literal en noemt de check op 0
+        // "ongebruikelijk". Runtime is de vergelijking correct, dus via
+        // unknown[] kijken we naar de werkelijke lengte.
+        if ((args as unknown[]).length === 0) super('2026-10-26T12:00:00');
         else super(...args);
       }
       static now() { return new originalNow('2026-10-26T12:00:00').getTime(); }

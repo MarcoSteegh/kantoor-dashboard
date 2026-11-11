@@ -47,6 +47,7 @@ function task(overrides: Partial<Task> = {}) {
     notes: overrides.notes ?? '',
     user: overrides.user ?? '',
     meta: overrides.meta ?? { client: 'X BV', dossierNumber: '', dossierType: 'Advies', priority: 'Normaal', progress: 0, note: '' },
+    ...(overrides.rejectedAt !== undefined ? { rejectedAt: overrides.rejectedAt } : {}),
   };
 }
 
@@ -74,6 +75,15 @@ describe('render', () => {
     const el = makeBoard();
     await el.updateComplete;
     expect(el.textContent).toContain('Geen dossiers gevonden');
+  });
+
+  it('verbergt teruggegeven taken van de gewone workflow zonder lege filtermelding', async () => {
+    const el = makeBoard();
+    store.tasks = [task({ id: 1, rejectedAt: '2026-11-10 09:30:00' })];
+    el.tasks = store.tasks;
+    await el.updateComplete;
+    expect(el.querySelector('.card')).toBeNull();
+    expect(el.textContent).toContain('Nog geen taken');
   });
 
   it('rendert kolommen met tellingen en kaartdetails', async () => {

@@ -13,5 +13,10 @@ export function hydrateTask(rawTask: RawTask, users: User[]): Task {
     notes: rawTask.notes || '',
     meta,
     user: uid != null ? (users.find(u => u.id === uid)?.name || 'Onbekend') : '',
+    createdBy: rawTask.created_by == null ? null : Number(rawTask.created_by),
+    rejectedAt: rawTask.rejected_at ?? null,
+    rejectedBy: rawTask.rejected_by == null ? null : Number(rawTask.rejected_by),
+    rejectionReason: rawTask.rejection_reason ?? null,
+    originalAssignee: rawTask.original_assignee == null ? null : Number(rawTask.original_assignee),
   };
 }

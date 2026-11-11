@@ -14,6 +14,11 @@ export interface RawTask {
   deadline: string | null;
   user_id: number | string | null;
   notes: string;
+  created_by?: number | string | null;
+  rejected_at?: string | null;
+  rejected_by?: number | string | null;
+  rejection_reason?: string | null;
+  original_assignee?: number | string | null;
 }
 
 export interface Task {

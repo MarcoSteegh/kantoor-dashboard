@@ -42,9 +42,9 @@ handleApiRequest(function($method, $query, $body) {
             $notes = is_string($rawNotes) ? mb_substr($rawNotes, 0, NOTES_MAX) : '';
             $userId = !empty($body['user_id']) ? (int)$body['user_id'] : null;
             $dossierId = $body['dossier_id'] ?? null;
-
-            $stmt = $pdo->prepare('INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id) VALUES (?, ?, ?, ?, ?, ?)');
-            $stmt->execute([$title, $status, $deadline, $userId, $notes, $dossierId]);
+ 
+            $stmt = $pdo->prepare('INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $stmt->execute([$title, $status, $deadline, $userId, $notes, $dossierId, (int)$user['id']]);
             $id = (int)$pdo->lastInsertId();
 
             $newTask = [
@@ -54,7 +54,12 @@ handleApiRequest(function($method, $query, $body) {
                 'deadline' => $deadline,
                 'user_id' => $userId,
                 'notes' => $notes,
-                'dossier_id' => $dossierId
+                'dossier_id' => $dossierId,
+                'created_by' => (int)$user['id'],
+                'rejected_at' => null,
+                'rejected_by' => null,
+                'rejection_reason' => null,
+                'original_assignee' => null
             ];
 
             logAudit($pdo, 'create', 'task', $id, "Dossier '$title' aangemaakt (status: $status)", (int)$user['id']);
@@ -98,6 +103,16 @@ handleApiRequest(function($method, $query, $body) {
                 $fields[] = 'user_id = ?';
                 $uid = $body['user_id'];
                 $params[] = (is_numeric($uid) && $uid > 0) ? (int)$uid : null;
+            }
+            $taskStateStmt = $pdo->prepare('SELECT rejected_at FROM tasks WHERE id = ?');
+            $taskStateStmt->execute([(int)$id]);
+            $taskState = $taskStateStmt->fetch();
+            if ($taskState && $taskState['rejected_at'] !== null) {
+                $fields[] = 'status = ?';
+                $params[] = 'In voorbereiding';
+                $fields[] = 'rejected_at = NULL';
+                $fields[] = 'rejected_by = NULL';
+                $fields[] = 'rejection_reason = NULL';
             }
             if (array_key_exists('notes', $body)) {
                 $raw = $body['notes'] ?? '';
@@ -193,15 +208,18 @@ handleApiRequest(function($method, $query, $body) {
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
 
-        // Zet user_id om naar string of null (frontend verwacht string uit JSON)
+        // Zet IDs om naar frontend-conventies; nullable relaties blijven null.
         foreach ($rows as &$row) {
             $row['id'] = (int)$row['id'];
-            if ($row['user_id'] !== null) {
-                $row['user_id'] = (string)(int)$row['user_id'];
+            $row['user_id'] = $row['user_id'] !== null ? (string)(int)$row['user_id'] : null;
+            foreach (['created_by', 'rejected_by', 'original_assignee'] as $idField) {
+                $row[$idField] = $row[$idField] !== null ? (int)$row[$idField] : null;
             }
             if ($row['user'] === null) {
                 $row['user'] = 'Onbekend';
             }
+            $row['rejected_at'] = $row['rejected_at'] !== null ? (string)$row['rejected_at'] : null;
+            $row['rejection_reason'] = $row['rejection_reason'] !== null ? (string)$row['rejection_reason'] : null;
         }
         unset($row);
 
@@ -226,7 +244,7 @@ function handleTaskReject(PDO $pdo, array $query, array $body, array $user): arr
     }
 
     // Huidige taak ophalen
-    $stmt = $pdo->prepare('SELECT id, title, user_id, status, rejected_at FROM tasks WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT id, title, user_id, created_by, original_assignee, status, rejected_at FROM tasks WHERE id = ?');
     $stmt->execute([(int)$id]);
     $task = $stmt->fetch();
 
@@ -239,9 +257,7 @@ function handleTaskReject(PDO $pdo, array $query, array $body, array $user): arr
         return error('Deze taak is al geweigerd.');
     }
 
-    $rejectorId = (int)$user['id'];
-    $now = date('Y-m-d H:i:s');
-    $reasonText = mb_substr(trim($_POST['reason'] ?? ''), 0, REJECTION_REASON_MAX);
+    $creatorId = $task['created_by'] !== null ? (int)$task['created_by'] : null;
 
     $pdo->beginTransaction();
     try {
@@ -249,13 +265,12 @@ function handleTaskReject(PDO $pdo, array $query, array $body, array $user): arr
         $currentAssignee = $task['user_id'] !== null ? (int)$task['user_id'] : null;
         $originalAssignee = $task['original_assignee'] !== null ? (int)$task['original_assignee'] : $currentAssignee;
 
-        $stmt = $pdo->prepare('UPDATE tasks SET rejected_at = ?, rejected_by = ?, rejection_reason = ?, original_assignee = ?, status = "geweigerd", user_id = NULL WHERE id = ?');
-        $stmt->execute([date('Y-m-d H:i:s'), (int)$user['id'], mb_substr(trim($body['reason'] ?? ''), 0, REJECTION_REASON_MAX), $originalAssignee, (int)$id]);
+        $stmt = $pdo->prepare('UPDATE tasks SET rejected_at = ?, rejected_by = ?, rejection_reason = ?, original_assignee = ?, status = ?, user_id = ? WHERE id = ?');
+        $stmt->execute([date('Y-m-d H:i:s'), (int)$user['id'], $reason, $originalAssignee, 'In voorbereiding', $creatorId, (int)$id]);
 
         logAudit($pdo, 'update', 'task', (int)$query['id'], 'Taak geweigerd: ' . mb_substr(trim($body['reason'] ?? ''), 0, 200), (int)$user['id']);
 
         // Notificatie aan maker sturen (indien anders dan weigerer)
-        $creatorId = $task['created_by'] === null ? null : (int)$task['created_by'];
         if ($creatorId && $creatorId !== (int)$user['id']) {
             // Log notificatie (kan later uitgebreid worden met e-mail/push)
             logAudit($pdo, 'create', 'task_notification', 0, "Taak #{$query['id']} geweigerd door {$user['name']}: " . mb_substr(trim($body['reason'] ?? ''), 0, 200), $creatorId);
@@ -300,7 +315,7 @@ function handleTaskReassign(PDO $pdo, array $query, array $body, array $user): a
 
     $pdo->beginTransaction();
     try {
-        $stmt = $pdo->prepare('UPDATE tasks SET user_id = ?, status = "toegewezen", rejected_at = NULL, rejected_by = NULL, rejection_reason = NULL WHERE id = ?');
+        $stmt = $pdo->prepare('UPDATE tasks SET user_id = ?, status = "In voorbereiding", rejected_at = NULL, rejected_by = NULL, rejection_reason = NULL WHERE id = ?');
         $stmt->execute([$newUserId, (int)$query['id']]);
 
         logAudit($pdo, 'update', 'task', (int)$query['id'], 'Taak hertoegewezen aan ' . $newUser['name'] . ($reason ? ': ' . $reason : ''), (int)$user['id']);

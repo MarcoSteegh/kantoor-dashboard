@@ -134,13 +134,14 @@ function wwftTriggerOsrRecheck(PDO $pdo, int $dossierId, int $userId, string $re
         : date('Y-m-d', strtotime('+30 days'));
     $assignee = $research['handler_id'] !== null ? (int)$research['handler_id'] : $userId;
 
-    $insert = $pdo->prepare("INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id) VALUES (?, 'In voorbereiding', ?, ?, ?, ?)");
+    $insert = $pdo->prepare("INSERT INTO tasks (title, status, deadline, user_id, notes, dossier_id, created_by) VALUES (?, 'In voorbereiding', ?, ?, ?, ?, ?)");
     $insert->execute([
         $title,
         $deadline,
         $assignee,
         'Wijziging: ' . $reason . '. Heronderzoek via Open Source Research is aanbevolen; er is niet automatisch gezocht.',
         $dossierRef,
+        $userId,
     ]);
     $taskId = (int)$pdo->lastInsertId();
     logAudit($pdo, 'create', 'task', $taskId, 'Taak "Open Source Research herhalen" aangemaakt (dossier ' . $dossierRef . ')', $userId);
