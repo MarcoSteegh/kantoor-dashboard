@@ -126,3 +126,74 @@ describe('getFilteredCredentials', () => {
     ]);
   });
 });
+
+describe('getFilteredCredentials randgevallen', () => {
+  beforeEach(() => {
+    setupDOM();
+    (document.getElementById('credentials-search') as HTMLInputElement).value = '';
+    (document.getElementById('credentials-category-filter') as HTMLSelectElement).value = '';
+    store.credentials = [
+      cred({ id: 1, site_name: 'Alpha', username: 'u1', notes: 'opmerking', category: 'overheid' }),
+      cred({ id: 2, site_name: 'Beta', username: 'u2', notes: null as unknown as string, category: 'software' }),
+    ];
+  });
+
+  it('sluit items uit die niet op site_name matchen', () => {
+    (document.getElementById('credentials-search') as HTMLInputElement).value = 'zzz';
+    expect(getFilteredCredentials()).toHaveLength(0);
+  });
+
+  it('neemt een item op als Ã©Ã©n van de velden matcht (OR-semantiek)', () => {
+    (document.getElementById('credentials-search') as HTMLInputElement).value = 'alpha';
+    store.credentials = [cred({ id: 3, site_name: 'Alpha', username: 'anders' })];
+    expect(getFilteredCredentials()).toHaveLength(1);
+  });
+
+  it('matcht op notities en verdraagt notes null', () => {
+    (document.getElementById('credentials-search') as HTMLInputElement).value = 'opmerking';
+    expect(getFilteredCredentials().map(c => c.id)).toEqual([1]);
+    (document.getElementById('credentials-search') as HTMLInputElement).value = 'beta';
+    expect(getFilteredCredentials().map(c => c.id)).toEqual([2]);
+  });
+
+  it('sluit items uit van een gekozen categorie zonder match', () => {
+    (document.getElementById('credentials-category-filter') as HTMLSelectElement).value = 'accountancy';
+    expect(getFilteredCredentials()).toHaveLength(0);
+  });
+
+  it('sorteert Nederlands-lokaal met Nederlandse tekens', () => {
+    store.credentials = [
+      cred({ id: 1, site_name: 'Zebra' }),
+      cred({ id: 2, site_name: 'Ägir' }),
+      cred({ id: 3, site_name: 'Bureau' }),
+    ];
+    expect(getFilteredCredentials().map(c => c.site_name)).toEqual(['Ägir', 'Bureau', 'Zebra']);
+  });
+});
+
+describe('loadCredentials foutpaden', () => {
+  beforeEach(() => {
+    setupDOM();
+    store.credentials = [];
+  });
+
+  it('toont een melding wanneer de API faalt en rendert alsnog', async () => {
+    apiMocks.apiRequest.mockRejectedValueOnce(new Error('netwerk uit'));
+    await loadCredentials();
+    expect(renderMocks.showNotice).toHaveBeenCalledWith('Fout bij ophalen inloggegevens', 'error');
+  });
+
+  it('behoudt bestaande credentials bij een ok-response zonder data', async () => {
+    const existing = [cred({ id: 9 })];
+    store.credentials = existing;
+    apiMocks.apiRequest.mockResolvedValueOnce({ ok: true, data: null });
+    await loadCredentials();
+    expect(store.credentials).toBe(existing);
+  });
+
+  it('zet een lege lijst bij ok-response met lege data-array', async () => {
+    apiMocks.apiRequest.mockResolvedValueOnce({ ok: true, data: { data: [], total: 0 } });
+    await loadCredentials();
+    expect(store.credentials).toEqual([]);
+  });
+});

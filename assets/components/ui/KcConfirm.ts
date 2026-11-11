@@ -20,6 +20,8 @@ export class KcConfirm extends LitElement {
     cancelText: { type: String },
     variant: { type: String },
     open: { type: Boolean },
+    closeOnEscape: { type: Boolean },
+    closeOnOverlay: { type: Boolean },
   };
 
   declare title: string;
@@ -28,6 +30,8 @@ export class KcConfirm extends LitElement {
   declare cancelText: string;
   declare variant: 'default' | 'danger';
   declare open: boolean;
+  declare closeOnEscape: boolean;
+  declare closeOnOverlay: boolean;
 
   private _resolve: ((value: KcConfirmResult) => void) | null = null;
   private _focusedElement: HTMLElement | null = null;
@@ -40,6 +44,8 @@ export class KcConfirm extends LitElement {
     this.cancelText = 'Annuleren';
     this.variant = 'default';
     this.open = false;
+    this.closeOnEscape = true;
+    this.closeOnOverlay = true;
   }
 
   createRenderRoot() {
@@ -72,7 +78,7 @@ export class KcConfirm extends LitElement {
   }
 
   private _handleKeydown(e: KeyboardEvent) {
-    if (this.open && e.key === 'Escape') {
+    if (this.open && e.key === 'Escape' && this.closeOnEscape) {
       this.close(false);
     }
   }
@@ -85,7 +91,7 @@ export class KcConfirm extends LitElement {
       <div class="kc-modal kc-confirm ${variantClass}"
            role="dialog" aria-modal="true" aria-labelledby="kc-confirm-title"
            @keydown=${this._handleKeydown}>
-        <div class="kc-modal-backdrop" @click=${() => this.close(false)}></div>
+        <div class="kc-modal-backdrop" @click=${() => { if (this.closeOnOverlay) this.close(false); }}></div>
         <div class="kc-modal-content">
           <h3 id="kc-confirm-title" class="kc-modal-title">${this.title}</h3>
           <div class="kc-modal-body">
