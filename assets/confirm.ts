@@ -1,32 +1,33 @@
-import { store } from './store.ts';
-import { hideModal } from './modal.ts';
+import { KcConfirm } from './components/ui/KcConfirm.ts';
 
-interface ConfirmOptions {
+export interface ConfirmOptions {
   title?: string;
+  message?: string;
   okText?: string;
+  cancelText?: string;
+  variant?: 'default' | 'danger';
 }
 
-export function askConfirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
-  const modal = document.getElementById('confirm-modal') as HTMLElement | null;
-  if (modal) {
-    const titleEl = modal.querySelector('#confirm-title') || document.createElement('h3');
-    if (titleEl) titleEl.textContent = options.title || 'Bevestigen';
-    const textEl = modal.querySelector('#confirm-text');
-    if (textEl) textEl.textContent = message;
-    const okBtn = modal.querySelector('#confirm-ok-button') || document.getElementById('confirm-ok-btn');
-    if (okBtn) okBtn.textContent = options.okText || 'Bevestigen';
-    // Support both the KcModal custom element and the legacy modal container.
-    if ('open' in modal) {
-      (modal as HTMLElement & { open: boolean }).open = true;
-    } else {
-      modal.style.display = 'flex';
-    }
-  }
-  return new Promise(resolve => { store.pendingConfirmResolve = resolve; });
+export async function askConfirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
+  const confirm = new KcConfirm();
+  confirm.title = options.title || 'Bevestigen';
+  document.body.appendChild(confirm);
+  const result = await confirm.show({
+    title: options.title || 'Bevestigen',
+    message,
+    okText: options.okText || 'Bevestigen',
+    cancelText: options.cancelText || 'Annuleren',
+    variant: options.variant || 'default',
+  });
+  confirm.remove();
+  return result.confirmed;
 }
 
 export function resolveConfirm(value: boolean): void {
-  hideModal('confirm-modal');
-  if (store.pendingConfirmResolve) store.pendingConfirmResolve(value);
-  store.pendingConfirmResolve = null;
+  // Backward compat: sluit het oude confirm-modal (indien aanwezig).
+  const modal = document.getElementById('confirm-modal') as HTMLElement | null;
+  if (modal) {
+    if ('open' in modal) (modal as HTMLElement & { open: boolean }).open = false;
+    else modal.style.display = 'none';
+  }
 }
