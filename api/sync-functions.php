@@ -14,7 +14,12 @@ function getLastSyncTime(PDO $pdo): ?string {
     $stmt = $pdo->prepare('SELECT started_at FROM sync_log WHERE status = ? ORDER BY started_at DESC LIMIT 1');
     $stmt->execute(['completed']);
     $row = $stmt->fetch();
-    return $row ? $row['started_at'] : null;
+    if (!$row) return null;
+    // Buffer van 1 uur: voorkomt dat wijzigingen die kort vóór een sync
+    // zijn gemaakt, gemist worden door de incrementele filter.
+    $dt = new DateTime($row['started_at']);
+    $dt->modify('-1 hour');
+    return $dt->format('Y-m-d H:i:s');
 }
 
 /**
