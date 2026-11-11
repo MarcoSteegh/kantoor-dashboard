@@ -383,15 +383,23 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       let currentPage = page;
       page.drawText('Planning Overzicht — Kantoor-Dashboard', { x: 50, y: height - 50, size: 18, color: rgb(0.17, 0.32, 0.56) });
       page.drawText('Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: height - 70, size: 10 });
+      const cols = [50, 140, 250, 340, 430];
+      const hdrs = ['Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
       let y = height - 100;
-      const headers = ['Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
-      page.drawText(headers.join('  |  '), { x: 50, y, size: 9, color: rgb(0.15, 0.15, 0.15) });
-      y -= 20;
+      // Header row
+      hdrs.forEach((h, i) => { currentPage.drawText(h, { x: cols[i], y, size: 9, color: rgb(0.17, 0.32, 0.56) }); });
+      y -= 6;
+      currentPage.drawLine({ start: { x: 50, y }, end: { x: width - 50, y }, thickness: 0.5 });
+      y -= 14;
+      // Data rows
       for (const r of rows) {
-        currentPage.drawText(`${r.client} | ${r.work} | ${r.deadline} | ${r.status} | ${r.user}`, { x: 50, y, size: 8 });
-        y -= 14;
+        const vals = [r.client, r.work, r.deadline, r.status, r.user];
+        vals.forEach((v, i) => { currentPage.drawText(String(v).slice(0, 22), { x: cols[i], y, size: 8 }); });
+        y -= 12;
         if (y < 60) { currentPage = pdf.addPage([595, 842]); y = height - 50; }
       }
+      // Footer
+      currentPage.drawText('App versie 1.15.0 | Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: 30, size: 8, color: rgb(0.5, 0.5, 0.5) });
       const pdfBytes = await pdf.save();
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }));
