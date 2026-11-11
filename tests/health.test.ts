@@ -19,6 +19,7 @@ vi.mock('../assets/api.ts', () => ({
 
 import { apiRequest } from '../assets/api.ts';
 import { store } from '../assets/store.ts';
+import { toastController } from '../assets/components/ui/toast-context.ts';
 import { showHealthButton, loadHealth, openHealthModal, closeHealthModal } from '../assets/health.ts';
 
 const mockApiRequest = vi.mocked(apiRequest);
@@ -104,6 +105,7 @@ function mockFetchOk(data: unknown) {
 beforeEach(() => {
   setupDOM();
   store.currentUser = null;
+  toastController.dismissAll();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -212,7 +214,7 @@ it('toont "geen kanaal geconfigureerd" zonder kanalen', async () => {
       'POST',
       '/kantoor-dashboard/api/health-alert-test.php',
     ));
-    expect((document.getElementById('toast-container') as HTMLElement).textContent).toContain('Testmelding verstuurd');
+    expect(toastController.getItems().some((t) => t.message.includes('Testmelding verstuurd'))).toBe(true);
   });
 
   it('toont foutmelding als de testmelding faalt', async () => {
@@ -221,7 +223,7 @@ it('toont "geen kanaal geconfigureerd" zonder kanalen', async () => {
     await loadHealth();
     const btn = document.querySelector('[data-alert-test]') as HTMLButtonElement;
     btn.click();
-    await vi.waitFor(() => expect((document.getElementById('toast-container') as HTMLElement).textContent).toContain('Testmelding mislukt'));
+    await vi.waitFor(() => expect(toastController.getItems().some((t) => t.message.includes('Testmelding mislukt'))).toBe(true));
   });
 
   it('toont "Geen waarschuwingen." zonder alerts', async () => {
@@ -364,7 +366,7 @@ describe('error-rijen en filter', () => {
       '/kantoor-dashboard/api/errors.php',
       { id: 1, action: 'resolve' },
     ));
-    expect((document.getElementById('toast-container') as HTMLElement).textContent).toContain('opgelost');
+    expect(toastController.getItems().some((t) => t.message.includes('opgelost'))).toBe(true);
   });
 
   it('toont foutmelding als de resolve-call faalt', async () => {
@@ -374,7 +376,7 @@ describe('error-rijen en filter', () => {
 
     const btn = document.querySelector('[data-error-action="resolve"]') as HTMLButtonElement;
     btn.click();
-    await vi.waitFor(() => expect((document.getElementById('toast-container') as HTMLElement).textContent).toContain('Fout bij bijwerken'));
+    await vi.waitFor(() => expect(toastController.getItems().some((t) => t.message.includes('Fout bij bijwerken'))).toBe(true));
   });
 
   it('behoudt de scrollpositie na het herladen (bijv. na "Markeer opgelost")', async () => {

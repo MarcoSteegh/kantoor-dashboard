@@ -1,3 +1,4 @@
+import { store } from './store.ts';
 import { KcConfirm } from './components/ui/KcConfirm.ts';
 
 export interface ConfirmOptions {
@@ -8,10 +9,13 @@ export interface ConfirmOptions {
   variant?: 'default' | 'danger';
 }
 
+let _activeConfirm: KcConfirm | null = null;
+
 export async function askConfirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
   const confirm = new KcConfirm();
   confirm.title = options.title || 'Bevestigen';
   document.body.appendChild(confirm);
+  _activeConfirm = confirm;
   const result = await confirm.show({
     title: options.title || 'Bevestigen',
     message,
@@ -20,6 +24,7 @@ export async function askConfirm(message: string, options: ConfirmOptions = {}):
     variant: options.variant || 'default',
   });
   confirm.remove();
+  _activeConfirm = null;
   return result.confirmed;
 }
 
@@ -30,5 +35,9 @@ export function resolveConfirm(value: boolean): void {
     if ('open' in modal) (modal as HTMLElement & { open: boolean }).open = false;
     else modal.style.display = 'none';
   }
-  // No-op voor KcConfirm (promise wordt intern afgehandeld).
+  // Sluit de actieve KcConfirm (indien aanwezig).
+  if (_activeConfirm) {
+    _activeConfirm.close(value);
+    _activeConfirm = null;
+  }
 }

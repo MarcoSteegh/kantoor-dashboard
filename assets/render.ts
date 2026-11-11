@@ -9,42 +9,25 @@ import {
 import { store, Task } from './store.ts';
 import './components/audit-log.ts';
 
+import { toastController } from './components/ui/toast-context.ts';
+
 export function showNotice(message: string, type: string = 'info'): void {
-  const container = byId<HTMLDivElement>('toast-container');
-  if (!container) return;
-  // Voorkom dubbele meldingen: checkDeadlines() bij inloggen + de SSE-
-  // notificatie bij het verbinden tonen dezelfde tekst. Verwijder een
-  // bestaande toast met dezelfde boodschap en toon deze opnieuw (timer reset).
-  for (const existing of Array.from(container.children)) {
-    if ((existing as HTMLElement).dataset.message === message)
-      existing.remove();
-  }
-  const toast = document.createElement('div');
-  toast.className =
-    'toast' +
-    (type === 'error'
-      ? ' toast-error'
-      : type === 'success'
-        ? ' toast-success'
-        : '');
-  toast.dataset.message = message;
-  toast.setAttribute('role', 'status');
-  const text = document.createElement('span');
-  text.textContent = message;
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'toast-close';
-  close.setAttribute('aria-label', 'Melding sluiten');
-  close.textContent = '×';
-  toast.append(text, close);
-  toast.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('.toast-close')) toast.remove();
+  const toastType = type === 'error' ? 'danger' : type as 'info' | 'success' | 'warning' | 'danger';
+  const duration = type === 'error' ? 5000 : 3000;
+  // Voorkom dubbele meldingen: verwijder bestaande toast met dezelfde boodschap
+  const existing = toastController.getItems().find((t) => t.message === message);
+  if (existing) toastController.dismiss(existing.id);
+  const id = toastController.show({
+    message,
+    type: toastType,
+    duration,
   });
-  container.appendChild(toast);
-  const ms = type === 'error' ? 5000 : 3000;
-  setTimeout(() => {
-    if (toast.parentNode) toast.remove();
-  }, ms);
+  // Auto-dismiss na duration
+  if (duration > 0) {
+    setTimeout(() => {
+      toastController.dismiss(id);
+    }, duration);
+  }
 }
 
 export async function apiCall<T>(
