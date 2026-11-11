@@ -1,6 +1,5 @@
 import { LitElement, html, type TemplateResult } from 'lit';
 import type { Client } from '../store.ts';
-import { KcButton } from './ui/KcButton.ts';
 
 const RECENT_KEY = 'recentClientIds';
 const PAGE_SIZE = 50;
@@ -45,12 +44,12 @@ export function renderClientCard(c: Client) {
       </div>
       ${rows.length ? html`<div class="p-client-contacts">${rows}</div>` : ''}
       <div class="p-card-actions">
-        <kc-button size="sm" variant="secondary" data-on="view-client" data-id="${c.id}">
+        <button class="btn-sm" data-on="view-client" data-id="${c.id}">
           Bekijken
-        </kc-button>
-        <kc-button size="sm" variant="secondary" data-on="edit-client" data-id="${c.id}">
+        </button>
+        <button class="btn-sm" data-on="edit-client" data-id="${c.id}">
           Bewerken
-        </kc-button>
+        </button>
       </div>
     </div>
   `;

@@ -14,7 +14,6 @@ vi.mock('../assets/config.ts', () => ({
 }));
 
 import { showNotice, renderKanban, renderCalendar, renderSummary } from '../assets/render.ts';
-import { toastController } from '../assets/components/ui/toast-context.ts';
 import { showModal, hideModal, trapFocus } from '../assets/modal.ts';
 import { askConfirm, resolveConfirm } from '../assets/confirm.ts';
 import { store } from '../assets/store.ts';
@@ -102,105 +101,92 @@ describe('showModal / hideModal', () => {
 });
 
 describe('showNotice', () => {
-  beforeEach(() => {
-    toastController.dismissAll();
-  });
-
   it('creates a toast element', () => {
     showNotice('Test bericht', 'info');
-    const items = toastController.getItems();
-    expect(items.length).toBe(1);
-    expect(items[0].message).toBe('Test bericht');
-    expect(items[0].type).toBe('info');
+    const container = document.getElementById('toast-container') as HTMLElement;
+    expect(container.children.length).toBe(1);
+    expect(container.children[0].firstElementChild!.textContent).toBe('Test bericht');
   });
 
   it('does nothing when toast-container is missing', () => {
+    (document.getElementById('toast-container') as HTMLElement).remove();
     expect(() => showNotice('test', 'info')).not.toThrow();
   });
 
   it('adds error class for error type', () => {
     showNotice('Fout!', 'error');
-    const items = toastController.getItems();
-    expect(items.length).toBe(1);
-    expect(items[0].type).toBe('error');
+    const toast = (document.getElementById('toast-container') as HTMLElement).children[0];
+    expect(toast.classList.contains('toast-error')).toBe(true);
   });
 
   it('adds success class for success type', () => {
     showNotice('Gelukt!', 'success');
-    const items = toastController.getItems();
-    expect(items.length).toBe(1);
-    expect(items[0].type).toBe('success');
+    const toast = (document.getElementById('toast-container') as HTMLElement).children[0];
+    expect(toast.classList.contains('toast-success')).toBe(true);
   });
 
   it('removes toast after timeout', async () => {
     vi.useFakeTimers();
     showNotice('Tijdelijk', 'info');
-    expect(toastController.getItems().length).toBe(1);
+    const container = document.getElementById('toast-container') as HTMLElement;
+    expect(container.children.length).toBe(1);
     vi.advanceTimersByTime(3000);
-    expect(toastController.getItems().length).toBe(0);
+    expect(container.children.length).toBe(0);
     vi.useRealTimers();
   });
 
   it('dedupeert identieke toasts (bijv. verlopen-melding bij login + SSE)', () => {
     showNotice('1 taak verlopen!', 'error');
     showNotice('1 taak verlopen!', 'error');
-    const items = toastController.getItems();
-    expect(items.length).toBe(1);
+    const container = document.getElementById('toast-container') as HTMLElement;
+    expect(container.children.length).toBe(1);
+    expect(container.children[0].firstElementChild!.textContent).toBe('1 taak verlopen!');
+    expect(container.children[0].classList.contains('toast-error')).toBe(true);
   });
 
   it('laat verschillende boodschappen naast elkaar staan', () => {
     showNotice('Eén', 'info');
     showNotice('Twee', 'error');
-    const items = toastController.getItems();
-    expect(items.length).toBe(2);
+    const container = document.getElementById('toast-container') as HTMLElement;
+    expect(container.children.length).toBe(2);
   });
 
   it('verwijdert een toast bij klikken op de sluitknop', () => {
     showNotice('Weg ermee', 'info');
-    const items = toastController.getItems();
-    expect(items.length).toBe(1);
-    toastController.dismiss(items[0].id);
-    expect(toastController.getItems().length).toBe(0);
+    const container = document.getElementById('toast-container') as HTMLElement;
+    const closeBtn = container.querySelector('.toast-close') as HTMLButtonElement;
+    closeBtn.click();
+    expect(container.children.length).toBe(0);
   });
 });
 
 describe('askConfirm / resolveConfirm', () => {
-  it('shows confirm modal and returns promise', async () => {
-    void askConfirm('Weet je het zeker?', { okText: 'Ja' });
-    const confirm = document.querySelector('kc-confirm') as any;
-    expect(confirm).not.toBeNull();
-    expect(confirm?.title).toBe('Bevestigen');
-    expect(confirm?.message).toBe('Weet je het zeker?');
-    expect(confirm?.okText).toBe('Ja');
-    expect(confirm?.open).toBe(true);
+  it('shows confirm modal and returns promise', () => {
+    askConfirm('Weet je het zeker?', { okText: 'Ja' });
+    expect((document.getElementById('confirm-modal') as HTMLDivElement).style.display).toBe('flex');
+    expect((document.getElementById('confirm-text') as HTMLElement).textContent).toBe('Weet je het zeker?');
+    expect((document.getElementById('confirm-ok-button') as HTMLElement).textContent).toBe('Ja');
   });
 
   it('resolves true when confirmed', async () => {
     const promise = askConfirm('Doorgaan?');
-    const confirm = document.querySelector('kc-confirm') as any;
-    expect(confirm).not.toBeNull();
-    confirm.close(true);
+    resolveConfirm(true);
     const result = await promise;
     expect(result).toBe(true);
-    expect(confirm.open).toBe(false);
+    expect((document.getElementById('confirm-modal') as HTMLDivElement).style.display).toBe('none');
   });
 
   it('resolves false when cancelled', async () => {
     const promise = askConfirm('Doorgaan?');
-    const confirm = document.querySelector('kc-confirm') as any;
-    expect(confirm).not.toBeNull();
-    confirm.close(false);
+    resolveConfirm(false);
     const result = await promise;
     expect(result).toBe(false);
   });
 
   it('clears pendingConfirmResolve after resolve', async () => {
-    const promise = askConfirm('test');
-    const confirm = document.querySelector('kc-confirm') as any;
-    if (confirm) confirm.close(true);
-    await promise;
-    // KcConfirm uses promise internally; store.pendingConfirmResolve is no longer used
-    expect(true).toBe(true);
+    askConfirm('test');
+    resolveConfirm(true);
+    expect(store.pendingConfirmResolve).toBeNull();
   });
 });
 

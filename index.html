@@ -253,8 +253,10 @@
   <div id="templates-list" class="templates-list"></div>
 </div>
 
-<kc-modal id="template-upload-modal" title="Uploaden" size="md">
-  <div slot="body">
+<div id="template-upload-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-upload-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-upload-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="template-upload-title">Uploaden</h2>
     <div class="form-group"><label for="template-type">Type</label>
       <select id="template-type">
         <option value="template">Sjabloon (met variabelen)</option>
@@ -273,50 +275,56 @@
     <div class="form-group"><label for="template-file">Bestand</label><input id="template-file" type="file" accept=".docx,.xlsx"></div>
     <p id="template-type-hint" class="template-upload-hint"></p>
     <p class="template-upload-hint">Bij dezelfde naam wordt het bestaande document vervangen.</p>
+    <div class="actions">
+      <button class="cancel" data-on="close-template-upload">Annuleren</button>
+      <button data-on="save-template">Uploaden</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="close-template-upload">Annuleren</button>
-    <button data-on="save-template">Uploaden</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="template-edit-modal" title="Document bewerken" size="md">
-  <div slot="body">
+<div id="template-edit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-edit-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-edit-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="template-edit-title">Document bewerken</h2>
     <div class="form-group"><label for="template-edit-name">Naam</label><input id="template-edit-name" type="text" placeholder="Omschrijving" maxlength="200"></div>
     <div class="form-group"><label for="template-edit-category">Categorie</label>
       <select id="template-edit-category"></select>
     </div>
+    <div class="actions">
+      <button class="cancel" data-on="close-template-edit">Annuleren</button>
+      <button data-on="save-template-edit">Opslaan</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="close-template-edit">Annuleren</button>
-    <button data-on="save-template-edit">Opslaan</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="template-preview-modal" title="Document bekijken" size="lg">
-  <div slot="body">
-    <iframe id="template-preview-frame" title="Documentvoorbeeld" style="width:100%;height:400px;border:none"></iframe>
+<div id="template-preview-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="template-preview-title">
+  <div class="modal-content template-preview-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="template-preview-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="template-preview-title">Document bekijken</h2>
+    <iframe id="template-preview-frame" title="Documentvoorbeeld"></iframe>
+    <div class="actions">
+      <button class="cancel" data-on="close-template-preview">Sluiten</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="close-template-preview">Sluiten</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="type-detail-modal" title="" size="lg">
-  <div slot="body">
+<div id="type-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="type-detail-title">
+  <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="type-detail-modal" aria-label="Sluiten">&times;</button>
     <h2 id="type-detail-title"></h2>
     <div id="type-detail-body"></div>
+    <div class="actions">
+      <button class="cancel" data-on="close-type-detail">Sluiten</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="close-type-detail">Sluiten</button>
-  </div>
-</kc-modal>
+</div>
 
 <kc-task-modal id="task-modal" class="modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="modal-title"></kc-task-modal>
 
-<kc-modal id="users-modal" title="Medewerkers beheren" size="lg">
-  <div slot="body">
-    <h2 id="users-modal-title" style="display:none">Medewerkers beheren</h2>
+<div id="users-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="users-modal-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="users-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="users-modal-title">Medewerkers beheren</h2>
     <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Nieuwe medewerker</h3>
     <div class="form-group"><label for="new-user-name">Naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
     <div class="form-group"><label for="new-user-password">Wachtwoord</label><input id="new-user-password" type="password" placeholder="Min. 10 tekens, hoofdletter en cijfer" minlength="10"></div>
@@ -345,11 +353,11 @@
       <button data-on="reassign-user">Verwijderen & herkoppelen</button>
     </div>
   </div>
-  <div slot="footer"></div>
-</kc-modal>
+</div>
 
-<kc-modal id="settings-modal" title="Instellingen" size="lg">
-  <div slot="body">
+<div id="settings-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="settings-modal" aria-label="Sluiten">&times;</button>
     <h2 id="settings-title">Instellingen</h2>
     <div class="settings-section">
       <h3>Simplicate</h3>
@@ -377,11 +385,11 @@
     </div>
     <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-settings">Sluiten</button></div>
   </div>
-  <div slot="footer"></div>
-</kc-modal>
+</div>
 
-<kc-modal id="wwft-compliance-modal" title="Kantoorcompliance (WWFT/AMLR)" size="lg">
-  <div slot="body">
+<div id="wwft-compliance-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="wwft-compliance-title">
+  <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="wwft-compliance-modal" aria-label="Sluiten">&times;</button>
     <h2 id="wwft-compliance-title">Kantoorcompliance (WWFT/AMLR)</h2>
     <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 12px">
       Kantoorbrede instellingen. Alleen de rol beheerder kan deze wijzigen.
@@ -559,13 +567,14 @@
       <button class="cancel" data-on="close-wwft-compliance">Annuleren</button>
     </div>
   </div>
-  <div slot="footer"></div>
-</kc-modal>
+</div>
 
 <div class="toast-container" id="toast-container"></div>
 
-<kc-modal id="about-modal" title="Over dit dashboard" size="md" @kc-close="closeAboutModal()">
-  <div slot="body">
+<div id="about-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="about-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="about-title">Over dit dashboard</h2>
     <div class="about-info">
       <p><strong>Versie:</strong> <span id="about-version"></span></p>
       <p>Planning, Taken, Mappenstructuur, Modellenbank, AI, WWFT/AMLR voor het kantoor.</p>
@@ -573,14 +582,15 @@
       <p><strong>Laatste wijziging:</strong> oktober 2026</p>
       <p style="margin-top:1.2em;padding-top:1em;border-top:1px solid var(--muted-panel);font-size:.85rem;color:var(--muted)">&copy; 2026 mr. M.L.M.A. Steegh RB. Alle rechten voorbehouden.</p>
     </div>
+    <div class="actions">
+      <button class="cancel" data-on="close-about-modal">Sluiten</button>
+    </div>
   </div>
-  <div slot="footer">
-    <kc-button variant="secondary" data-on="close-about-modal">Sluiten</kc-button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="login-modal" title="Inloggen" size="md" open>
-  <div slot="body">
+<div id="login-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="login-title" style="display:flex">
+  <div class="modal-content narrow">
+    <h2 id="login-title">Inloggen</h2>
     <form id="login-form" data-on="login-form" onsubmit="return false">
       <div class="form-group">
         <label for="login-name">Naam</label>
@@ -612,41 +622,49 @@
       </div>
     </form>
   </div>
-</kc-modal>
+</div>
 
-<kc-modal id="audit-modal" title="Auditlogboek" size="lg">
-  <div slot="body">
+<div id="audit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="audit-title">
+  <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="audit-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="audit-title">Auditlogboek</h2>
     <kc-audit-log id="audit-entries" style="max-height:60vh;overflow-y:auto;"></kc-audit-log>
     <div class="audit-pagination"></div>
+    <div class="actions">
+      <button id="btn-clear-audit" class="danger-button" data-on="clear-audit" style="display:none">Wis logboek</button>
+      <button class="cancel" data-on="close-audit-modal">Sluiten</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button id="btn-clear-audit" class="danger-button" data-on="clear-audit" style="display:none">Wis logboek</button>
-    <button class="cancel" data-on="close-audit-modal">Sluiten</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="health-modal" title="Status" size="lg">
-  <div slot="body">
+<div id="health-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="health-title">
+  <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="health-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="health-title">Status</h2>
     <div id="health-content" style="max-height:60vh;overflow-y:auto;"></div>
+    <div class="actions">
+      <button data-on="refresh-health">Vernieuwen</button>
+      <button class="cancel" data-on="close-health-modal">Sluiten</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button data-on="refresh-health">Vernieuwen</button>
-    <button class="cancel" data-on="close-health-modal">Sluiten</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="confirm-modal" title="Bevestigen" size="sm">
-  <div slot="body">
+<div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="confirm-modal" aria-label="Sluiten">&times;</button>
+    <h3 id="confirm-title">Bevestigen</h3>
     <p id="confirm-text"></p>
+    <div class="actions">
+      <button class="cancel" data-on="confirm-false">Annuleren</button>
+      <button id="confirm-ok-button" data-on="confirm-true">Bevestigen</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="confirm-false">Annuleren</button>
-    <button id="confirm-ok-button" data-on="confirm-true">Bevestigen</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="similar-clients-modal" title="Mogelijk dubbele klant" size="md">
-  <div slot="body">
+<div id="similar-clients-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="similar-clients-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="similar-clients-modal" aria-label="Sluiten">&times;</button>
+    <h3 id="similar-clients-title">Mogelijk dubbele klant</h3>
     <p id="similar-clients-text"></p>
     <div id="similar-clients-list"></div>
     <div class="form-group" style="margin-top:var(--space-md)">
@@ -655,16 +673,17 @@
         Voortaan altijd toevoegen zonder te vragen
       </label>
     </div>
+    <div class="actions">
+      <button class="cancel" data-on="similar-clients-cancel">Annuleren</button>
+      <button data-on="similar-clients-force">Toch opslaan</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="similar-clients-cancel">Annuleren</button>
-    <button data-on="similar-clients-force">Toch opslaan</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="client-modal" title="Nieuwe klant" size="md">
-  <div slot="body">
-    <h2 id="client-modal-title" style="display:none">Nieuwe klant</h2>
+<div id="client-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="client-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="client-modal-title">Nieuwe klant</h2>
     <input type="hidden" id="client-modal-id">
     <div class="form-group"><label for="client-name">Naam</label><input id="client-name" type="text" placeholder="Bijv. Brouwer BV" maxlength="200" required></div>
     <div class="form-group"><label for="client-number">Klantnummer (optioneel, uniek)</label><input id="client-number" type="text" placeholder="Bijv. CLI-001" maxlength="20"></div>
@@ -693,12 +712,12 @@
       <button data-on="save-client">Opslaan</button>
     </div>
   </div>
-  <div slot="footer"></div>
-</kc-modal>
+</div>
 
-<kc-modal id="planning-modal" title="Nieuw planningitem" size="md">
-  <div slot="body">
-    <h2 id="planning-modal-title" style="display:none">Nieuw planningitem</h2>
+<div id="planning-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="planning-modal-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="planning-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="planning-modal-title">Nieuw planningitem</h2>
     <input type="hidden" id="planning-modal-id">
     <div class="form-group"><label for="planning-client">Klant</label><select id="planning-client"></select></div>
     <div class="form-group"><label for="planning-type">Type</label><select id="planning-type"></select></div>
@@ -712,12 +731,13 @@
       <button data-on="save-planning">Opslaan</button>
     </div>
   </div>
-  <div slot="footer"></div>
-</kc-modal>
+</div>
 
-<kc-modal id="planning-batch-modal" title="Jaarlijks pakket genereren" size="lg">
-  <div slot="body">
+<div id="planning-batch-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="planning-batch-title">
+  <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="planning-batch-modal" aria-label="Sluiten">&times;</button>
     <div class="modal-head">
+      <h2 id="planning-batch-title">Jaarlijks pakket genereren</h2>
       <button type="button" class="batch-help-toggle" data-on="toggle-planning-batch-help" aria-expanded="false" title="Hoe werkt dit?" aria-label="Uitleg bij jaarlijks pakket genereren">?</button>
     </div>
     <div id="planning-batch-help" class="batch-help" style="display:none">
@@ -752,20 +772,21 @@
       <button data-on="save-planning-batch">Genereren</button>
     </div>
   </div>
-  <div slot="footer"></div>
-</kc-modal>
+</div>
 
-<kc-modal id="client-detail-modal" title="Klantdetails" size="lg">
-  <div slot="body">
+<div id="client-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="client-detail-title">
+  <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="client-detail-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="client-detail-title">Klantdetails</h2>
     <kc-client-detail id="client-detail-content"></kc-client-detail>
+    <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-client-detail">Sluiten</button></div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="close-client-detail">Sluiten</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="credential-modal" title="Nieuwe inlog" size="md">
-  <div slot="body">
+<div id="credential-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="credential-modal-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="credential-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="credential-modal-title">Nieuwe inlog</h2>
     <input type="hidden" id="credential-modal-id">
     <div class="form-group"><label for="credential-site-name">Site</label><input id="credential-site-name" type="text" placeholder="Bijv. Toeslagen.nl" maxlength="200" required></div>
     <div class="form-group"><label for="credential-url">URL (optioneel)</label><input id="credential-url" type="url" placeholder="https://toeslagen.nl" maxlength="500"></div>
@@ -773,15 +794,17 @@
     <div class="form-group"><label for="credential-password">Wachtwoord</label><input id="credential-password" type="password" placeholder="Wachtwoord" maxlength="500"></div>
     <div class="form-group"><label for="credential-category">Categorie</label><select id="credential-category"><option value="accountancy">Accountancy</option><option value="fiscaal">Fiscaal</option><option value="juridisch">Juridisch</option><option value="hosting">Hosting</option><option value="overheid">Overheid</option><option value="software">Software</option><option value="overig">Overig</option></select></div>
     <div class="form-group"><label for="credential-notes">Notities (optioneel)</label><textarea id="credential-notes" rows="3" maxlength="2000"></textarea></div>
+    <div class="actions">
+      <button class="cancel" data-on="close-credential-modal">Annuleren</button>
+      <button data-on="save-credential">Opslaan</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="close-credential-modal">Annuleren</button>
-    <button data-on="save-credential">Opslaan</button>
-  </div>
-</kc-modal>
+</div>
 
-<kc-modal id="import-modal" title="Document importeren" size="lg">
-  <div slot="body">
+<div id="import-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+  <div class="modal-content wide">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="import-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="import-modal-title">Document importeren</h2>
     <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 12px">Upload een PDF of Word-document met inloggegevens. De inhoud wordt geparsed en mogelijke gebruikersnamen en wachtwoorden worden getoond.</p>
     <div id="import-upload-area" class="import-upload-area">
       <input type="file" id="import-file-input" accept=".pdf,.docx" style="display:none">
@@ -796,21 +819,23 @@
       </div>
       <div id="import-entries-list" style="max-height:40vh;overflow-y:auto"></div>
     </div>
+    <div class="actions">
+      <button class="cancel" data-on="close-import-modal">Annuleren</button>
+      <button data-on="import-selected" id="import-selected-btn" style="display:none">Importeer geselecteerde</button>
+    </div>
   </div>
-  <div slot="footer">
-    <button class="cancel" data-on="close-import-modal">Annuleren</button>
-    <button data-on="import-selected" id="import-selected-btn" style="display:none">Importeer geselecteerde</button>
-  </div>
-</kc-modal>
+</div>
 
 
-<kc-modal id="help-modal" title="Snelkoppelingen" size="md">
-  <div slot="body">
+<div id="help-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+  <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="help-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="help-modal-title">Snelkoppelingen</h2>
     <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 12px">Bedien het dashboard volledig vanaf het toetsenbord. Druk op <kbd>?</kbd> om dit venster te sluiten.</p>
     <table class="audit-table kb-shortcuts">
       <tbody id="help-shortcut-rows"></tbody>
     </table>
   </div>
-</kc-modal>
+  </div>
 </body>
 </html>

@@ -1,7 +1,6 @@
 import type { Task } from './store.ts';
 import { byId } from './dom.ts';
 import { APP_VERSION } from './config.ts';
-import { KcModal } from './components/ui/KcModal.ts';
 
 interface HTMLTaskModalElement extends HTMLElement {
   close?: () => void;
@@ -75,13 +74,6 @@ export function trapFocus(e: KeyboardEvent): void {
 export function showModal(modalId: string): void {
   lastFocusedEl = document.activeElement;
   openModalId = modalId;
-  // Bridge: gebruik KcModal als die aanwezig is, anders legacy DOM.
-  const kcModal = document.querySelector<KcModal>(`kc-modal[id="${modalId}"]`);
-  if (kcModal) {
-    kcModal.open = true;
-    snapshotModal(modalId);
-    return;
-  }
   const modal = byId<HTMLDivElement>(modalId);
   if (!modal) return;
   modal.style.display = 'flex';
@@ -93,15 +85,6 @@ export function showModal(modalId: string): void {
 }
 
 export function hideModal(modalId: string): void {
-  // Bridge: gebruik KcModal als die aanwezig is, anders legacy DOM.
-  const kcModal = document.querySelector<KcModal>(`kc-modal[id="${modalId}"]`);
-  if (kcModal) {
-    kcModal.open = false;
-    const topModal = document.querySelector('.modal[style*="display: flex"]') as HTMLDivElement | null;
-    openModalId = topModal ? topModal.id : null;
-    if (lastFocusedEl && !topModal) { (lastFocusedEl as HTMLElement).focus(); lastFocusedEl = null; }
-    return;
-  }
   const modal = byId<HTMLDivElement>(modalId);
   if (!modal) return;
   modal.style.display = 'none';
