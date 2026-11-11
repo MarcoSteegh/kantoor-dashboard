@@ -22,7 +22,7 @@ export class KcModal extends LitElement {
   };
 
   declare open: boolean;
-  declare title: string | undefined;
+  declare title: string;
   declare size: KcModalSize | undefined;
   declare closeOnOverlay: boolean;
   declare closeOnEscape: boolean;
@@ -33,14 +33,15 @@ export class KcModal extends LitElement {
   constructor() {
     super();
     this.open = false;
+    this.title = '';
     this.size = 'md';
     this.closeOnOverlay = true;
     this.closeOnEscape = true;
     this.showCloseButton = true;
   }
 
-  createRenderRoot() {
-    return this;
+  createRenderRoot(): HTMLElement {
+    return this as unknown as HTMLElement;
   }
 
   connectedCallback() {
