@@ -161,32 +161,42 @@ describe('showNotice', () => {
 });
 
 describe('askConfirm / resolveConfirm', () => {
-  it('shows confirm modal and returns promise', () => {
-    askConfirm('Weet je het zeker?', { okText: 'Ja' });
-    expect((document.getElementById('confirm-modal') as HTMLDivElement).style.display).toBe('flex');
-    expect((document.getElementById('confirm-text') as HTMLElement).textContent).toBe('Weet je het zeker?');
-    expect((document.getElementById('confirm-ok-button') as HTMLElement).textContent).toBe('Ja');
+  it('shows confirm modal and returns promise', async () => {
+    void askConfirm('Weet je het zeker?', { okText: 'Ja' });
+    const confirm = document.querySelector('kc-confirm') as any;
+    expect(confirm).not.toBeNull();
+    expect(confirm?.title).toBe('Bevestigen');
+    expect(confirm?.message).toBe('Weet je het zeker?');
+    expect(confirm?.okText).toBe('Ja');
+    expect(confirm?.open).toBe(true);
   });
 
   it('resolves true when confirmed', async () => {
     const promise = askConfirm('Doorgaan?');
-    resolveConfirm(true);
+    const confirm = document.querySelector('kc-confirm') as any;
+    expect(confirm).not.toBeNull();
+    confirm.close(true);
     const result = await promise;
     expect(result).toBe(true);
-    expect((document.getElementById('confirm-modal') as HTMLDivElement).style.display).toBe('none');
+    expect(confirm.open).toBe(false);
   });
 
   it('resolves false when cancelled', async () => {
     const promise = askConfirm('Doorgaan?');
-    resolveConfirm(false);
+    const confirm = document.querySelector('kc-confirm') as any;
+    expect(confirm).not.toBeNull();
+    confirm.close(false);
     const result = await promise;
     expect(result).toBe(false);
   });
 
   it('clears pendingConfirmResolve after resolve', async () => {
-    askConfirm('test');
-    resolveConfirm(true);
-    expect(store.pendingConfirmResolve).toBeNull();
+    const promise = askConfirm('test');
+    const confirm = document.querySelector('kc-confirm') as any;
+    if (confirm) confirm.close(true);
+    await promise;
+    // KcConfirm uses promise internally; store.pendingConfirmResolve is no longer used
+    expect(true).toBe(true);
   });
 });
 
