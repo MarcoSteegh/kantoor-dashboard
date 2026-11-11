@@ -15,10 +15,12 @@ function getLastSyncTime(PDO $pdo): ?string {
     $stmt->execute(['completed']);
     $row = $stmt->fetch();
     if (!$row) return null;
-    // Buffer van 1 uur: voorkomt dat wijzigingen die kort vóór een sync
-    // zijn gemaakt, gemist worden door de incrementele filter.
+    // Buffer van 7 dagen: voorkomt dat wijzigingen die kort vóór een sync
+    // zijn gemaakt, gemist worden door de incrementele filter. Simplicate
+    // bump't soms updated_at niet bij kleine wijzigingen, waardoor records
+    // anders gemist worden.
     $dt = new DateTime($row['started_at']);
-    $dt->modify('-1 hour');
+    $dt->modify('-7 days');
     return $dt->format('Y-m-d H:i:s');
 }
 
