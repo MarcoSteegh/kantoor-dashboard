@@ -384,7 +384,7 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       let currentPage = page;
       page.drawText('Planningsoverzicht — Fisc-Account', { x: 50, y: height - 50, size: 18, color: rgb(0.17, 0.32, 0.56) });
       page.drawText('Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: height - 70, size: 10 });
-      const cols = [50, 100, 240, 320, 400, 470];
+      const cols = [50, 95, 270, 340, 410, 475];
       const hdrs = ['Klantnr', 'Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
       const pageWidth = 595;
       let y = height - 100;
@@ -396,7 +396,7 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       // Data rows
       for (const r of rows) {
         const vals = [r.clientNumber, r.client, r.work, r.deadline, r.status, r.user];
-        const slices = [10, 26, 14, 12, 12, 14];
+        const slices = [8, 32, 12, 12, 12, 14];
         vals.forEach((v, i) => { currentPage.drawText(String(v).slice(0, slices[i]), { x: cols[i], y, size: 8 }); });
         y -= 12;
         if (y < 60) { currentPage = pdf.addPage([595, 842]); y = height - 50; }
