@@ -118,11 +118,11 @@ test.describe('Dossier CRUD', () => {
 
     await e2eCard.locator('[data-on="delete-task"]').click();
 
-    const confirmModal = page.locator('#confirm-modal');
-    await expect(confirmModal).toBeVisible();
+    const confirmDialog = page.locator('kc-confirm');
+    await expect(confirmDialog).toBeVisible();
 
-    await page.click('[data-on="confirm-true"]');
-    await expect(confirmModal).toBeHidden({ timeout: 5_000 });
+    await confirmDialog.locator('.kc-modal-ok').click();
+    await expect(confirmDialog).toBeHidden({ timeout: 5_000 });
     createdTaskTitle = '';
   });
 
@@ -151,11 +151,11 @@ test.describe('Dossier CRUD', () => {
 
     await e2eCard.locator('[data-on="delete-task"]').click();
 
-    const confirmModal = page.locator('#confirm-modal');
-    await expect(confirmModal).toBeVisible();
+    const confirmDialog = page.locator('kc-confirm');
+    await expect(confirmDialog).toBeVisible();
 
-    await page.click('[data-on="confirm-false"]');
-    await expect(confirmModal).toBeHidden({ timeout: 5_000 });
+    await confirmDialog.locator('.kc-modal-cancel').click();
+    await expect(confirmDialog).toBeHidden({ timeout: 5_000 });
 
     await expect(page.locator('#kanban-columns .card')).toHaveCount(initialCount);
   });

@@ -131,10 +131,10 @@ test.describe('Planning CRUD', () => {
     await expect(card).toBeVisible();
     await card.locator('[data-on="delete-planning"]').click();
 
-    const confirmModal = page.locator('#confirm-modal');
-    await expect(confirmModal).toBeVisible();
-    await page.click('[data-on="confirm-true"]');
-    await expect(confirmModal).toBeHidden({ timeout: 5_000 });
+    const confirmDialog = page.locator('kc-confirm');
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.locator('.kc-modal-ok').click();
+    await expect(confirmDialog).toBeHidden({ timeout: 5_000 });
     cleanupItemIds = [];
   });
 
@@ -153,10 +153,10 @@ test.describe('Planning CRUD', () => {
     await expect(card).toBeVisible();
     await card.locator('[data-on="delete-planning"]').click();
 
-    const confirmModal = page.locator('#confirm-modal');
-    await expect(confirmModal).toBeVisible();
-    await page.click('[data-on="confirm-false"]');
-    await expect(confirmModal).toBeHidden({ timeout: 5_000 });
+    const confirmDialog = page.locator('kc-confirm');
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.locator('.kc-modal-cancel').click();
+    await expect(confirmDialog).toBeHidden({ timeout: 5_000 });
     await expect(card).toBeVisible();
   });
 

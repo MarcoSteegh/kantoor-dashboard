@@ -195,7 +195,10 @@ test.describe('Edge Cases — Netwerkfouten', () => {
     await e2eCard.waitFor({ state: 'visible', timeout: 10_000 });
 
     await e2eCard.locator('[data-on="delete-task"]').click();
-    await page.click('[data-on="confirm-true"]');
+
+    const confirmDialog = page.locator('kc-confirm');
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.locator('.kc-modal-ok').click();
 
     await page.waitForTimeout(2000);
 
