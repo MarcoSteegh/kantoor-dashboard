@@ -3,6 +3,7 @@ import { formatDateNL, escapeText, nextBirthday } from '../utils.ts';
 import { store } from '../store.ts';
 import type { Client, PlanningItem, Task } from '../store.ts';
 import { planningStatusLit } from '../planning.ts';
+import { KcButton } from './ui/KcButton.ts';
 
 const LEGAL_FORM_LABELS: Record<string, string> = {
   bv: 'B.V.',
@@ -111,16 +112,17 @@ export class KcClientDetail extends LitElement {
           ${clientContacts.length ? html`<p class="p-client-contacts">${clientContacts}</p>` : ''}
           ${birthdayHtml}
           <div style="margin:var(--space-lg) 0">
-            <button
-              class="btn-sm"
+            <kc-button
+              size="sm"
+              variant="primary"
               data-on="add-planning"
               data-client="${client.id}"
             >
               + Planningitem
-            </button>
-            <button class="btn-sm" data-on="edit-client" data-id="${client.id}">
+            </kc-button>
+            <kc-button size="sm" variant="secondary" data-on="edit-client" data-id="${client.id}">
               Bewerken
-            </button>
+            </kc-button>
           </div>
           <table class="audit-table">
             <thead>
@@ -144,13 +146,14 @@ export class KcClientDetail extends LitElement {
                     <td>${user ? user.name : '-'}</td>
                     <td>${planningStatusLit(pi.status)}</td>
                     <td>
-                      <button
-                        class="btn-sm"
+                      <kc-button
+                        size="sm"
+                        variant="secondary"
                         data-on="edit-planning"
                         data-id="${pi.id}"
                       >
                         Bewerken
-                      </button>
+                      </kc-button>
                     </td>
                   </tr>
                 `;
@@ -170,13 +173,14 @@ export class KcClientDetail extends LitElement {
           </table>
           <h3 style="margin:var(--space-lg) 0 8px">
             Taken (${clientTasks.length})
-            <button
-              class="btn-sm"
+            <kc-button
+              size="sm"
+              variant="secondary"
               data-on="open-client-tasks"
               data-client-name="${client.name}"
             >
               Naar Taken
-            </button>
+            </kc-button>
           </h3>
           <table class="audit-table" id="client-tasks-table">
             <thead>
