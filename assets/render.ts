@@ -12,7 +12,7 @@ import './components/audit-log.ts';
 import { toastController } from './components/ui/toast-context.ts';
 
 export function showNotice(message: string, type: string = 'info'): void {
-  const toastType = type === 'error' ? 'danger' : type as 'info' | 'success' | 'warning' | 'danger';
+  const toastType = type as 'info' | 'success' | 'error' | 'warning';
   const duration = type === 'error' ? 5000 : 3000;
   // Voorkom dubbele meldingen: verwijder bestaande toast met dezelfde boodschap
   const existing = toastController.getItems().find((t) => t.message === message);
