@@ -382,7 +382,7 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       const page = pdf.addPage([595, 842]);
       const { height } = page.getSize();
       let currentPage = page;
-      page.drawText('Planningsoverzicht — Fisc-Account', { x: 50, y: height - 50, size: 18, color: rgb(0.17, 0.32, 0.56) });
+      page.drawText('Planningsoverzicht ' + new Date().getFullYear() + ' — Fisc-Account', { x: 50, y: height - 50, size: 18, color: rgb(0.17, 0.32, 0.56) });
       page.drawText('Export: ' + new Date().toLocaleDateString('nl-NL'), { x: 50, y: height - 70, size: 10 });
       const cols = [50, 95, 270, 340, 410, 475];
       const hdrs = ['Klantnr', 'Klant', 'Werk', 'Deadline', 'Status', 'Medewerker'];
