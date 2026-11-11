@@ -23,6 +23,10 @@ export async function askConfirm(message: string, options: ConfirmOptions = {}):
     cancelText: options.cancelText || 'Annuleren',
     variant: options.variant || 'default',
   });
+  // Wacht tot Lit de render-cyclus (open=false) is voltooid vooraleer het
+  // element uit de DOM te verwijderen, anders blijft de confirm "hangen" en
+  // kan ze meerdere keren verschijnen.
+  await confirm.updateComplete;
   confirm.remove();
   _activeConfirm = null;
   return result.confirmed;
