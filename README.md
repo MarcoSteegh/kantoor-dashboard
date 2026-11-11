@@ -52,7 +52,7 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 
 ## Vereisten
 
-- PHP 8.2+ met `pdo_mysql` extensie (server momenteel 8.5.12; CVE-2026-109618/109619 opgelost)
+- PHP 8.2+ met `pdo_mysql` en `openssl` extensies (server momenteel 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel — de app gebruikt `file_get_contents` als fallback.
 - MySQL 8.0+ of MariaDB 10.5+
 - Windows Server (ontwikkeld en getest op Server 2022)
 
@@ -511,7 +511,7 @@ statements dat al aanwezig was.
 Voordat installatie op centrale server: vraag systeembeheerder (Punt 9): OS, ruimte, PHP/DB versies, webserver, beheerder, toegang, URL, firewall, back-up/herstel, updates.
 
 Vereisten (bestaande; expliciet voor server):
-- PHP **≥8.5.12** (geïnstalleerd: 8.5.12; CVE-2026-109618/109619 opgelost, geen 8.2.12 meer)
+- PHP **≥8.5.12** met `pdo_mysql` + `openssl` (geïnstalleerd: 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel — `file_get_contents` als fallback.
 - MariaDB 10.5+ of MySQL 8.0+
 - Webserver (Apache/IIS/Nginx) met root = app-map
 - Interne URL / servernaam; HTTPS-certificaat; CSP-header (`default-src 'self'`; `unsafe-inline` verwijderen in productie via nonce/hash)
