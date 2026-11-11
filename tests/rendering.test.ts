@@ -122,7 +122,7 @@ describe('showNotice', () => {
     showNotice('Fout!', 'error');
     const items = toastController.getItems();
     expect(items.length).toBe(1);
-    expect(items[0].type).toBe('danger');
+    expect(items[0].type).toBe('error');
   });
 
   it('adds success class for success type', () => {
