@@ -571,10 +571,8 @@
 
 <div class="toast-container" id="toast-container"></div>
 
-<div id="about-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
-  <div class="modal-content narrow">
-    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="about-modal" aria-label="Sluiten">&times;</button>
-    <h2 id="about-title">Over dit dashboard</h2>
+<kc-modal id="about-modal" title="Over dit dashboard" size="md" @kc-close="closeAboutModal()">
+  <div slot="body">
     <div class="about-info">
       <p><strong>Versie:</strong> <span id="about-version"></span></p>
       <p>Planning, Taken, Mappenstructuur, Modellenbank, AI, WWFT/AMLR voor het kantoor.</p>
@@ -582,11 +580,11 @@
       <p><strong>Laatste wijziging:</strong> oktober 2026</p>
       <p style="margin-top:1.2em;padding-top:1em;border-top:1px solid var(--muted-panel);font-size:.85rem;color:var(--muted)">&copy; 2026 mr. M.L.M.A. Steegh RB. Alle rechten voorbehouden.</p>
     </div>
-    <div class="actions">
-      <button class="cancel" data-on="close-about-modal">Sluiten</button>
-    </div>
   </div>
-</div>
+  <div slot="footer">
+    <kc-button variant="secondary" data-on="close-about-modal">Sluiten</kc-button>
+  </div>
+</kc-modal>
 
 <div id="login-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="login-title" style="display:flex">
   <div class="modal-content narrow">
@@ -649,17 +647,15 @@
   </div>
 </div>
 
-<div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-  <div class="modal-content narrow">
-    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="confirm-modal" aria-label="Sluiten">&times;</button>
-    <h3 id="confirm-title">Bevestigen</h3>
+<kc-modal id="confirm-modal" title="Bevestigen" size="sm">
+  <div slot="body">
     <p id="confirm-text"></p>
-    <div class="actions">
-      <button class="cancel" data-on="confirm-false">Annuleren</button>
-      <button id="confirm-ok-button" data-on="confirm-true">Bevestigen</button>
-    </div>
   </div>
-</div>
+  <div slot="footer">
+    <button class="cancel" data-on="confirm-false">Annuleren</button>
+    <button id="confirm-ok-button" data-on="confirm-true">Bevestigen</button>
+  </div>
+</kc-modal>
 
 <div id="similar-clients-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="similar-clients-title">
   <div class="modal-content narrow">
