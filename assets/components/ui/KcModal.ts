@@ -101,7 +101,7 @@ export class KcModal extends LitElement {
           ` : ''}
           ${this.title ? html`<h2 class="kc-modal-title">${this.title}</h2>` : ''}
           <div class="kc-modal-body">
-            <slot name="body"></slot>
+            <slot></slot>
           </div>
           <div class="kc-modal-footer">
             <slot name="footer"></slot>
