@@ -679,6 +679,16 @@
   </div>
 </div>
 
+<div id="command-palette-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cp-title">
+  <div class="modal-content" style="max-width:560px;padding:0">
+    <div style="padding:var(--space-md);border-bottom:1px solid var(--border)">
+      <input id="cp-search" type="search" placeholder="Zoek een opdracht..." aria-label="Zoek opdracht" style="width:100%;border:none;outline:none;font-size:1rem">
+    </div>
+    <ul id="cp-list" style="list-style:none;margin:0;padding:var(--space-sm) 0;max-height:360px;overflow-y:auto"></ul>
+    <div style="padding:var(--space-xs) var(--space-md);border-top:1px solid var(--border);color:var(--muted);font-size:var(--font-sm)">↑↓ navigeren · Enter uitvoeren · Esc sluiten</div>
+  </div>
+</div>
+
 <div id="health-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="health-title">
   <div class="modal-content wide">
     <button type="button" class="modal-close" data-on="modal-close" data-modal-id="health-modal" aria-label="Sluiten">&times;</button>

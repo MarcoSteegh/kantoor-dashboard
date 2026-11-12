@@ -113,6 +113,7 @@ export function closeModalById(modalId: string): void {
     'template-preview-modal': () => hideModal('template-preview-modal'),
     'help-modal': closeKeyboardHelp,
     'ai-prompt-modal': () => hideModal('ai-prompt-modal'),
+    'command-palette-modal': () => hideModal('command-palette-modal'),
   };
   const close = closeMap[modalId];
   if (!close) return;

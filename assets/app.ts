@@ -17,13 +17,14 @@ import { resetSSE } from './sse.ts';
 import { checkDeadlines } from './notifications.ts';
 import { parseHash, shouldApplyHash } from './routing.ts';
 import { trackUsage } from './usage.ts';
-import { initKeyboardHelp } from './shortcuts.ts';
+import { initKeyboardHelp, openKeyboardHelp } from './shortcuts.ts';
 import { registerGlobalShortcuts } from './kb-nav.ts';
 import { applyCredentialsFilters, handleDocumentUpload, copyToClipboard, togglePassword } from './credentials.ts';
 import { applyTemplatesFilters, updateUploadTypeHint } from './templates.ts';
 import { applyAIPromptsFilters, handleImportPromptsFile } from './ai.ts';
 import { switchMode, switchTab, restoreFromHash, refreshViews } from './navigation.ts';
 import { closeModalById, registerDashboardActions } from './actions.ts';
+import { initCommandPalette, setPaletteCommands, openCommandPalette } from './command-palette.ts';
 import { initDelegator } from './delegator.ts';
 import './components/task-modal.ts';
 import './components/kanban-board.ts';
@@ -177,6 +178,25 @@ setOnLogin(async () => {
   initDelegator();
   registerDashboardActions();
 
+  initCommandPalette();
+  setPaletteCommands([
+    { id: 'health-modal', label: 'Status-modal openen', hint: 'health-modal', run: openHealthModal },
+    { id: 'audit-modal', label: 'Auditlog openen', hint: 'audit-modal', run: openAuditModal },
+    { id: 'users-modal', label: 'Gebruikersbeheer openen', hint: 'users-modal', run: openUsersModal },
+    { id: 'about-modal', label: 'Over-modal openen', hint: 'about-modal', run: openAboutModal },
+    { id: 'keyboard-help', label: 'Snelkoppelingenhulp', hint: 'help-modal', run: openKeyboardHelp },
+    { id: 'command-palette', label: 'Opdrachtpalet', hint: 'Ctrl+K', run: openCommandPalette },
+    { id: 'close-task-modal', label: 'Taakmodal sluiten', hint: 'task-modal', run: () => closeModalById('task-modal') },
+    { id: 'close-users-modal', label: 'Gebruikersmodal sluiten', hint: 'users-modal', run: () => closeModalById('users-modal') },
+    { id: 'close-about-modal', label: 'Over-modal sluiten', hint: 'about-modal', run: () => closeModalById('about-modal') },
+    { id: 'close-audit-modal', label: 'Auditmodal sluiten', hint: 'audit-modal', run: () => closeModalById('audit-modal') },
+    { id: 'close-health-modal', label: 'Statusmodal sluiten', hint: 'health-modal', run: () => closeModalById('health-modal') },
+    { id: 'mode-planning', label: 'Naar planning schakelen', hint: 'planning', run: () => switchMode('planning') },
+    { id: 'mode-dossiers', label: 'Naar taken schakelen', hint: 'dossiers', run: () => switchMode('dossiers') },
+    { id: 'mode-clients', label: 'Naar klanten schakelen', hint: 'clients', run: () => switchMode('clients') },
+    { id: 'save-task', label: 'Taak opslaan', hint: 'task-modal', run: saveTask },
+  ]);
+
   // Globale sneltoetsen (Ctrl+N, Ctrl+S, g d / g k / g p).
   registerGlobalShortcuts({
     newDossier: () => {
@@ -226,7 +246,7 @@ setOnLogin(async () => {
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-edit-modal', 'template-preview-modal', 'help-modal', 'wwft-compliance-modal', 'ai-prompt-modal'];
+        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-edit-modal', 'template-preview-modal', 'help-modal', 'wwft-compliance-modal', 'ai-prompt-modal', 'command-palette-modal'];
         // Sluit de bovenste (hoogste zIndex) zichtbare modal, niet de eerste in lijstvolgorde.
         const visible = modalsToClose
           .map(id => document.getElementById(id))

@@ -46,7 +46,9 @@ describe('openKeyboardHelp', () => {
     expect(showModal).toHaveBeenCalledWith('help-modal');
     const rows = modalEl().querySelectorAll('#help-shortcut-rows tr');
     expect(rows.length).toBe(KEYBOARD_SHORTCUTS.length);
-    expect(modalEl().querySelector('kbd')?.textContent).toBe('?');
+    const kbdTexts = Array.from(modalEl().querySelectorAll('kbd')).map(k => k.textContent);
+    expect(kbdTexts).toContain('Ctrl+K');
+    expect(kbdTexts).toContain('?');
   });
 });
 

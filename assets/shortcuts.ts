@@ -8,6 +8,7 @@ export interface Shortcut {
 }
 
 export const KEYBOARD_SHORTCUTS: Shortcut[] = [
+  { keys: 'Ctrl+K', label: 'Opdrachtpalet openen' },
   { keys: '?', label: 'Snelkoppelingshulp tonen of verbergen' },
   { keys: 'Ctrl+F', label: 'Zoeken (focus op het zoekveld)' },
   { keys: 'Ctrl+Alt+N', label: 'Nieuwe taak' },
