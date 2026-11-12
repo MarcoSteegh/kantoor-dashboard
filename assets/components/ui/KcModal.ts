@@ -56,6 +56,7 @@ export class KcModal extends LitElement {
 
   private _handleKeydown(e: KeyboardEvent) {
     if (this.closeOnEscape && this.open && e.key === 'Escape') {
+      this.dispatchEvent(new CustomEvent('kc-close', { bubbles: true }));
       this.open = false;
     }
     if (this.open) {
@@ -79,8 +80,20 @@ export class KcModal extends LitElement {
     }
   }
 
+  updated(changed: Map<string, unknown>) {
+    if (changed.has('open')) {
+      if (this.open) {
+        this._focusedElement = document.activeElement as HTMLElement | null;
+      } else if (this._focusedElement) {
+        this._focusedElement.focus();
+        this._focusedElement = null;
+      }
+    }
+  }
+
   private _handleOverlayClick(e: MouseEvent) {
     if (this.closeOnOverlay && this.open && e.target === e.currentTarget) {
+      this.dispatchEvent(new CustomEvent('kc-close', { bubbles: true }));
       this.open = false;
     }
   }
@@ -92,11 +105,11 @@ export class KcModal extends LitElement {
     return html`
       <div class="kc-modal ${sizeClass}" role="dialog" aria-modal="true"
            @click=${this._handleOverlayClick}>
-        <div class="kc-modal-backdrop" @click=${() => { if (this.closeOnOverlay) this.open = false; }}></div>
+        <div class="kc-modal-backdrop" @click=${() => { if (this.closeOnOverlay) { this.dispatchEvent(new CustomEvent('kc-close', { bubbles: true })); this.open = false; } }}></div>
         <div class="kc-modal-content">
           ${this.showCloseButton ? html`
             <button type="button" class="kc-modal-close" aria-label="Sluiten"
-                    @click=${() => { this.open = false; }}>
+                    @click=${() => { this.dispatchEvent(new CustomEvent('kc-close', { bubbles: true })); this.open = false; }}>
               <kc-icon name="close" size="sm"></kc-icon>
             </button>
           ` : ''}

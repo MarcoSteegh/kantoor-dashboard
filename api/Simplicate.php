@@ -27,7 +27,7 @@ class Simplicate {
      @param int $limit Maximaal aantal records per request (max 100)
      @param int $offset Offset voor paginering
      */
-    public function getPersons(?string $since = null, int $limit = 100, int $offset = 0): array {
+    public function getPersons(?string $since = null, int $limit = 100, int $offset = 0, int $timeout = 30): array {
         $params = [
             'select' => 'id,relation_type.,first_name,family_name_prefix,family_name,full_name,date_of_birth,email,phone,address.,relation_number,is_active,updated_at,relation_manager.',
             'limit' => $limit,
@@ -39,7 +39,7 @@ class Simplicate {
             $params['q[updated_at][ge]'] = $since;
         }
 
-        return $this->request('GET', '/crm/person', $params);
+        return $this->request('GET', '/crm/person', $params, $timeout);
     }
 
     /**
@@ -113,7 +113,7 @@ class Simplicate {
     /**
      Voer een HTTP-request uit naar de Simplicate API.
      */
-    private function request(string $method, string $endpoint, array $params = []): array {
+    private function request(string $method, string $endpoint, array $params = [], int $timeout = 30): array {
         $url = $this->baseUrl . $endpoint;
         if (!empty($params)) {
             $url .= '?' . http_build_query($params);
@@ -132,7 +132,7 @@ class Simplicate {
             'http' => [
                 'method' => $method,
                 'header' => $headerStr,
-                'timeout' => 30,
+                'timeout' => $timeout,
                 'ignore_errors' => true,  // zodat we de HTTP-code kunnen lezen bij fouten
             ],
             'ssl' => [

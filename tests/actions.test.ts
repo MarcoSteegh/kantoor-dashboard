@@ -117,7 +117,13 @@ const shortcutsMocks = vi.hoisted(() => ({
 
 const renderMocks = vi.hoisted(() => ({ showNotice: vi.fn() }));
 
-const aiMocks = vi.hoisted(() => ({ copyAIPrompt: vi.fn() }));
+const aiMocks = vi.hoisted(() => ({
+  copyAIPrompt: vi.fn(),
+  openAddPromptModal: vi.fn(),
+  saveCustomPrompt: vi.fn(),
+  deleteCustomPrompt: vi.fn(),
+  triggerImportPrompts: vi.fn(),
+}));
 
 vi.mock('../assets/navigation.ts', () => ({
   switchMode: navMocks.switchMode,
@@ -220,6 +226,14 @@ vi.mock('../assets/shortcuts.ts', () => ({
 vi.mock('../assets/render.ts', () => ({ showNotice: renderMocks.showNotice }));
 vi.mock('../assets/ai.ts', () => ({
   copyAIPrompt: aiMocks.copyAIPrompt,
+  openAddPromptModal: aiMocks.openAddPromptModal,
+  saveCustomPrompt: aiMocks.saveCustomPrompt,
+  deleteCustomPrompt: aiMocks.deleteCustomPrompt,
+  triggerImportPrompts: aiMocks.triggerImportPrompts,
+  handleImportPromptsFile: vi.fn(),
+  applyAIPromptsFilters: vi.fn(),
+  getAllPrompts: vi.fn(() => []),
+  loadCustomPrompts: vi.fn(() => []),
 }));
 vi.mock('../assets/app.ts', () => ({
   refreshAll: vi.fn().mockResolvedValue(undefined),

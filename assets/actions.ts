@@ -80,7 +80,7 @@ import {
   renderPlanningYearGrid,
 } from './planning.ts';
 import { openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
-import { copyAIPrompt } from './ai.ts';
+import { copyAIPrompt, openAddPromptModal, saveCustomPrompt, deleteCustomPrompt, triggerImportPrompts } from './ai.ts';
 import { showNotice } from './render.ts';
 
 function idOf(el: HTMLElement): number {
@@ -112,6 +112,7 @@ export function closeModalById(modalId: string): void {
     'template-edit-modal': () => hideModal('template-edit-modal'),
     'template-preview-modal': () => hideModal('template-preview-modal'),
     'help-modal': closeKeyboardHelp,
+    'ai-prompt-modal': () => hideModal('ai-prompt-modal'),
   };
   const close = closeMap[modalId];
   if (!close) return;
@@ -192,7 +193,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   audit: () => openAuditModal(),
   'open-health': () => openHealthModal(),
   'open-help': () => openKeyboardHelp(),
-  'refresh-health': () => void loadHealth(),
+  'refresh-health': ({ e }) => { e.preventDefault(); e.stopPropagation(); void loadHealth(); },
   'close-health-modal': () => closeHealthModal(),
   logout: () => {
     stopSSE();
@@ -486,6 +487,14 @@ export const ACTIONS: Record<string, ActionHandler> = {
   },
   'copy-ai-prompt': ({ el }) => {
     copyAIPrompt(el);
+  },
+  'add-ai-prompt': () => openAddPromptModal(),
+  'import-ai-prompts': () => triggerImportPrompts(),
+  'close-ai-prompt-modal': () => hideModal('ai-prompt-modal'),
+  'save-ai-prompt': () => saveCustomPrompt(),
+  'delete-ai-prompt': ({ el }) => {
+    const id = el.dataset.promptId || '';
+    if (id) deleteCustomPrompt(id);
   },
 };
 

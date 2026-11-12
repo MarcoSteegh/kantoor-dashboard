@@ -21,6 +21,7 @@ import { initKeyboardHelp } from './shortcuts.ts';
 import { registerGlobalShortcuts } from './kb-nav.ts';
 import { applyCredentialsFilters, handleDocumentUpload, copyToClipboard, togglePassword } from './credentials.ts';
 import { applyTemplatesFilters, updateUploadTypeHint } from './templates.ts';
+import { applyAIPromptsFilters, handleImportPromptsFile } from './ai.ts';
 import { switchMode, switchTab, restoreFromHash, refreshViews } from './navigation.ts';
 import { closeModalById, registerDashboardActions } from './actions.ts';
 import { initDelegator } from './delegator.ts';
@@ -225,10 +226,25 @@ setOnLogin(async () => {
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-preview-modal', 'help-modal', 'wwft-compliance-modal'];
-        for (const id of modalsToClose) {
-          const m = document.getElementById(id);
-          if (m && m.style.display === 'flex') { closeModalById(id); break; }
+        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-edit-modal', 'template-preview-modal', 'help-modal', 'wwft-compliance-modal', 'ai-prompt-modal'];
+        // Sluit de bovenste (hoogste zIndex) zichtbare modal, niet de eerste in lijstvolgorde.
+        const visible = modalsToClose
+          .map(id => document.getElementById(id))
+          .filter((m): m is HTMLElement => !!m && m.style.display === 'flex')
+          .sort((a, b) => (parseInt(b.style.zIndex) || 0) - (parseInt(a.style.zIndex) || 0));
+        // KcConfirm (kc-confirm) is geen legacy modal met id; behandel die ook.
+        const kcConfirm = document.querySelector('kc-confirm') as (HTMLElement & { open?: boolean }) | null;
+        if (kcConfirm && kcConfirm.open) {
+          visible.unshift(kcConfirm as unknown as HTMLElement);
+          // kc-confirm heeft geen zIndex; behandel als topmost.
+        }
+        if (visible.length) {
+          const top = visible[0];
+          if (top === kcConfirm) {
+            resolveConfirm(false);
+          } else {
+            closeModalById(top.id);
+          }
         }
       }
       if (e.key === 'Tab') trapFocus(e);
@@ -302,6 +318,13 @@ setOnLogin(async () => {
 
     document.getElementById('templates-search')?.addEventListener('input', debounce(() => applyTemplatesFilters(), 150));
     document.getElementById('templates-category-filter')?.addEventListener('change', () => applyTemplatesFilters());
+    document.getElementById('ai-prompts-search')?.addEventListener('input', debounce(() => applyAIPromptsFilters(), 150));
+    document.getElementById('ai-prompts-category-filter')?.addEventListener('change', () => applyAIPromptsFilters());
+    document.getElementById('ai-prompts-import-input')?.addEventListener('change', (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (file) handleImportPromptsFile(file);
+      (e.target as HTMLInputElement).value = '';
+    });
     document.getElementById('templates-type-filter')?.addEventListener('change', () => applyTemplatesFilters());
     document.getElementById('template-type')?.addEventListener('change', () => updateUploadTypeHint());
 

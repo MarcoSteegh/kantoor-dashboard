@@ -31,9 +31,9 @@ describe('confirm', () => {
 
   it('resolves false when cancelled', async () => {
     const promise = askConfirm('Doorgaan?');
-    const confirm = document.querySelector('kc-confirm') as any;
+    const confirm = document.querySelector('kc-confirm') as KcConfirm | null;
     expect(confirm).not.toBeNull();
-    confirm.close(false);
+    confirm!.close(false);
     const result = await promise;
     expect(result).toBe(false);
   });
@@ -95,7 +95,7 @@ describe('confirm', () => {
 
   it('clears pendingConfirmResolve after resolve', async () => {
     const promise = askConfirm('test');
-    const confirm = document.querySelector('kc-confirm') as any;
+    const confirm = document.querySelector('kc-confirm') as KcConfirm | null;
     if (confirm) confirm.close(true);
     await promise;
     expect(true).toBe(true);

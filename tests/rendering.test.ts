@@ -15,7 +15,8 @@ vi.mock('../assets/config.ts', () => ({
 
 import { showNotice, renderKanban, renderCalendar, renderSummary } from '../assets/render.ts';
 import { showModal, hideModal, trapFocus } from '../assets/modal.ts';
-import { askConfirm, resolveConfirm } from '../assets/confirm.ts';
+import { askConfirm } from '../assets/confirm.ts';
+import { KcConfirm } from '../assets/components/ui/KcConfirm.ts';
 import { store } from '../assets/store.ts';
 import type { Task } from '../assets/store.ts';
 import '../assets/components/kanban-board.js';
@@ -163,7 +164,7 @@ describe('showNotice', () => {
 describe('askConfirm / resolveConfirm', () => {
   it('shows confirm modal and returns promise', async () => {
     void askConfirm('Weet je het zeker?', { okText: 'Ja' });
-    const confirm = document.querySelector('kc-confirm') as any;
+    const confirm = document.querySelector('kc-confirm') as KcConfirm | null;
     expect(confirm).not.toBeNull();
     expect(confirm?.title).toBe('Bevestigen');
     expect(confirm?.message).toBe('Weet je het zeker?');
@@ -173,9 +174,9 @@ describe('askConfirm / resolveConfirm', () => {
 
   it('resolves true when confirmed', async () => {
     const promise = askConfirm('Doorgaan?');
-    const confirm = document.querySelector('kc-confirm') as any;
+    const confirm = document.querySelector('kc-confirm') as KcConfirm | null;
     expect(confirm).not.toBeNull();
-    confirm.close(true);
+    confirm!.close(true);
     const result = await promise;
     expect(result).toBe(true);
     expect(confirm.open).toBe(false);
@@ -183,16 +184,16 @@ describe('askConfirm / resolveConfirm', () => {
 
   it('resolves false when cancelled', async () => {
     const promise = askConfirm('Doorgaan?');
-    const confirm = document.querySelector('kc-confirm') as any;
+    const confirm = document.querySelector('kc-confirm') as KcConfirm | null;
     expect(confirm).not.toBeNull();
-    confirm.close(false);
+    confirm!.close(false);
     const result = await promise;
     expect(result).toBe(false);
   });
 
   it('clears pendingConfirmResolve after resolve', async () => {
     const promise = askConfirm('test');
-    const confirm = document.querySelector('kc-confirm') as any;
+    const confirm = document.querySelector('kc-confirm') as KcConfirm | null;
     if (confirm) confirm.close(true);
     await promise;
     // KcConfirm uses promise internally; store.pendingConfirmResolve is no longer used

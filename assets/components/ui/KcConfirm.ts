@@ -52,6 +52,17 @@ export class KcConfirm extends LitElement {
     return this;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    document.addEventListener('keydown', this._handleKeydown);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    document.removeEventListener('keydown', this._handleKeydown);
+    if (this.open) this.close(false);
+  }
+
   show(options: KcConfirmOptions): Promise<KcConfirmResult> {
     this.title = options.title || 'Bevestigen';
     this.message = options.message;
@@ -77,11 +88,32 @@ export class KcConfirm extends LitElement {
     }
   }
 
-  private _handleKeydown(e: KeyboardEvent) {
-    if (this.open && e.key === 'Escape' && this.closeOnEscape) {
+  private _handleKeydown = (e: KeyboardEvent): void => {
+    if (!this.open) return;
+    if (e.key === 'Escape' && this.closeOnEscape) {
+      e.preventDefault();
       this.close(false);
+      return;
     }
-  }
+    if (e.key === 'Tab') {
+      const focusable = this.querySelectorAll<HTMLElement>(
+        'button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!this.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  };
 
   render() {
     if (!this.open) return null;
@@ -89,8 +121,7 @@ export class KcConfirm extends LitElement {
     const variantClass = this.variant === 'danger' ? 'kc-confirm--danger' : '';
     return html`
       <div class="kc-modal kc-confirm ${variantClass}"
-           role="dialog" aria-modal="true" aria-labelledby="kc-confirm-title"
-           @keydown=${this._handleKeydown}>
+           role="dialog" aria-modal="true" aria-labelledby="kc-confirm-title">
         <div class="kc-modal-backdrop" @click=${() => { if (this.closeOnOverlay) this.close(false); }}></div>
         <div class="kc-modal-content">
           <h3 id="kc-confirm-title" class="kc-modal-title">${this.title}</h3>

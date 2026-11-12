@@ -1,5 +1,6 @@
 import { showModal, hideModal } from './modal.ts';
 import { isEditableTarget } from './kb-nav.ts';
+import { escapeText } from './utils.ts';
 
 export interface Shortcut {
   keys: string;
@@ -31,9 +32,9 @@ function renderShortcutRows(): void {
   if (!tbody) return;
   tbody.innerHTML = KEYBOARD_SHORTCUTS.map(s => {
     const keys = s.keys.split(' / ')
-      .map(k => `<kbd>${k}</kbd>`)
+      .map(k => `<kbd>${escapeText(k)}</kbd>`)
       .join('<span class="kb-or"> of </span>');
-    return `<tr><td>${keys}</td><td>${s.label}</td></tr>`;
+    return `<tr><td>${keys}</td><td>${escapeText(s.label)}</td></tr>`;
   }).join('');
 }
 

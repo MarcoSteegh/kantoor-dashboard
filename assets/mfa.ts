@@ -1,5 +1,6 @@
 import { API_BASE } from './config.ts';
 import { store } from './store.ts';
+import { escapeText } from './utils.ts';
 import QRCode from 'qrcode';
 
 interface MfaApiResponse {
@@ -83,7 +84,7 @@ export async function loadMfaSettings(): Promise<void> {
     if (data.data?.enabled) renderEnabled();
     else renderDisabled();
   } catch (e: unknown) {
-    el.innerHTML = `<p style="color:var(--error)">${e instanceof Error ? e.message : String(e)}</p>`;
+    el.innerHTML = `<p style="color:var(--error)">${escapeText(e instanceof Error ? e.message : String(e))}</p>`;
   }
 }
 

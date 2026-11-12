@@ -4,7 +4,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 
 **Implementatiestatus gecontroleerd op 2026-10-23**: app-versie `1.15.0`.
 De huidige branch heeft migraties tot `db_version = 71` en 985 HTTP-integratiechecks
-(862 Vitest-tests in 45 bestanden, 64 Playwright E2E-tests). De server leidt
+(895 Vitest-tests in 46 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
 (`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052

@@ -17,9 +17,15 @@ const RECENT_CLIENTS_KEY = 'recentClientIds';
 const RECENT_CLIENTS_MAX = 5;
 
 function trackRecentClient(clientId: number): void {
-  const stored = JSON.parse(
-    localStorage.getItem(RECENT_CLIENTS_KEY) || '[]',
-  ) as number[];
+  let stored: number[];
+  try {
+    stored = JSON.parse(
+      localStorage.getItem(RECENT_CLIENTS_KEY) || '[]',
+    ) as number[];
+    if (!Array.isArray(stored)) stored = [];
+  } catch {
+    stored = [];
+  }
   const filtered = stored.filter((id) => id !== clientId);
   filtered.unshift(clientId);
   localStorage.setItem(

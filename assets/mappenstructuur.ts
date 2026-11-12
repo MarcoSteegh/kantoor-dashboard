@@ -189,7 +189,7 @@ async function downloadZip(): Promise<void> {
     // Niet direct intrekken: sommige browsers breken de download dan af.
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    if (statusEl) statusEl.innerHTML = `<span class="text-success">${folderCount} mappen gedownload als ZIP!</span>`;
+    if (statusEl) statusEl.innerHTML = `<span class="text-success">${Number(folderCount)} mappen gedownload als ZIP!</span>`;
   } catch (e) {
     showNotice('Fout bij het maken van het ZIP-bestand.', 'error');
   } finally {
@@ -410,9 +410,9 @@ function showResults(created: number, errors: Set<string>): void {
 
   if (statusEl) {
     if (errors.size === 0) {
-      statusEl.innerHTML = `<span class="text-success">${created} mappen succesvol aangemaakt!</span>`;
+      statusEl.innerHTML = `<span class="text-success">${Number(created)} mappen succesvol aangemaakt!</span>`;
     } else {
-      statusEl.innerHTML = `<span class="text-warning">${created} aangemaakt, ${errors.size} mislukt.</span>`;
+      statusEl.innerHTML = `<span class="text-warning">${Number(created)} aangemaakt, ${Number(errors.size)} mislukt.</span>`;
     }
   }
 

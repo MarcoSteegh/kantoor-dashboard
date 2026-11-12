@@ -171,6 +171,15 @@
   <div class="planning-toolbar">
     <h2>AI</h2>
   </div>
+  <div class="templates-toolbar">
+    <input id="ai-prompts-search" type="search" placeholder="Zoek prompts..." aria-label="Zoeken in prompts" style="width:300px;max-width:300px;flex:0 0 auto">
+    <select id="ai-prompts-category-filter" aria-label="Categorie filter"><option value="">Alle categorieën</option></select>
+    <div class="toolbar-actions">
+      <button type="button" data-on="add-ai-prompt">+ Eigen prompt</button>
+      <button type="button" data-on="import-ai-prompts">Importeren</button>
+      <input type="file" id="ai-prompts-import-input" accept="application/json,.json" style="display:none">
+    </div>
+  </div>
   <div class="view-scroll">
     <div class="ai-panel">
       <p class="field-hint" style="margin:0 0 var(--space-md)">Kopieer een prompt en plak hem in je AI-tool (bijv. ChatGPT of Claude).</p>
@@ -187,6 +196,39 @@
           <li><strong>Vakspecifieke tools</strong> — vaak geen invoerveld voor instructies. Plak de vijf regels dan bovenaan je vraag.</li>
         </ul>
       </details>
+    </div>
+  </div>
+</div>
+
+<div id="ai-prompt-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ai-prompt-title">
+  <div class="modal-content">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="ai-prompt-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="ai-prompt-title">Eigen prompt toevoegen</h2>
+    <div class="form-grid">
+      <div class="form-group full">
+        <label for="ai-prompt-title-input">Titel</label>
+        <input id="ai-prompt-title-input" type="text" maxlength="120" />
+      </div>
+      <div class="form-group">
+        <label for="ai-prompt-category">Categorie</label>
+        <select id="ai-prompt-category">
+          <option value="Fiscaal">Fiscaal</option>
+          <option value="Review">Review</option>
+          <option value="Procesrecht">Procesrecht</option>
+          <option value="Accountancy">Accountancy</option>
+          <option value="Communicatie">Communicatie</option>
+          <option value="Meta">Meta</option>
+          <option value="Overig">Overig</option>
+        </select>
+      </div>
+      <div class="form-group full">
+        <label for="ai-prompt-text">Prompt</label>
+        <textarea id="ai-prompt-text" rows="12" maxlength="20000"></textarea>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="cancel" data-on="close-ai-prompt-modal">Annuleren</button>
+      <button data-on="save-ai-prompt">Opslaan</button>
     </div>
   </div>
 </div>
@@ -643,7 +685,7 @@
     <h2 id="health-title">Status</h2>
     <div id="health-content" style="max-height:60vh;overflow-y:auto;"></div>
     <div class="actions">
-      <button data-on="refresh-health">Vernieuwen</button>
+      <button type="button" data-on="refresh-health">Vernieuwen</button>
       <button class="cancel" data-on="close-health-modal">Sluiten</button>
     </div>
   </div>

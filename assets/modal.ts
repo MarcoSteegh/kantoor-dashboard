@@ -1,9 +1,10 @@
 import type { Task } from './store.ts';
 import { byId } from './dom.ts';
 import { APP_VERSION } from './config.ts';
-import { KcModal } from './components/ui/KcModal.ts';
+import { store } from './store.ts';
 
 interface HTMLTaskModalElement extends HTMLElement {
+  open?: boolean;
   close?: () => void;
   show?: (task: Task | null) => void;
   editTask?: (id: number) => void;
@@ -61,19 +62,6 @@ export function getOpenModalId(): string | null {
 
 export function trapFocus(e: KeyboardEvent): void {
   if (!openModalId) return;
-  // Bridge: check for KcModal first
-  const kcModal = document.querySelector<KcModal>(`kc-modal[id="${openModalId}"]`);
-  if (kcModal) {
-    if (!kcModal.open) return;
-    const focusable = kcModal.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); return; }
-    if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); return; }
-    if (!kcModal.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-    return;
-  }
   const modal = byId<HTMLDivElement>(openModalId);
   if (!modal || modal.style.display !== 'flex') return;
   const focusable = modal.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
@@ -88,15 +76,6 @@ export function trapFocus(e: KeyboardEvent): void {
 export function showModal(modalId: string): void {
   lastFocusedEl = document.activeElement;
   openModalId = modalId;
-  // Bridge: gebruik KcModal als die aanwezig is, anders legacy DOM.
-  const kcModal = document.querySelector<KcModal>(`kc-modal[id="${modalId}"]`);
-  if (kcModal) {
-    kcModal.open = true;
-    const first = kcModal.querySelector<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
-    if (first) first.focus();
-    snapshotModal(modalId);
-    return;
-  }
   const modal = byId<HTMLDivElement>(modalId);
   if (!modal) return;
   modal.style.display = 'flex';
@@ -108,29 +87,61 @@ export function showModal(modalId: string): void {
 }
 
 export function hideModal(modalId: string): void {
-  // Bridge: gebruik KcModal als die aanwezig is, anders legacy DOM.
-  const kcModal = document.querySelector<KcModal>(`kc-modal[id="${modalId}"]`);
-  if (kcModal) {
-    kcModal.open = false;
-    const topModal = document.querySelector('.modal[style*="display: flex"]') as HTMLDivElement | null;
-    openModalId = topModal ? topModal.id : null;
-    if (lastFocusedEl && !topModal) { (lastFocusedEl as HTMLElement).focus(); lastFocusedEl = null; }
+  // task-modal: keep component state in sync.
+  if (modalId === 'task-modal') {
+    const el = byId<HTMLTaskModalElement>(modalId);
+    const wasOpen = !!el && (el.style.display === 'flex' || el.open === true);
+    if (el?.close && wasOpen) {
+      el.close();
+    } else if (el && wasOpen) {
+      el.open = false;
+      el.style.display = 'none';
+    }
+    if (wasOpen) {
+      try { store.editingId = null; } catch { /* ignore */ }
+    }
+  }
+
+  const modal = byId<HTMLDivElement>(modalId);
+  if (!modal) {
+    // Still update tracking if the element was a component.
+    updateTopModalTracking();
     return;
   }
-  const modal = byId<HTMLDivElement>(modalId);
-  if (!modal) return;
   modal.style.display = 'none';
   modal.style.zIndex = '';
-  const visibleModals = document.querySelectorAll<HTMLDivElement>('.modal[style*="display: flex"]');
-  const topModal = visibleModals[visibleModals.length - 1];
+  updateTopModalTracking();
+}
+
+function updateTopModalTracking(): void {
+  const visibleModals = Array.from(document.querySelectorAll<HTMLDivElement>('.modal[style*="display: flex"]'));
+  let topModal: HTMLDivElement | null = null;
+  let maxZ = -1;
+  for (const m of visibleModals) {
+    const z = parseInt(m.style.zIndex) || 0;
+    if (z > maxZ) { maxZ = z; topModal = m; }
+  }
   openModalId = topModal ? topModal.id : null;
-  if (lastFocusedEl && !topModal) { (lastFocusedEl as HTMLElement).focus(); lastFocusedEl = null; }
+  if (topModal) {
+    if (!topModal.contains(document.activeElement)) {
+      const first = topModal.querySelector<HTMLElement>('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (first) first.focus();
+    }
+  } else if (lastFocusedEl) {
+    (lastFocusedEl as HTMLElement).focus();
+    lastFocusedEl = null;
+  }
 }
 
 export function closeModal(): void {
   const el = byId<HTMLTaskModalElement>('task-modal');
-  if (el?.close) el.close();
-  else hideModal('task-modal');
+  if (el?.close) {
+    el.close();
+    if (el) el.style.display = 'none';
+    updateTopModalTracking();
+  } else {
+    hideModal('task-modal');
+  }
 }
 
 export function openModal(task: Task | null = null): void {

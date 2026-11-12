@@ -6,6 +6,7 @@ import { closeUsersModal, clearModalGuard } from './modal.ts';
 import { askConfirm } from './confirm.ts';
 import { showNotice, apiCall } from './render.ts';
 import { byId } from './dom.ts';
+import { escapeText } from './utils.ts';
 
 export async function addUserFromModule(): Promise<void> {
   const name = (byId<HTMLInputElement>('new-user-name')?.value || '').trim();
@@ -41,12 +42,12 @@ export async function addUserFromModule(): Promise<void> {
 export function populateEditUserSelect(): void {
   const sel = byId<HTMLSelectElement>('edit-user-select');
   if (!sel) return;
-  sel.innerHTML = '<option value="">Kies een medewerker</option>' + store.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+  sel.innerHTML = '<option value="">Kies een medewerker</option>' + store.users.map(u => `<option value="${u.id}">${escapeText(u.name)}</option>`).join('');
   populateEditUserFields();
 
   const reassignSel = byId<HTMLSelectElement>('reassign-user-select');
   if (reassignSel) {
-    reassignSel.innerHTML = '<option value="">Kies een medewerker</option>' + store.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+    reassignSel.innerHTML = '<option value="">Kies een medewerker</option>' + store.users.map(u => `<option value="${u.id}">${escapeText(u.name)}</option>`).join('');
   }
 }
 
