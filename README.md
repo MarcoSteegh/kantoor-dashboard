@@ -54,7 +54,7 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 
 ## Vereisten
 
-- PHP 8.2+ met `pdo_mysql` en `openssl` extensies (server momenteel 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel — de app gebruikt `file_get_contents` als fallback.
+- PHP **8.2+** met `pdo_mysql` + `openssl` (getest op 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel - `file_get_contents` als fallback.
 - MySQL 8.0+ of MariaDB 10.5+
 - Windows Server (ontwikkeld en getest op Server 2022)
 
@@ -504,7 +504,7 @@ De runner is tolerant voor historische migraties die niet idempotent geschreven 
 een groene uitkomst. De web-`update.php` toont hetzelfde, inclusief het aantal
 statements dat al aanwezig was.
 
-### Recente wijzigingen (vanaf db_version 69)
+### Recente wijzigingen (vanaf db_version 71)
 - **Migratie 070** (`070_wwft_risk_indicators_reviewed.sql`): kolom `risk_indicators_reviewed` op `wwft_dossiers` — bevestiging dat de risico-indicatoren zijn nagelopen en geen van toepassing is (WWFT art. 9 / AMLR art. 14).
 - **Migratie 071** (`071_task_reject_return.sql`): taakweigering/teruggeven-workflow — kolommen `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks`; API-acties `reject`/`reassign`; notificatie naar maker van de taak bij weigering.
 
@@ -513,7 +513,7 @@ statements dat al aanwezig was.
 Voordat installatie op centrale server: vraag systeembeheerder (Punt 9): OS, ruimte, PHP/DB versies, webserver, beheerder, toegang, URL, firewall, back-up/herstel, updates.
 
 Vereisten (bestaande; expliciet voor server):
-- PHP **≥8.5.12** met `pdo_mysql` + `openssl` (geïnstalleerd: 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel — `file_get_contents` als fallback.
+- PHP **8.2+** met `pdo_mysql` + `openssl` (getest op 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel - `file_get_contents` als fallback.
 - MariaDB 10.5+ of MySQL 8.0+
 - Webserver (Apache/IIS/Nginx) met root = app-map
 - Interne URL / servernaam; HTTPS-certificaat; CSP-header (`default-src 'self'`; `unsafe-inline` verwijderen in productie via nonce/hash)
