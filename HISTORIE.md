@@ -5,10 +5,29 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
+## Werkboomstatus (2026-11-12)
+
+De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
+Migraties tot `db_version = 71` (70 bestanden, `001`-`071`; `018` ontbreekt),
+895 Vitest-tests (46 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+
+Sinds 2026-10-23 is vastgesteld en uitgebracht:
+
+- **Design-system migratie afgerond**: KcModal, KcConfirm, KcTaskModal, KcSpinner, KcButton, KcInput, KcSelect, KcTextarea, KcIcon, KcPill, KcToastProvider/Container. Legacy `showModal`/`hideModal` bridge verwijderd; modals gebruiken nu een uniforme sluitflow via `closeModalById`.
+- **Modal/confirm refactor**: Escape sluit modals in z-volgorde (niet lijstvolgorde); KcConfirm heeft document-level keydown-listener en Tab-focus-trap; KcModal dispatcht `kc-close`-event en herstelt focus; `hideModal` synchroniseert component-state.
+- **AI-promptbibliotheek**: prompts verplaatst naar `assets/ai-prompts.ts` (data-module); zoek/filter op categorie; eigen prompts toevoegen, importeren (JSON) en verwijderen; 8 prompts (fiscaal, review, procesrecht, accountancy, communicatie, meta).
+- **Opdrachtpalet (Ctrl+K)**: zoekbaar palet met snelle acties (modals openen/sluiten, modusschakeling, taak opslaan).
+- **Klantensortering**: Planning → Klanten kan nu sorteren op naam, klantnummer of recent bekeken; numerieke prefix-sortering, ontbrekende nummers achteraan.
+- **Mappenstructuur directory-check**: na DB-check ook client-side directory-traversal (waarschuwing als map al bestaat in de juiste submap); submapnamen configureerbaar in Instellingen.
+- **Health-status**: Simplicate-check met 5 s timeout + 60 s cache; CSS voor KcModal/KcConfirm (gecentreerd i.p.v. linksonder).
+- **Security/robustheid**: XSS-escaping in users-admin, mfa, mappenstructuur, shortcuts; guarded JSON.parse op localStorage.
+- **Codekwaliteit**: 3 dode Lit-componenten verwijderd; bundle splitting (main 1.1 MB → 243 kB); lint 0 warnings.
+- **Documentatie**: testaantallen bijgewerkt (862 → 895); README/HISTORIE/PLAN gesynchroniseerd.
+
 ## Werkboomstatus (2026-10-23)
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
-Migraties tot `db_version = 71` (70 bestanden, `001`–`071`; `018` ontbreekt),
+Migraties tot `db_version = 71` (70 bestanden, `001`-`071`; `018` ontbreekt),
 895 Vitest-tests (46 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Sinds 2026-10-08 is vastgesteld en uitgebracht:
@@ -408,7 +427,7 @@ Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `plannin
 WWFT/AMLR-tabellen (migraties 036–069): `wwft_dossiers` (+ regime/team/retentie/entiteits/acceptatie/monitoring/derden/informatievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions` (+ aanleiding), `wwft_ubo_structure` + nodes/edges, `wwft_ubo_register_checks`, `wwft_monitoring_signals`, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications` (+ identificatiewijze), `wwft_purge_log`, `wwft_office_documents`, `wwft_open_source_research` + `wwft_osr_hits`, `office_compliance_settings`
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`, `country` (ISO-landcode voor de WWFT-prefill)
 
-Een verse installatie staat op `db_version = 69`: `schema.sql` zet versie 1, daarna draait de runner de resterende 67 migraties. Er zijn 68 migratiebestanden (001–069; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
+Een verse installatie staat op `db_version = 71`: `schema.sql` zet versie 1, daarna draait de runner de resterende 70 migraties. Er zijn 70 migratiebestanden (001-071; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |

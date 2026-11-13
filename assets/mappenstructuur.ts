@@ -113,7 +113,7 @@ function updateActionButtons(): void {
   if (zipBtn) zipBtn.style.display = fsaSupported ? 'none' : '';
   if (hint) {
     hint.textContent = fsaSupported
-      ? 'Directe mapaanmaak op je computer (Chrome/Edge).'
+      ? 'Directe mapaanmaak op je computer (Chrome/Edge/Opera/Brave).'
       : 'Je browser ondersteunt geen directe mapaanmaak. Download als ZIP-bestand of wissel naar Chrome of Edge.';
   }
 }

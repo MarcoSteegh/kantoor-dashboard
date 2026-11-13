@@ -29,10 +29,12 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 - **WWFT/AMLR-module** — Een dossier per bestaande klant met 8 stappen; de vijf identiteitsverificatievelden zijn vereist bij de eerste afronding van stap 1. Verder: UBO-identiteits-/relatiegegevens en bewijsnotities, risicoklassevoorstel, screening, CDD en server-afgeleide PEP-maatregelen. Gemarkeerde maatregelen vereisen voorafgaande goedkeuring door een afzonderlijke `senior_goedkeurder`-rol met MFA en auditbaar besluit. De audittrail bevat old/new-snapshots en is zichtbaar in dossierdetail en PDF/DOCX-export; database-triggers blokkeren directe audittrail-`UPDATE`/`DELETE` zolang actief. Verdenkingen worden alleen als metadata geëxporteerd. Relatie-einde en relatieweigering zijn retentieankers: de bewaartermijn is een kantoorbrede instelling (`retentionYears`, standaard 5 jaar) en de server berekent per dossier de vervaldatum, zichtbaar in het dossierdetail en in een overzicht voor beheerders; na de termijn kan een beheerder gecontroleerd wissen via `retention_purge` (dry-run + expliciete bevestiging, met `wwft_purge_log`; audit trail blijft intact). Volledige entiteitsgegevens (art. 33 lid 2, met bronverwijzing), KRA/risicobeleid-versies, UBO-registercontrole met terugmelding, vorm van het cliëntenonderzoek met acceptatiebeslissing, actualisatie met monitoringsignalen, verdenkingen met aanleiding en koppeling, derden-onderzoek (uitbesteed/overgenomen), identificatiewijze (in persoon/afstand/overgenomen) en cliëntinformatie (art. 34a, soft requirement) zijn vastlegbaar; Simplicate-gegevens zijn als geverifieerde prefill over te nemen. Open Source Research legt per zoekopdracht een resultaat vast (`google` of `opensanctions`; het onderzoekslogboek is append-only en vermeldt de zoekmachine); wie een bevinding vastlegt mag het eindresultaat niet zelf bevestigen (functionele scheiding), en de wachtrij "Wacht op jou" boven het WWFT-overzicht toont de dossiers waarvan de ingelogde gebruiker reviewer is en die nog te bevestigen bevindingen hebben, met een teller in de kolom Aandacht. Hard-delete is geblokkeerd. AMLR-regels gelden vanaf 10-07-2027. Migraties 036–069.
 - **Canonieke WWFT-regels** — De regels die de server hanteert staan in [`CANONIEKE_ARCHITECTUUR.md`](CANONIEKE_ARCHITECTUUR.md): regime-afleiding, risicofactorcanon (`RiskFactorRegistry`), goedkeuringsblokkades en de regels waarom PEP of een CDD-failure *niet* automatisch tot HIGH of STR leidt.
 - **Compliance-beoordeling WWFT-dossier** — De gap-analyse van de dossiervastlegging tegen de Wwft, de BFT-leidraad, de NOB/RB/NBA-richtsnoeren en de AMLR (vanaf 10-07-2027) staat in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md), met bronverwijzingen en `file:line`-bewijs. **Status: voldoet op dit moment niet** — zie dat document voor de herstelvolgorde.
-- **Planningmodule** — Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
+- **Planningmodule** - Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, sorteren op naam of klantnummer, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
 - **Toegang** — Beheer van inloggegevens (versleuteld met AES-256-GCM); categorieën: Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren; herinnering voor wachtwoord-rotatie zodra een inlog X maanden oud is (badge op de kaart + samenvattingsbanner; drempel via `CREDENTIAL_ROTATION_MONTHS`)
-- **Mappenstructuur** — Directe mapaanmaak op de PC via File System Access API (Chrome/Edge); Zakelijk/Particulier templates met `{year}` placeholders; live preview; IB-dossier uitsluiten
-- **Modellenbank** — Sjablonen beheren (uploaden, downloaden, verwijderen); categorieën: Accountancy, Fiscaal, Juridisch, Overig
+- **Mappenstructuur** - Directe mapaanmaak op de PC via File System Access API (Chrome/Edge); Zakelijk/Particulier templates met `{year}` placeholders; live preview; IB-dossier uitsluiten; controle op bestaande klantnummers in de juiste submap (Zakelijk/Particulier)
+- **Modellenbank** - Sjablonen beheren (uploaden, downloaden, verwijderen); categorieën: Accountancy, Fiscaal, Juridisch, Overig
+- **AI-prompts** - Promptbibliotheek (ingebouwd + eigen prompts); zoeken en filteren op categorie; eigen prompts toevoegen, importeren (JSON) en verwijderen; kopiëren naar klembord
+- **Opdrachtpalet** - Ctrl+K opent een zoekbaar palet met snelle acties (modals openen/sluiten, modusschakeling, taak opslaan)
 - **Simplicate Integratie** — Automatische synchronisatie van klantgegevens (personen & organisaties); klantclassificatie (person/organization); medewerkers gefilterd uit klantenlijst
 - **3CX Telefonie** — Direct bellen vanuit klantdetails of klantenlijst via 3CX Call Control API; belhistorie per gebruiker
 - **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker`, `beheerder` en `senior_goedkeurder`; 3CX-extensie per medewerker; bulk herkoppelen dossiers + planning
@@ -485,14 +487,14 @@ een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
 
 ### Migraties
 
-Er staan 68 migratiebestanden (`001`–`069`; migratie `018` is in 1.13.0 verwijderd nadat
+Er staan 70 migratiebestanden (`001`-`071`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie bestaat uit
-twee stappen en landt op `db_version = 69`:
+twee stappen en landt op `db_version = 71`:
 
 1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
-2. De runner draait daarna de resterende 67 migraties.
+2. De runner draait daarna de resterende 70 migraties.
 
-**Vereiste voor de productieserver: `db_version = 69`.** Draai `php scripts/migrate.php
+**Vereiste voor de productieserver: `db_version = 71`.** Draai `php scripts/migrate.php
 --dry-run` op de server om de huidige versie te achterhalen; staat die lager, dan draai
 `php scripts/migrate.php --backup` voordat de app in gebruik wordt genomen. De Status-knop
 in de header meldt openstaande migraties ook zelf.
