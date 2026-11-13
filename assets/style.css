@@ -585,6 +585,87 @@ kc-clients-list, kc-planning-list { display: block; }
 }
 .modal-close:hover { background: var(--muted-panel); color: var(--text); opacity: 1; }
 
+/* ==================== KcModal / KcConfirm (design-system modals) ==================== */
+.kc-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1001;
+  padding: var(--space-lg);
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.kc-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+.kc-modal-content {
+  position: relative;
+  background: var(--panel);
+  color: var(--text);
+  padding: var(--space-xl);
+  border-radius: var(--radius-lg);
+  width: min(560px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+.kc-modal-title {
+  margin: 0 0 var(--space-md);
+  font-size: var(--font-h3);
+  font-weight: 600;
+}
+
+.kc-modal-body {
+  margin: var(--space-md) 0;
+}
+
+.kc-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.kc-modal-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+.kc-modal-close:hover {
+  background: var(--muted-panel);
+  color: var(--text);
+  opacity: 1;
+}
+
+.kc-confirm .kc-modal-content {
+  max-width: 440px;
+  text-align: center;
+}
+
+.kc-confirm--danger .kc-modal-ok {
+  background: var(--error);
+}
+
 /* ==================== Audit log ==================== */
 .audit-table { width: 100%; border-collapse: collapse; font-size: var(--font-base); }
 .audit-table th, .audit-table td { padding: 0.4rem 0.5rem; text-align: left; border-bottom: 1px solid var(--line); }

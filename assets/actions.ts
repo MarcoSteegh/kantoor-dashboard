@@ -387,8 +387,8 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'close-client-detail': () => hideModal('client-detail-modal'),
 
   'open-settings': () => {
-    showModal('settings-modal');
     populateFolderSettings();
+    showModal('settings-modal');
     if (['beheerder', 'senior_goedkeurder'].includes(store.currentUser?.role ?? '')) void loadMfaSettings();
     syncWwftComplianceSectionVisibility();
   },
