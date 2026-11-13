@@ -41,7 +41,16 @@ export default defineConfig(() => ({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    modulePreload: false
+    modulePreload: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/lit')) return 'lit';
+          if (id.includes('node_modules/jszip') || id.includes('node_modules/pdf-lib') || id.includes('node_modules/qrcode')) return 'vendor';
+          return undefined;
+        },
+      },
+    },
   },
   test: {
     environment: 'node',

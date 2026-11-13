@@ -39,6 +39,9 @@ assets/*-????????.js
 assets/*-????????.css
 assets/*-????????.svg
 
+# Gegenereerde design-tokens (build:tokens) - alleen de TS-variant is ongebruikt
+assets/design-tokens.ts
+
 # Data (JSON bestanden zijn data, geen code — maar in dit geval zijn ze de database)
 # We excludeer ze niet omdat de app zonder geen zin heeft.
 # Wel tijdelijke bestanden
