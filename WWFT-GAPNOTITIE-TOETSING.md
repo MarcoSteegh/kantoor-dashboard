@@ -9,8 +9,8 @@ technische onderbouwing).
 advies en geen complianceverklaring. De Wwft-compliancefunctionaris/het kantoor stelt vast
 welke verplichtingen gelden en hoe ze worden ingevuld.
 
-**Implementatiestand 2026-10-14**: P0-2 (m.u.v. vertegenwoordigers-verplichtstelling bij
-afronding), P0-2b, P0-3, P1-1, P1-2, P1-3, P2-1, P2-2 en P2-3 zijn vastgelegd (fasen 0–3);
+**Implementatiestand 2026-11-12**: P0-2 (incl. vertegenwoordigers-verplichtstelling bij
+afronding), P0-2b, P0-3, P1-1, P1-2, P1-3, P2-1, P2-2 en P2-3 zijn vastgelegd (fasen 0-3);
 open blijven P0-1 (KRA/risicobeleid als documenten), het intern meldpunt/klokkenluiders
 (art. 20a) en de kantoorpunten uit §4. Per item staat de stand erbij.
 
@@ -222,7 +222,7 @@ kantoorverplichting. Zonder bewijs hierop zakt een toetsing ook met een perfecte
 Een dossier is "toetsbaar" als BFT zonder hulp van het kantoor kan vaststellen dat:
 
 - [ ] de KRA en het risicobeleid bestaan, gedateerd en actueel zijn (P0-1);
-- [x] van de cliënt de **complete** art. 33-gegevens aanwezig zijn (P0-2: vastgelegd met bron en gate; open restant: vertegenwoordigers bij afronding);
+- [x] van de cliënt de **complete** art. 33-gegevens aanwezig zijn (P0-2: vastgelegd met bron en gate; vertegenwoordigers-verplichtstelling bij afronding geïmplementeerd);
 - [x] UBO-registerraadpleging/-uittreksel en een eventuele terugmelding vastliggen (P0-2b);
 - [x] de vorm van het cliëntenonderzoek met motivering vastligt, en verscherpt waar vereist
   (hoog-risicoland/PEP), inclusief voorafgaande goedkeuring hoger leidinggevende (P0-3);
