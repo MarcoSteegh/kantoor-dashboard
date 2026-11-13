@@ -260,6 +260,8 @@ export function renderClientsList() {
   container.search = byId<HTMLInputElement>('clients-search')?.value || '';
   container.typeFilter =
     byId<HTMLSelectElement>('clients-type-filter')?.value || '';
+  const sortEl = byId<HTMLSelectElement>('clients-sort');
+  if (sortEl) container.sort = (sortEl.value as 'name' | 'number' | 'recent') || 'name';
   container.requestUpdate?.();
 
   const search = byId<HTMLInputElement>('clients-search')?.value || '';

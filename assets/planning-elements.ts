@@ -28,6 +28,7 @@ export interface HTMLKcClientsListElement extends HTMLElement {
   clients: Client[];
   search: string;
   typeFilter: string;
+  sort: string;
   requestUpdate?: () => void;
 }
 

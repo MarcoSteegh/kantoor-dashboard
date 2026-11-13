@@ -2,7 +2,30 @@ import { LitElement, html, type TemplateResult } from 'lit';
 import type { Client } from '../store.ts';
 
 const RECENT_KEY = 'recentClientIds';
+const SORT_KEY = 'clientsSort';
 const PAGE_SIZE = 50;
+
+function numericPrefix(s: string | null | undefined): number | null {
+  if (!s) return null;
+  const m = String(s).trim().match(/^(\d+)/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+function compareByNumber(a: Client, b: Client): number {
+  const an = numericPrefix(a.client_number);
+  const bn = numericPrefix(b.client_number);
+  // Missing numbers sort last.
+  if (an === null && bn === null) return a.name.localeCompare(b.name, 'nl');
+  if (an === null) return 1;
+  if (bn === null) return -1;
+  if (an !== bn) return an - bn;
+  // Tie-breaker: full string, then name.
+  const cmp = String(a.client_number).localeCompare(String(b.client_number), 'nl', { numeric: true });
+  if (cmp !== 0) return cmp;
+  return a.name.localeCompare(b.name, 'nl');
+}
 
 export function getRecentIds(): number[] {
   return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
@@ -60,11 +83,13 @@ export class KcClientsList extends LitElement {
     clients: { type: Array },
     search: { type: String },
     typeFilter: { type: String },
+    sort: { type: String },
   };
 
   declare clients: Client[];
   declare search: string;
   declare typeFilter: string;
+  declare sort: 'name' | 'number' | 'recent';
   private _visibleCount: number;
   private _scrollHandler: (() => void) | null;
 
@@ -77,6 +102,9 @@ export class KcClientsList extends LitElement {
     this.clients = [];
     this.search = '';
     this.typeFilter = '';
+    let stored = 'name';
+    try { stored = localStorage.getItem(SORT_KEY) || 'name'; } catch { /* ignore */ }
+    this.sort = (stored === 'number' || stored === 'recent') ? stored : 'name';
     this._visibleCount = PAGE_SIZE;
     this._scrollHandler = null;
   }
@@ -99,10 +127,14 @@ export class KcClientsList extends LitElement {
   }
 
   updated(changed: Map<string, unknown>) {
+    if (changed.has('sort')) {
+      try { localStorage.setItem(SORT_KEY, this.sort); } catch { /* ignore */ }
+    }
     if (
       changed.has('clients') ||
       changed.has('search') ||
-      changed.has('typeFilter')
+      changed.has('typeFilter') ||
+      changed.has('sort')
     ) {
       this._visibleCount = PAGE_SIZE;
     }
@@ -125,18 +157,35 @@ export class KcClientsList extends LitElement {
 
   private _getFiltered(): Client[] {
     const search = this.search.toLowerCase().trim();
-    return this.clients
-      .filter((c: Client) => {
-        if (
-          search &&
-          !c.name.toLowerCase().includes(search) &&
-          !(c.client_number || '').toLowerCase().includes(search)
-        )
-          return false;
-        if (this.typeFilter && c.type !== this.typeFilter) return false;
-        return true;
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    const filtered = this.clients.filter((c: Client) => {
+      if (
+        search &&
+        !c.name.toLowerCase().includes(search) &&
+        !(c.client_number || '').toLowerCase().includes(search)
+      )
+        return false;
+      if (this.typeFilter && c.type !== this.typeFilter) return false;
+      return true;
+    });
+
+    const sort = this.sort || 'name';
+
+    if (sort === 'number') {
+      return filtered.sort((a, b) => compareByNumber(a, b));
+    }
+    if (sort === 'recent') {
+      const recent = getRecentIds();
+      const rank = (id: number) => {
+        const i = recent.indexOf(id);
+        return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+      };
+      return filtered.sort((a, b) => {
+        const r = rank(a.id) - rank(b.id);
+        if (r !== 0) return r;
+        return a.name.localeCompare(b.name, 'nl');
+      });
+    }
+    return filtered.sort((a, b) => a.name.localeCompare(b.name, 'nl'));
   }
 
   render() {

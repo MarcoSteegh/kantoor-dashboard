@@ -71,6 +71,17 @@ export function initPlanning() {
     });
   }
 
+  const clientsSort = byId<HTMLSelectElement>('clients-sort');
+  if (clientsSort) {
+    clientsSort.addEventListener('change', () => {
+      const container = byId<HTMLKcClientsListElement>('clients-list');
+      if (container) {
+        container.sort = clientsSort.value;
+        container.requestUpdate?.();
+      }
+    });
+  }
+
   const planFilterUser = byId<HTMLSelectElement>('planning-filter-user');
   if (planFilterUser) {
     planFilterUser.addEventListener('change', () => {
