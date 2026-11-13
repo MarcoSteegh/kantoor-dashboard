@@ -305,6 +305,24 @@ $stepStmt->execute([$dossierId]);
         if ($expired) {
             $reasons[] = 'Verlopen identiteitsbewijs, heridentificatie nodig: ' . implode(', ', $expired) . '.';
         }
+
+        // Vertegenwoordigers-verplichtstelling bij afronding (P0-2 restant):
+        // voor een rechtspersoon of personenvennootschap moet minimaal een
+        // vertegenwoordiger zijn geidentificeerd en geverifieerd.
+        $legalForm = wwftEffectiveDossierLegalForm($pdo, $dossierId);
+        $isNaturalPerson = ($legalForm === '' || $legalForm === 'eenmanszaak');
+        if (!$isNaturalPerson) {
+            $hasRepresentative = false;
+            foreach ($identities as $identity) {
+                if (strtoupper((string)($identity['role'] ?? '')) === 'REPRESENTATIVE') {
+                    $hasRepresentative = true;
+                    break;
+                }
+            }
+            if (!$hasRepresentative) {
+                $reasons[] = 'Voor een rechtspersoon of personenvennootschap moet minimaal een vertegenwoordiger zijn geidentificeerd en geverifieerd (Wwft art. 10-13).';
+            }
+        }
     }
 
     return $reasons;
