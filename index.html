@@ -370,7 +370,7 @@
     <h2 id="users-modal-title">Medewerkers beheren</h2>
     <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Nieuwe medewerker</h3>
     <div class="form-group"><label for="new-user-name">Naam</label><input id="new-user-name" type="text" placeholder="Naam" maxlength="100"></div>
-    <div class="form-group"><label for="new-user-password">Wachtwoord</label><input id="new-user-password" type="password" placeholder="Min. 10 tekens, hoofdletter en cijfer" minlength="10"></div>
+    <div class="form-group"><label for="new-user-password">Wachtwoord</label><input id="new-user-password" type="password" placeholder="Min. 10 tekens, hoofdletter en cijfer" minlength="10" autocomplete="off"></div>
     <div class="form-group"><label for="new-user-role">Rol</label><select id="new-user-role"><option value="medewerker">Medewerker</option><option value="beheerder">Beheerder</option><option value="senior_goedkeurder">Senior-goedkeurder</option></select></div>
     <div class="form-group"><label for="new-user-extension">3CX Extensie</label><input id="new-user-extension" type="text" placeholder="Bijv. 101" maxlength="20"></div>
     <div class="form-group"><label for="new-user-email">E-mail</label><input id="new-user-email" type="email" placeholder="naam@bedrijf.nl" maxlength="255"></div>
@@ -649,14 +649,14 @@
 <div id="login-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="login-title" style="display:flex">
   <div class="modal-content narrow">
     <h2 id="login-title">Inloggen</h2>
-    <form id="login-form" data-on="login-form" onsubmit="return false">
+    <form id="login-form" data-on="login-form" onsubmit="return false" autocomplete="off">
       <div class="form-group">
         <label for="login-name">Naam</label>
-        <input id="login-name" name="login_name" type="text" placeholder="Je naam" autocomplete="username" maxlength="100">
+        <input id="login-name" type="text" placeholder="Je naam" autocomplete="off" maxlength="100">
       </div>
       <div class="form-group">
         <label for="login-password">Wachtwoord</label>
-        <input id="login-password" name="login_password" type="password" placeholder="Je wachtwoord" autocomplete="current-password">
+        <input id="login-password" type="password" placeholder="Je wachtwoord" autocomplete="off">
       </div>
       <div id="login-error" class="form-group" style="color:var(--error);display:none"></div>
       <div class="actions">
@@ -859,7 +859,7 @@
     <div class="form-group"><label for="credential-site-name">Site</label><input id="credential-site-name" type="text" placeholder="Bijv. Toeslagen.nl" maxlength="200" required></div>
     <div class="form-group"><label for="credential-url">URL (optioneel)</label><input id="credential-url" type="url" placeholder="https://toeslagen.nl" maxlength="500"></div>
     <div class="form-group"><label for="credential-username">Gebruikersnaam</label><input id="credential-username" type="text" placeholder="admin@fiscaccount.nl" maxlength="200" required></div>
-    <div class="form-group"><label for="credential-password">Wachtwoord</label><input id="credential-password" type="password" placeholder="Wachtwoord" maxlength="500"></div>
+    <div class="form-group"><label for="credential-password">Wachtwoord</label><input id="credential-password" type="password" placeholder="Wachtwoord" maxlength="500" autocomplete="off"></div>
     <div class="form-group"><label for="credential-category">Categorie</label><select id="credential-category"><option value="accountancy">Accountancy</option><option value="fiscaal">Fiscaal</option><option value="juridisch">Juridisch</option><option value="hosting">Hosting</option><option value="overheid">Overheid</option><option value="software">Software</option><option value="overig">Overig</option></select></div>
     <div class="form-group"><label for="credential-notes">Notities (optioneel)</label><textarea id="credential-notes" rows="3" maxlength="2000"></textarea></div>
     <div class="actions">

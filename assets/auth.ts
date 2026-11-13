@@ -130,6 +130,11 @@ function applyLoginSuccess(data: LoginResponse): void {
   store.currentUser = data.user ? ({ id: data.user.id, name: data.user.name, role: data.user.role } as User) : null;
   store.csrfToken = data.user?.csrf_token || null;
   showGreeting(data.user!.name);
+  // Leeg de velden zodat de browser geen 'Wachtwoord opslaan?'-prompt toont.
+  const passEl = document.getElementById('login-password') as HTMLInputElement | null;
+  if (passEl) passEl.value = '';
+  const nameEl = document.getElementById('login-name') as HTMLInputElement | null;
+  if (nameEl) nameEl.value = '';
   hideMfaStep();
   hideModal('login-modal');
   if (_onLogin) void _onLogin();
