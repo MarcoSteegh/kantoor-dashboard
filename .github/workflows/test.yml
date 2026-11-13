@@ -36,7 +36,7 @@ jobs:
         with:
           php-version: 8.2
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: vendor
           key: phpstan-${{ hashFiles('composer.json') }}
@@ -93,7 +93,7 @@ jobs:
           php-version: 8.2
           extensions: pdo_mysql, curl, mbstring, openssl
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: vendor
           key: phpstan-${{ hashFiles('composer.json') }}
