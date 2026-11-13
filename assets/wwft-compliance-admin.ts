@@ -347,8 +347,8 @@ export async function saveWwftComplianceSettings(): Promise<void> {
 
 /** Het paneel openen en de actuele instellingen ophalen. */
 export async function openWwftComplianceModal(): Promise<void> {
-  showModal(MODAL_ID);
   await loadWwftComplianceSettings();
+  showModal(MODAL_ID);
 }
 
 /**
