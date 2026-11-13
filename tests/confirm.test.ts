@@ -208,3 +208,116 @@ describe('confirm', () => {
     confirm.close(false);
   });
 });
+describe('confirm — focus-trap en herstel (KcConfirm 104-118)', () => {
+  it('Tab-trap fokust het eerste element bij Shift+Tab op het eerste element', async () => {
+    const confirm = new KcConfirm();
+    confirm.title = 'T';
+    confirm.message = 'M';
+    document.body.appendChild(confirm);
+    confirm.open = true;
+    await confirm.updateComplete;
+
+    const focusable = confirm.querySelectorAll<HTMLElement>('button');
+    expect(focusable.length).toBeGreaterThan(0);
+    focusable[0].focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true });
+    confirm._handleKeydown(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(focusable[focusable.length - 1]);
+
+    confirm.close(false);
+  });
+
+  it('Tab-trap fokust het laatste element bij Tab op het laatste element', async () => {
+    const confirm = new KcConfirm();
+    confirm.title = 'T';
+    confirm.message = 'M';
+    document.body.appendChild(confirm);
+    confirm.open = true;
+    await confirm.updateComplete;
+
+    const focusable = confirm.querySelectorAll<HTMLElement>('button');
+    focusable[focusable.length - 1].focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    confirm._handleKeydown(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(focusable[0]);
+
+    confirm.close(false);
+  });
+
+  it('Tab-trap vangt de focus binnen het dialoog als deze erbuiten staat', async () => {
+    const confirm = new KcConfirm();
+    confirm.title = 'T';
+    confirm.message = 'M';
+    document.body.appendChild(confirm);
+    confirm.open = true;
+    await confirm.updateComplete;
+
+    const focusable = confirm.querySelectorAll<HTMLElement>('button');
+    (document.body as HTMLElement).focus();
+    const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    confirm._handleKeydown(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(focusable[0]);
+
+    confirm.close(false);
+  });
+
+  it('herstelt de focus naar het element dat vóór het dialoog fokuste', async () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Open';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const promise = askConfirm('Doorgaan?', { okText: 'OK' });
+    const confirm = document.querySelector('kc-confirm') as KcConfirm;
+    await confirm.updateComplete;
+
+    confirm.close(true);
+    await promise;
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe('confirm — serialisatie en stale state (confirm.ts 18-23)', () => {
+  it('serialiseert overlappende confirms: de tweede wacht op de eerste', async () => {
+    const p1 = askConfirm('eerste?', { okText: 'OK1' });
+    const p2 = askConfirm('tweede?', { okText: 'OK2' });
+
+    const first = document.querySelector('kc-confirm') as KcConfirm;
+    await first.updateComplete;
+    expect(((first.querySelector('.kc-modal-ok') as HTMLElement).textContent || '').trim()).toBe('OK1');
+    first.close(true);
+    await expect(p1).resolves.toBe(true);
+
+    // De tweede confirm opent pas na het afronden van de eerste.
+    const second = await (async () => {
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+        const c = document.querySelector('kc-confirm') as KcConfirm | null;
+        if (c && c !== first && c.open) return c;
+      }
+      throw new Error('tweede confirm verscheen niet');
+    })();
+    await second.updateComplete;
+    expect(((second.querySelector('.kc-modal-ok') as HTMLElement).textContent || '').trim()).toBe('OK2');
+    second.close(false);
+    await expect(p2).resolves.toBe(false);
+    expect(document.querySelector('kc-confirm')).toBeNull();
+  });
+
+  it('ruimt een verweesde actieve confirm op (niet meer in DOM)', async () => {
+    const p1 = askConfirm('verweesd?');
+    const first = document.querySelector('kc-confirm') as KcConfirm;
+    first.remove();
+
+    const p2 = askConfirm('nieuw?');
+    const second = document.querySelector('kc-confirm') as KcConfirm;
+    expect(second).not.toBe(first);
+    second.close(true);
+    await expect(p2).resolves.toBe(true);
+    // De eerste promise bleef onopgelost; voorkom unhandled rejection door te negeren.
+    p1.catch(() => { /* verwacht: stale element had al geen resolver meer */ });
+  });
+});

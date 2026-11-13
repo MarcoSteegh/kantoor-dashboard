@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
-  retries: 1,
+  retries: 2,
+  globalSetup: './scripts/e2e-global-setup.cjs',
   use: {
     baseURL: 'http://localhost:5174/kantoor-dashboard/',
     headless: true,

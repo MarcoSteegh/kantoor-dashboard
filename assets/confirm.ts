@@ -13,54 +13,52 @@ let _activeConfirm: KcConfirm | null = null;
 let _activePromise: Promise<boolean> | null = null;
 
 export async function askConfirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
-  // Ruim verweesde state op (bijv. als de DOM is leeggemaakt in tests).
+  // Ruim verweesde state op.
   if (_activeConfirm && !_activeConfirm.isConnected) {
     _activeConfirm = null;
     _activePromise = null;
   }
-  // Serialiseer confirms: een tweede askConfirm wacht tot de eerste is afgehandeld,
-  // zodat _activeConfirm nooit door een latere call wordt overschreven.
+  // Serialiseer confirms.
   if (_activePromise && _activeConfirm?.isConnected) {
     try { await _activePromise; } catch { /* ignore */ }
   }
+
+  // Verwijder eventuele stale kc-confirm elementen.
+  document.querySelectorAll('kc-confirm').forEach((el) => el.remove());
+
   const confirm = new KcConfirm();
-  confirm.title = options.title || 'Bevestigen';
   document.body.appendChild(confirm);
   _activeConfirm = confirm;
-  const run = (async (): Promise<boolean> => {
-    const result = await confirm.show({
-      title: options.title || 'Bevestigen',
-      message,
-      okText: options.okText || 'Bevestigen',
-      cancelText: options.cancelText || 'Annuleren',
-      variant: options.variant || 'default',
-    });
-    await confirm.updateComplete;
-    confirm.remove();
-    if (_activeConfirm === confirm) _activeConfirm = null;
-    return result.confirmed;
-  })();
-  _activePromise = run;
-  try {
-    return await run;
-  } finally {
-    if (_activePromise === run) _activePromise = null;
-  }
+
+  // Laat de component zelf renderen (light DOM via createRenderRoot) en forceer
+  // een synchrone render — Lit's async render is onbetrouwbaar in headless browsers.
+  const promise = confirm.show({
+    title: options.title,
+    message,
+    okText: options.okText,
+    cancelText: options.cancelText,
+    variant: options.variant,
+  });
+  confirm.flushRender();
+  _activePromise = promise as unknown as Promise<boolean>;
+
+  const result = await promise;
+  confirm.remove();
+  if (_activeConfirm === confirm) _activeConfirm = null;
+  _activePromise = null;
+  return result.confirmed;
 }
 
 export function resolveConfirm(value: boolean): void {
-  // Backward compat: sluit het oude confirm-modal (indien aanwezig).
   const modal = document.getElementById('confirm-modal') as HTMLElement | null;
   if (modal) {
     if ('open' in modal) (modal as HTMLElement & { open: boolean }).open = false;
     else modal.style.display = 'none';
   }
-  // Sluit de actieve KcConfirm (indien aanwezig).
   if (_activeConfirm) {
     _activeConfirm.close(value);
     _activeConfirm = null;
   }
-  // Backward compat: resolve pending promise (als die er is).
   if (store.pendingConfirmResolve) {
     store.pendingConfirmResolve(value);
     store.pendingConfirmResolve = null;

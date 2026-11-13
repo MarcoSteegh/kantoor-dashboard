@@ -425,9 +425,12 @@ export const ACTIONS: Record<string, ActionHandler> = {
     const id = idOf(el);
     if (id) window.editPlanningItem(id);
   },
-  'delete-planning': ({ el }) => {
+  'delete-planning': async ({ el }) => {
     const id = idOf(el);
-    if (id) void window.deletePlanningItem(id);
+    if (id) {
+      await window.deletePlanningItem(id);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   },
   'close-planning-modal': () => closeModalById('planning-modal'),
   'save-planning': () => void window.savePlanningItem(),

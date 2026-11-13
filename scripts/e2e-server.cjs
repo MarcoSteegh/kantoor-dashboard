@@ -97,6 +97,23 @@ function seedPersonClient() {
   }
 }
 
+// Draai pending migraties op de test-DB vóór het seeden.
+function runMigrations() {
+  const env = loadEnv(testEnv);
+  const res = spawnSync(phpBin, [path.join(root, 'scripts', 'migrate.php')], {
+    cwd: root,
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  if (res.status === 0) {
+    console.log('[e2e-server] migraties:', (res.stdout || '').trim().split('\\n').pop());
+  } else {
+    console.error('[e2e-server] migraties mislukt:', res.stderr || res.stdout);
+  }
+}
+runMigrations();
+
 seedPersonClient();
 
 function seedSeniorApprover() {

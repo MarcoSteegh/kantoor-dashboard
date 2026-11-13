@@ -19,7 +19,7 @@ export class KcConfirm extends LitElement {
     okText: { type: String },
     cancelText: { type: String },
     variant: { type: String },
-    open: { type: Boolean },
+    open: { type: Boolean, reflect: true },
     closeOnEscape: { type: Boolean },
     closeOnOverlay: { type: Boolean },
   };
@@ -33,8 +33,8 @@ export class KcConfirm extends LitElement {
   declare closeOnEscape: boolean;
   declare closeOnOverlay: boolean;
 
-  private _resolve: ((value: KcConfirmResult) => void) | null = null;
-  private _focusedElement: HTMLElement | null = null;
+  _resolve: ((value: KcConfirmResult) => void) | null = null;
+  _focusedElement: HTMLElement | null = null;
 
   constructor() {
     super();
@@ -61,6 +61,11 @@ export class KcConfirm extends LitElement {
     super.disconnectedCallback();
     document.removeEventListener('keydown', this._handleKeydown);
     if (this.open) this.close(false);
+  }
+
+  /** Forceert een synchrone render (voor E2E-stabiliteit). */
+  flushRender(): void {
+    this.performUpdate();
   }
 
   show(options: KcConfirmOptions): Promise<KcConfirmResult> {

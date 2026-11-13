@@ -666,6 +666,20 @@ kc-clients-list, kc-planning-list { display: block; }
   background: var(--error);
 }
 
+/* kc-confirm custom element moet zichtbaar zijn (standaard is inline met nul grootte).
+   Niet-open hosts worden volledig verborgen zodat ze geen clicks blokkeren. */
+kc-confirm {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  padding: var(--space-lg);
+}
+
+kc-confirm:not([open]) {
+  display: none;
+}
+
 /* ==================== Audit log ==================== */
 .audit-table { width: 100%; border-collapse: collapse; font-size: var(--font-base); }
 .audit-table th, .audit-table td { padding: 0.4rem 0.5rem; text-align: left; border-bottom: 1px solid var(--line); }
