@@ -2,7 +2,7 @@
 
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
-**Implementatiestatus gecontroleerd op 2026-10-23**: app-versie `1.15.0`.
+**Implementatiestatus gecontroleerd op 2026-11-12**: app-versie `1.15.0`.
 De huidige branch heeft migraties tot `db_version = 71` en 985 HTTP-integratiechecks
 (895 Vitest-tests in 46 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
