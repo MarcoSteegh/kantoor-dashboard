@@ -61,6 +61,8 @@ import {
   handleFolderPick,
   handleFolderZip,
   handleFolderGenerate,
+  saveFolderSettings,
+  populateFolderSettings,
 } from './mappenstructuur.ts';
 import {
   openUploadModal,
@@ -386,6 +388,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
 
   'open-settings': () => {
     showModal('settings-modal');
+    populateFolderSettings();
     if (['beheerder', 'senior_goedkeurder'].includes(store.currentUser?.role ?? '')) void loadMfaSettings();
     syncWwftComplianceSectionVisibility();
   },
@@ -455,6 +458,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'folder-pick': () => handleFolderPick(),
   'folder-zip': () => handleFolderZip(),
   'folder-generate': () => void handleFolderGenerate(),
+  'save-folder-settings': () => saveFolderSettings(),
 
   'add-template': () => openUploadModal(),
   'save-template': () => void saveTemplate(),

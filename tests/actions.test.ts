@@ -84,6 +84,8 @@ const folderMocks = vi.hoisted(() => ({
   handleFolderPick: vi.fn(),
   handleFolderZip: vi.fn(),
   handleFolderGenerate: vi.fn(),
+  saveFolderSettings: vi.fn(),
+  populateFolderSettings: vi.fn(),
 }));
 
 const tplMocks = vi.hoisted(() => ({
@@ -197,6 +199,8 @@ vi.mock('../assets/mappenstructuur.ts', () => ({
   handleFolderPick: folderMocks.handleFolderPick,
   handleFolderZip: folderMocks.handleFolderZip,
   handleFolderGenerate: folderMocks.handleFolderGenerate,
+  saveFolderSettings: folderMocks.saveFolderSettings,
+  populateFolderSettings: folderMocks.populateFolderSettings,
 }));
 vi.mock('../assets/templates.ts', () => ({
   openUploadModal: tplMocks.openUploadModal,

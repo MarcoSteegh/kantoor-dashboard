@@ -426,6 +426,21 @@
       <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">Kantoorbrede compliance-instellingen: bewaartermijn, verplichte tweede beoordeling en de standaard-reviewer.</p>
       <button data-on="open-wwft-compliance">Kantoorbeleid beheren</button>
     </div>
+    <hr style="margin:16px 0;border-color:var(--line)">
+    <div class="settings-section" id="settings-mappenstructuur">
+      <h3>Mappenstructuur</h3>
+      <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">Submapnamen voor klantmappen. Wordt gebruikt bij het controleren of een klantnummer al bestaat.</p>
+      <div class="form-group" style="margin-bottom:8px">
+        <label for="settings-folder-business-subdir">Submap zakelijk</label>
+        <input id="settings-folder-business-subdir" type="text" placeholder="Ondernemingen" style="max-width:200px">
+      </div>
+      <div class="form-group" style="margin-bottom:8px">
+        <label for="settings-folder-private-subdir">Submap particulier</label>
+        <input id="settings-folder-private-subdir" type="text" placeholder="Particulieren" style="max-width:200px">
+      </div>
+      <button data-on="save-folder-settings">Opslaan</button>
+      <div id="settings-folder-status" style="display:none;padding:8px 12px;margin-top:8px;background:var(--muted-panel);border-radius:4px;font-size:0.85rem;"></div>
+    </div>
     <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-settings">Sluiten</button></div>
   </div>
 </div>

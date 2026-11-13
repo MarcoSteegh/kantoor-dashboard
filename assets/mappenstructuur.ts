@@ -16,6 +16,65 @@ let rootDirHandle: FileSystemDirectoryHandle | null = null;
 let clientCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let fsaSupported = false;
 
+const FOLDER_SETTINGS_KEY = 'folderSubdirSettings';
+
+interface FolderSubdirSettings {
+  business: string;
+  private: string;
+}
+
+function loadFolderSubdirSettings(): FolderSubdirSettings {
+  try {
+    const raw = localStorage.getItem(FOLDER_SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          business: (parsed.business || 'Ondernemingen').trim() || 'Ondernemingen',
+          private: (parsed.private || 'Particulieren').trim() || 'Particulieren',
+        };
+      }
+    }
+  } catch { /* ignore */ }
+  return { business: 'Ondernemingen', private: 'Particulieren' };
+}
+
+function saveFolderSubdirSettings(settings: FolderSubdirSettings): void {
+  try {
+    localStorage.setItem(FOLDER_SETTINGS_KEY, JSON.stringify(settings));
+  } catch { /* ignore */ }
+}
+
+export function getFolderSubdir(type: string): string {
+  const settings = loadFolderSubdirSettings();
+  return type === 'business' ? settings.business : settings.private;
+}
+
+export function populateFolderSettings(): void {
+  const settings = loadFolderSubdirSettings();
+  const businessEl = document.getElementById('settings-folder-business-subdir') as HTMLInputElement;
+  const privateEl = document.getElementById('settings-folder-private-subdir') as HTMLInputElement;
+  if (businessEl) businessEl.value = settings.business;
+  if (privateEl) privateEl.value = settings.private;
+}
+
+export function saveFolderSettings(): void {
+  const businessEl = document.getElementById('settings-folder-business-subdir') as HTMLInputElement;
+  const privateEl = document.getElementById('settings-folder-private-subdir') as HTMLInputElement;
+  const settings: FolderSubdirSettings = {
+    business: (businessEl?.value || 'Ondernemingen').trim() || 'Ondernemingen',
+    private: (privateEl?.value || 'Particulieren').trim() || 'Particulieren',
+  };
+  saveFolderSubdirSettings(settings);
+  const statusEl = document.getElementById('settings-folder-status');
+  if (statusEl) {
+    statusEl.textContent = 'Instellingen opgeslagen.';
+    statusEl.style.display = 'block';
+    setTimeout(() => { statusEl.style.display = 'none'; }, 2000);
+  }
+  showNotice('Mappenstructuur-instellingen opgeslagen.', 'success');
+}
+
 export function initMappenstructuur(): void {
   fsaSupported = 'showDirectoryPicker' in window;
 
@@ -99,10 +158,34 @@ function checkClientNumber(): void {
       if (json.ok && json.data?.exists) {
         hintEl.textContent = `⚠ Nummer bestaat al: ${json.data.name}`;
         hintEl.className = 'field-hint warning';
-      } else {
-        hintEl.textContent = '✓ Nummer is beschikbaar';
-        hintEl.className = 'field-hint success';
+        return;
       }
+
+      // 2. Client-side directory-check (als een root-map is gekozen)
+      if (rootDirHandle) {
+        const typeEl = document.getElementById('folder-klanttype') as HTMLSelectElement;
+        const clientType = typeEl?.value || 'business';
+        const subdirName = getFolderSubdir(clientType);
+        try {
+          const subdir = await rootDirHandle.getDirectoryHandle(subdirName);
+          const matches: string[] = [];
+          for await (const [entryName] of subdir.entries()) {
+            if (entryName.includes(num)) {
+              matches.push(entryName);
+            }
+          }
+          if (matches.length > 0) {
+            hintEl.textContent = `⚠ Map bestaat al in "${subdirName}": ${matches[0]}`;
+            hintEl.className = 'field-hint warning';
+            return;
+          }
+        } catch {
+          // Submap bestaat niet (nog) - geen waarschuwing
+        }
+      }
+
+      hintEl.textContent = '✓ Nummer is beschikbaar';
+      hintEl.className = 'field-hint success';
     } catch {
       hintEl.textContent = '';
     }
