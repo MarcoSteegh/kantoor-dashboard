@@ -101,7 +101,7 @@ function renderTemplatesList(): void {
       : type === 'template'
         ? 'Geen sjablonen gevonden.'
         : 'Geen sjablonen of documenten gevonden.';
-    container.innerHTML = `<div class="empty-state" style="padding:var(--space-xl);text-align:center;color:var(--muted)">
+    container.innerHTML = `<div class="empty-state">
       <p>${emptyMsg}</p>
       <p style="font-size:var(--font-sm)">Klik op "+ Sjabloon uploaden" om toe te voegen.</p>
     </div>`;

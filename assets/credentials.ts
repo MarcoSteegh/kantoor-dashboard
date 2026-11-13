@@ -75,7 +75,7 @@ export function renderCredentialsList(): void {
   const list = getFilteredCredentials();
 
   if (list.length === 0) {
-    container.innerHTML = `<div class="empty-state" style="padding:var(--space-xl);text-align:center;color:var(--muted)">
+    container.innerHTML = `<div class="empty-state">
       <p>Geen inloggegevens gevonden.</p>
       <p style="font-size:var(--font-sm)">Klik op "+ Nieuwe inlog" om toe te voegen.</p>
     </div>`;

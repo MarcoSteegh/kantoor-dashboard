@@ -82,7 +82,7 @@ export function renderAIPrompts(): void {
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="empty-state" style="padding:var(--space-xl);text-align:center;color:var(--muted)">
+    container.innerHTML = `<div class="empty-state">
       <p>Geen prompts gevonden.</p>
       <p style="font-size:var(--font-sm)">Pas je zoekopdracht aan of voeg een eigen prompt toe.</p>
     </div>`;

@@ -113,7 +113,7 @@ describe('audit', () => {
     openAuditModal();
 
     expect(document.getElementById('btn-clear-audit')?.style.display).toBe('inline-block');
-    expect(document.getElementById('audit-entries')?.innerHTML).toContain('Laden');
+    expect(document.getElementById('audit-entries')?.innerHTML).toContain('kc-spinner');
   });
 
   it('clears the audit log after confirmation', async () => {

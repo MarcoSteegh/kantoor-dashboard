@@ -10,7 +10,7 @@ import { byId } from './dom.ts';
 export async function loadAudit(page: number = 1): Promise<void> {
   const container = byId<HTMLDivElement>('audit-entries');
   if (!container) return;
-  container.innerHTML = '<p>Laden...</p>';
+  container.innerHTML = `<div class="loading-state" style="display:flex;justify-content:center;align-items:center;min-height:120px"><kc-spinner size="lg"></kc-spinner></div>`;
 
   try {
     const res = await fetch(`${API_BASE}/api/audit.php?page=${page}&limit=50`);

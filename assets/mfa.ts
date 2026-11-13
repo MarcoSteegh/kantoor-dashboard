@@ -77,7 +77,7 @@ function renderDisabled(): void {
 export async function loadMfaSettings(): Promise<void> {
   const el = document.getElementById('mfa-settings-status');
   if (!el) return;
-  el.innerHTML = '<p style="color:var(--muted)">Laden&hellip;</p>';
+  el.innerHTML = `<div class="loading-state" style="display:flex;justify-content:center;align-items:center;min-height:120px"><kc-spinner size="lg"></kc-spinner></div>`;
   try {
     const data = await api<MfaApiResponse>('');
     if (!data.ok) throw new Error(data.error);

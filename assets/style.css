@@ -7,6 +7,7 @@
   --text-secondary: #4a5568;
   --muted: #718096;
   --line: #cbd5e0;
+  --border: #cbd5e0;
   --header-bg: #2c5282;
   --header-text: #ffffff;
   --accent: #2c5282;
@@ -67,6 +68,7 @@ html.dark-mode {
   --text-secondary: #a0aec0;
   --muted: #a0aec0;
   --line: #4a5568;
+  --border: #4a5568;
   --header-bg: #1e3a5f;
   --header-text: #e2e8f0;
   --accent: #63b3ed;
@@ -238,6 +240,12 @@ input, textarea, select { width: 100%; background: var(--panel); color: var(--te
 textarea { resize: vertical; }
 
 :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Uniforme focus-ring voor interactieve elementen (gebruik als utility class) */
+.kc-focus-ring:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -512,6 +520,19 @@ kc-clients-list, kc-planning-list { display: block; }
 .panel-list { list-style: none; margin: 0; padding: 0; }
 .panel-list li { display: flex; justify-content: space-between; gap: var(--space-lg); padding: 0.45rem 0; border-bottom: 1px solid var(--muted-panel); }
 .panel-list li:last-child { border-bottom: none; }
+
+/* ==================== Empty states ==================== */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xl);
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--font-base);
+  min-height: 160px;
+}
 
 /* ==================== Modals ==================== */
 .modal {

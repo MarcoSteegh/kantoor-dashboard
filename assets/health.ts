@@ -437,6 +437,7 @@ export async function loadHealth(): Promise<void> {
   // Behoud de scrollpositie: het herladen vervangt de hele inhoud, anders
   // springt de modal na elke mutatie (bv. "Markeer opgelost") naar boven.
   const scrollTop = container.scrollTop;
+  container.innerHTML = `<div class="loading-state" style="display:flex;justify-content:center;align-items:center;min-height:120px"><kc-spinner size="lg"></kc-spinner></div>`;
   try {
     const res = await fetch(`${API_BASE}/api/health.php`);
     const data = await res.json();
