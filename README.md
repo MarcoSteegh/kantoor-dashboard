@@ -57,6 +57,7 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 - PHP **8.2+** met `pdo_mysql` + `openssl` (getest op 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel - `file_get_contents` als fallback.
 - MySQL 8.0+ of MariaDB 10.5+
 - Windows Server (ontwikkeld en getest op Server 2022)
+- **Node.js 18+** (alleen nodig voor de frontend-build; niet op de server zelf)
 
 ## Voor de beheerder — aandachtspunten
 
@@ -99,6 +100,10 @@ De `install.php` maakt het `.env`-bestand aan. De IIS AppPool-identiteit heeft d
 3. Voeg `IIS_IUSRS` toe (of `IIS AppPool\DefaultAppPool`) met `Wijzigen`-recht
 4. **Let op**: na installatie kun je `.env` weer op `Alleen lezen` zetten voor extra veiligheid
 
+### Mappenstructuur-instellingen
+
+De Mappenstructuur-module gebruikt submapnamen (bijv. `Ondernemingen` / `Particulieren`) die de beheerder configureert via **Instellingen → Mappenstructuur**. Deze worden opgeslagen in de browser (localStorage) en bepalen in welke submap de app zoekt naar bestaande klantnummers. Standaard: `Ondernemingen` (zakelijk) en `Particulieren` (particulier).
+
 ## Installatie
 
 ### 1. Bestanden plaatsen
@@ -117,6 +122,13 @@ Kopieer de map naar de webserver, bijvoorbeeld:
 > **hele projectmap** in de webroot, mét `api/`, `vendor/`, `install.php` en
 > `index.html`. Alleen `index.html` wordt overschreven door de build; de rest van de
 > PHP-backend blijft ongewijzigd staan.
+>
+> **Frontend-build (vereist vóór deployment):** de frontend is geschreven in TypeScript
+> en moet worden gebouwd met Vite. Voer `npm run build` uit op een ontwikkelmachine
+> (Node.js vereist). Dit genereert de bestanden in `dist/`. Kopieer daarna de
+> inhoud van `dist/` over de bestaande map heen, of gebruik `npm run deploy:local`
+> (bouwt en kopieert in één stap). De map `vendor/` is al meegeleverd in de repo;
+> `composer install` is **niet** nodig.
 >
 > Gebruik je liever `npm run deploy:local`, dan wordt `dist/` over de bestaande map heen
 > gekopieerd en blijft de PHP-backend dus staan. `scripts/report-deploy-state.mjs`
