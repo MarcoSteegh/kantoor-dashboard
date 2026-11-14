@@ -123,7 +123,10 @@ function splitStatements(string $sql): array {
 
 /** Strip voorafgaande SQL-commentaar (--, #, blok) van een statement voor patroonherkenning. */
 function stripLeadingComments(string $stmt): string {
-    return preg_replace('/^\s*((--[^\n]*(?:\n|$))|(\#[^\n]*(?:\n|$))|(\/\*.*?\*\/))+/is', '', $stmt) ?? $stmt;
+    // trim(): na het strippen van commentaarregels blijft een lege regel staan
+    // vóór het eigenlijke statement (bijv. '\nINSERT INTO db_version...'), waardoor
+    // ankers als '^INSERT' anders niet matchen.
+    return trim(preg_replace('/^\s*((--[^\n]*(?:\n|$))|(\#[^\n]*(?:\n|$))|(\/\*.*?\*\/))+/is', '', $stmt) ?? $stmt);
 }
 
 /** Voer een SQL-bestand uit, statement voor statement, tolerant bij duplicates. */

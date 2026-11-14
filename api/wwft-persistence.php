@@ -281,7 +281,7 @@ $stepStmt->execute([$dossierId]);
     // UBO of een contactpersoon is geïdentificeerd. Zonder deze vastlegging
     // ontbreekt de grondslag van het hele cliëntenonderzoek.
     $identityStmt = $pdo->prepare("
-        SELECT person_key, full_name, document_valid_until
+        SELECT person_key, role, full_name, document_valid_until
         FROM wwft_identity_verifications
         WHERE dossier_id = ?
         ORDER BY role, full_name, id
