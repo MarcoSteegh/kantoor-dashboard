@@ -1363,7 +1363,13 @@ function section_inhouds_gate_een_dossier_mag_niet_leeg_g(TestContext $ctx): voi
     $t->matches('foutmelding noemt het besluit', $emptyGateError, '/besluit/i');
 
     // 5. KvK-nummer is vereist zodra de cliënt als entiteit is vastgelegd.
+    // Deze test gaat uitsluitend over het KvK-nummer; de overige gates voor een
+    // rechtspersoon (vertegenwoordiger-identificatie) leggen we hier vast, zodat
+    // alleen het KvK-nummer de snapshot kan blokkeren. De UBO-registercontrole
+    // komt al mee uit de freshDossier-fixture.
     [, $cg3] = $freshDossier(8);
+    $r = saveIdentityVerification($admin, $cg3, ['role' => 'REPRESENTATIVE']);
+    $t->status($r, 'vertegenwoordiger cg3 vastgelegd', 200);
     $r = $admin->request('PUT', '/api/wwft.php?id=' . $cg3, ['legal_form' => 'bv', 'kvk_number' => '']);
     $t->eq('rechtsvorm zonder KvK-nummer opslaan lukt', $r['httpCode'], 200);
     $r = $admin->request('GET', '/api/wwft.php?action=detail&id=' . $cg3);
