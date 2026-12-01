@@ -106,6 +106,11 @@ De Mappenstructuur-module gebruikt submapnamen (bijv. `Ondernemingen` / `Particu
 
 ## Installatie
 
+> **IT-afdeling / productieserver?** Volg dan de uitgebreide werkinstructie in
+> *Installatie op de kantoorserver (IT-afdeling)* onderin deze README — die vat
+> de stappen hieronder samen tot één volgorde, inclusief hardening, geplande
+> taken en acceptatiecriteria. Deze sectie blijft de gedetailleerde basisinstallatie.
+
 ### 1. Bestanden plaatsen
 
 Kopieer de map naar de webserver, bijvoorbeeld:
@@ -144,11 +149,16 @@ CREATE DATABASE kantoor_dashboard
   COLLATE utf8mb4_unicode_ci;
 
 CREATE USER 'kantoor'@'localhost' IDENTIFIED BY 'kies een sterk wachtwoord';
-GRANT SELECT, INSERT, UPDATE, DELETE ON kantoor_dashboard.* TO 'kantoor'@'localhost';
+GRANT ALL PRIVILEGES ON kantoor_dashboard.* TO 'kantoor'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-> **Let op**: `'kantoor'@'localhost'` werkt alleen als MySQL op dezelfde server draait.
+> **Let op**: de migraties (WWFT/AMLR-module) hebben naast DML ook DDL- en
+> `TRIGGER`-rechten nodig, dus alleen `SELECT, INSERT, UPDATE, DELETE` is niet
+> genoeg. `ALL PRIVILEGES` is veilig omdat het alleen op deze ene database geldt;
+> een least-privilege-alternatief staat in *Installatie op de kantoorserver (IT-afdeling)* §4.
+>
+> `'kantoor'@'localhost'` werkt alleen als MySQL op dezelfde server draait.
 > Staat MySQL op een andere machine? Gebruik dan `'kantoor'@'%'` of het IP-adres van de webserver.
 
 ### 3. Installatie via browser
@@ -229,6 +239,11 @@ php scripts/security-check.php
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
 | `BACKUP_DIR` | `D:\backups\kantoor` | Map voor database-back-ups (standaard buiten de webroot, bijv. `C:\xampp\backups\`) |
 | `CREDENTIAL_ROTATION_MONTHS` | `6` | Aantal maanden waarna een opgeslagen inlog om wachtwoord-rotatie vraagt (standaard 6) |
+| `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
+| `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
+| `SIMPLICATE_DOMAIN` | `fiscaccount.simplicate.nl` | Volledige host van de Simplicate-omgeving (klassiek `.simplicate.nl` of nieuw `.simplicate.app`; alleen subdomein mag ook) |
+| `SIMPLICATE_API_KEY` | `...` | Simplicate API sleutel |
+| `SIMPLICATE_API_SECRET` | `...` | Simplicate API geheim |
 
 ## Productieserver-harden
 
@@ -255,11 +270,6 @@ Het Status-scherm waarschuwt daarnaast op transportbeveiliging:
 
 De session-cookie wordt `secure` gezet zodra de request via HTTPS of een TLS-terminerende
 reverse proxy (`X-Forwarded-Proto`) binnenkomt.
-| `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
-| `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
-| `SIMPLICATE_DOMAIN` | `fiscaccount.simplicate.nl` | Volledige host van de Simplicate-omgeving (klassiek `.simplicate.nl` of nieuw `.simplicate.app`; alleen subdomein mag ook) |
-| `SIMPLICATE_API_KEY` | `...` | Simplicate API sleutel |
-| `SIMPLICATE_API_SECRET` | `...` | Simplicate API geheim |
 
 ## Onderhoud
 
@@ -520,22 +530,240 @@ statements dat al aanwezig was.
 - **Migratie 070** (`070_wwft_risk_indicators_reviewed.sql`): kolom `risk_indicators_reviewed` op `wwft_dossiers` — bevestiging dat de risico-indicatoren zijn nagelopen en geen van toepassing is (WWFT art. 9 / AMLR art. 14).
 - **Migratie 071** (`071_task_reject_return.sql`): taakweigering/teruggeven-workflow — kolommen `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks`; API-acties `reject`/`reassign`; notificatie naar maker van de taak bij weigering.
 
-## Centrale server-installatie (toevoeging voor beheerder)
+## Installatie op de kantoorserver (IT-afdeling)
 
-Voordat installatie op centrale server: vraag systeembeheerder (Punt 9): OS, ruimte, PHP/DB versies, webserver, beheerder, toegang, URL, firewall, back-up/herstel, updates.
+Deze sectie is de **uitgebreide installatie-instructie voor de IT-afdeling** om het
+Kantoor-Dashboard op de centrale kantoorserver in productie te nemen. Volg de stappen
+in deze volgorde; sla geen stap over. Zie voor achtergrond de secties *Installatie*,
+*Configuratie*, *Productieserver-harden* en *Deploy* hierboven — dit hoofdstuk vat die
+samen tot één uitvoerbare werkinstructie.
 
-Vereisten (bestaande; expliciet voor server):
-- PHP **8.2+** met `pdo_mysql` + `openssl` (getest op 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel - `file_get_contents` als fallback.
-- MariaDB 10.5+ of MySQL 8.0+
-- Webserver (Apache/IIS/Nginx) met root = app-map
-- Interne URL / servernaam; HTTPS-certificaat; CSP-header (`default-src 'self'`; `unsafe-inline` verwijderen in productie via nonce/hash)
-- `.env`: `DB_HOST=localhost`, `DB_USER`, `DB_PASS`, `CREDENTIALS_KEY` (64 hex), `APP_DEBUG=false`, `TRUSTED_PROXY_IPS` indien reverse proxy
-- Back-upmap **buiten webroot** (`BACKUP_DIR`); `mysqldump`-back-up testen
-- `TRIGGER`-recht bij DB-account voor audit-triggers; `install.php` na eerste inrichting verplaatsen naar `.bak`
-- Netwerk: poort 443 intern open voor kantoor; **3306 gesloten** voor kantoor-pc's (DB alleen op server)
-- Testplan: interne URL bereikbaar; 2+ tabbladen gelijktijdig; DB-transacties (tasks, dossiers); server-restart; back-up/restore; `update.php` met back-up vooraf
+> **Kernprincipe:** de webroot is de **hele projectmap** (met `index.html`, `api/`,
+> `vendor/`, `install.php` en de gebouwde frontend), **niet alleen `dist/`**. Een
+> webroot die alleen uit `dist/` bestaat serveert de interface maar heeft geen enkele
+> API: het scherm blijft leeg en elke aanvraag geeft 404.
 
-Installatievolgorde: 1) Server-identificatie (§9). 2) `.env` + DB-aanmaak. 3) `install.php` / `update.php` for 71 migraties. 4) `npm run build:tokens`. 5) Webserver-configuratie + HTTPS. 6) Multi-user test + CSP-check. 7) Back-up buiten webroot + restore-test.
+### 0. Overzicht van de volgorde
+
+1. Server-vereisten controleren (§1).
+2. Bestanden op de server krijgen — frontend vooraf bouwen op een werkstation (§2).
+3. Webserver configureren met webroot = projectmap, en HTTPS (§3).
+4. Database + DB-account aanmaken met de juiste rechten (§4).
+5. `.env` inrichten (via `install.php` of handmatig) (§5).
+6. Eerste inrichting + migraties draaien tot `db_version = 71` (§6).
+7. Gebouwde frontend activeren (§7).
+8. Hardening toepassen en `security-check.php` laten slagen (§8).
+9. Geplande taken registreren (sync, alerts, back-up, restore-test) (§9).
+10. Acceptatietest uitvoeren (§10).
+11. Rollback- en wijzigingsplan vastleggen (§11).
+
+### 1. Server-vereisten
+
+Controleer vóór aanvang (leg de uitkomsten vast):
+
+- **OS:** Windows Server (ontwikkeld/getest op Server 2022) of een Linux-equivalent.
+- **Webserver:** Apache 2.4, IIS 10+ of Nginx, met de projectmap als webroot.
+- **PHP 8.2+** (getest op 8.5.12) met de extensies:
+  - `pdo_mysql` (database)
+  - `openssl` (wachtwoorden/MFA)
+  - `mbstring` (tekstverwerking — **vereist**, niet optioneel)
+  - `curl` is optioneel; zonder `curl` gebruikt de app `file_get_contents`.
+  - Zet in `php.ini` minstens:
+    ```ini
+    extension_dir = "ext"
+    extension=pdo_mysql
+    extension=mbstring
+    extension=openssl
+    ```
+- **Database:** MySQL 8.0+ of MariaDB 10.5+.
+- **Node.js 18+:** **alleen op een werkstation** voor de frontend-build — **niet op de
+  productieserver**. De server draait uitsluitend de gebouwde bestanden.
+- **Netwerk/firewall:**
+  - Poort **443** (HTTPS) intern open voor de kantoor-pc's.
+  - Poort **3306 (MySQL) gesloten** voor kantoor-pc's — de DB is alleen op de server
+    bereikbaar (bijv. via `bind-address=127.0.0.1`).
+- **Back-upmap buiten de webroot**, bijv. `D:\backups\kantoor` (nooit binnen de
+  webroot, zodat back-ups niet via HTTP te downloaden zijn).
+
+### 2. Bestanden op de server krijgen
+
+De frontend is TypeScript en moet worden gebouwd; de server krijgt de **gebouwde**
+bestanden. Bouw daarom op een werkstation:
+
+```bash
+npm ci
+npm run build        # genereert dist/ (build:tokens + vite build)
+```
+
+> Let op: `npm run build:tokens` **alleen** genereert `design-tokens.css` en is
+> **niet** voldoende — gebruik altijd `npm run build`.
+
+Overdracht naar de server (kies één):
+
+- **Aanbevolen (ondersteund):** de self-hosted-runner-route (`deploy.yml`, zie *Deploy*)
+  of `scripts/deploy-lan.ps1` vanaf een werkstation. Deze bouwt, pakt in, kopieert naar
+  de webroot en draait migraties met back-up.
+- **Handmatig:** kopieer de **hele projectmap** (met `api/`, `vendor/`, `install.php`,
+  `index.html`) naar de webroot en kopieer daarna de inhoud van `dist/` over de projectmap
+  heen (zodat `index.html` de gebouwde versie wordt en de gehashte `assets/` erbij komen).
+
+### 3. Webserver configureren
+
+**Apache (XAMPP/2.4):** zet de projectmap als DocumentRoot, of voeg een Alias toe
+(bijv. `Alias /kantoor-dashboard "D:/apps/kantoor-dashboard"` met een `<Directory>`-blok
+dat `AllowOverride All` toestaat zodat de meegeleverde `.htaccess` actief blijft).
+Zorg dat `mod_php`/`php_module` globaal is ingesteld (`.php` → `SetHandler`).
+
+**IIS:** voeg een site toe met de projectmap als fysieke pad, en koppel `*.php` aan
+`php-cgi.exe` via FastCGI (zie *PHP installeren op Windows Server* en *IIS — PHP laten
+verwerken* hierboven). Geef de IIS AppPool-identiteit leesrechten op de projectmap en
+schrijfrechten op `.env` (tijdens installatie) en `uploads/`.
+
+**HTTPS:** installeer een intern certificaat (interne CA of zelfgetekend) en forceer
+HTTPS. De app detecteert HTTPS en zet de session-cookie dan op `secure`.
+
+**CSP (optioneel, alleen als ondersteund):** `default-src 'self'`. Verwijder
+`unsafe-inline` **alleen** als de gebouwde frontend nonce/hash-ondersteuning heeft;
+anders breekt de weergave. Test dit expliciet voordat je het in productie aanzet.
+
+### 4. Database + DB-account aanmaken
+
+Maak de database en een toegewijde applicatiegebruiker aan (via phpMyAdmin/HeidiSQL of
+de MySQL-client). Omdat `install.php` het schema (DDL) laadt en de migraties
+**TRIGGER**-rechten nodig hebben voor de WWFT-audit-triggers, moet het account meer
+dan alleen DML-rechten hebben:
+
+```sql
+CREATE DATABASE kantoor_dashboard
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'kantoor'@'localhost' IDENTIFIED BY '<sterk-wachtwoord>';
+GRANT ALL PRIVILEGES ON kantoor_dashboard.* TO 'kantoor'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+> `ALL PRIVILEGES` is hier bewust en veilig omdat het **alleen op deze ene database**
+> van toepassing is. Heb je een least-privilege-model nodig, geef dan minimaal
+> `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES, CREATE VIEW,
+> SHOW VIEW, TRIGGER, CREATE TEMPORARY TABLES, LOCK TABLES` op `kantoor_dashboard.*`.
+> Staat de DB op een andere machine dan de webserver, gebruik dan `'kantoor'@'<server-ip>'`
+> i.p.v. `'localhost'`.
+
+### 5. `.env` inrichten
+
+De `.env` in de webroot bevat de configuratie. Twee manieren:
+
+- **Via `install.php`** (stap 6): de installer schrijft zelf een `.env` en genereert
+  `CREDENTIALS_KEY` automatisch (`bin2hex(random_bytes(32))` → 64 hex-tekens).
+- **Handmatig:** kopieer `.env.example` naar `.env` en vul in. Verplichte sleutels:
+
+  | Variabele | Waarde |
+  |---|---|
+  | `DB_HOST` | `127.0.0.1` (of DB-server) |
+  | `DB_PORT` | `3306` |
+  | `DB_NAME` | `kantoor_dashboard` |
+  | `DB_USER` | `kantoor` |
+  | `DB_PASS` | het DB-wachtwoord |
+  | `APP_DEBUG` | `false` (nooit `true` in productie) |
+  | `CREDENTIALS_KEY` | 64 hex-tekens, bijv. `openssl rand -hex 32` |
+
+  Optioneel: `BACKUP_DIR` (buiten webroot), `TRUSTED_PROXY_IPS` (bij reverse proxy),
+  `CREDENTIAL_ROTATION_MONTHS`, `ALERT_*`/`SMTP_*` (meldingen/e-mail), `SIMPLICATE_*`,
+  `THREECX_*` (zie `.env.example`).
+
+> **Kritiek — `CREDENTIALS_KEY`:** deze sleutel versleutelt de opgeslagen
+> inloggegevens (AES-256-GCM). **Raak je hem kwijt, dan zijn die gegevens onherstelbaar.**
+> Bewaar hem daarom veilig (bijv. in de wachtwoordkluis) en houd hem stabiel tussen
+> herstarts en updates. Wijzig hem nooit zonder de opgeslagen inloggegevens opnieuw in te
+> voeren.
+
+### 6. Eerste inrichting + migraties (tot `db_version = 71`)
+
+1. **Eerste inrichting** via de browser:
+   ```
+   https://<server>/kantoor-dashboard/install.php
+   ```
+   De installer draait `schema.sql`, zet `db_version = 1` en hernoemt zichzelf daarna
+   naar `install.php.bak`. (Of gebruik `scripts/migrate.php` / `update.php` als je de DB
+   al handmatig hebt ingericht.)
+2. **Migraties draaien** voor de WWFT/AMLR-module en overige migraties — met back-up
+   vooraf via de CLI-runner (idempotent):
+   ```
+   php scripts/migrate.php --dry-run    # toont wat er zou draaien
+   php scripts/migrate.php --backup     # back-up buiten de webroot, daarna migreren
+   ```
+   Klaar wanneer gemeld wordt dat er geen migraties meer beschikbaar zijn en
+   `db_version = 71` is bereikt. (Web-`update.php` kan ook, beheerders-only.)
+
+### 7. Gebouwde frontend activeren
+
+Zorg dat de **gebouwde** frontend in de webroot staat (zie §2): `index.html` verwijst dan
+naar de gehashte bestanden in `assets/` (`.js`/`.css`), niet naar `assets/main.ts`. De
+dev-`index.html` (die naar `.ts` verwijst) werkt alleen onder de Vite dev-server en niet
+onder Apache/IIS in productie.
+
+### 8. Hardening toepassen
+
+Draai de hardening-checklist en eis exit-code 0 vóór ingebruikname:
+
+```
+php scripts/security-check.php
+```
+
+Controles/aanpak:
+
+- `install.php` geblokkeerd/hernoemd (doet de installer zelf; controleer het).
+- `.env`, `*.bak`, `*.sql`, `*.log` niet downloadbaar (via `.htaccess`/`web.config`).
+- Back-upmap buiten de webroot; `uploads/` niet direct bereikbaar.
+- `APP_DEBUG=false`; geldige `CREDENTIALS_KEY`; `db_version` actueel.
+- Session-cookie `httponly` + `samesite=Strict` + `secure` (bij HTTPS).
+- `TRUSTED_PROXY_IPS` instellen als de app achter een reverse proxy draait.
+
+### 9. Geplande taken registreren
+
+Registreer de Windows-taken (elevated PowerShell) voor sync, alerts, back-up en
+restore-test:
+
+```powershell
+pwsh .\scripts\register-scheduled-tasks.ps1
+```
+
+Dit maakt `KantoorDashboard_SimplicateSync` (dagelijks 19:00),
+`KantoorDashboard_AlertCheck` (elke 10 min, incl. deadline-mails),
+`KantoorDashboard_Backup` (dagelijks 23:00) en `KantoorDashboard_RestoreTest`
+(wekelijks zondag 06:00). De back-up/restore-resultaten zijn zichtbaar in het
+Status-scherm.
+
+### 10. Acceptatietest
+
+Leg de volgende acceptatiecriteria vast (allemaal moeten slagen):
+
+- [ ] Interne URL `https://<server>/kantoor-dashboard/` laadt de volledige UI.
+- [ ] Inloggen met een beheerder lukt; MFA/TOTP werkt voor beheerders.
+- [ ] Status-scherm toont `db_version = 71` en "geen openstaande migraties".
+- [ ] `php scripts/security-check.php` geeft exit-code 0 ("alles ok").
+- [ ] `php scripts/migrate.php --dry-run` meldt "up-to-date".
+- [ ] 2+ tabbladen/browser-sessies tegelijk werken zonder elkaars sessie te breken.
+- [ ] DB-transacties werken (taak/dossier aanmaken + wijzigen).
+- [ ] Server-restart getest; app komt vanzelf weer omhoog.
+- [ ] Back-up gemaakt (buiten webroot) en restore-test geslaagd.
+- [ ] CSP/HTTPS-check: geen console-fouten, cookie `secure`, geen mixed-content.
+- [ ] Geplande taken staan actief in de Taakplanner.
+
+### 11. Rollback en wijzigingsbeheer
+
+- Plan een onderhoudsvenster en maak **vóór** elke wijziging een back-up (DB + webroot).
+- Rollback: herstel de vorige webroot-map en de back-up; draai `migrate.php` niet terug
+  (migraties zijn vooruitlopend) — herstel liever de DB uit de back-up.
+- Houd `main` beschermd (branch protection) en beperk runner-rechten tot de webroot.
+
+### 12. Verwijzingen binnen deze README
+
+- Gedetailleerde basisinstallatie: *Installatie* (§1–§6).
+- `.env`-variabelen: *Configuratie (.env)* en `.env.example`.
+- Hardening: *Productieserver-harden*.
+- Deploy (runner / LAN / SSH): *Deploy*.
+- Migraties: *Migraties* en `scripts/migrate.php`.
 
 ## Licentie
 
