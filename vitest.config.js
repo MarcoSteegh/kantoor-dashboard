@@ -3,6 +3,9 @@ const { defineConfig } = require('vitest/config');
 module.exports = defineConfig({
   test: {
     environment: 'jsdom',
+    // Eén jsdom per worker i.p.v. per bestand: halveert de testduur (was ~17s,
+    // ~77% jsdom-opbouw). Isolatie per bestand blijft behouden.
+    pool: 'vmThreads',
     include: ['tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],
     coverage: {

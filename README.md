@@ -4,7 +4,7 @@ Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een
 
 **Implementatiestatus gecontroleerd op 2026-11-12**: app-versie `1.15.0`.
 De huidige branch heeft migraties tot `db_version = 71` en 985 HTTP-integratiechecks
-(895 Vitest-tests in 46 bestanden, 64 Playwright E2E-tests). De server leidt
+(901 Vitest-tests in 46 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
 (`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052
@@ -358,7 +358,7 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (838 in 45 bestanden)
+npm test          # Vitest unit tests (901 in 46 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 70% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
