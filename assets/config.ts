@@ -13,6 +13,9 @@ export let defaultMeta: TaskMeta = Object.freeze({ client: '', dossierNumber: ''
 interface TypeLabel { code: string; label: string }
 interface StatusLabel { label: string; class: string }
 
+/** Alle statuswaarden die "afgerond" betekenen (dashboard, kanban, e-mail). */
+export const DONE_STATUSES: ReadonlySet<string> = new Set(['Afgerond', 'gereed']);
+
 export const LEGAL_FORM_LABELS: Record<string, string> = {
   bv: 'B.V.',
   nv: 'N.V.',

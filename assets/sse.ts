@@ -1,5 +1,6 @@
 // assets/sse.ts — Server-Sent Events client voor realtime updates
 import { API_BASE } from './config.ts';
+import { store } from './store.ts';
 import { refreshAll } from './app.ts';
 
 let eventSource: EventSource | null = null;
@@ -101,17 +102,30 @@ export function startSSE(): void {
     // heartbeat
   });
 
-  eventSource.addEventListener('error', () => {
-    // Server-side auth fout — stop met reconnecten
-    stopSSE();
-    stopped = true;
+  eventSource.addEventListener('error', (e) => {
+    // Server-side auth fout (gebruiker uitgelogd) — stop met reconnecten.
+    // Gewone netwerkhiccups worden door onerror hieronder afgehandeld.
+    const msg = (e as MessageEvent).data || '';
+    if (msg === 'auth' || !store.currentUser) {
+      stopSSE();
+      stopped = true;
+    }
   });
 
   eventSource.addEventListener('timeout', () => {
+    // Timeout van de server: verbinding vrijwillig sluiten en opnieuw verbinden.
     stopSSE();
+    stopped = false;
+    scheduleReconnect();
   });
 
   eventSource.onerror = () => {
+    if (!store.currentUser) {
+      // Uitgelogd: niet herverbinden.
+      stopSSE();
+      stopped = true;
+      return;
+    }
     if (!eventSource || eventSource.readyState === EventSource.CLOSED) {
       stopSSE();
       return;

@@ -11,6 +11,7 @@ vi.mock('../assets/config.ts', () => ({
   PLANNING_TYPE_CFG: {},
   PLANNING_STATUS_CFG: {},
   configReady: Promise.resolve(),
+  DONE_STATUSES: new Set(['Afgerond', 'gereed']),
 }));
 
 import { showNotice, renderKanban, renderCalendar, renderSummary } from '../assets/render.ts';

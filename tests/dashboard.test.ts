@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
   PLANNING_TYPE_CFG: {},
+  DONE_STATUSES: new Set(['Afgerond', 'gereed']),
 }));
 
 vi.mock('../assets/api.ts', () => ({

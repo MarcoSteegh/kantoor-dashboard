@@ -59,7 +59,13 @@ declare global {
   }
 }
 
+let refreshSeq = 0;
+
 export async function refreshAll(): Promise<void> {
+  // Race-guard: bij overlappende aanroepen (SSE + login) wint de laatste.
+  const mySeq = ++refreshSeq;
+  const isStale = () => mySeq !== refreshSeq;
+
   const ac = new AbortController();
   const tid = setTimeout(() => ac.abort(), 15000);
 
@@ -75,6 +81,7 @@ export async function refreshAll(): Promise<void> {
   const planningP = safeFetch<{ data: PlanningItem[] }>(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`);
 
   const [uResult, tResult] = await Promise.allSettled([usersP, tasksP]);
+  if (isStale()) { clearTimeout(tid); return; }
   if (uResult.status === 'fulfilled') {
     const rawUsers = (uResult.value?.data as User[]) || [];
     store.users = rawUsers.map((u: User) => ({ id: Number(u.id), name: u.name as string, role: u.role as string | undefined, extension: u.extension as string | undefined, email: u.email as string | undefined }));
@@ -87,6 +94,7 @@ export async function refreshAll(): Promise<void> {
   document.getElementById('loading')?.classList.add('hidden');
 
   const [cResult, pResult] = await Promise.allSettled([clientsP, planningP]);
+  if (isStale()) { clearTimeout(tid); return; }
   if (cResult.status === 'fulfilled') {
     setPlanningClients((cResult.value && cResult.value.data) || []);
   }
@@ -193,7 +201,14 @@ setOnLogin(async () => {
     { id: 'close-health-modal', label: 'Statusmodal sluiten', hint: 'health-modal', run: () => closeModalById('health-modal') },
     { id: 'mode-planning', label: 'Naar planning schakelen', hint: 'planning', run: () => switchMode('planning') },
     { id: 'mode-dossiers', label: 'Naar taken schakelen', hint: 'dossiers', run: () => switchMode('dossiers') },
-    { id: 'mode-clients', label: 'Naar klanten schakelen', hint: 'clients', run: () => switchMode('clients') },
+    { id: 'mode-clients', label: 'Naar klanten schakelen', hint: 'clients', run: () => {
+      void switchMode('planning').then(() => {
+        const t = document.querySelector<HTMLElement>(
+          '#tabs-planning .tab[data-tab="clients"]',
+        );
+        if (t) switchTab('clients', t);
+      });
+    } },
     { id: 'save-task', label: 'Taak opslaan', hint: 'task-modal', run: saveTask },
   ]);
 
@@ -451,6 +466,8 @@ function exportPlanningOverview(format: 'csv' | 'pdf') {
       link.href = URL.createObjectURL(new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }));
       link.download = `planning-overzicht-${new Date().toISOString().split('T')[0]}.pdf`;
       link.click();
+    }).catch((e: unknown) => {
+      showNotice('PDF-export mislukt: ' + (e instanceof Error ? e.message : String(e)), 'error');
     });
   }
 }

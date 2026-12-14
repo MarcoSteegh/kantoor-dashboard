@@ -47,6 +47,11 @@ export function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+/** Lokale datum als YYYY-MM-DD (geen UTC-offset, zoals toISOString()). */
+export function localDateKey(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** Levert de eerstvolgende verjaardag op of na 'from' (locale middernacht),
  *  met 29 februari → 28 februari in schrikkel-vrije jaren. */
 export function nextBirthday(

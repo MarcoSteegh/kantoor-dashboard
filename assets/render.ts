@@ -1,4 +1,4 @@
-import { debugMode } from './config.ts';
+import { debugMode, DONE_STATUSES } from './config.ts';
 import { byId } from './dom.ts';
 import {
   formatDateNL,
@@ -118,7 +118,7 @@ export function renderCalendar(): void {
   const el = byId<HTMLCalendarListElement>('calendar-list');
   if (!el) return;
   const dueTasks = getFilteredTasks()
-    .filter((t) => t.status !== 'Afgerond')
+    .filter((t) => !DONE_STATUSES.has(t.status))
     .sort((a, b) => {
       const da = parseDateOnly(a.deadline);
       const db = parseDateOnly(b.deadline);
@@ -133,7 +133,7 @@ export function renderCalendar(): void {
 export function renderSummary(): void {
   const el = byId<HTMLSummaryPanelElement>('summary-panel');
   if (!el) return;
-  const active = getFilteredTasks().filter((t) => t.status !== 'Afgerond');
+  const active = getFilteredTasks().filter((t) => !DONE_STATUSES.has(t.status));
   el.tasks = active;
   el.requestUpdate?.();
 }

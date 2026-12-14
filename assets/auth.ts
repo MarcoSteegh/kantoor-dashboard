@@ -204,9 +204,13 @@ export function cancelMfa(): void {
 }
 
 export async function logout(): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/logout.php`, { method: 'POST' });
-  const data = await res.json() as { ok: boolean };
-  if (!data.ok) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/logout.php`, { method: 'POST' });
+    const data = await res.json() as { ok: boolean };
+    if (data.ok === false) return;
+  } catch {
+    // Server onbereikbaar/niet-JSON: sessie aan de client-kant toch opschonen.
+  }
   store.currentUser = null;
   store.csrfToken = null;
   hideGreeting();

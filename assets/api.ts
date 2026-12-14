@@ -53,10 +53,12 @@ export async function apiRequest<T = unknown>(
         data = { ok: false, error: 'Ongeldig antwoord van server' };
       }
       if (!res.ok || !data.ok) {
+        // 5xx is vaak tijdelijk: mag opnieuw proberen. 4xx niet.
+        const retriable = res.status >= 500;
         const err = new Error(
           data.error || 'Serverfout (HTTP ' + res.status + ')',
         ) as Error & { noRetry?: boolean };
-        err.noRetry = true;
+        err.noRetry = !retriable;
         throw err;
       }
       return data;
