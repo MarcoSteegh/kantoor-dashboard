@@ -1,8 +1,8 @@
 import { store } from './store.ts';
 import type { Task, Client, PlanningItem, NewsItem } from './store.ts';
-import { escapeText, formatDateNL } from './utils.ts';
+import { escapeText, formatDateNL, localDateKey } from './utils.ts';
 import { apiRequest } from './api.ts';
-import { API_BASE, PLANNING_TYPE_CFG } from './config.ts';
+import { API_BASE, PLANNING_TYPE_CFG, DONE_STATUSES } from './config.ts';
 
 interface BirthdayGroup {
   date: Date;
@@ -63,12 +63,22 @@ function renderTask(t: Task, isOverdue: boolean, daysUntil?: number): string {  
  * tegelijk als gezien: wat is teruggegeven geldt als gezien.
  */
 export async function fetchDashboardNews(): Promise<NewsItem[]> {
-  const res = await apiRequest<{ items?: NewsItem[] }>(
-    'GET',
-    `${API_BASE}/api/news.php`,
-  );
-  const items = res.data?.items;
-  return Array.isArray(items) ? items : [];
+  const all: NewsItem[] = [];
+  let offset = 0;
+  // De server pagineert met NEWS_LIMIT en markeert pas na de laatste pagina
+  // als gezien; haal daarom alle pagina's op voordat iets als gelezen geldt.
+  for (let page = 0; page < 100; page++) {
+    const res = await apiRequest<{ items?: NewsItem[]; has_more?: boolean }>(
+      'GET',
+      `${API_BASE}/api/news.php?offset=${offset}`,
+    );
+    const items = res.data?.items;
+    const pageItems = Array.isArray(items) ? items : [];
+    all.push(...pageItems);
+    if (!res.data?.has_more || pageItems.length === 0) break;
+    offset += pageItems.length;
+  }
+  return all;
 }
 
 /**
@@ -166,17 +176,17 @@ export function renderDashboard(): void {
   const container = document.getElementById('dashboard-panel');
   if (!container) return;
   const userId = store.currentUser?.id;
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateKey();
 
   const tasksToday = store.tasks.filter((t: Task) =>
-    t.userId === userId && !t.rejectedAt && t.status !== 'gereed' && t.deadline === today
+    t.userId === userId && !t.rejectedAt && !DONE_STATUSES.has(t.status) && t.deadline === today
   );
   const tasksOverdue = store.tasks.filter((t: Task) =>
-    t.userId === userId && !t.rejectedAt && t.status !== 'gereed' && t.deadline && t.deadline < today
+    t.userId === userId && !t.rejectedAt && !DONE_STATUSES.has(t.status) && t.deadline && t.deadline < today
   ).sort((a: Task, b: Task) => (a.deadline || '').localeCompare(b.deadline || ''));
 
   const tasksUpcoming = store.tasks.filter((t: Task) => {
-    if (t.userId !== userId || t.rejectedAt || t.status === 'gereed' || !t.deadline) return false;
+    if (t.userId !== userId || t.rejectedAt || DONE_STATUSES.has(t.status) || !t.deadline) return false;
     if (t.deadline <= today) return false;
     const diff = Math.ceil((new Date(t.deadline).getTime() - new Date(today).getTime()) / 86400000);
     return diff <= 7;

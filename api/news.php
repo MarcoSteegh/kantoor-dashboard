@@ -26,6 +26,8 @@ handleApiRequest(function($method, $query, $body) {
         return error('Methode niet toegestaan.');
     }
 
+    $offset = max((int)($query['offset'] ?? 0), 0);
+
     $pdo->beginTransaction();
     try {
         $seenStmt = $pdo->prepare('SELECT last_seen_at FROM users WHERE id = ?');
@@ -103,15 +105,20 @@ handleApiRequest(function($method, $query, $body) {
         }
 
         usort($items, static fn($a, $b) => strcmp((string)$b['updated_at'], (string)$a['updated_at']));
-        $hasMore = count($items) > NEWS_LIMIT;
-        $items = array_slice($items, 0, NEWS_LIMIT);
+        $total = count($items);
+        $pageItems = array_slice($items, $offset, NEWS_LIMIT);
+        $hasMore = $total > $offset + NEWS_LIMIT;
 
-        $markStmt = $pdo->prepare('UPDATE users SET last_seen_at = NOW() WHERE id = ?');
-        $markStmt->execute([$userId]);
+        // Pas als de laatste pagina is opgehaald als gezien markeren: anders
+        // vallen items voorbij NEWS_LIMIT weg zonder ooit getoond te zijn.
+        if (!$hasMore) {
+            $markStmt = $pdo->prepare('UPDATE users SET last_seen_at = NOW() WHERE id = ?');
+            $markStmt->execute([$userId]);
+        }
         $pdo->commit();
 
         return ok([
-            'items' => $items,
+            'items' => $pageItems,
             'has_more' => $hasMore,
             'since' => $since,
         ]);

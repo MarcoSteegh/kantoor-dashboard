@@ -60,10 +60,14 @@ handleApiRequest(function($method, $query, $body) {
             ]);
             if ($errors) return error($errors);
 
+            // Bestaanscontrole vóór de UPDATE: rowCount() is 0 wanneer er niets
+            // wijzigt (geen MYSQL_ATTR_FOUND_ROWS), ook als de gebruiker bestaat.
+            $existsStmt = $pdo->prepare('SELECT id FROM users WHERE id = ?');
+            $existsStmt->execute([$id]);
+            if (!$existsStmt->fetch()) return error('Gebruiker niet gevonden.');
+
             $stmt = $pdo->prepare('UPDATE users SET name = ?, role = ?, extension = ?, email = ? WHERE id = ?');
             $stmt->execute([$name, $role, $extension ?: null, $email ?: null, $id]);
-
-            if ($stmt->rowCount() === 0) return error('Gebruiker niet gevonden.');
 
             logAudit($pdo, 'update', 'user', $id, "Gebruiker '$name' bijgewerkt", (int)$admin['id']);
             return ok();

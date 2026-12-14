@@ -108,8 +108,13 @@ handleApiRequest(function($method, $query, $body) {
             $taskStateStmt->execute([(int)$id]);
             $taskState = $taskStateStmt->fetch();
             if ($taskState && $taskState['rejected_at'] !== null) {
-                $fields[] = 'status = ?';
-                $params[] = 'In voorbereiding';
+                // Alleen terugvallen op de standaardstatus als de gebruiker er
+                // geen meegaf; anders zou de gekozen status stil overschreven
+                // worden (latere toewijzing in dezelfde UPDATE wint).
+                if (!array_key_exists('status', $body)) {
+                    $fields[] = 'status = ?';
+                    $params[] = 'In voorbereiding';
+                }
                 $fields[] = 'rejected_at = NULL';
                 $fields[] = 'rejected_by = NULL';
                 $fields[] = 'rejection_reason = NULL';

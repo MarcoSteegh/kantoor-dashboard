@@ -19,7 +19,7 @@ handleApiRequest(function($method, $query, $body) {
     if ($method === 'GET') {
         requireAuth();
 
-        $limit = min((int)($query['limit'] ?? 10), 50);
+        $limit = max(1, min((int)($query['limit'] ?? 10), 50));
         $offset = max((int)($query['offset'] ?? 0), 0);
 
         $stmt = $pdo->prepare('SELECT * FROM sync_log ORDER BY started_at DESC LIMIT ? OFFSET ?');

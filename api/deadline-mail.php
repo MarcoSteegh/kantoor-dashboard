@@ -42,12 +42,29 @@ function categorizeDeadlineItems(array $items, string $today): array {
     return $buckets;
 }
 
+/**
+ * Klantnaam van een taak: bij voorkeur uit de dossier-meta in notes
+ * ([[DOSSIER_META]]{json}), anders via het dossiernummer (clients.client_number).
+ */
+function deadlineMailTaskClient(string $notes, ?string $joinedClient): string {
+    if (str_starts_with($notes, '[[DOSSIER_META]]')) {
+        $payload = substr($notes, strlen('[[DOSSIER_META]]'));
+        $line = strtok($payload, "\n");
+        $meta = json_decode($line === false ? '' : $line, true);
+        if (is_array($meta)) {
+            $client = trim((string)($meta['client'] ?? ''));
+            if ($client !== '') return $client;
+        }
+    }
+    return $joinedClient !== null ? (string)$joinedClient : '';
+}
+
 /** Haal taken + planning-items van een gebruiker op en sorteer op deadline. */
 function fetchUserDeadlineRows(PDO $pdo, int $userId): array {
     $items = [];
-    $stmt = $pdo->prepare('SELECT t.title, t.deadline, c.name AS client
+    $stmt = $pdo->prepare('SELECT t.title, t.deadline, t.notes, c.name AS client
         FROM tasks t
-        LEFT JOIN clients c ON c.id = t.dossier_id
+        LEFT JOIN clients c ON c.client_number = t.dossier_id
         WHERE t.user_id = ? AND t.status != ? AND t.deadline IS NOT NULL');
     $stmt->execute([$userId, DEADLINE_MAIL_TASK_DONE]);
     foreach ($stmt->fetchAll() as $row) {
@@ -55,7 +72,7 @@ function fetchUserDeadlineRows(PDO $pdo, int $userId): array {
             'kind' => 'task',
             'label' => 'Taak',
             'title' => (string)$row['title'],
-            'client' => $row['client'] !== null ? (string)$row['client'] : '',
+            'client' => deadlineMailTaskClient((string)($row['notes'] ?? ''), $row['client'] ?? null),
             'deadline' => (string)$row['deadline'],
         ];
     }

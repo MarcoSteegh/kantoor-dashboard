@@ -59,7 +59,7 @@ handleApiRequest(function($method, $query, $body) {
         $user = requireAuth();
 
         $userId = (int)$user['id'];
-        $limit = min((int)($query['limit'] ?? 50), 200);
+        $limit = max(1, min((int)($query['limit'] ?? 50), 200));
         $offset = max((int)($query['offset'] ?? 0), 0);
 
         $stmt = $pdo->prepare('SELECT cl.*, c.name AS client_name FROM call_log cl LEFT JOIN clients c ON c.id = cl.client_id WHERE cl.user_id = ? ORDER BY cl.started_at DESC LIMIT ? OFFSET ?');

@@ -104,22 +104,41 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute([$num, $id]);
             if ((int)$stmt->fetchColumn() > 0) return error('Klantnummer bestaat al.');
         }
-        $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, birthdate = ?, legal_form = ? WHERE id = ?");
-        $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm, $id]);
         $contacts = $body['contacts'] ?? null;
         if ($contacts !== null) {
-            $stmt = $pdo->prepare("DELETE FROM client_contacts WHERE client_id = ?");
-            $stmt->execute([$id]);
-            if (!empty($contacts)) {
-                $stmt = $pdo->prepare("INSERT INTO client_contacts (client_id, name, email, phone, role) VALUES (?, ?, ?, ?, ?)");
-                foreach ($contacts as $ct) {
-                    $cn = trim($ct['name'] ?? '');
-                    if ($cn === '') continue;
-                    $email = trim($ct['email'] ?? '');
-                    $phone = trim($ct['phone'] ?? '');
-                    $stmt->execute([$id, $cn, $email, $phone ?: null, trim($ct['role'] ?? '')]);
+            if (!is_array($contacts)) return error('contacts moet een lijst zijn.');
+            // Valideer vóór het verwijderen: een ongeldig e-mailadres mag de
+            // bestaande contactpersonen niet wissen.
+            foreach ($contacts as $ct) {
+                if (!is_array($ct)) return error('Ongeldige contactpersoon.');
+                if (trim($ct['name'] ?? '') === '') continue;
+                if (validateEmail(trim($ct['email'] ?? ''))) {
+                    return error('Ongeldig e-mailadres voor contactpersoon.');
                 }
             }
+        }
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, birthdate = ?, legal_form = ? WHERE id = ?");
+            $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm, $id]);
+            if ($contacts !== null) {
+                $stmt = $pdo->prepare("DELETE FROM client_contacts WHERE client_id = ?");
+                $stmt->execute([$id]);
+                if (!empty($contacts)) {
+                    $stmt = $pdo->prepare("INSERT INTO client_contacts (client_id, name, email, phone, role) VALUES (?, ?, ?, ?, ?)");
+                    foreach ($contacts as $ct) {
+                        $cn = trim($ct['name'] ?? '');
+                        if ($cn === '') continue;
+                        $email = trim($ct['email'] ?? '');
+                        $phone = trim($ct['phone'] ?? '');
+                        $stmt->execute([$id, $cn, $email, $phone ?: null, trim($ct['role'] ?? '')]);
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
         }
         return ok();
     }

@@ -147,6 +147,16 @@ handleApiRequest(function($method, $query, $body) {
         $fields = [];
         $params = [];
         foreach (['client_id', 'year', 'type', 'user_id', 'deadline', 'status', 'notes'] as $f) {
+            if ($f === 'user_id') {
+                // null moet expliciet door kunnen om een toewijzing te wissen;
+                // isset() slaat null over.
+                if (array_key_exists('user_id', $body)) {
+                    $uid = $body['user_id'];
+                    $fields[] = 'user_id = ?';
+                    $params[] = (is_numeric($uid) && (int)$uid > 0) ? (int)$uid : null;
+                }
+                continue;
+            }
             if (isset($body[$f])) {
                 $fields[] = "$f = ?";
                 $params[] = $body[$f];

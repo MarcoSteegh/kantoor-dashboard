@@ -683,7 +683,7 @@ function wwftHandleRequest(string $method, array $query, array $body): array {
 
         if ($action === 'audit_trail') {
             $dossierId = (int)($query['dossier_id'] ?? 0);
-            $limit = min((int)($query['limit'] ?? 50), 100);
+            $limit = max(1, min((int)($query['limit'] ?? 50), 100));
             $offset = max((int)($query['offset'] ?? 0), 0);
             // Naam van de uitvoerder meeleveren (zelfde patroon als de
             // generieke audit_log): user_id 0 is een systeemactie zonder

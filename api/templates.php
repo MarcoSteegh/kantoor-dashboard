@@ -277,35 +277,45 @@ handleApiRequest(function ($method, $query, $body) {
         if ($name === '') $name = pathinfo($file['name'], PATHINFO_FILENAME);
 
         $vars = $type === 'template' ? extractVariables($_FILES) : [];
-        $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $name) . '_' . time() . '.' . $ext;
+        // Unieke naam per upload: time() botste binnen dezelfde seconde en
+        // twee namen die naar dezelfde veilige string saniteren konden elkaars
+        // bestand overschrijven.
+        $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $name) . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
         $destPath = UPLOAD_DIR . '/' . $safeName;
+
+        // Vervangen: bij dezelfde naam het bestaande item overschrijven
+        // (audit-log + bijwerkdatum, oud bestand wordt na de DB-update opgeruimd).
+        $existingStmt = $pdo->prepare('SELECT id, file_path FROM templates WHERE name = ?');
+        $existingStmt->execute([$name]);
+        $existing = $existingStmt->fetch();
 
         if (!move_uploaded_file($file['tmp_name'], $destPath)) {
             return error('Kon bestand niet opslaan.');
         }
 
-        // Vervangen: bij dezelfde naam het bestaande item overschrijven
-        // (audit-log + bijwerkdatum, oud bestand wordt opgeruimd).
-        $existingStmt = $pdo->prepare('SELECT id, file_path FROM templates WHERE name = ?');
-        $existingStmt->execute([$name]);
-        $existing = $existingStmt->fetch();
-
         $replaced = false;
-        if ($existing) {
+        try {
+            if ($existing) {
+                $stmt = $pdo->prepare('UPDATE templates SET category = ?, file_path = ?, file_type = ?, type = ?, variables = ?, updated_at = NOW() WHERE id = ?');
+                $stmt->execute([$category, 'uploads/templates/' . $safeName, $ext, $type, json_encode($vars), $existing['id']]);
+                $id = (int)$existing['id'];
+                $replaced = true;
+            } else {
+                $stmt = $pdo->prepare('INSERT INTO templates (name, category, type, file_path, file_type, variables, uploaded_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())');
+                $stmt->execute([$name, $category, $type, 'uploads/templates/' . $safeName, $ext, json_encode($vars), $user['id']]);
+                $id = (int)$pdo->lastInsertId();
+            }
+        } catch (\Throwable $e) {
+            // DB-operatie mislukt: laat geen weesbestand achter.
+            if (file_exists($destPath)) unlink($destPath);
+            throw $e;
+        }
+
+        if ($replaced) {
             $oldPath = dirname(__DIR__) . '/' . $existing['file_path'];
             if (file_exists($oldPath)) unlink($oldPath);
-
-            $stmt = $pdo->prepare('UPDATE templates SET category = ?, file_path = ?, file_type = ?, type = ?, variables = ?, updated_at = NOW() WHERE id = ?');
-            $stmt->execute([$category, 'uploads/templates/' . $safeName, $ext, $type, json_encode($vars), $existing['id']]);
-
-            $id = (int)$existing['id'];
-            $replaced = true;
             logAudit($pdo, 'template_replace', 'templates', $id, json_encode(['name' => $name, 'type' => $type]), (int)$user['id']);
         } else {
-            $stmt = $pdo->prepare('INSERT INTO templates (name, category, type, file_path, file_type, variables, uploaded_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())');
-            $stmt->execute([$name, $category, $type, 'uploads/templates/' . $safeName, $ext, json_encode($vars), $user['id']]);
-
-            $id = (int)$pdo->lastInsertId();
             logAudit($pdo, 'template_upload', 'templates', $id, json_encode(['name' => $name, 'type' => $type]), (int)$user['id']);
         }
 
@@ -331,9 +341,14 @@ handleApiRequest(function ($method, $query, $body) {
         $pinned = !empty($body['pinned']);
         if (!$id) return error('Geen ID opgegeven.');
 
+        // Bestaanscontrole vóór de UPDATE: rowCount() is 0 wanneer is_pinned al
+        // gelijk is aan de nieuwe waarde (geen MYSQL_ATTR_FOUND_ROWS).
+        $existsStmt = $pdo->prepare('SELECT id FROM templates WHERE id = ?');
+        $existsStmt->execute([$id]);
+        if (!$existsStmt->fetch()) return error('Document niet gevonden.');
+
         $stmt = $pdo->prepare('UPDATE templates SET is_pinned = ? WHERE id = ?');
         $stmt->execute([$pinned ? 1 : 0, $id]);
-        if ($stmt->rowCount() === 0) return error('Document niet gevonden.');
 
         logAudit($pdo, $pinned ? 'template_pin' : 'template_unpin', 'templates', $id, '', (int)$user['id']);
 
@@ -379,11 +394,13 @@ handleApiRequest(function ($method, $query, $body) {
         $tpl = $stmt->fetch();
         if (!$tpl) return error('Sjabloon niet gevonden.');
 
-        $fullPath = dirname(__DIR__) . '/' . $tpl['file_path'];
-        if (file_exists($fullPath)) unlink($fullPath);
-
         $stmt = $pdo->prepare('DELETE FROM templates WHERE id = ?');
         $stmt->execute([$id]);
+
+        // Bestand pas na de DB-delete verwijderen: anders blijft een record
+        // achter dat naar een verdwenen bestand wijst.
+        $fullPath = dirname(__DIR__) . '/' . $tpl['file_path'];
+        if (file_exists($fullPath)) unlink($fullPath);
 
         logAudit($pdo, 'template_delete', 'templates', $id, json_encode(['name' => $tpl['name']]), (int)$user['id']);
 

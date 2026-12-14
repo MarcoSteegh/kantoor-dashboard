@@ -6,6 +6,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
 
 handleApiRequest(function ($method, $query) {
+    $user = requireAuth();
     if ($method !== 'GET') return error('Alleen GET wordt ondersteund.');
 
     $num = trim($query['client_number'] ?? '');

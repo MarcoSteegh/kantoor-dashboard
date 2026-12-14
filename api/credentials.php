@@ -123,6 +123,13 @@ handleApiRequest(function ($method, $query, $body) {
             $id = (int) ($query['id'] ?? 0);
             if (!$id) return error('ID ontbreekt.');
 
+            $password = $body['password'] ?? null;
+            $passwordProvided = $password !== null && $password !== '';
+            if ($passwordProvided) {
+                $error = validateString($password, 'Wachtwoord', 500);
+                if ($error) return error($error);
+            }
+
             $error = collectErrors([
                 validateString($body['site_name'] ?? null, 'Site', SITE_NAME_MAX),
                 validateString($body['username'] ?? null, 'Gebruikersnaam', USERNAME_MAX),
@@ -139,8 +146,8 @@ handleApiRequest(function ($method, $query, $body) {
             $exists->execute([$id]);
             if (!$exists->fetch()) return error('Inloggegegevens niet gevonden.');
 
-            if (!empty($body['password'])) {
-                $encrypted = encryptPassword($body['password']);
+            if ($passwordProvided) {
+                $encrypted = encryptPassword($password);
                 $stmt = $pdo->prepare('UPDATE credentials SET site_name = ?, url = ?, username = ?, password_encrypted = ?, category = ?, notes = ?, password_changed_at = NOW() WHERE id = ?');
                 $stmt->execute([$siteName, $url, $username, $encrypted, $category, $notes, $id]);
             } else {
