@@ -61,7 +61,6 @@ export function startSSE(): void {
   if (eventSource || stopped) return;
 
   eventSource = new EventSource(`${API_BASE}/api/sse.php`);
-  reconnectAttempts = 0;
 
   eventSource.addEventListener('connected', () => {
     reconnectAttempts = 0;

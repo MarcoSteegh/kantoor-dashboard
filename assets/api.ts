@@ -53,8 +53,11 @@ export async function apiRequest<T = unknown>(
         data = { ok: false, error: 'Ongeldig antwoord van server' };
       }
       if (!res.ok || !data.ok) {
-        // 5xx is vaak tijdelijk: mag opnieuw proberen. 4xx niet.
-        const retriable = res.status >= 500;
+        // 5xx is vaak tijdelijk: alleen opnieuw proberen bij idempotente
+        // requests. Bij POST/PUT/DELETE kan de server de schrijfactie al
+        // verwerkt hebben vóór de 500; opnieuw sturen geeft dan duplicaten.
+        const retriable =
+          res.status >= 500 && ['GET', 'HEAD'].includes(method.toUpperCase());
         const err = new Error(
           data.error || 'Serverfout (HTTP ' + res.status + ')',
         ) as Error & { noRetry?: boolean };

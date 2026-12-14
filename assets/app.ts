@@ -81,7 +81,13 @@ export async function refreshAll(): Promise<void> {
   const planningP = safeFetch<{ data: PlanningItem[] }>(`${API_BASE}/api/planning.php?action=list&year=${store.planningYear}`);
 
   const [uResult, tResult] = await Promise.allSettled([usersP, tasksP]);
-  if (isStale()) { clearTimeout(tid); return; }
+  if (isStale()) {
+    // clientsP/planningP lopen al: vang ze af zodat een mislukking geen
+    // onafgehandelde promise-rejection (en foutmelding) oplevert.
+    void Promise.allSettled([clientsP, planningP]);
+    clearTimeout(tid);
+    return;
+  }
   if (uResult.status === 'fulfilled') {
     const rawUsers = (uResult.value?.data as User[]) || [];
     store.users = rawUsers.map((u: User) => ({ id: Number(u.id), name: u.name as string, role: u.role as string | undefined, extension: u.extension as string | undefined, email: u.email as string | undefined }));

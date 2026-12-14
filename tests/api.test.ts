@@ -125,6 +125,37 @@ describe('apiRequest', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('retries 5xx on an idempotent GET', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        text: () =>
+          Promise.resolve(JSON.stringify({ ok: false, error: 'Fout' })),
+      })
+      .mockResolvedValue({
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify({ ok: true })),
+      });
+    globalThis.fetch = fetchMock;
+    await apiRequest('GET', '/api/tasks.php');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry 5xx on a non-idempotent POST', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: () => Promise.resolve(JSON.stringify({ ok: false, error: 'Fout' })),
+    });
+    globalThis.fetch = fetchMock;
+    await expect(
+      apiRequest('POST', '/api/tasks.php', { title: 'x' }),
+    ).rejects.toThrow('Fout');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('throws on abort/timeout', async () => {
     const abortError = new Error('The operation was aborted');
     abortError.name = 'AbortError';
