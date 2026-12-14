@@ -24,6 +24,9 @@ function section_clienten(TestContext $ctx): void
     $clientNumber = 'IT-' . $stamp;
 
     $r = $anon->request('GET', '/api/check-client-number.php?client_number=' . urlencode($clientNumber));
+    $t->status($r, 'clientnummer zonder sessie -> 401', 401);
+
+    $r = $admin->request('GET', '/api/check-client-number.php?client_number=' . urlencode($clientNumber));
     $t->ok('clientnummer bestaat nog niet', ($r['json']['data']['exists'] ?? true) === false);
 
     $r = $admin->request('POST', '/api/clients.php', [
