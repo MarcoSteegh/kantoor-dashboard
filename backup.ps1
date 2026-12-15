@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # .SYNOPSIS
-#   Maakt een MySQL-dump van de kantoor_dashboard database.
+#   Maakt een MariaDB/MySQL-dump van de kantoor_dashboard database.
 #   Aanroepen via: pwsh backup.ps1
 #   Of schedule via: pwsh backup.ps1 -Schedule
 # .PARAMETER Schedule
@@ -15,7 +15,7 @@ $scriptDir = Split-Path $PSCommandPath -Parent
 
 if ($Schedule) {
     $taskName = "KantoorDashboard_Backup"
-    $action = New-ScheduledTaskAction -Execute "pwsh" -Argument "-File `"$PSCommandPath`""
+    $action = New-ScheduledTaskAction -Execute "pwsh" -Argument "-File `"$PSCommandPath`"" -WorkingDirectory $scriptDir
     $trigger = New-ScheduledTaskTrigger -Daily -At "23:00"
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force
@@ -49,23 +49,52 @@ $pass     = $envVars['DB_PASS']
 
 if (-not $database) { Write-Error "DB_NAME niet gevonden in .env"; exit 1 }
 
-$backupDir = Join-Path (Split-Path (Split-Path $scriptDir -Parent) -Parent) 'backups'
+# Respecteer BACKUP_DIR uit .env indien ingesteld, anders fallback buiten de
+# webroot. Een relatief pad wordt t.o.v. de projectroot opgelost (niet t.o.v. de
+# werkmap van de geplande taak, die standaard C:\Windows\System32 is).
+$backupDir = $envVars['BACKUP_DIR']
+if (-not $backupDir) {
+    $backupDir = Join-Path (Split-Path (Split-Path $scriptDir -Parent) -Parent) 'backups'
+} elseif (-not [System.IO.Path]::IsPathRooted($backupDir)) {
+    $backupDir = Join-Path $scriptDir $backupDir
+}
 if (-not (Test-Path $backupDir)) { New-Item -ItemType Directory -Path $backupDir -Force | Out-Null }
 
 $timestamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
 $filename  = "kantoor_dashboard_$timestamp.sql"
 $filepath  = Join-Path $backupDir $filename
 
-$mysqldump = (Get-Command 'mysqldump.exe' -ErrorAction SilentlyContinue).Source
-if (-not $mysqldump) {
-    $mysqldump = 'C:\xampp\mysql\bin\mysqldump.exe'
+# Zoek mariadb-dump.exe of mysqldump.exe in PATH, MariaDB Program Files of
+# XAMPP. Bij meerdere MariaDB-installaties wint de hoogste versie (numeriek
+# vergeleken, dus 11.10 > 11.4).
+$dumpBin = $null
+foreach ($cmdName in @('mariadb-dump.exe', 'mysqldump.exe')) {
+    $found = (Get-Command $cmdName -ErrorAction SilentlyContinue).Source
+    if ($found) { $dumpBin = $found; break }
 }
-if (-not (Test-Path $mysqldump)) {
-    Write-Error "mysqldump niet gevonden — installeer MySQL of pas pad aan."
+
+if (-not $dumpBin) {
+    $fallbackPaths = @(
+        'C:\Program Files\MariaDB*\bin\mariadb-dump.exe',
+        'C:\Program Files\MariaDB*\bin\mysqldump.exe',
+        'C:\Program Files (x86)\MariaDB*\bin\mariadb-dump.exe',
+        'C:\Program Files (x86)\MariaDB*\bin\mysqldump.exe',
+        'C:\xampp\mysql\bin\mysqldump.exe'
+    )
+    foreach ($patternPath in $fallbackPaths) {
+        $resolved = Get-Item $patternPath -ErrorAction SilentlyContinue |
+            Sort-Object { try { [version]($_.Directory.Parent.Name -replace '[^\d.]', '') } catch { [version]'0.0' } } -Descending |
+            Select-Object -First 1
+        if ($resolved) { $dumpBin = $resolved.FullName; break }
+    }
+}
+
+if (-not $dumpBin -or -not (Test-Path $dumpBin)) {
+    Write-Error "mariadb-dump / mysqldump niet gevonden - installeer MariaDB/MySQL of voeg de bin-map toe aan PATH."
     exit 1
 }
 
-Write-Output "Backup wordt gemaakt: $filepath"
+Write-Output "Backup wordt gemaakt met $($dumpBin): $filepath"
 
 # Gebruik temp config bestand i.p.v. MYSQL_PWD om wachtwoord niet in process env te lekken
 $tempCnf = Join-Path $env:TEMP "kantoor_backup_$(Get-Random).cnf"
@@ -75,13 +104,18 @@ user="$user"
 password="$pass"
 "@ | Set-Content -Path $tempCnf -Encoding ASCII
 try {
-    & $mysqldump --defaults-extra-file="$tempCnf" -h $hostname -P $port --databases $database --routines --skip-lock-tables | Out-File -FilePath $filepath -Encoding utf8NoBOM
+    # --result-file laat de dump zelf de bytes schrijven. Via de PowerShell-
+    # pipeline zou de uitvoer als tekst gedecodeerd en opnieuw geëncodeerd
+    # worden, wat utf8mb4-inhoud kan verminken.
+    & $dumpBin --defaults-extra-file="$tempCnf" -h $hostname -P $port --databases $database --routines --skip-lock-tables --result-file="$filepath"
 } finally {
     Remove-Item -LiteralPath $tempCnf -ErrorAction SilentlyContinue
 }
 
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "mysqldump mislukt (exit $LASTEXITCODE)"
+    # Laat geen half geschreven dump achter.
+    Remove-Item -LiteralPath $filepath -ErrorAction SilentlyContinue
+    Write-Error "Database-dump mislukt (exit $LASTEXITCODE)"
     exit 1
 }
 

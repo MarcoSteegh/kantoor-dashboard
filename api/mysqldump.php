@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// api/mysqldump.php — centrale mysqldump-hulp voor de back-ups van
+// api/mysqldump.php — centrale mariadb-dump/mysqldump-hulp voor de back-ups van
 // scripts/migrate.php, update.php en api/backup.php.
 //
 // Let op Windows/MariaDB: de optie `--defaults-file` MOET als allereerste
@@ -10,23 +10,53 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 
-/** Zoek een mysqldump-binary (PATH, XAMPP of standaard Linux-paden). */
+/** Zoek een mariadb-dump of mysqldump-binary (PATH, MariaDB Program Files, XAMPP of Linux-paden). */
 function findMysqldump(): ?string {
-    $output = [];
-    $code = 1;
-    if (PHP_OS_FAMILY === 'Windows') {
-        exec('where mysqldump 2>nul', $output, $code);
-    } else {
-        exec('command -v mysqldump 2>/dev/null', $output, $code);
+    if (function_exists('exec')) {
+        $commands = ['mariadb-dump', 'mysqldump'];
+        foreach ($commands as $cmd) {
+            $output = [];
+            $code = 1;
+            if (PHP_OS_FAMILY === 'Windows') {
+                exec('where ' . escapeshellarg($cmd) . ' 2>nul', $output, $code);
+            } else {
+                exec('command -v ' . escapeshellarg($cmd) . ' 2>/dev/null', $output, $code);
+            }
+            if ($code === 0 && trim($output[0] ?? '') !== '') {
+                return trim($output[0]);
+            }
+        }
     }
-    if ($code === 0 && trim($output[0] ?? '') !== '') {
-        return trim($output[0]);
+
+    if (PHP_OS_FAMILY === 'Windows') {
+        $winGlobs = [
+            'C:\Program Files\MariaDB*\bin\mariadb-dump.exe',
+            'C:\Program Files\MariaDB*\bin\mysqldump.exe',
+            'C:\Program Files (x86)\MariaDB*\bin\mariadb-dump.exe',
+            'C:\Program Files (x86)\MariaDB*\bin\mysqldump.exe',
+        ];
+        foreach ($winGlobs as $pattern) {
+            $matches = glob($pattern);
+            if ($matches !== false && $matches !== []) {
+                // Numeriek sorteren: 11.10 is nieuwer dan 11.4.
+                usort($matches, static function (string $a, string $b): int {
+                    $versionOf = static fn(string $path): string =>
+                        preg_match('/(\d+(?:\.\d+)+)/', $path, $m) ? $m[1] : '0.0';
+                    return version_compare($versionOf($b), $versionOf($a));
+                });
+                return $matches[0];
+            }
+        }
     }
 
     $fallbacks = [
+        'C:\xampp\mysql\bin\mariadb-dump.exe',
         'C:\xampp\mysql\bin\mysqldump.exe',
+        '/usr/bin/mariadb-dump',
         '/usr/bin/mysqldump',
+        '/usr/local/bin/mariadb-dump',
         '/usr/local/bin/mysqldump',
+        '/opt/homebrew/bin/mariadb-dump',
         '/opt/homebrew/bin/mysqldump',
     ];
     foreach ($fallbacks as $bin) {
@@ -36,11 +66,11 @@ function findMysqldump(): ?string {
 }
 
 /**
- * Draai mysqldump tegen de geconfigureerde database en retourneer de dump.
+ * Draai mariadb-dump/mysqldump tegen de geconfigureerde database en retourneer de dump.
  *
  * @param string[] $extraArgs Opties ná de standaard connectie-opties,
  *                            bijv. ['--no-tablespaces', DB_NAME].
- * @param int $exitCode  Exit-code van mysqldump (per referentie).
+ * @param int $exitCode  Exit-code van de dump (per referentie).
  * @param-out int $exitCode
  * @param string|null $stderr Stderr-uitvoer (per referentie).
  * @param-out string $stderr
@@ -49,9 +79,13 @@ function findMysqldump(): ?string {
 function runMysqldump(array $extraArgs, int &$exitCode, ?string &$stderr = null): ?string {
     $exitCode = -1;
     $stderr = '';
+    if (!function_exists('proc_open')) {
+        $stderr = 'proc_open is uitgeschakeld in php.ini.';
+        return null;
+    }
     $mysqldump = findMysqldump();
     if ($mysqldump === null) {
-        $stderr = 'mysqldump niet gevonden.';
+        $stderr = 'mariadb-dump / mysqldump niet gevonden.';
         return null;
     }
 

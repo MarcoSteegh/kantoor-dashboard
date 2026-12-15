@@ -6,7 +6,7 @@
 # .PARAMETER BackupFile
 #     Pad naar een specifiek backup .zip bestand. Default: meest recente in de backup-map
 # .PARAMETER BackupDir
-#     Map met backups. Default: buiten de webroot (zelfde locatie als backup.ps1)
+#     Map met backups. Default: BACKUP_DIR uit .env of buiten de webroot
 # .PARAMETER Schedule
 #     Maakt een wekelijkse Windows Task Scheduler taak (zondag 06:00)
 # .PARAMETER KeepTestDb
@@ -25,7 +25,7 @@ $projectDir = Split-Path $scriptDir -Parent
 
 if ($Schedule) {
     $taskName = 'KantoorDashboard_RestoreTest'
-    $action = New-ScheduledTaskAction -Execute 'pwsh' -Argument "-File `"$PSCommandPath`""
+    $action = New-ScheduledTaskAction -Execute 'pwsh' -Argument "-File `"$PSCommandPath`"" -WorkingDirectory $projectDir
     $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '06:00'
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force
@@ -60,7 +60,15 @@ $pass     = $envVars['DB_PASS']
 if (-not $database) { Write-Error "DB_NAME niet gevonden in .env"; exit 1 }
 
 if (-not $BackupDir) {
-    $BackupDir = Join-Path (Split-Path (Split-Path $projectDir -Parent) -Parent) 'backups'
+    $BackupDir = if ($envVars['BACKUP_DIR']) {
+        $envVars['BACKUP_DIR']
+    } else {
+        Join-Path (Split-Path (Split-Path $projectDir -Parent) -Parent) 'backups'
+    }
+}
+# Relatief pad t.o.v. de projectroot oplossen, niet t.o.v. de werkmap van de taak.
+if (-not [System.IO.Path]::IsPathRooted($BackupDir)) {
+    $BackupDir = Join-Path $projectDir $BackupDir
 }
 
 $restoreResult = @{ ok = $false; last_run = (Get-Date).ToString('o'); backup = $null; detail = 'niet uitgevoerd' }
@@ -87,13 +95,33 @@ try {
     Write-Output "Backup: $BackupFile"
     Write-Output ""
 
-    # mysql client vinden
-    $mysql = (Get-Command 'mysql.exe' -ErrorAction SilentlyContinue).Source
-    if (-not $mysql) {
-        $mysql = 'C:\xampp\mysql\bin\mysql.exe'
+    # Zoek mariadb.exe of mysql.exe in PATH, MariaDB Program Files of XAMPP.
+    # Bij meerdere MariaDB-installaties wint de hoogste versie (numeriek
+    # vergeleken, dus 11.10 > 11.4).
+    $dbClient = $null
+    foreach ($cmdName in @('mariadb.exe', 'mysql.exe')) {
+        $found = (Get-Command $cmdName -ErrorAction SilentlyContinue).Source
+        if ($found) { $dbClient = $found; break }
     }
-    if (-not (Test-Path $mysql)) {
-        throw "mysql.exe niet gevonden — kan restore niet testen"
+
+    if (-not $dbClient) {
+        $fallbackPaths = @(
+            'C:\Program Files\MariaDB*\bin\mariadb.exe',
+            'C:\Program Files\MariaDB*\bin\mysql.exe',
+            'C:\Program Files (x86)\MariaDB*\bin\mariadb.exe',
+            'C:\Program Files (x86)\MariaDB*\bin\mysql.exe',
+            'C:\xampp\mysql\bin\mysql.exe'
+        )
+        foreach ($patternPath in $fallbackPaths) {
+            $resolved = Get-Item $patternPath -ErrorAction SilentlyContinue |
+                Sort-Object { try { [version]($_.Directory.Parent.Name -replace '[^\d.]', '') } catch { [version]'0.0' } } -Descending |
+                Select-Object -First 1
+            if ($resolved) { $dbClient = $resolved.FullName; break }
+        }
+    }
+
+    if (-not $dbClient -or -not (Test-Path $dbClient)) {
+        throw "mariadb.exe / mysql.exe niet gevonden - kan restore niet testen"
     }
 
     $testDb = "${database}_test_restore"
@@ -109,7 +137,42 @@ try {
         }
         Write-Output "   SQL bestand: $($sqlFile.Name) ($( [math]::Round($sqlFile.Length / 1KB) ) KB)"
 
-        Write-Output "2. Test database aanmaken..."
+        # Strip USE/CREATE DATABASE/DROP DATABASE zodat de import nooit de
+        # productiedatabase raakt. Latin1 lezen en schrijven is byte-veilig:
+        # elke byte blijft behouden, ook bij niet-UTF8-data in de dump.
+        Write-Output "2. Back-up opschonen (database-wissels verwijderen)..."
+        $sanitizedSql = Join-Path $tempDir 'sanitized_restore.sql'
+        $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+        $reader = [System.IO.StreamReader]::new($sqlFile.FullName, $latin1)
+        $writer = [System.IO.StreamWriter]::new($sanitizedSql, $false, $latin1)
+        $stripped = 0
+        try {
+            while ($null -ne ($line = $reader.ReadLine())) {
+                if ($line -match '^\s*(USE|CREATE DATABASE|DROP DATABASE)\b') {
+                    $stripped++
+                    continue
+                }
+                $writer.WriteLine($line)
+            }
+        } finally {
+            $reader.Dispose()
+            $writer.Dispose()
+        }
+        Write-Output "   $stripped database-regel(s) verwijderd"
+
+        # Fail-safe: nooit importeren als er toch nog een database-wissel in staat.
+        $reader = [System.IO.StreamReader]::new($sanitizedSql, $latin1)
+        try {
+            while ($null -ne ($line = $reader.ReadLine())) {
+                if ($line -match '^\s*(USE|CREATE DATABASE|DROP DATABASE)\b') {
+                    throw "Back-up bevat nog een USE/CREATE DATABASE-regel; import afgebroken om de productiedatabase niet te raken."
+                }
+            }
+        } finally {
+            $reader.Dispose()
+        }
+
+        Write-Output "3. Test database aanmaken..."
         $tempCnf = Join-Path $env:TEMP "kantoor_restore_$(Get-Random).cnf"
         @"
 [client]
@@ -118,18 +181,18 @@ password="$pass"
 "@ | Set-Content -Path $tempCnf -Encoding ASCII
 
         try {
-            # Database droppen als die nog bestaat, dan opnieuw aanmaken
-            & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS ``$testDb``; CREATE DATABASE ``$testDb`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-            if ($LASTEXITCODE -ne 0) { throw "Aanmaken test database mislukt" }
+            & $dbClient --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS ``$testDb``; CREATE DATABASE ``$testDb`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+            if ($LASTEXITCODE -ne 0) { throw "Aanmaken test database mislukt (controleer rechten op $testDb)" }
             Write-Output "   Test database '$testDb' aangemaakt"
 
-            Write-Output "3. Backups SQL importeren in test database..."
-            Get-Content -LiteralPath $sqlFile.FullName | & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port $testDb
+            Write-Output "4. Backups SQL importeren in test database..."
+            $sourcePath = $sanitizedSql -replace '\\', '/'
+            & $dbClient --defaults-extra-file="$tempCnf" -h $hostname -P $port --default-character-set=utf8mb4 $testDb -e "SOURCE $sourcePath;"
             if ($LASTEXITCODE -ne 0) { throw "Importeren backup mislukt" }
             Write-Output "   SQL geimporteerd"
 
-            Write-Output "4. Valideren — tabellen tellen..."
-            $tableCount = & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port $testDb -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$testDb';"
+            Write-Output "5. Valideren - tabellen tellen..."
+            $tableCount = & $dbClient --defaults-extra-file="$tempCnf" -h $hostname -P $port $testDb -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$testDb';"
             if ($LASTEXITCODE -ne 0 -or -not $tableCount) { throw "Tabellen tellen mislukt" }
             $tableCount = $tableCount.Trim()
 
@@ -144,23 +207,16 @@ password="$pass"
             Write-Output "=== Restore test GESLAAGD ==="
             Write-Output "Test database '$testDb' bevat $tableCount tabellen en is hersteld vanuit backup."
         } finally {
-            Remove-Item -LiteralPath $tempCnf -ErrorAction SilentlyContinue
-        }
-
-        if (-not $KeepTestDb) {
-            Write-Output "5. Opruimen — test database verwijderen..."
-            $tempCnf = Join-Path $env:TEMP "kantoor_restore_$(Get-Random).cnf"
-            @"
-[client]
-user="$user"
-password="$pass"
-"@ | Set-Content -Path $tempCnf -Encoding ASCII
-            try {
-                & $mysql --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS ``$testDb``;"
-            } finally {
-                Remove-Item -LiteralPath $tempCnf -ErrorAction SilentlyContinue
+            if (-not $KeepTestDb -and (Test-Path $tempCnf)) {
+                Write-Output "6. Opruimen - test database verwijderen..."
+                & $dbClient --defaults-extra-file="$tempCnf" -h $hostname -P $port -e "DROP DATABASE IF EXISTS ``$testDb``;"
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Warning "Kon testdatabase '$testDb' niet verwijderen."
+                } else {
+                    Write-Output "   Opgeruimd"
+                }
             }
-            Write-Output "   Opgeruimd"
+            Remove-Item -LiteralPath $tempCnf -ErrorAction SilentlyContinue
         }
     } finally {
         Remove-Item -LiteralPath $tempDir -Recurse -ErrorAction SilentlyContinue
@@ -171,7 +227,8 @@ password="$pass"
 } finally {
     if (-not (Test-Path $BackupDir)) { New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null }
     $markerPath = Join-Path $BackupDir 'restore-test.json'
-    $restoreResult | ConvertTo-Json | Set-Content -Path $markerPath -Encoding UTF8
+    # utf8NoBOM: api/backup-status.php leest dit met json_decode, dat stopt bij een BOM.
+    $restoreResult | ConvertTo-Json | Set-Content -Path $markerPath -Encoding utf8NoBOM
     Write-Output "Resultaat vastgelegd: $markerPath"
 }
 

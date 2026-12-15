@@ -54,9 +54,10 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 
 ## Vereisten
 
-- PHP **8.2+** met `pdo_mysql` + `openssl` (getest op 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel - `file_get_contents` als fallback.
-- MySQL 8.0+ of MariaDB 10.5+
-- Windows Server (ontwikkeld en getest op Server 2022)
+- PHP **8.2+** met `pdo_mysql`, `mbstring` + `openssl` (getest op 8.5.12; CVE-2026-109618/109619 opgelost). `curl` is optioneel - `file_get_contents` als fallback.
+- MySQL 8.0+ of MariaDB 10.5+ (aanbevolen: MariaDB LTS 10.11 of 11.4)
+- Windows Server 2022 of 2025 (ontwikkeld en getest op Server 2022) of een vergelijkbare Linux-distributie
+- **PowerShell 7+** (`pwsh`) voor de geplande back-up-, herstel- en synchronisatietaken
 - **Node.js 18+** (alleen nodig voor de frontend-build; niet op de server zelf)
 
 ## Voor de beheerder — aandachtspunten
@@ -160,6 +161,10 @@ FLUSH PRIVILEGES;
 >
 > `'kantoor'@'localhost'` werkt alleen als MySQL op dezelfde server draait.
 > Staat MySQL op een andere machine? Gebruik dan `'kantoor'@'%'` of het IP-adres van de webserver.
+>
+> Voor de wekelijkse hersteltest (`scripts/test_restore.ps1`) heeft het account ook rechten
+> op een aparte testdatabase nodig; de volledige SQL en uitleg staan in §4 van
+> *Installatie op de kantoorserver (IT-afdeling)*.
 
 ### 3. Installatie via browser
 
@@ -561,21 +566,40 @@ samen tot één uitvoerbare werkinstructie.
 
 Controleer vóór aanvang (leg de uitkomsten vast):
 
-- **OS:** Windows Server (ontwikkeld/getest op Server 2022) of een Linux-equivalent.
-- **Webserver:** Apache 2.4, IIS 10+ of Nginx, met de projectmap als webroot.
-- **PHP 8.2+** (getest op 8.5.12) met de extensies:
+- **OS:** Windows Server 2022 of 2025 (of een vergelijkbare Linux-distributie).
+  Server 2022 is de geteste ontwikkelomgeving; valideer 2025 via de acceptatietest (§10).
+- **Webserver:** IIS 10+, Apache 2.4 of Nginx, met de projectmap als webroot.
+  - IIS vereist de **URL Rewrite**-module: `web.config` bevat een rewrite-regel en
+    zonder de module geeft IIS een 500.19-fout.
+  - Nginx is alleen bruikbaar als je zelf de `.env`-, upload- en logbestand-
+    bescherming regelt: de meegeleverde `.htaccess`/`web.config` gelden daar niet.
+- **PHP 8.2+** (getest op 8.5.12), onder IIS de **Non-Thread-Safe (NTS)**-versie, met de extensies:
   - `pdo_mysql` (database)
   - `openssl` (wachtwoorden/MFA)
   - `mbstring` (tekstverwerking — **vereist**, niet optioneel)
   - `curl` is optioneel; zonder `curl` gebruikt de app `file_get_contents`.
+  - `zip` is optioneel (gecomprimeerde back-ups via de web-interface).
   - Zet in `php.ini` minstens:
     ```ini
     extension_dir = "ext"
     extension=pdo_mysql
     extension=mbstring
     extension=openssl
+    upload_max_filesize = 10M
+    post_max_size = 12M
+    max_execution_time = 300
+    date.timezone = Europe/Amsterdam
     ```
-- **Database:** MySQL 8.0+ of MariaDB 10.5+.
+    `upload_max_filesize`/`post_max_size` zijn nodig voor sjabloon-uploads
+    (max 10 MB), `max_execution_time` voor de SSE-stream (max 5 minuten) en
+    `date.timezone` omdat de app zelf geen tijdzone zet (PHP staat op Windows
+    anders op UTC, terwijl MariaDB de servertijd gebruikt). Sta voor de
+    back-upfunctie `exec` en `proc_open` toe.
+- **Database:** MariaDB 10.5+ (aanbevolen: LTS-versie 10.11 of 11.4) of MySQL 8.0+.
+  Voeg de `bin`-map van MariaDB toe aan de Windows-`PATH`-variabele, zodat
+  `mariadb-dump` en `mariadb` vindbaar zijn voor de back-up- en herstelscripts.
+- **PowerShell 7+ (`pwsh`):** vereist voor de geplande back-up-, herstel- en
+  synchronisatiescripts.
 - **Node.js 18+:** **alleen op een werkstation** voor de frontend-build — **niet op de
   productieserver**. De server draait uitsluitend de gebouwde bestanden.
 - **Netwerk/firewall:**
@@ -628,26 +652,49 @@ anders breekt de weergave. Test dit expliciet voordat je het in productie aanzet
 
 ### 4. Database + DB-account aanmaken
 
-Maak de database en een toegewijde applicatiegebruiker aan (via phpMyAdmin/HeidiSQL of
-de MySQL-client). Omdat `install.php` het schema (DDL) laadt en de migraties
-**TRIGGER**-rechten nodig hebben voor de WWFT-audit-triggers, moet het account meer
+Maak een lege database met utf8mb4-tekenset, een wegwerp-testdatabase voor de
+wekelijkse hersteltest en een toegewijde applicatiegebruiker aan (via
+phpMyAdmin/HeidiSQL of de MariaDB-client). Omdat `install.php` het schema (DDL) laadt,
+de migraties **TRIGGER**-rechten nodig hebben voor de WWFT-audit-triggers en de
+hersteltest tabellen en triggers in de testdatabase aanmaakt, moet het account meer
 dan alleen DML-rechten hebben:
 
 ```sql
 CREATE DATABASE kantoor_dashboard
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE kantoor_dashboard_test_restore
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE USER 'kantoor'@'localhost' IDENTIFIED BY '<sterk-wachtwoord>';
 GRANT ALL PRIVILEGES ON kantoor_dashboard.* TO 'kantoor'@'localhost';
+GRANT ALL PRIVILEGES ON kantoor_dashboard_test_restore.* TO 'kantoor'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-> `ALL PRIVILEGES` is hier bewust en veilig omdat het **alleen op deze ene database**
+> `ALL PRIVILEGES` is hier bewust en veilig omdat het **alleen op deze databases**
 > van toepassing is. Heb je een least-privilege-model nodig, geef dan minimaal
 > `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES, CREATE VIEW,
-> SHOW VIEW, TRIGGER, CREATE TEMPORARY TABLES, LOCK TABLES` op `kantoor_dashboard.*`.
+> SHOW VIEW, TRIGGER, CREATE TEMPORARY TABLES, LOCK TABLES` op beide databases.
 > Staat de DB op een andere machine dan de webserver, gebruik dan `'kantoor'@'<server-ip>'`
 > i.p.v. `'localhost'`.
+
+> **Testdatabase:** `scripts/test_restore.ps1` dropt en hermaakt
+> `kantoor_dashboard_test_restore` elke week en importeert daar de laatste back-up.
+> `CREATE DATABASE`/`DROP DATABASE` vereisen `CREATE`/`DROP` op dat databaseschema
+> (inbegrepen in `ALL PRIVILEGES`); dat recht geldt ook als de database nog niet bestaat.
+> Zet nooit iets belangrijks in deze database.
+>
+> **Zelfde account voor alles:** voer `install.php`, de migraties én de hersteltest
+> met hetzelfde DB-account uit. Audit-triggers worden met hun `DEFINER` in de back-up
+> opgeslagen; is de database via een ander account (bijv. `root`) ingericht, dan kan
+> het herstel van de triggers met fout 1227 mislukken.
+>
+> **Hostnaam:** met `DB_HOST=127.0.0.1` werkt `'kantoor'@'localhost'` zolang MariaDB
+> reverse DNS doet (standaard). Staat `skip-name-resolve` aan, gebruik dan
+> `'kantoor'@'127.0.0.1'`.
+>
+> **`sql_mode`:** een verse MariaDB draait standaard `STRICT_TRANS_TABLES` (XAMPP
+> niet). Test de app met de `sql_mode` van de server; dat gebeurt in de acceptatietest (§10).
 
 ### 5. `.env` inrichten
 
@@ -745,6 +792,7 @@ Leg de volgende acceptatiecriteria vast (allemaal moeten slagen):
 - [ ] `php scripts/migrate.php --dry-run` meldt "up-to-date".
 - [ ] 2+ tabbladen/browser-sessies tegelijk werken zonder elkaars sessie te breken.
 - [ ] DB-transacties werken (taak/dossier aanmaken + wijzigen).
+- [ ] App getest met de `sql_mode` van de server (standaard `STRICT_TRANS_TABLES`): geen databasefouten bij aanmaken/wijzigen.
 - [ ] Server-restart getest; app komt vanzelf weer omhoog.
 - [ ] Back-up gemaakt (buiten webroot) en restore-test geslaagd.
 - [ ] CSP/HTTPS-check: geen console-fouten, cookie `secure`, geen mixed-content.
