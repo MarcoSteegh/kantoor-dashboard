@@ -38,6 +38,13 @@ define('APP_DEBUG', filter_var(env('APP_DEBUG', 'false'), FILTER_VALIDATE_BOOLEA
 // Aantal maanden waarna een opgeslagen inlog om wachtwoord-rotatie vraagt.
 define('CREDENTIAL_ROTATION_MONTHS', (int)env('CREDENTIAL_ROTATION_MONTHS', '6'));
 
+// Naam van de issuer in de MFA/TOTP-URI (otpauth). Maak deze per omgeving
+// verschillend (bijv. "Fisc-Account lokaal" en "Fisc-Account server") zodat
+// entries in een authenticator elkaar niet overschrijven.
+$mfaIssuer = trim(env('MFA_ISSUER', 'Fisc-Account'));
+define('MFA_ISSUER', $mfaIssuer !== '' ? $mfaIssuer : 'Fisc-Account');
+unset($mfaIssuer);
+
 if (!APP_DEBUG) {
     error_reporting(0);
     ini_set('display_errors', '0');

@@ -54,6 +54,13 @@ check('foute code geweigerd', !totpVerify($secret, '000000'));
 check('te korte code geweigerd', !totpVerify($secret, '123'));
 check('lege code geweigerd', !totpVerify($secret, ''));
 
+echo "== totpUri ==\n";
+$uri = totpUri($secret, 'Fisc-Account lokaal', 'Marco');
+check('totpUri begint met otpauth://totp/', str_starts_with($uri, 'otpauth://totp/'), $uri);
+check('totpUri codeert issuer-label in pad', str_starts_with($uri, 'otpauth://totp/Fisc-Account%20lokaal:Marco?'), $uri);
+check('totpUri bevat issuer-parameter', str_contains($uri, '&issuer=Fisc-Account%20lokaal&'), $uri);
+check('totpUri bevat het geheim', str_contains($uri, 'secret=' . $secret . '&'), $uri);
+
 echo "== mfa-token (sign/verify) ==\n";
 $key = bin2hex(random_bytes(32));
 $token = mfaSignToken(42, $key);

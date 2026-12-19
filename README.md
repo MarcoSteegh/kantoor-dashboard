@@ -244,6 +244,7 @@ php scripts/security-check.php
 | `TRUSTED_PROXY_IPS` | `127.0.0.1,10.0.0.10` | Komma-gescheiden proxy-IP's die `X-Forwarded-For` mogen doorgeven |
 | `BACKUP_DIR` | `D:\backups\kantoor` | Map voor database-back-ups (standaard buiten de webroot, bijv. `C:\xampp\backups\`) |
 | `CREDENTIAL_ROTATION_MONTHS` | `6` | Aantal maanden waarna een opgeslagen inlog om wachtwoord-rotatie vraagt (standaard 6) |
+| `MFA_ISSUER` | `Fisc-Account lokaal` | Issuer-naam in de 2FA/TOTP-URI (QR-code); maak deze per omgeving verschillend (bijv. `Fisc-Account lokaal` vs. `Fisc-Account server`) zodat entries in een authenticator elkaar niet overschrijven (standaard `Fisc-Account`) |
 | `THREECX_SERVER_URL` | `https://fisc-account.my3cx.nl` | URL van de 3CX server |
 | `THREECX_API_KEY` | `...` | API sleutel uit 3CX admin (niet nodig voor Call Control) |
 | `SIMPLICATE_DOMAIN` | `fiscaccount.simplicate.nl` | Volledige host van de Simplicate-omgeving (klassiek `.simplicate.nl` of nieuw `.simplicate.app`; alleen subdomein mag ook) |

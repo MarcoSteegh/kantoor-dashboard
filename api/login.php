@@ -168,7 +168,7 @@ handleApiRequest(function($method, $query, $body) {
                     $upd->execute([$secret, (int)$user['id']]);
                 }
                 $response['secret'] = $secret;
-                $response['otpauthUri'] = totpUri($secret, 'Fisc-Account', (string)$user['name']);
+                $response['otpauthUri'] = totpUri($secret, MFA_ISSUER, (string)$user['name']);
             }
 
             return $response;

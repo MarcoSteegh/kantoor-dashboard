@@ -41,7 +41,7 @@ handleApiRequest(function($method, $query, $body) {
             logAudit($pdo, 'mfa_generate', 'user', $userId, 'Nieuwe 2FA-sleutel gegenereerd (nog niet geactiveerd)', $userId);
             return ok([
                 'secret' => $secret,
-                'otpauthUri' => totpUri($secret, 'Fisc-Account', (string)$admin['name']),
+                'otpauthUri' => totpUri($secret, MFA_ISSUER, (string)$admin['name']),
                 'account' => (string)$admin['name'],
             ]);
         }
