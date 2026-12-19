@@ -51,6 +51,12 @@ function setupDOM() {
       </div>
     </div>
     <div id="about-modal" class="modal" style="display:none"><span id="about-version"></span></div>
+    <div id="settings-modal" class="modal" style="display:none">
+      <input id="settings-folder-business-subdir" type="text" value="Ondernemingen">
+      <input id="settings-folder-private-subdir" type="text" value="Particulieren">
+      <div id="mfa-settings-status"><input id="mfa-disable-code" type="text" value="123456"></div>
+      <div id="settings-sync-status"></div>
+    </div>
   `;
 }
 
@@ -232,5 +238,15 @@ describe('modal guard (onopgeslagen wijzigingen)', () => {
   it('markeert modals zonder formulier nooit als dirty', () => {
     showModal('modal-a');
     expect(isModalDirty('modal-a')).toBe(false);
+  });
+
+  it('houdt in Instellingen alleen de mappenstructuur-velden als opgeslagen wijziging bij', () => {
+    showModal('settings-modal');
+    const mfa = document.getElementById('mfa-settings-status')!;
+    mfa.innerHTML = '<input id="mfa-disable-code" type="text" value="654321">';
+    expect(isModalDirty('settings-modal')).toBe(false);
+
+    (document.getElementById('settings-folder-business-subdir') as HTMLInputElement).value = 'Dossiers';
+    expect(isModalDirty('settings-modal')).toBe(true);
   });
 });

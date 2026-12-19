@@ -19,6 +19,9 @@ vi.mock('jszip', () => ({
 
 vi.mock('../assets/config.ts', () => ({ API_BASE: '/api' }));
 
+const modalMock = vi.hoisted(() => ({ snapshotModal: vi.fn() }));
+vi.mock('../assets/modal.ts', () => ({ snapshotModal: modalMock.snapshotModal }));
+
 type MappenModule = typeof import('../assets/mappenstructuur.ts');
 
 interface DirHandle {
@@ -130,6 +133,7 @@ function countFor(mod: MappenModule, templates: string[], profile = 'business'):
 
 beforeEach(() => {
   renderMock.showNotice.mockReset();
+  modalMock.snapshotModal.mockReset();
   zipState.fail = false;
   setupDom();
   delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker;
@@ -634,6 +638,7 @@ describe('centrale submap-instellingen', () => {
     expect(JSON.parse(String(requestInit?.body))).toEqual({ business: 'Zakelijk', private: 'Particulieren' });
     expect(input('settings-folder-business-subdir').value).toBe('Zakelijk');
     expect(input('settings-folder-private-subdir').value).toBe('Particulieren');
+    expect(modalMock.snapshotModal).toHaveBeenCalledWith('settings-modal');
     const status = document.getElementById('settings-folder-status')!;
     expect(status.textContent).toBe('Instellingen opgeslagen in database.');
     expect(status.style.display).toBe('block');

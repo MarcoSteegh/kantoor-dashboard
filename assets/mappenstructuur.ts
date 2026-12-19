@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { API_BASE } from './config.ts';
 import { showNotice } from './render.ts';
 import { store } from './store.ts';
+import { snapshotModal } from './modal.ts';
 
 interface FolderTemplates {
   business: string[];
@@ -104,6 +105,8 @@ export async function saveFolderSettings(): Promise<void> {
     // Toon de opgeschoonde mapnamen direct terug in de invoervelden
     if (businessEl) businessEl.value = cachedSubdirSettings.business;
     if (privateEl) privateEl.value = cachedSubdirSettings.private;
+    // De opgeslagen waarden zijn de nieuwe schone basis voor de wijzigingscontrole.
+    snapshotModal('settings-modal');
 
     const statusEl = document.getElementById('settings-folder-status');
     if (statusEl) {

@@ -25,12 +25,22 @@ const FORM_MODALS = new Set([
 
 const modalSnapshots = new Map<string, string>();
 
+// Binnen Instellingen heeft alleen Mappenstructuur expliciet op te slaan velden.
+// De overige onderdelen zijn directe acties (Simplicate-sync, 2FA) of openen een
+// eigen modal (Medewerkers, WWFT/AMLR) met een eigen opslaan-knop.
+const DIRTY_SELECTORS: Record<string, string> = {
+  'settings-modal': '#settings-folder-business-subdir, #settings-folder-private-subdir',
+};
+
 function serializeModal(modalId: string): string {
   const modal = byId<HTMLDivElement>(modalId);
   if (!modal) return '';
   const parts: string[] = [];
   type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-  modal.querySelectorAll('input, select, textarea').forEach(raw => {
+  const scope = DIRTY_SELECTORS[modalId]
+    ? modal.querySelectorAll(DIRTY_SELECTORS[modalId])
+    : modal.querySelectorAll('input, select, textarea');
+  scope.forEach(raw => {
     const el = raw as FormField;
     const input = raw as HTMLInputElement;
     if (input.type === 'checkbox' || input.type === 'radio') parts.push(input.checked ? '1' : '0');
