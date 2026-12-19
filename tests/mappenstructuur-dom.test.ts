@@ -98,7 +98,12 @@ function mockFetch(handler: (url: string) => unknown): ReturnType<typeof vi.fn> 
 }
 
 function templatesFetch(data: unknown): ReturnType<typeof vi.fn> {
-  return mockFetch(() => ({ ok: true, json: async () => ({ ok: true, data }) }));
+  return mockFetch((url: string) => {
+    if (url.includes('folder-settings.php')) {
+      return { ok: true, json: async () => ({ ok: true, data: { business: 'Ondernemingen', private: 'Particulieren' } }) };
+    }
+    return { ok: true, json: async () => ({ ok: true, data }) };
+  });
 }
 
 const flush = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
@@ -254,10 +259,12 @@ describe('checkClientNumber', () => {
   it('toont een waarschuwing als het nummer bestaat', async () => {
     vi.useFakeTimers();
     const mod = await loadModule();
-    mockFetch(url =>
+    mockFetch((url: string) =>
       url.includes('check-client-number')
         ? { ok: true, json: async () => ({ ok: true, data: { exists: true, name: 'Bestaand BV' } }) }
-        : { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) }
+        : url.includes('folder-settings.php')
+          ? { ok: true, json: async () => ({ ok: true, data: { business: 'Ondernemingen', private: 'Particulieren' } }) }
+          : { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) }
     );
     mod.initMappenstructuur();
     await vi.advanceTimersByTimeAsync(0);
@@ -274,10 +281,12 @@ describe('checkClientNumber', () => {
   it('toont een succesmelding als het nummer vrij is', async () => {
     vi.useFakeTimers();
     const mod = await loadModule();
-    mockFetch(url =>
+    mockFetch((url: string) =>
       url.includes('check-client-number')
         ? { ok: true, json: async () => ({ ok: true, data: { exists: false } }) }
-        : { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) }
+        : url.includes('folder-settings.php')
+          ? { ok: true, json: async () => ({ ok: true, data: { business: 'Ondernemingen', private: 'Particulieren' } }) }
+          : { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) }
     );
     mod.initMappenstructuur();
     await vi.advanceTimersByTimeAsync(0);
@@ -294,8 +303,9 @@ describe('checkClientNumber', () => {
   it('wist de hint als de controle faalt', async () => {
     vi.useFakeTimers();
     const mod = await loadModule();
-    mockFetch(url => {
+    mockFetch((url: string) => {
       if (url.includes('check-client-number')) throw new Error('netwerk');
+      if (url.includes('folder-settings.php')) return { ok: true, json: async () => ({ ok: true, data: { business: 'Ondernemingen', private: 'Particulieren' } }) };
       return { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) };
     });
     mod.initMappenstructuur();
@@ -347,12 +357,17 @@ describe('pickDirectory', () => {
 
   it('toont het pad en activeert de genereerknop bij succes', async () => {
     const mod = await loadModule();
-    templatesFetch(TEMPLATES);
+    mockFetch((url: string) => {
+      if (url.includes('folder-settings.php')) return { ok: true, json: async () => ({ ok: true, data: { business: 'Ondernemingen', private: 'Particulieren' } }) };
+      if (url.includes('check-client-number.php')) return { ok: true, json: async () => ({ ok: true, data: { exists: false } }) };
+      return { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) };
+    });
     enableFsa({ ...makeDir(), name: 'Klanten' });
     mod.initMappenstructuur();
     await flush();
 
     mod.handleFolderPick();
+    await flush();
     await flush();
 
     expect(document.getElementById('folder-root-path')!.textContent).toContain('Klanten');
@@ -463,7 +478,7 @@ describe('handleFolderGenerate', () => {
 
     const status = document.getElementById('folder-result-status')!;
     expect(status.innerHTML).toContain('mislukt');
-    expect(document.getElementById('folder-result-list')!.innerHTML).toContain('Kon map');
+    expect(document.getElementById('folder-result-list')!.innerHTML).toContain('Kon doelmap');
   });
 
   it('maakt alle mappen aan en telt ze', async () => {

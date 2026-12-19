@@ -1507,8 +1507,66 @@ paths:
                         description: Geneste mappenboom
                         items:
                           $ref: "#/components/schemas/FolderTemplateNode"
+  /api/folder-settings.php:
+    get:
+      tags: [Mappenstructuur]
+      summary: Haal centrale submap-instellingen voor Mappenstructuur op
+      responses:
+        "200":
+          description: Huidige submapnamen voor zakelijk en particulier
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          business:
+                            type: string
+                          private:
+                            type: string
+    post:
+      tags: [Mappenstructuur]
+      summary: Sla centrale submap-instellingen voor Mappenstructuur op
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                business:
+                  type: string
+                private:
+                  type: string
+      responses:
+        "200":
+          description: Instellingen opgeslagen
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          business:
+                            type: string
+                          private:
+                            type: string
+        "400":
+          description: Ongeldige invoer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 
-  # ─── Realtime ──────────────────────────────────
+  # ─── Realtime ───────────────────────────────────
   /api/sse.php:
     get:
       tags: [Realtime]

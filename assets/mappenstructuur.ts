@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { API_BASE } from './config.ts';
 import { showNotice } from './render.ts';
+import { store } from './store.ts';
 
 interface FolderTemplates {
   business: string[];
@@ -11,68 +12,132 @@ interface FolderNode {
   [name: string]: FolderNode;
 }
 
-let templates: FolderTemplates | null = null;
-let rootDirHandle: FileSystemDirectoryHandle | null = null;
-let clientCheckTimer: ReturnType<typeof setTimeout> | null = null;
-let fsaSupported = false;
-
-const FOLDER_SETTINGS_KEY = 'folderSubdirSettings';
-
 interface FolderSubdirSettings {
   business: string;
   private: string;
 }
 
-function loadFolderSubdirSettings(): FolderSubdirSettings {
-  try {
-    const raw = localStorage.getItem(FOLDER_SETTINGS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        return {
-          business: (parsed.business || 'Ondernemingen').trim() || 'Ondernemingen',
-          private: (parsed.private || 'Particulieren').trim() || 'Particulieren',
-        };
-      }
-    }
-  } catch { /* ignore */ }
-  return { business: 'Ondernemingen', private: 'Particulieren' };
+let templates: FolderTemplates | null = null;
+let rootDirHandle: FileSystemDirectoryHandle | null = null;
+let clientCheckTimer: ReturnType<typeof setTimeout> | null = null;
+let fsaSupported = false;
+
+let cachedSubdirSettings: FolderSubdirSettings = {
+  business: 'Ondernemingen',
+  private: 'Particulieren',
+};
+
+function sanitizeSubdirName(raw: string, fallback: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  const parts = trimmed.split(/[/\\]+/).filter(Boolean);
+  return parts.pop() || fallback;
 }
 
-function saveFolderSubdirSettings(settings: FolderSubdirSettings): void {
+function getCsrfToken(): string {
+  if (store.csrfToken) return store.csrfToken;
+  const meta = document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null;
+  if (meta?.content) return meta.content;
+  const input = document.querySelector('input[name="csrf_token"]') as HTMLInputElement | null;
+  return input?.value || '';
+}
+
+async function fetchFolderSubdirSettings(): Promise<FolderSubdirSettings> {
   try {
-    localStorage.setItem(FOLDER_SETTINGS_KEY, JSON.stringify(settings));
-  } catch { /* ignore */ }
+    const res = await fetch(`${API_BASE}/api/folder-settings.php`);
+    const json = await res.json();
+    if (json.ok && json.data) {
+      cachedSubdirSettings = {
+        business: sanitizeSubdirName(json.data.business || '', 'Ondernemingen'),
+        private: sanitizeSubdirName(json.data.private || '', 'Particulieren'),
+      };
+    }
+  } catch {
+    // Val terug op laatst bekende waarden
+  }
+  return cachedSubdirSettings;
 }
 
 export function getFolderSubdir(type: string): string {
-  const settings = loadFolderSubdirSettings();
-  return type === 'business' ? settings.business : settings.private;
+  const raw = type === 'business' ? cachedSubdirSettings.business : cachedSubdirSettings.private;
+  return sanitizeSubdirName(raw, type === 'business' ? 'Ondernemingen' : 'Particulieren');
 }
 
-export function populateFolderSettings(): void {
-  const settings = loadFolderSubdirSettings();
+export async function populateFolderSettings(): Promise<void> {
+  const settings = await fetchFolderSubdirSettings();
   const businessEl = document.getElementById('settings-folder-business-subdir') as HTMLInputElement;
   const privateEl = document.getElementById('settings-folder-private-subdir') as HTMLInputElement;
   if (businessEl) businessEl.value = settings.business;
   if (privateEl) privateEl.value = settings.private;
 }
 
-export function saveFolderSettings(): void {
+export async function saveFolderSettings(): Promise<void> {
   const businessEl = document.getElementById('settings-folder-business-subdir') as HTMLInputElement;
   const privateEl = document.getElementById('settings-folder-private-subdir') as HTMLInputElement;
-  const settings: FolderSubdirSettings = {
-    business: (businessEl?.value || 'Ondernemingen').trim() || 'Ondernemingen',
-    private: (privateEl?.value || 'Particulieren').trim() || 'Particulieren',
+
+  const payload: FolderSubdirSettings = {
+    business: sanitizeSubdirName(businessEl?.value || '', 'Ondernemingen'),
+    private: sanitizeSubdirName(privateEl?.value || '', 'Particulieren'),
   };
-  saveFolderSubdirSettings(settings);
-  const statusEl = document.getElementById('settings-folder-status');
-  if (statusEl) {
-    statusEl.textContent = 'Instellingen opgeslagen.';
-    statusEl.style.display = 'block';
-    setTimeout(() => { statusEl.style.display = 'none'; }, 2000);
+
+  try {
+    const res = await fetch(`${API_BASE}/api/folder-settings.php`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': getCsrfToken(),
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+
+    if (!res.ok || !json.ok) {
+      showNotice(json.error || 'Instellingen konden niet worden opgeslagen.', 'error');
+      return;
+    }
+
+    cachedSubdirSettings = {
+      business: json.data?.business || payload.business,
+      private: json.data?.private || payload.private,
+    };
+
+    // Toon de opgeschoonde mapnamen direct terug in de invoervelden
+    if (businessEl) businessEl.value = cachedSubdirSettings.business;
+    if (privateEl) privateEl.value = cachedSubdirSettings.private;
+
+    const statusEl = document.getElementById('settings-folder-status');
+    if (statusEl) {
+      statusEl.textContent = 'Instellingen opgeslagen in database.';
+      statusEl.style.display = 'block';
+      setTimeout(() => { statusEl.style.display = 'none'; }, 2000);
+    }
+    showNotice('Mappenstructuur-instellingen opgeslagen.', 'success');
+    checkClientNumber();
+  } catch {
+    showNotice('Netwerkfout bij opslaan van instellingen.', 'error');
   }
-  showNotice('Mappenstructuur-instellingen opgeslagen.', 'success');
+}
+
+/**
+ * Bepaalt de daadwerkelijke doelmap op basis van de gekozen rootDirHandle:
+ * - Heeft de gebruiker direct de doelmap geselecteerd (bijv. "01. Cliëntbeheer NIEUW - Ondernemingen")?
+ *   -> Gebruik rootDirHandle direct.
+ * - Heeft de gebruiker de bovenliggende hoofdmap geselecteerd (bijv. "clientbeheer")?
+ *   -> Ga een niveau dieper naar de submap.
+ */
+async function resolveTargetDirectory(
+  baseHandle: FileSystemDirectoryHandle,
+  clientType: string,
+  createIfMissing: boolean
+): Promise<{ handle: FileSystemDirectoryHandle; label: string }> {
+  const subdirName = getFolderSubdir(clientType);
+
+  if (baseHandle.name.trim().toLowerCase() === subdirName.trim().toLowerCase()) {
+    return { handle: baseHandle, label: baseHandle.name };
+  }
+
+  const subHandle = await baseHandle.getDirectoryHandle(subdirName, { create: createIfMissing });
+  return { handle: subHandle, label: subdirName };
 }
 
 export function initMappenstructuur(): void {
@@ -91,7 +156,12 @@ export function initMappenstructuur(): void {
   }
 
   const typeEl = document.getElementById('folder-klanttype') as HTMLSelectElement;
-  if (typeEl) typeEl.addEventListener('change', () => toggleIBCheckbox());
+  if (typeEl) {
+    typeEl.addEventListener('change', () => {
+      toggleIBCheckbox();
+      checkClientNumber();
+    });
+  }
 
   const ibCheckbox = document.getElementById('folder-exclude-ib') as HTMLInputElement;
   if (ibCheckbox) ibCheckbox.addEventListener('change', () => updatePreview());
@@ -101,6 +171,7 @@ export function initMappenstructuur(): void {
 
   toggleIBCheckbox();
   updateActionButtons();
+  void fetchFolderSubdirSettings();
   void loadTemplates();
 }
 
@@ -140,6 +211,13 @@ async function loadTemplates(): Promise<void> {
   }
 }
 
+function entryMatchesClientNumber(entryName: string, clientNum: string): boolean {
+  const escaped = clientNum.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Matcht bijv. "1234", "1234 Klantnaam", "1234 - Klantnaam" of "1234_Klantnaam"
+  const prefixRegex = new RegExp(`^${escaped}(?:$|[^0-9])`);
+  return prefixRegex.test(entryName.trim());
+}
+
 function checkClientNumber(): void {
   if (clientCheckTimer) clearTimeout(clientCheckTimer);
 
@@ -153,34 +231,39 @@ function checkClientNumber(): void {
 
   clientCheckTimer = setTimeout(async () => {
     try {
+      // 1. Server-side check in database
       const res = await fetch(`${API_BASE}/api/check-client-number.php?client_number=${encodeURIComponent(num)}`);
       const json = await res.json();
       if (json.ok && json.data?.exists) {
-        hintEl.textContent = `⚠ Nummer bestaat al: ${json.data.name}`;
+        hintEl.textContent = `⚠ Nummer bestaat al in systeem: ${json.data.name}`;
         hintEl.className = 'field-hint warning';
         return;
       }
 
-      // 2. Client-side directory-check (als een root-map is gekozen)
+      // 2. Client-side directory-check (als een map is gekozen)
       if (rootDirHandle) {
         const typeEl = document.getElementById('folder-klanttype') as HTMLSelectElement;
         const clientType = typeEl?.value || 'business';
-        const subdirName = getFolderSubdir(clientType);
         try {
-          const subdir = await rootDirHandle.getDirectoryHandle(subdirName);
+          const { handle: targetDir, label } = await resolveTargetDirectory(rootDirHandle, clientType, false);
           const matches: string[] = [];
-          for await (const [entryName] of subdir.entries()) {
-            if (entryName.includes(num)) {
+          for await (const [entryName, entryHandle] of targetDir.entries()) {
+            if (entryHandle.kind === 'directory' && entryMatchesClientNumber(entryName, num)) {
               matches.push(entryName);
             }
           }
           if (matches.length > 0) {
-            hintEl.textContent = `⚠ Map bestaat al in "${subdirName}": ${matches[0]}`;
+            hintEl.textContent = `⚠ Map bestaat al in "${label}": ${matches[0]}`;
             hintEl.className = 'field-hint warning';
             return;
           }
-        } catch {
-          // Submap bestaat niet (nog) - geen waarschuwing
+        } catch (err) {
+          // Alleen negeren als de submap zelf nog niet bestaat; meld andere fouten wel
+          if ((err as DOMException)?.name !== 'NotFoundError') {
+            hintEl.textContent = `⚠ Kon map niet doorzoeken: ${(err as Error).message}`;
+            hintEl.className = 'field-hint warning';
+            return;
+          }
         }
       }
 
@@ -218,6 +301,7 @@ async function pickDirectory(): Promise<void> {
   const pathEl = document.getElementById('folder-root-path');
   if (pathEl) pathEl.textContent = `📁 ${dirName}`;
   updatePreview();
+  checkClientNumber();
   const genBtn = document.getElementById('folder-generate-btn') as HTMLButtonElement;
   if (genBtn) genBtn.disabled = false;
 }
@@ -273,7 +357,7 @@ async function downloadZip(): Promise<void> {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     if (statusEl) statusEl.innerHTML = `<span class="text-success">${Number(folderCount)} mappen gedownload als ZIP!</span>`;
-  } catch (e) {
+  } catch {
     showNotice('Fout bij het maken van het ZIP-bestand.', 'error');
   } finally {
     if (genBtn) genBtn.disabled = false;
@@ -445,17 +529,30 @@ export async function handleFolderGenerate(): Promise<void> {
   const genBtn = document.getElementById('folder-generate-btn') as HTMLButtonElement;
   if (genBtn) genBtn.disabled = true;
 
+  const clientType = (document.getElementById('folder-klanttype') as HTMLSelectElement)?.value || 'business';
   const folderName = buildFolderName();
   const folderCount = countFolderNodes(buildFolderTree(paths));
   const createdFolders = new Set<string>();
   const errors = new Set<string>();
 
   try {
+    let targetParentHandle: FileSystemDirectoryHandle;
+    let targetLabel: string;
+    try {
+      const resolved = await resolveTargetDirectory(rootDirHandle, clientType, true);
+      targetParentHandle = resolved.handle;
+      targetLabel = resolved.label;
+    } catch {
+      errors.add(`Kon doelmap "${getFolderSubdir(clientType)}" niet openen of aanmaken.`);
+      showResults(0, errors);
+      return;
+    }
+
     let dirHandle: FileSystemDirectoryHandle;
     try {
-      dirHandle = await rootDirHandle.getDirectoryHandle(folderName, { create: true });
+      dirHandle = await targetParentHandle.getDirectoryHandle(folderName, { create: true });
     } catch {
-      errors.add(`Kon map "${folderName}" niet aanmaken.`);
+      errors.add(`Kon map "${targetLabel}/${folderName}" niet aanmaken.`);
       showResults(0, errors);
       return;
     }
@@ -480,7 +577,7 @@ export async function handleFolderGenerate(): Promise<void> {
     }
 
     showResults(createdFolders.size, errors);
-  } catch (e) {
+  } catch {
     showNotice('Fout bij het aanmaken van mappen.', 'error');
   } finally {
     if (genBtn) genBtn.disabled = false;

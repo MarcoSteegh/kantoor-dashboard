@@ -387,7 +387,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'close-client-detail': () => hideModal('client-detail-modal'),
 
   'open-settings': () => {
-    populateFolderSettings();
+    void populateFolderSettings();
     showModal('settings-modal');
     if (['beheerder', 'senior_goedkeurder'].includes(store.currentUser?.role ?? '')) void loadMfaSettings();
     syncWwftComplianceSectionVisibility();
@@ -461,7 +461,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'folder-pick': () => handleFolderPick(),
   'folder-zip': () => handleFolderZip(),
   'folder-generate': () => void handleFolderGenerate(),
-  'save-folder-settings': () => saveFolderSettings(),
+  'save-folder-settings': () => void saveFolderSettings(),
 
   'add-template': () => openUploadModal(),
   'save-template': () => void saveTemplate(),

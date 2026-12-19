@@ -311,6 +311,8 @@ handleApiRequest(function ($method, $query, $body) {
             throw $e;
         }
 
+        recordUploadRequest((int)$user['id'], $type);
+
         if ($replaced) {
             $oldPath = dirname(__DIR__) . '/' . $existing['file_path'];
             if (file_exists($oldPath)) unlink($oldPath);
