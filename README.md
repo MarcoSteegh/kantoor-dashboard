@@ -103,7 +103,7 @@ De `install.php` maakt het `.env`-bestand aan. De IIS AppPool-identiteit heeft d
 
 ### Mappenstructuur-instellingen
 
-De Mappenstructuur-module gebruikt submapnamen (bijv. `Ondernemingen` / `Particulieren`) die de beheerder configureert via **Instellingen → Mappenstructuur**. Deze worden opgeslagen in de browser (localStorage) en bepalen in welke submap de app zoekt naar bestaande klantnummers. Standaard: `Ondernemingen` (zakelijk) en `Particulieren` (particulier).
+De Mappenstructuur-module gebruikt submapnamen (bijv. `Ondernemingen` / `Particulieren`) die de beheerder configureert via **Instellingen → Mappenstructuur**. Deze worden centraal in de database opgeslagen (`app_settings`, via `api/folder-settings.php`; alleen voor beheerders te wijzigen) en bepalen in welke submap de app zoekt naar bestaande klantnummers. Standaard: `Ondernemingen` (zakelijk) en `Particulieren` (particulier).
 
 ## Installatie
 
@@ -365,7 +365,7 @@ npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
 npm test          # Vitest unit tests (901 in 46 bestanden)
-npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 70% branches)
+npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 69% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
 php scripts/api-integration.php   # HTTP-integratietests (985 checks, echte MySQL, incl. WWFT/AMLR-keten, P1-02-identificatie en toepasselijke stappen per categorie)
