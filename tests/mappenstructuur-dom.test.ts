@@ -24,6 +24,7 @@ type MappenModule = typeof import('../assets/mappenstructuur.ts');
 interface DirHandle {
   name: string;
   getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<DirHandle>;
+  entries?(): AsyncIterableIterator<[string, { kind?: string }]>;
 }
 
 const TEMPLATES = {
@@ -32,7 +33,15 @@ const TEMPLATES = {
 };
 
 function setupDom(): void {
+  document.head.innerHTML = '';
+  const meta = document.createElement('meta');
+  meta.name = 'csrf-token';
+  meta.content = 'tok123';
+  document.head.appendChild(meta);
   document.body.innerHTML = `
+    <input id="settings-folder-business-subdir" />
+    <input id="settings-folder-private-subdir" />
+    <div id="settings-folder-status" style="display:none"></div>
     <input id="folder-klantnaam" />
     <input id="folder-klantnummer" />
     <span id="folder-klantnummer-hint"></span>
@@ -91,8 +100,8 @@ function enableFsa(result: DirHandle | (() => Promise<DirHandle>)): ReturnType<t
   return fn;
 }
 
-function mockFetch(handler: (url: string) => unknown): ReturnType<typeof vi.fn> {
-  const fn = vi.fn((url: string) => Promise.resolve(handler(url)));
+function mockFetch(handler: (url: string, init?: RequestInit) => unknown): ReturnType<typeof vi.fn> {
+  const fn = vi.fn((url: string, init?: RequestInit) => Promise.resolve(handler(url, init)));
   vi.stubGlobal('fetch', fn);
   return fn;
 }
@@ -524,5 +533,240 @@ describe('handleFolderGenerate', () => {
     const status = document.getElementById('folder-result-status')!;
     expect(status.innerHTML).toContain('1 mislukt');
     expect(document.getElementById('folder-result-list')!.innerHTML).toContain('01 - Jaar');
+  });
+
+  it('gebruikt een direct gekozen doel-submap zonder extra niveau', async () => {
+    const mod = await loadModule();
+    mockFetch((url: string) => {
+      if (url.includes('folder-settings.php')) {
+        return { ok: true, json: async () => ({ ok: true, data: { business: 'Ondernemingen', private: 'Particulieren' } }) };
+      }
+      if (url.includes('check-client-number')) {
+        return { ok: true, json: async () => ({ ok: true, data: { exists: false } }) };
+      }
+      return { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) };
+    });
+    const calls: string[] = [];
+    const root: DirHandle = {
+      name: 'Ondernemingen',
+      getDirectoryHandle: vi.fn(async (name: string) => {
+        calls.push(name);
+        return makeDir();
+      }),
+    };
+    enableFsa(root);
+    setValue('folder-klantnaam', 'Acme');
+    mod.initMappenstructuur();
+    await flush();
+    setRange(2026, 2026);
+    mod.handleFolderPick();
+    await flush();
+    await mod.handleFolderGenerate();
+
+    expect(calls[0]).toBe('Acme');
+    expect(calls).not.toContain('Ondernemingen');
+    expect(document.getElementById('folder-result-status')!.innerHTML).toContain('succesvol aangemaakt');
+  });
+});
+
+describe('centrale submap-instellingen', () => {
+  const settingsResponse = (business: string, privateSubdir: string): unknown => ({
+    ok: true,
+    json: async () => ({ ok: true, data: { business, private: privateSubdir } }),
+  });
+
+  function input(id: string): HTMLInputElement {
+    return document.getElementById(id) as HTMLInputElement;
+  }
+
+  it('laadt submapinstellingen uit de database en saneert padnamen', async () => {
+    const mod = await loadModule();
+    const fetchFn = mockFetch(() => settingsResponse('Dossiers/Zakelijk', '\\Persoonlijk\\Particulier'));
+
+    await mod.populateFolderSettings();
+
+    expect(fetchFn).toHaveBeenCalledWith(expect.stringContaining('folder-settings.php'));
+    expect(input('settings-folder-business-subdir').value).toBe('Zakelijk');
+    expect(input('settings-folder-private-subdir').value).toBe('Particulier');
+    expect(mod.getFolderSubdir('business')).toBe('Zakelijk');
+    expect(mod.getFolderSubdir('private')).toBe('Particulier');
+  });
+
+  it('valt terug op standaardwaarden bij lege of onbereikbare instellingen', async () => {
+    const mod = await loadModule();
+    mockFetch(() => settingsResponse('/', '   '));
+
+    await mod.populateFolderSettings();
+
+    expect(input('settings-folder-business-subdir').value).toBe('Ondernemingen');
+    expect(input('settings-folder-private-subdir').value).toBe('Particulieren');
+    expect(mod.getFolderSubdir('business')).toBe('Ondernemingen');
+    expect(mod.getFolderSubdir('iets-anders')).toBe('Particulieren');
+
+    mockFetch(() => {
+      throw new Error('offline');
+    });
+    await mod.populateFolderSettings();
+    expect(mod.getFolderSubdir('business')).toBe('Ondernemingen');
+  });
+
+  it('slaat instellingen op via POST met CSRF-token en toont de opgeslagen namen', async () => {
+    vi.useFakeTimers();
+    const mod = await loadModule();
+    input('settings-folder-business-subdir').value = '  Dossiers/Zakelijk  ';
+    input('settings-folder-private-subdir').value = '';
+    let requestUrl = '';
+    let requestInit: RequestInit | undefined;
+    mockFetch((url: string, init?: RequestInit) => {
+      if (url.includes('folder-settings.php')) {
+        requestUrl = url;
+        requestInit = init;
+        return { ok: true, json: async () => ({ ok: true, data: { business: 'Zakelijk', private: 'Particulieren' } }) };
+      }
+      return { ok: true, json: async () => ({ ok: true, data: { exists: false } }) };
+    });
+
+    await mod.saveFolderSettings();
+
+    expect(requestUrl).toContain('folder-settings.php');
+    expect(requestInit?.method).toBe('POST');
+    expect((requestInit?.headers as Record<string, string>)['X-CSRF-Token']).toBe('tok123');
+    expect(JSON.parse(String(requestInit?.body))).toEqual({ business: 'Zakelijk', private: 'Particulieren' });
+    expect(input('settings-folder-business-subdir').value).toBe('Zakelijk');
+    expect(input('settings-folder-private-subdir').value).toBe('Particulieren');
+    const status = document.getElementById('settings-folder-status')!;
+    expect(status.textContent).toBe('Instellingen opgeslagen in database.');
+    expect(status.style.display).toBe('block');
+    expect(renderMock.showNotice).toHaveBeenCalledWith('Mappenstructuur-instellingen opgeslagen.', 'success');
+
+    vi.advanceTimersByTime(2000);
+    expect(status.style.display).toBe('none');
+  });
+
+  it('meldt een serverfout bij opslaan', async () => {
+    const mod = await loadModule();
+    mockFetch(() => ({ ok: false, json: async () => ({ ok: false, error: 'Alleen beheerders' }) }));
+
+    await mod.saveFolderSettings();
+
+    expect(renderMock.showNotice).toHaveBeenCalledWith('Alleen beheerders', 'error');
+  });
+
+  it('meldt een standaardfout als opslaan niet ok is', async () => {
+    const mod = await loadModule();
+    mockFetch(() => ({ ok: true, json: async () => ({ ok: false }) }));
+
+    await mod.saveFolderSettings();
+
+    expect(renderMock.showNotice).toHaveBeenCalledWith('Instellingen konden niet worden opgeslagen.', 'error');
+  });
+
+  it('meldt een netwerkfout bij opslaan', async () => {
+    const mod = await loadModule();
+    mockFetch(() => {
+      throw new Error('offline');
+    });
+
+    await mod.saveFolderSettings();
+
+    expect(renderMock.showNotice).toHaveBeenCalledWith('Netwerkfout bij opslaan van instellingen.', 'error');
+  });
+});
+
+describe('checkClientNumber — mapcontrole', () => {
+  function settingsFetch(): ReturnType<typeof vi.fn> {
+    return mockFetch((url: string) => {
+      if (url.includes('folder-settings.php')) {
+        return { ok: true, json: async () => ({ ok: true, data: { business: 'Ondernemingen', private: 'Particulieren' } }) };
+      }
+      if (url.includes('check-client-number')) {
+        return { ok: true, json: async () => ({ ok: true, data: { exists: false } }) };
+      }
+      return { ok: true, json: async () => ({ ok: true, data: TEMPLATES }) };
+    });
+  }
+
+  function dirWithEntries(entries: Array<[string, string]>): DirHandle {
+    return {
+      name: 'Ondernemingen',
+      getDirectoryHandle: vi.fn(async () => makeDir()),
+      entries: async function* () {
+        for (const [name, kind] of entries) yield [name, { kind }];
+      },
+    };
+  }
+
+  it('meldt een bestaande map in de gekozen doelmap', async () => {
+    vi.useFakeTimers();
+    const mod = await loadModule();
+    settingsFetch();
+    const root = dirWithEntries([
+      ['123 Klant BV', 'directory'],
+      ['1234 Iets', 'directory'],
+      ['leeg.txt', 'file'],
+    ]);
+    enableFsa(root);
+    mod.initMappenstructuur();
+    await vi.advanceTimersByTimeAsync(0);
+    mod.handleFolderPick();
+    await vi.advanceTimersByTimeAsync(0);
+
+    setValue('folder-klantnummer', '123');
+    fire('folder-klantnummer', 'input');
+    await vi.advanceTimersByTimeAsync(400);
+
+    const hint = document.getElementById('folder-klantnummer-hint')!;
+    expect(hint.textContent).toContain('Map bestaat al in "Ondernemingen": 123 Klant BV');
+    expect(hint.className).toContain('warning');
+  });
+
+  it('negeert een ontbrekende doelmap bij de mapcontrole', async () => {
+    vi.useFakeTimers();
+    const mod = await loadModule();
+    settingsFetch();
+    const root: DirHandle = {
+      name: 'Klanten',
+      getDirectoryHandle: vi.fn(async () => {
+        throw new DOMException('ontbreekt', 'NotFoundError');
+      }),
+    };
+    enableFsa(root);
+    mod.initMappenstructuur();
+    await vi.advanceTimersByTimeAsync(0);
+    mod.handleFolderPick();
+    await vi.advanceTimersByTimeAsync(0);
+
+    setValue('folder-klantnummer', '456');
+    fire('folder-klantnummer', 'input');
+    await vi.advanceTimersByTimeAsync(400);
+
+    const hint = document.getElementById('folder-klantnummer-hint')!;
+    expect(hint.textContent).toContain('beschikbaar');
+    expect(hint.className).toContain('success');
+  });
+
+  it('meldt een andere fout bij het doorzoeken van de map', async () => {
+    vi.useFakeTimers();
+    const mod = await loadModule();
+    settingsFetch();
+    const root: DirHandle = {
+      name: 'Klanten',
+      getDirectoryHandle: vi.fn(async () => {
+        throw new Error('kapot');
+      }),
+    };
+    enableFsa(root);
+    mod.initMappenstructuur();
+    await vi.advanceTimersByTimeAsync(0);
+    mod.handleFolderPick();
+    await vi.advanceTimersByTimeAsync(0);
+
+    setValue('folder-klantnummer', '789');
+    fire('folder-klantnummer', 'input');
+    await vi.advanceTimersByTimeAsync(400);
+
+    const hint = document.getElementById('folder-klantnummer-hint')!;
+    expect(hint.textContent).toContain('Kon map niet doorzoeken: kapot');
+    expect(hint.className).toContain('warning');
   });
 });
