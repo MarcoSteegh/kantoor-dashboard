@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// api/mfa.php — self-service MFA (2FA/TOTP) voor geprivilegieerde rollen.
+// api/mfa.php — self-service MFA (2FA/TOTP) voor alle rollen.
 //   GET             -> { enabled }  (is 2FA ingeschakeld)
 //   POST {action:generate} -> nieuw geheim (pending; activeer daarna met 'enable')
 //   POST {action:enable, code} -> schakel 2FA in met de opgegeven code
@@ -13,7 +13,7 @@ require_once __DIR__ . '/totp.php';
 handleApiRequest(function($method, $query, $body) {
     try {
         $admin = requireAuth();
-        if (!in_array($admin['role'], ['beheerder', 'senior_goedkeurder'], true)) {
+        if (!in_array($admin['role'], ['beheerder', 'senior_goedkeurder', 'medewerker'], true)) {
             http_response_code(403);
             return error('Geen MFA-instellingen beschikbaar voor deze rol.', 403);
         }

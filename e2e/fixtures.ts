@@ -37,8 +37,8 @@ export async function login(page: Page, name = 'admin', password = 'AdminTest123
     await page.fill('#login-password', password);
     await page.click('#login-btn');
 
-    // Beheerders doorlopen na stap 1 de 2FA-stap. De code wordt uit het vaste
-    // testgeheim berekend (beheerder is vooraf ingeschreven door de setup).
+    // Ingeschreven testgebruikers doorlopen na stap 1 de 2FA-stap. De code wordt
+    // uit het vaste testgeheim berekend (beheerder vooraf ingeschreven door setup).
     const mfaShown = await page
       .waitForSelector('#login-mfa', { state: 'visible', timeout: 6_000 })
       .then(() => true)

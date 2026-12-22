@@ -216,11 +216,33 @@ function section_mfa_2fa_totp(TestContext $ctx): void
     $r = $anon->request('GET', '/api/mfa.php');
     $t->status($r, 'mfa zonder sessie -> 401', 401);
     $r = $worker->request('GET', '/api/mfa.php');
-    $t->status($r, 'mfa als medewerker -> 403', 403);
+    $t->status($r, 'mfa als medewerker beschikbaar', 200);
 
     $r = $admin->request('GET', '/api/mfa.php');
     $t->ok('mfa-status beheerder ok', ($r['json']['ok'] ?? null) === true);
     $t->ok('testbeheerder heeft 2FA aan', ($r['json']['data']['enabled'] ?? null) === true);
+
+    // Nieuwe medewerker: eerste login toont de verplichte enroll-stap.
+    $mfaWorkerName = 'mfaworker' . $stamp;
+    $mfaWorkerPass = 'SI_SECRET_PASSWORD_X6T82GQW';
+    $r = $admin->request('POST', '/api/users.php', ['name' => $mfaWorkerName, 'password' => $mfaWorkerPass, 'role' => 'medewerker']);
+    $t->ok('mfa-medewerker aanmaken', ($r['json']['ok'] ?? null) === true);
+    $mfaWorkerId = fetchUserIdByName($admin, $mfaWorkerName);
+    $mfaWorker = new ApiClient($baseUrl);
+    $r = $mfaWorker->request('POST', '/api/login.php', ['name' => $mfaWorkerName, 'password' => $mfaWorkerPass], false);
+    $t->ok('medewerker-login vereist MFA', ($r['json']['mfaRequired'] ?? null) === true);
+    $t->ok('medewerker moet eerst enrollen', ($r['json']['enrollRequired'] ?? null) === true);
+    $workerEnrollSecret = (string)($r['json']['secret'] ?? '');
+    $t->ok('medewerker-enroll geeft geheim', $workerEnrollSecret !== '');
+    $workerMfaToken = (string)($r['json']['mfaToken'] ?? '');
+    $r = $mfaWorker->request('POST', '/api/login.php', ['action' => 'mfa', 'mfaToken' => $workerMfaToken, 'code' => totpCurrentCode($workerEnrollSecret)], false);
+    $t->ok('medewerker logt in met geldige 2FA-code', ($r['json']['ok'] ?? null) === true);
+    $mfaWorker->setCsrfToken((string)($r['json']['user']['csrf_token'] ?? ''));
+    $r = $mfaWorker->request('GET', '/api/mfa.php');
+    $t->ok('medewerker heeft 2FA na enroll aan', ($r['json']['data']['enabled'] ?? null) === true);
+    $r = $mfaWorker->login($mfaWorkerName, $mfaWorkerPass, $workerEnrollSecret);
+    $t->ok('tweede medewerker-login vereist en accepteert MFA', ($r['json']['ok'] ?? null) === true);
+    if ($mfaWorkerId > 0) $admin->request('DELETE', '/api/users.php?id=' . $mfaWorkerId);
 
     // Nieuwe beheerder: eerste login toont de enroll-stap (server genereert geheim).
     $mfaAdminName = 'mfaadmin' . $stamp;

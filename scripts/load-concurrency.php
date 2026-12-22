@@ -17,7 +17,8 @@ declare(strict_types=1);
  *   php scripts/load-concurrency.php [--users=10] [--base=http://127.0.0.1/kantoor-dashboard]
  *   php scripts/load-concurrency.php --cleanup [--base=...]  (ruimt LoadUser- en Loadtaak-rijen op)
  *
- * Geen admin-inlog nodig: medewerkers worden direct met bcrypt-hash aangemaakt.
+ * Geen admin-inlog nodig: medewerkers worden direct met bcrypt-hash aangemaakt
+ * en enrollen tijdens de eerste login in 2FA.
  * Exit-code 0 = alles geslaagd, 1 = fout/timeout.
  */
 
@@ -41,6 +42,7 @@ if (!function_exists('curl_init')) {
 }
 
 require_once __DIR__ . '/../api/config.php';
+require_once __DIR__ . '/../api/totp.php';
 
 $failures = 0;
 function check(string $name, bool $condition, string $detail = ''): void {
@@ -112,7 +114,7 @@ try {
 echo "== Gelijktijdigheid: {$options['users']} gebruikers op $base ==\n";
 
 // --- Setup: N medewerkers direct aanmaken (bcrypt, bekend wachtwoord).
-// Medewerkers kennen geen MFA-plicht, dus inloggen kan zonder TOTP.
+// Elke medewerker enrollt tijdens de eerste login in 2FA.
 $users = [];
 $insertStmt = $pdo->prepare("INSERT INTO users (name, password_hash, role) VALUES (?, ?, 'medewerker')");
 for ($i = 1; $i <= $options['users']; $i++) {
@@ -120,6 +122,13 @@ for ($i = 1; $i <= $options['users']; $i++) {
     $insertStmt->execute([$name, password_hash('Wachtwoord123!', PASSWORD_BCRYPT)]);
     $jar = tempnam(sys_get_temp_dir(), 'load-user');
     $login = httpRequest($base, 'POST', '/api/login.php', ['name' => $name, 'password' => 'Wachtwoord123!'], $jar);
+    if (($login['json']['mfaRequired'] ?? null) === true) {
+        $login = httpRequest($base, 'POST', '/api/login.php', [
+            'action' => 'mfa',
+            'mfaToken' => (string)($login['json']['mfaToken'] ?? ''),
+            'code' => totpCurrentCode((string)($login['json']['secret'] ?? '')),
+        ], $jar);
+    }
     if (($login['json']['ok'] ?? null) !== true) {
         fwrite(STDERR, "Medewerker $name inloggen mislukt: " . substr($login['raw'], 0, 200) . "\n");
         exit(1);

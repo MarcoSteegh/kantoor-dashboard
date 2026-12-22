@@ -94,9 +94,9 @@ final class ApiClient {
 
     /**
      * Log in en bewaar het CSRF-token voor muterende requests.
-     * Beheerders doorlopen automatisch de MFA-stap: bij een enroll-response wordt
+     * Alle rollen doorlopen automatisch de MFA-stap: bij een enroll-response wordt
      * het meegegeven geheim gebruikt, anders de meegegeven $mfaSecret (of het vaste
-     * TEST_TOTP_SECRET voor de vooraf ingeschreven testbeheerder).
+     * TEST_TOTP_SECRET voor vooraf ingeschreven testgebruikers).
      */
     public function login(string $name, string $password, ?string $mfaSecret = null): array {
         $response = $this->request('POST', '/api/login.php', ['name' => $name, 'password' => $password], false);

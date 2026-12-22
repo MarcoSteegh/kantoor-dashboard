@@ -25,7 +25,7 @@ interface LoginResponse {
 
 let _onLogin: (() => Promise<void>) | null = null;
 
-// MFA-stap (beheerders)
+// MFA-stap (verplicht voor alle rollen)
 let _mfaToken = '';
 let _mfaEnroll = false;
 

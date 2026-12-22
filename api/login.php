@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 // api/login.php — inloggen met rate limiting (skipCsrf: token wordt hier gegenereerd).
-// Beheerders doorlopen daarna een MFA-stap (TOTP): eerst naam+wachtwoord, dan de
-// 6-cijferige code. Een beheerder zonder ingeschakelde 2FA moet eerst enrollen.
+// Alle medewerkers doorlopen daarna een MFA-stap (TOTP): eerst naam+wachtwoord,
+// dan de 6-cijferige code. Een gebruiker zonder ingeschakelde 2FA moet eerst enrollen.
 
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
@@ -75,7 +75,7 @@ handleApiRequest(function($method, $query, $body) {
             $stmt->execute([$userId]);
             $user = $stmt->fetch();
 
-            if (!$user || !in_array($user['role'], ['beheerder', 'senior_goedkeurder'], true) || !$user['totp_secret']) {
+            if (!$user || !in_array($user['role'], ['beheerder', 'senior_goedkeurder', 'medewerker'], true) || !$user['totp_secret']) {
                 return error('Onjuiste 2FA-sessie. Log opnieuw in.');
             }
 
@@ -141,8 +141,8 @@ handleApiRequest(function($method, $query, $body) {
             return error($errorMsg, 401);
         }
 
-        // Beheerders en senior-goedkeurders doorlopen MFA.
-        if (in_array($user['role'], ['beheerder', 'senior_goedkeurder'], true)) {
+        // Alle rollen doorlopen MFA; medewerkers moeten 2FA ook eerst enrollen.
+        if (in_array($user['role'], ['beheerder', 'senior_goedkeurder', 'medewerker'], true)) {
             $key = env('CREDENTIALS_KEY');
             if ($key === '') {
                 logAppError('MFA niet beschikbaar: CREDENTIALS_KEY ontbreekt in .env', 'login');

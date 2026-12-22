@@ -389,7 +389,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'open-settings': async () => {
     await populateFolderSettings();
     showModal('settings-modal');
-    if (['beheerder', 'senior_goedkeurder'].includes(store.currentUser?.role ?? '')) void loadMfaSettings();
+    if (['beheerder', 'senior_goedkeurder', 'medewerker'].includes(store.currentUser?.role ?? '')) void loadMfaSettings();
     syncWwftComplianceSectionVisibility();
   },
   'close-settings': () => closeModalById('settings-modal'),

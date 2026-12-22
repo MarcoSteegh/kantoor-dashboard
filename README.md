@@ -39,7 +39,7 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 - **3CX Telefonie** — Direct bellen vanuit klantdetails of klantenlijst via 3CX Call Control API; belhistorie per gebruiker
 - **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker`, `beheerder` en `senior_goedkeurder`; 3CX-extensie per medewerker; bulk herkoppelen dossiers + planning
 - **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (30 muterende requests per gebruiker per minuut)
-- **MFA (2FA/TOTP)** — Verplicht bij inloggen voor `beheerder` en `senior_goedkeurder`; self-service enrollment en beheer met QR-code of handmatige sleutel (`api/mfa.php` + `api/totp.php`)
+- **MFA (2FA/TOTP)** — Verplicht bij inloggen voor alle rollen (`beheerder`, `senior_goedkeurder` en `medewerker`); self-service enrollment en beheer met QR-code of handmatige sleutel (`api/mfa.php` + `api/totp.php`)
 - **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer); raadpleegbaar met paginering
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner; alle vier de `KantoorDashboard_*`-taken (sync, alerts, backup, restore-test) in één keer via `scripts/register-scheduled-tasks.ps1`
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker). Laadt `schema.sql` (basistabellen) en zet `db_version = 1`; draai daarna `update.php` of `scripts/migrate.php` om de WWFT/AMLR-module en de overige migraties te laden. Hernoemt zich daarna naar `install.php.bak`
