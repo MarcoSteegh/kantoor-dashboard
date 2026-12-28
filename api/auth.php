@@ -308,4 +308,5 @@ function recordUploadRequest(int $userId, string $type): void {
     $pdo = db();
     $stmt = $pdo->prepare('INSERT INTO api_requests (user_id, action) VALUES (?, ?)');
     $stmt->execute([$userId, "upload:$type"]);
+    cleanupOldRecords($pdo, 'api_requests');
 }

@@ -71,12 +71,19 @@ function validateCddFailure(array $failure): array {
         }
         if (is_array($steps)) {
             foreach ($steps as $step) {
-                if ($step !== null && is_object($step) || is_array($step)) {
-                    $result = is_object($step) ? ($step->result ?? null) : ($step['result'] ?? null);
-                    if (!in_array($result, ['SUCCESS', 'FAILED', 'PARTIAL'], true)) {
-                        $violations[] = 'Onderzoeksstappen moeten een resultaat (SUCCESS/FAILED/PARTIAL) hebben.';
-                        break;
-                    }
+                if (is_object($step)) {
+                    $result = $step->result ?? null;
+                } elseif (is_array($step)) {
+                    $result = $step['result'] ?? null;
+                } else {
+                    // Een niet-object/array stap (string, null, getal) is geen
+                    // gedocumenteerde onderzoek en dus een overtreding.
+                    $violations[] = 'Elke onderzoeksstap moet een object of array zijn met een resultaat (SUCCESS/FAILED/PARTIAL).';
+                    break;
+                }
+                if (!in_array($result, ['SUCCESS', 'FAILED', 'PARTIAL'], true)) {
+                    $violations[] = 'Onderzoeksstappen moeten een resultaat (SUCCESS/FAILED/PARTIAL) hebben.';
+                    break;
                 }
             }
         }

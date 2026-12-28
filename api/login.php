@@ -62,15 +62,15 @@ handleApiRequest(function($method, $query, $body) {
                 logAppError('MFA niet beschikbaar: CREDENTIALS_KEY ontbreekt in .env', 'login');
                 return error('Twee-factor-authenticatie is niet beschikbaar (serverconfiguratie).');
             }
-            $userId = mfaVerifyToken($mfaToken, $key);
-            if ($userId === null) {
-                return error('De 2FA-stap is verlopen. Log opnieuw in.');
-            }
 
             $rateError = checkRateLimit($ip);
             if ($rateError) return error($rateError);
 
             $pdo = db();
+            $userId = mfaPeekToken($pdo, $mfaToken, $key);
+            if ($userId === null) {
+                return error('De 2FA-stap is verlopen of al gebruikt. Log opnieuw in.');
+            }
             $stmt = $pdo->prepare('SELECT id, name, password_hash, role, totp_secret, totp_enabled FROM users WHERE id = ?');
             $stmt->execute([$userId]);
             $user = $stmt->fetch();
@@ -84,6 +84,11 @@ handleApiRequest(function($method, $query, $body) {
                 $lockErr = checkAccountLockout($userId);
                 if ($lockErr) return error($lockErr);
                 return error('De opgegeven code is onjuist of verlopen. Probeer het opnieuw.');
+            }
+
+            // Token pas na succesvolle TOTP-verificatie consumeren (anti-replay).
+            if (!mfaConsumeToken($pdo, $mfaToken, $key)) {
+                return error('De 2FA-stap is verlopen of al gebruikt. Log opnieuw in.');
             }
 
             // Eerste keer inschakelen (enroll) activeren.
@@ -155,7 +160,7 @@ handleApiRequest(function($method, $query, $body) {
             $response = [
                 'ok' => true,
                 'mfaRequired' => true,
-                'mfaToken' => mfaSignToken((int)$user['id'], $key),
+                'mfaToken' => mfaCreateToken($pdo, (int)$user['id'], $key),
                 'enrollRequired' => !$enrolled,
                 'account' => $user['name'],
             ];

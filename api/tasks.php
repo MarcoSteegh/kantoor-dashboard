@@ -9,7 +9,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/validate.php';
 
 const TITLE_MAX = 200;
-const NOTES_MAX = 2000;
+if (!defined('NOTES_MAX')) define('NOTES_MAX', 2000);
 const REJECTION_REASON_MAX = 500;
 
 handleApiRequest(function($method, $query, $body) {
@@ -216,7 +216,7 @@ handleApiRequest(function($method, $query, $body) {
         // Zet IDs om naar frontend-conventies; nullable relaties blijven null.
         foreach ($rows as &$row) {
             $row['id'] = (int)$row['id'];
-            $row['user_id'] = $row['user_id'] !== null ? (string)(int)$row['user_id'] : null;
+            $row['user_id'] = $row['user_id'] !== null ? (int)$row['user_id'] : null;
             foreach (['created_by', 'rejected_by', 'original_assignee'] as $idField) {
                 $row[$idField] = $row[$idField] !== null ? (int)$row[$idField] : null;
             }

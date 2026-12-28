@@ -121,7 +121,8 @@ function getLastModifier(PDO $pdo, string $table): ?string {
     $allowed = ['tasks', 'planning_items'];
     if (!in_array($table, $allowed, true)) return null;
     $col = $table === 'tasks' ? 'user_id' : 'user_id';
-    $stmt = $pdo->query("SELECT $col FROM $table WHERE updated_at = (SELECT MAX(updated_at) FROM $table)");
+    // Deterministisch bij gelijke seconde-timestamps: pak de meest recente rij (hoogste id).
+    $stmt = $pdo->query("SELECT $col FROM $table ORDER BY updated_at DESC, id DESC LIMIT 1");
     $userId = $stmt->fetchColumn();
     if ($userId === false || $userId === null) return null;
     $userStmt = $pdo->prepare('SELECT name FROM users WHERE id = ?');

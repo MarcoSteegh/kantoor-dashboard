@@ -35,6 +35,11 @@ handleApiRequest(function($method, $query, $body) {
         $action = (string)($body['action'] ?? '');
 
         if ($action === 'generate') {
+            if ($enabled) {
+                $code = (string)($body['code'] ?? '');
+                if ($code === '') return error('De 6-cijferige code ontbreekt.');
+                if (!totpVerify((string)$current, $code)) return error('De opgegeven code is onjuist of verlopen.');
+            }
             $secret = totpGenerateSecret();
             $upd = $pdo->prepare('UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?');
             $upd->execute([$secret, $userId]);

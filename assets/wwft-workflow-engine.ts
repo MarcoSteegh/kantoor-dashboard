@@ -380,17 +380,18 @@ export function validateCddFailure(failure: {
         'UBO_CANNOT_BE_ESTABLISHED vereist gedocumenteerde onderzoeksstappen (investigationSteps) conform Art. 57.',
       );
     }
-    if (
-      failure.investigationSteps.some(
-        (s) =>
-          s !== null &&
-          typeof s === 'object' &&
-          !['SUCCESS', 'FAILED', 'PARTIAL'].includes(
-            (s as { result?: string }).result ?? '',
-          ),
-      )
-    ) {
-      violations.push('Onderzoeksstappen moeten een resultaat (SUCCESS/FAILED/PARTIAL) hebben.');
+    if (Array.isArray(failure.investigationSteps)) {
+      for (const step of failure.investigationSteps) {
+        if (step === null || typeof step !== 'object') {
+          violations.push('Elke onderzoeksstap moet een object of array zijn met een resultaat (SUCCESS/FAILED/PARTIAL).');
+          break;
+        }
+        const result = (step as { result?: string }).result;
+        if (!['SUCCESS', 'FAILED', 'PARTIAL'].includes(result ?? '')) {
+          violations.push('Onderzoeksstappen moeten een resultaat (SUCCESS/FAILED/PARTIAL) hebben.');
+          break;
+        }
+      }
     }
   }
   if (failure.type === 'SENIOR_OFFICIAL_DESIGNATED' && failure.consequence === 'BLOCK_RELATIONSHIP') {

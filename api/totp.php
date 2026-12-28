@@ -98,25 +98,81 @@ function totpUri(string $secret, string $issuer, string $account): string {
 }
 
 /**
- * Onderteken een kortlevend MFA-login-token (userId:expiry:HMAC-SHA256).
- * De sleutel (CREDENTIALS_KEY) wordt door de aanroeper geleverd.
+ * Maak een kortlevend, eenmalig MFA-login-token.
+ * Token-formaat: base64(userId:exp:jti:HMAC-SHA256(userId:exp:jti)).
+ * De jti wordt in de database opgeslagen zodat het token slechts één keer
+ * kan worden ingewisseld (anti-replay).
  */
-function mfaSignToken(int $userId, string $key, int $ttl = 600): string {
+function mfaCreateToken(PDO $pdo, int $userId, string $key, int $ttl = 600): string {
     $exp = time() + $ttl;
-    $payload = $userId . ':' . $exp;
-    return base64_encode($payload . ':' . hash_hmac('sha256', $payload, $key));
+    $jti = bin2hex(random_bytes(16));
+    $payload = $userId . ':' . $exp . ':' . $jti;
+    $sig = hash_hmac('sha256', $payload, $key);
+
+    $pdo->prepare(
+        'INSERT INTO mfa_login_tokens (jti, user_id, expires_at) VALUES (?, ?, ?)'
+    )->execute([$jti, $userId, gmdate('Y-m-d H:i:s', $exp)]);
+
+    // Opruimen van verlopen tokens (best-effort, houdt tabel klein).
+    try {
+        $cutoff = gmdate('Y-m-d H:i:s', time() - 86400);
+        $pdo->prepare('DELETE FROM mfa_login_tokens WHERE expires_at < ?')->execute([$cutoff]);
+    } catch (Throwable $e) {
+        // Niet kritiek; opruiming kan later opnieuw.
+    }
+
+    return base64_encode($payload . ':' . $sig);
 }
 
-/** Verifieer een MFA-login-token; geeft bij succes de userId terug, anders null. */
-function mfaVerifyToken(string $token, string $key): ?int {
+/**
+ * Verifieer een MFA-login-token zonder het te consumeren.
+ * Geeft bij succes de userId terug, anders null. Gebruik dit om het token
+ * te controleren vóór de TOTP-verificatie; consumeer pas na succes.
+ */
+function mfaPeekToken(PDO $pdo, string $token, string $key): ?int {
+    $parsed = mfaParseToken($token, $key);
+    if ($parsed === null) return null;
+    $now = gmdate('Y-m-d H:i:s');
+    $stmt = $pdo->prepare(
+        'SELECT user_id FROM mfa_login_tokens WHERE jti = ? AND user_id = ? AND used_at IS NULL AND expires_at >= ? LIMIT 1'
+    );
+    $stmt->execute([$parsed['jti'], $parsed['userId'], $now]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ? (int)$row['user_id'] : null;
+}
+
+/** @return array{userId:int,exp:int,jti:string}|null */
+function mfaParseToken(string $token, string $key): ?array {
     $raw = base64_decode($token, true);
     if ($raw === false) return null;
     $parts = explode(':', $raw);
-    if (count($parts) !== 3) return null;
-    [$userId, $exp, $sig] = $parts;
-    if (!is_numeric($userId) || !is_numeric($exp)) return null;
+    if (count($parts) !== 4) return null;
+    [$userId, $exp, $jti, $sig] = $parts;
+    if (!ctype_digit((string)$userId) || !ctype_digit((string)$exp) || !preg_match('/^[a-f0-9]{32}$/', $jti)) {
+        return null;
+    }
     if ((int)$exp < time()) return null;
-    $expected = hash_hmac('sha256', $userId . ':' . $exp, $key);
+    $expected = hash_hmac('sha256', $userId . ':' . $exp . ':' . $jti, $key);
     if (!hash_equals($expected, $sig)) return null;
-    return (int)$userId;
+    return ['userId' => (int)$userId, 'exp' => (int)$exp, 'jti' => $jti];
+}
+
+/**
+ * Verifieer en consumeer een MFA-login-token.
+ * Geeft bij succes de userId terug, anders null. Een token kan slechts één
+ * keer worden ingewisseld; hergebruik (replay) wordt geweigerd.
+ */
+function mfaConsumeToken(PDO $pdo, string $token, string $key): ?int {
+    $parsed = mfaParseToken($token, $key);
+    if ($parsed === null) return null;
+
+    $now = gmdate('Y-m-d H:i:s');
+    $stmt = $pdo->prepare(
+        'UPDATE mfa_login_tokens SET used_at = ? WHERE jti = ? AND user_id = ? AND used_at IS NULL AND expires_at >= ?'
+    );
+    $stmt->execute([$now, $parsed['jti'], $parsed['userId'], $now]);
+    if ($stmt->rowCount() !== 1) {
+        return null; // al gebruikt, verlopen of onbekend
+    }
+    return $parsed['userId'];
 }

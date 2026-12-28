@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * scripts/test_totp.php — unit-test voor api/totp.php (RFC 6238).
+ * scripts/test_totp.php - unit-test voor api/totp.php (RFC 6238) en MFA-tokens.
  *
  * Gebruik: php scripts/test_totp.php
  * Exit-code 0 = geslaagd, 1 = minimaal één test gefaald.
@@ -20,11 +20,11 @@ function check(string $name, bool $condition, string $detail = ''): void {
         return;
     }
     $failures++;
-    echo "  [FAIL] $name" . ($detail !== '' ? " — $detail" : '') . "\n";
+    echo "  [FAIL] $name" . ($detail !== '' ? " - $detail" : '') . "\n";
 }
 
 echo "== RFC 6238 testvectoren (SHA1) ==\n";
-// Base32 van "12345678901234567890" — officiële RFC 6238 appendix B vectoren.
+// Base32 van "12345678901234567890" - officiële RFC 6238 appendix B vectoren.
 $secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 $vectors = [
     59 => '287082',
@@ -61,15 +61,42 @@ check('totpUri codeert issuer-label in pad', str_starts_with($uri, 'otpauth://to
 check('totpUri bevat issuer-parameter', str_contains($uri, '&issuer=Fisc-Account%20lokaal&'), $uri);
 check('totpUri bevat het geheim', str_contains($uri, 'secret=' . $secret . '&'), $uri);
 
-echo "== mfa-token (sign/verify) ==\n";
+echo "== mfa-token (eenmalig, anti-replay) ==\n";
+if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+    echo "  [SKIP] pdo_sqlite niet beschikbaar; MFA-token tests overgeslagen.\n";
+} else {
+$pdo = new PDO('sqlite::memory:');
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$pdo->exec('CREATE TABLE mfa_login_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    jti CHAR(32) NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)');
+
 $key = bin2hex(random_bytes(32));
-$token = mfaSignToken(42, $key);
-check('token verifieert naar userId', mfaVerifyToken($token, $key) === 42);
-check('token met verkeerde sleutel geweigerd', mfaVerifyToken($token, str_repeat('a', 64)) === null);
-check('garbage-token geweigerd', mfaVerifyToken('garbage', $key) === null);
-check('gebase64-rotte token geweigerd', mfaVerifyToken('!!!', $key) === null);
-$expired = mfaSignToken(42, $key, -10);
-check('verlopen token geweigerd', mfaVerifyToken($expired, $key) === null);
+$token = mfaCreateToken($pdo, 42, $key);
+check('peek geeft userId terug', mfaPeekToken($pdo, $token, $key) === 42);
+check('token verifieert/consumeert naar userId', mfaConsumeToken($pdo, $token, $key) === 42);
+check('replay geweigerd (token al gebruikt)', mfaConsumeToken($pdo, $token, $key) === null);
+check('peek na consume geweigerd', mfaPeekToken($pdo, $token, $key) === null);
+
+$token2 = mfaCreateToken($pdo, 7, $key);
+check('token met verkeerde sleutel geweigerd', mfaConsumeToken($pdo, $token2, str_repeat('a', 64)) === null);
+check('originele sleutel werkt nog na verkeerde sleutel', mfaConsumeToken($pdo, $token2, $key) === 7);
+
+check('garbage-token geweigerd', mfaConsumeToken($pdo, 'garbage', $key) === null);
+check('gebase64-rotte token geweigerd', mfaConsumeToken($pdo, '!!!', $key) === null);
+
+$expired = mfaCreateToken($pdo, 42, $key, -10);
+check('verlopen token geweigerd', mfaConsumeToken($pdo, $expired, $key) === null);
+check('verlopen token peek geweigerd', mfaPeekToken($pdo, $expired, $key) === null);
+
+$tampered = base64_encode('1:' . (time() + 600) . ':' . str_repeat('b', 32) . ':' . str_repeat('c', 64));
+check('gemanipuleerd token geweigerd', mfaConsumeToken($pdo, $tampered, $key) === null);
+}
 
 echo "\nResultaat: " . ($failures === 0 ? 'alle tests geslaagd' : "$failures test(s) gefaald") . "\n";
 exit($failures > 0 ? 1 : 0);

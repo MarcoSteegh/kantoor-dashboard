@@ -118,6 +118,17 @@ describe('UBO invarianten', () => {
     expect(validateCddFailure(metStappen)).toHaveLength(0);
   });
 
+  it('wijst niet-object onderzoeksstappen af (geen stille overslag)', () => {
+    const metOngeldigeStap = {
+      type: 'UBO_CANNOT_BE_ESTABLISHED',
+      investigationSteps: ['alleen tekst'],
+      consequence: 'END_RELATIONSHIP',
+    };
+    const violations = validateCddFailure(metOngeldigeStap);
+    expect(violations.length).toBeGreaterThan(0);
+    expect(violations.join(' ')).toMatch(/object|array|resultaat/i);
+  });
+
   it('berekent UBO’s via het eerst geldende belang (aandeelhouderschap > drempel)', () => {
     const engine = new UboGraphEngine(100, 'WWFT', 'bv');
     engine.addNode({ id: 'root', type: 'ENTITY', name: 'Firma BV' });

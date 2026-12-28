@@ -407,7 +407,7 @@ setOnLogin(async () => {
       html += `<div class="type-detail-section"><h3>Per medewerker</h3><table class="audit-table"><thead><tr><th>Medewerker</th><th>Open</th><th>Bezig</th><th>Concept</th><th>Wacht op klant</th><th>Gereed</th><th>Totaal</th></tr></thead><tbody>`;
       for (const [, u] of Object.entries(byUser) as [string, { name: string; open: number; bezig: number; concept: number; wacht: number; gereed: number }][]) {
         const t = u.open + u.bezig + u.concept + u.wacht + u.gereed;
-        html += `<tr><td>${u.name}</td><td>${u.open}</td><td>${u.bezig}</td><td>${u.concept}</td><td>${u.wacht}</td><td>${u.gereed}</td><td>${t}</td></tr>`;
+        html += `<tr><td>${escapeText(u.name)}</td><td>${u.open}</td><td>${u.bezig}</td><td>${u.concept}</td><td>${u.wacht}</td><td>${u.gereed}</td><td>${t}</td></tr>`;
       }
       html += `</tbody></table></div>`;
 

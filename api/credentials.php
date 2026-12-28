@@ -12,7 +12,7 @@ require_once __DIR__ . '/credential-rotation.php';
 const SITE_NAME_MAX = 200;
 const URL_MAX = 500;
 const USERNAME_MAX = 200;
-const NOTES_MAX = 2000;
+if (!defined('NOTES_MAX')) define('NOTES_MAX', 2000);
 const VALID_CATEGORIES = ['overheid', 'software', 'hosting', 'fiscaal', 'accountancy', 'juridisch', 'overig'];
 
 handleApiRequest(function ($method, $query, $body) {

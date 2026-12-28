@@ -139,6 +139,24 @@ function isPdfFile(string $filePath): bool {
     return str_starts_with($head, '%PDF-');
 }
 
+function isOfficeDocument(string $filePath, string $ext): bool {
+    if (!class_exists('ZipArchive')) {
+        return false;
+    }
+    $zip = new ZipArchive();
+    if ($zip->open($filePath) !== true) {
+        return false;
+    }
+    $required = match ($ext) {
+        'docx' => 'word/document.xml',
+        'xlsx' => 'xl/workbook.xml',
+        default => null,
+    };
+    $ok = $required !== null && $zip->locateName($required) !== false;
+    $zip->close();
+    return $ok;
+}
+
 /** Veilige weergavenaam voor Content-Disposition (geen CR/LF/quotes). */
 function templateDownloadName(array $tpl): string {
     $base = preg_replace('/[^A-Za-z0-9._-]+/', '_', $tpl['name']) ?: 'document';
@@ -270,6 +288,9 @@ handleApiRequest(function ($method, $query, $body) {
         }
         if ($ext === 'pdf' && !isPdfFile($file['tmp_name'])) {
             return error('Bestand is geen geldige PDF.');
+        }
+        if (in_array($ext, ['docx', 'xlsx'], true) && !isOfficeDocument($file['tmp_name'], $ext)) {
+            return error('Bestand is geen geldig ' . strtoupper($ext) . '-bestand.');
         }
 
         $name = trim($body['name'] ?? '');
