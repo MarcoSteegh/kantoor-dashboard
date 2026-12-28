@@ -29,7 +29,7 @@ function getBirthdaysThisWeek(): BirthdayGroup[] {
     const day = d.getDate();
     const mmdd = `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const clients = store.planningClients.filter((c: Client) => {
-      if (!c.birthdate) return false;
+      if (c.is_active === 0 || !c.birthdate) return false;
       return c.birthdate.substring(5) === mmdd;
     });
     if (clients.length > 0) {

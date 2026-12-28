@@ -367,6 +367,14 @@ describe('actions: handlers', () => {
     expect(modalMocks.closeAboutModal).toHaveBeenCalled();
   });
 
+  it('add-planning geeft de klant mee bij openen zodat Annuleren direct sluit', () => {
+    window.openPlanningModal = vi.fn();
+    const btn = document.createElement('button');
+    btn.dataset.client = '42';
+    ACTIONS['add-planning'](ctx(btn));
+    expect(window.openPlanningModal).toHaveBeenCalledWith(undefined, 42);
+  });
+
   it('refresh-health laadt de health-status', () => {
     ACTIONS['refresh-health'](ctx(document.createElement('button')));
     expect(healthMocks.loadHealth).toHaveBeenCalled();
@@ -407,6 +415,43 @@ describe('actions: handlers', () => {
     expect(modalMocks.hideModal).toHaveBeenCalledWith('client-detail-modal');
     expect(navMocks.switchMode).toHaveBeenCalledWith('dossiers');
     expect(navMocks.refreshViews).toHaveBeenCalled();
+  });
+
+  it('sync-simplicate waarschuwt voor gedeactiveerde klanten met open taken', async () => {
+    document.body.innerHTML = `
+      <button id="settings-sync-btn"></button>
+      <div id="settings-sync-status"></div>
+    `;
+    apiMocks.apiRequest.mockResolvedValue({
+      ok: true,
+      data: {
+        records_fetched: 10,
+        records_created: 2,
+        records_updated: 3,
+        records_deactivated: 1,
+        inactive_clients_with_open_tasks: [
+          {
+            id: 648,
+            name: 'Oud BV',
+            open_tasks: [{ id: 11, title: 'Aangifte IB 2025', status: 'open', deadline: '2026-05-01' }],
+          },
+        ],
+      },
+    });
+    ACTIONS['sync-simplicate'](ctx(document.createElement('button')));
+    await vi.waitFor(() =>
+      expect(renderMocks.showNotice).toHaveBeenCalledWith(
+        expect.stringContaining('Oud BV'),
+        'warning',
+      ),
+    );
+    expect(renderMocks.showNotice).toHaveBeenCalledWith(
+      expect.stringContaining('Sync voltooid'),
+      'success',
+    );
+    const status = document.getElementById('settings-sync-status') as HTMLElement;
+    expect(status.textContent).toContain('Oud BV');
+    expect(status.textContent).toContain('Aangifte IB 2025');
   });
 
   it('copy-ai-prompt kopieert de prompt van de gekozen kaart', () => {
@@ -538,6 +583,26 @@ describe('actions: closeModalById', () => {
     await Promise.resolve();
     expect(modalMocks.clearModalGuard).toHaveBeenCalledWith('planning-modal');
     expect(modalMocks.hideModal).toHaveBeenCalledWith('planning-modal');
+  });
+
+  it('vraagt bevestiging bij een vervuldde template-edit-modal', async () => {
+    let resolveAsk: (ok: boolean) => void = () => {};
+    modalMocks.isModalDirty.mockReturnValue(true);
+    confirmMocks.askConfirm.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolveAsk = r;
+        }),
+    );
+
+    closeModalById('template-edit-modal');
+    expect(confirmMocks.askConfirm).toHaveBeenCalled();
+    expect(modalMocks.hideModal).not.toHaveBeenCalled();
+
+    resolveAsk(true);
+    await Promise.resolve();
+    expect(modalMocks.clearModalGuard).toHaveBeenCalledWith('template-edit-modal');
+    expect(modalMocks.hideModal).toHaveBeenCalledWith('template-edit-modal');
   });
 
   it('doet niets bij een onbekende modal-id', () => {

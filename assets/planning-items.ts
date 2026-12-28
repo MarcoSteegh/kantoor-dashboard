@@ -10,10 +10,10 @@ import { refreshPlanning } from './planning-views.ts';
 import { required, validate } from './validate.ts';
 import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { showNotice, apiCall } from './render.ts';
-import { store } from './store.ts';
+import { store, isClientActive } from './store.ts';
 import { viewClient } from './planning-clients.ts';
 
-export function openPlanningModal(planningId?: number) {
+export function openPlanningModal(planningId?: number, presetClientId?: number) {
   const item = planningId
     ? store.planningItems.find((pi) => pi.id === planningId)
     : null;
@@ -27,6 +27,9 @@ export function openPlanningModal(planningId?: number) {
   if (clientSel) {
     clientSel.innerHTML = item ? '' : '<option value="">Kies klant</option>';
     store.planningClients.forEach((c) => {
+      // Nieuwe items alleen voor actieve klanten; bij bewerken blijft de
+      // bestaande klant (ook als die inmiddels is gedeactiveerd) behouden.
+      if (!item && !isClientActive(c)) return;
       const opt = document.createElement('option');
       opt.value = String(c.id);
       opt.textContent = c.name;
@@ -38,6 +41,7 @@ export function openPlanningModal(planningId?: number) {
       clientSel.disabled = true;
     } else {
       clientSel.disabled = false;
+      if (presetClientId) clientSel.value = String(presetClientId);
     }
   }
 

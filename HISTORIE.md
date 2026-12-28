@@ -5,6 +5,75 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
+## Werkboomstatus (2026-12-28)
+
+De applicatieversie in `api/version.php` en `package.json` blijft **1.15.0**.
+Migraties tot `db_version = 74` (73 bestanden, `001`-`074`; `018` ontbreekt),
+931 Vitest-tests (47 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+
+Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
+
+- **Klantdetail herbouwd** (`assets/components/client-detail.ts`, `assets/style.css`,
+  `assets/components/ui/KcIcon.ts`): compacte hero met klantnaam, pills voor
+  klantnummer en rechtsvorm en acties voor planningitem toevoegen/bewerken; alle
+  lege velden worden verborgen (geen streepjes of leeg infoblok). Het
+  info-overzicht toont gevulde items met iconen: e-mail (`mailto:`), telefoon
+  (3CX `data-on="call-customer"`), adres, relatiebeheerder, assistent en
+  contactpersonen als aparte rijen. Bestaande design-tokens, dark mode, escaping
+  en `data-on`-links zijn behouden. `KcIcon` kreeg eigen shadow-DOM-sizing
+  (`size="sm"`/`md`/`lg`) en het icoon `mapPin`; de CSS kreeg `p-client-*`-klassen.
+- **Accountancyvelden uit Simplicate** (migratie
+  `074_client_accountant_fields.sql`): `clients.accountant` en
+  `clients.assistant_accountant` (VARCHAR(100), nullable). De Simplicate-client
+  vraagt geen `select` meer mee zodat `custom_fields` in de respons zitten;
+  `simplicateCustomFieldValue()` leest `accountant`/`assistant_accountant` uit
+  personen en organisaties en `syncPerson()`/`syncOrganization()` slaan ze op.
+  `api/clients.php` en `Client` in de frontend leveren deze velden; het
+  klantdetail toont ze als "Relatiebeheerder" en "Assistent".
+- **Gedeactiveerde klanten verborgen in operationele weergaven**:
+  `api/clients.php` levert nu `is_active` (int) mee en de frontend houdt de
+  volledige klantenlijst in `store.planningClients` voor historie.
+  `isClientActive()` (store) wordt gebruikt in de klantenkaartenlijst, recente
+  klanten, verjaardagsbanner (planning), klantfilter, dashboard-verjaardagen en
+  CSV-klantenexport. Nieuwe taken (`KcTaskModal`) en nieuwe planningitems tonen
+  alleen actieve klanten; bij bewerken blijft de bestaande (mogelijk inmiddels
+  gedeactiveerde) klant zichtbaar en geselecteerd. Serverkant: `api/planning.php`
+  weigert een nieuw planningitem voor een gedeactiveerde klant (409; onbekende
+  klant 404) en de batch-planning selecteert alleen `is_active = 1`.
+  Historische planningitems van gedeactiveerde klanten blijven zichtbaar en
+  herleidbaar; er worden geen taken of planningitems automatisch verwijderd of
+  afgesloten.
+- **Syncwaarschuwing voor open taken van gedeactiveerde klanten**:
+  `api/sync-functions.php` kreeg `normalizeTaskClientName()`,
+  `legacyTaskClientName()`, `taskClientNameFromNotes()` en
+  `inactiveClientsWithOpenTasks()`. Taken hebben geen `client_id`; matching
+  gebeurt op genormaliseerde klantnaam uit `[[DOSSIER_META]]` of legacy
+  notities/titel, alleen voor taken met status niet in `Afgerond`/`gereed` en
+  zonder medewerkersrelaties. `api/sync.php` retourneert
+  `inactive_clients_with_open_tasks` (klantnaam + open taken met titel, status
+  en deadline) en vermeldt de waarschuwing in het auditlog. De instellingen
+  tonen na een handmatige sync een waarschuwing in `settings-sync-status` en een
+  aparte `warning`-toast; `api/sync-cron.php` print dezelfde waarschuwing naar
+  de console. `assets/render.ts` ondersteunt het toasttype `warning` (8 seconden)
+  met `.toast-warning` (gebruikt `var(--warning)`).
+- **Annuleren/× in planningsmodal vanuit klantdetails**: de vooraf gekozen klant
+  wordt nu vóór `showModal()` gezet via `openPlanningModal(undefined, clientId)`,
+  zodat een nieuw item niet direct als gewijzigd geldt en Annuleren/× zonder
+  bevestiging sluit. Bevestigingsdialogen (`KcConfirm`) krijgen een z-index boven
+  de hoogste open gestapelde modal, zodat een eventuele waarschuwing bij
+  onopgeslagen wijzigingen altijd zichtbaar en klikbaar is.
+- **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerven/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
+- **Tests**: `tests/client-detail.test.ts` bijgewerkt voor het nieuwe ontwerp en
+  de accountancyvelden; nieuw `tests/task-modal.test.ts` voor actieve versus
+  bestaande/gedeactiveerde klantkeuze; `tests/clients-list.test.ts`,
+  `tests/planning.test.ts`, `tests/rendering.test.ts`, `tests/actions.test.ts`
+  en `tests/export.test.ts` uitgebreid met filtering, historie, warning-toast en
+  syncwaarschuwing. De datumafhankelijke verjaardagstest in
+  `tests/planning.test.ts` gebruikt nu fake timers (14-08-2026). In totaal
+  **931 Vitest-tests in 47 bestanden** groen; `npm run typecheck`, `npm run lint`
+  en PHP-syntaxiscontrole (`php -l`) groen. Lokale database staat op
+  `db_version = 74` (48 gedeactiveerde klanten, 0 openstaande taken).
+
 ## Werkboomstatus (2026-11-12)
 
 De applicatieversie in `api/version.php` en `package.json` is **1.15.0**.
@@ -352,8 +421,8 @@ BSN in het CDD-dossier (dataminimalisatie AVG art. 5 lid 1 sub c, Wwft art. 46).
 | `assets/components/kanban-board.ts` | Lit component — kanban columns + drag-and-drop + touch fallback + toetsenbordnavigatie (pijlen/Home/End/Enter/Delete, Ctrl+Alt+pijlen voor status) |
 | `assets/components/calendar-list.ts` | Lit component — kalenderlijst |
 | `assets/components/summary-panel.ts` | Lit component — managementoverzicht |
-| `assets/components/clients-list.ts` | Lit component — klantenlijst met zoeken |
-| `assets/components/client-detail.ts` | Lit component — klantdetail modal |
+| `assets/components/clients-list.ts` | Lit component — klantenlijst met zoeken; verbergt gedeactiveerde klanten |
+| `assets/components/client-detail.ts` | Lit component — klantdetail modal met hero/acties, info-overzicht (incl. relatiebeheerder/assistent en contactpersonen) en historie; verbergt lege velden |
 | `assets/components/planning-list.ts` | Lit component — planninglijst |
 | `assets/components/planning-year-grid.ts` | Lit component — jaaroverzicht per medewerker met scroll-indicator |
 | `assets/components/planning-overview.ts` | Lit component — planningoverzicht per type/status |
@@ -397,8 +466,8 @@ BSN in het CDD-dossier (dataminimalisatie AVG art. 5 lid 1 sub c, Wwft art. 46).
 | `api/health-alert-test.php` | Testmelding via de geconfigureerde kanalen (POST, alleen beheerder) |
 | `api/users.php` | CRUD gebruikers (alleen beheerder) |
 | `api/tasks.php` | CRUD dossiers met paginering (max 500) |
-| `api/clients.php` | CRUD klanten met contactpersonen (KVK-validatie, uniek klantnummer) |
-| `api/planning.php` | CRUD planningitems met jaar/user/client/status filters |
+| `api/clients.php` | CRUD klanten met contactpersonen (KVK-validatie, uniek klantnummer); GET levert `is_active`, `accountant` en `assistant_accountant` (volledige lijst voor historie) |
+| `api/planning.php` | CRUD planningitems met jaar/user/client/status filters; weigert nieuw item voor gedeactiveerde klant (409); batch alleen actieve klanten |
 | `api/log.php` | Foutenlogging (`logAppError()` → `app_log`) met trusted proxy support |
 | `api/audit.php` | Auditlogboek raadplegen/wissen |
 | `api/reassign.php` | Bulk herkoppelen dossiers + planning (admin-only, met validatie) |
@@ -408,10 +477,10 @@ BSN in het CDD-dossier (dataminimalisatie AVG art. 5 lid 1 sub c, Wwft art. 46).
 | `api/update.php` | Web-updater met CSRF, backup via temp `.cnf` bestand |
 | `api/call.php` | 3CX bellen: POST om te bellen, GET voor belhistorie |
 | `api/ThreeCX.php` | 3CX Call Control API client (makeCall, hangUp, getActiveCalls) |
-| `api/Simplicate.php` | Simplicate API client (persons, organizations, paginering) |
-| `api/sync.php` | Simplicate synchronisatie (handmatig via Instellingen) |
-| `api/sync-cron.php` | CLI: automatische Simplicate sync (in te plannen via Task Scheduler) |
-| `api/sync-functions.php` | Gedeelde sync-functies (API + cron) |
+| `api/Simplicate.php` | Simplicate API client (persons, organizations, paginering; volledige respons incl. `custom_fields`) |
+| `api/sync.php` | Simplicate synchronisatie (handmatig via Instellingen); retourneert `inactive_clients_with_open_tasks` en logt waarschuwing |
+| `api/sync-cron.php` | CLI: automatische Simplicate sync (in te plannen via Task Scheduler); print waarschuwing voor gedeactiveerde klanten met open taken |
+| `api/sync-functions.php` | Gedeelde sync-functies (API + cron), accountancyvelden en matching van open taken op klantnaam |
 | `api/credentials.php` | CRUD inloggegevens (versleuteld met AES-256-GCM) |
 | `api/crypto.php` | AES-256-GCM encryptie/decryptie voor wachtwoorden |
 | `api/parse-document.php` | Upload + parse PDF/Word documenten (PdfParser, PhpWord) |
@@ -425,9 +494,9 @@ BSN in het CDD-dossier (dataminimalisatie AVG art. 5 lid 1 sub c, Wwft art. 46).
 Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `planning_items`, `credentials`, `templates`, `app_log`, `usage_log`, `request_log`, `alert_state`, `deadline_email_state` en `db_version`.
 
 WWFT/AMLR-tabellen (migraties 036–069): `wwft_dossiers` (+ regime/team/retentie/entiteits/acceptatie/monitoring/derden/informatievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions` (+ aanleiding), `wwft_ubo_structure` + nodes/edges, `wwft_ubo_register_checks`, `wwft_monitoring_signals`, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications` (+ identificatiewijze), `wwft_purge_log`, `wwft_office_documents`, `wwft_open_source_research` + `wwft_osr_hits`, `office_compliance_settings`
-Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`, `country` (ISO-landcode voor de WWFT-prefill)
+Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`, `country` (ISO-landcode voor de WWFT-prefill), `accountant` en `assistant_accountant` (Simplicate-accountancyvelden, migratie 074)
 
-Een verse installatie staat op `db_version = 71`: `schema.sql` zet versie 1, daarna draait de runner de resterende 70 migraties. Er zijn 70 migratiebestanden (001-071; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
+Een verse installatie staat op `db_version = 74`: `schema.sql` zet versie 1, daarna draait de runner de resterende migraties. Er zijn 73 migratiebestanden (001-074; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |
@@ -443,7 +512,7 @@ Een verse installatie staat op `db_version = 71`: `schema.sql` zet versie 1, daa
 | `scripts/register-scheduled-tasks.ps1` | Registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00) |
 | `scripts/backfill-wwft-prefill.php` | Eenmalige WWFT-prefill-backfill (dry-run default, `--apply`/`--live`) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 838 Vitest unit tests + 64 Playwright E2E tests |
+| `tests/` | 931 Vitest unit tests (47 bestanden) + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
@@ -466,6 +535,8 @@ Een verse installatie staat op `db_version = 71`: `schema.sql` zet versie 1, daa
 - Overzicht per type/status met totalen
 - CRUD voor planningitems met validatie
 - BTW-type codes: Q1/Q2/Q3/Q4
+- Gedeactiveerde klanten (`is_active = 0`) worden verborgen in klantenkaarten, recente klanten, verjaardagen, klantfilter, batch-planning en keuzelijsten voor nieuwe taken/planningitems; historische planningitems en bestaande klantkeuzes bij bewerken blijven behouden
+- Klantdetail met info-overzicht (e-mail, 3CX-telefoon, adres, relatiebeheerder/assistent uit Simplicate, contactpersonen) en verborgen lege velden
 
 ### Authenticatie & Beveiliging
 - Session-based auth met 8u timeout
@@ -501,7 +572,7 @@ Een verse installatie staat op `db_version = 71`: `schema.sql` zet versie 1, daa
 - Dark/light mode met localStorage-persistentie
 - Dashboardkaart "Nieuw voor jou" met badge: toegewezen/gewijzigd werk sinds het vorige bezoek, live-verversing elke 30 seconden bij zichtbaar dashboard, Gezien-knop, klikbare rijen; grid past zes kaarten naast elkaar- Focus-visible outline voor keyboard-navigatie
 - Focus trap in modals
-- Toasts met slide-in animatie (error/success)
+- Toasts met slide-in animatie (error/success/warning; warning blijft 8 seconden)
 - Responsive layout (2 breekpunten)
 - Toetsenbordnavigatie: Escape (sluiten), Ctrl+F (zoeken), Ctrl+Alt+N (nieuw dossier)
 - Laadindicator bij initiële data
@@ -523,6 +594,9 @@ Een verse installatie staat op `db_version = 71`: `schema.sql` zet versie 1, daa
 - Klanttype filter op zowel Planning als Klanten tabs
 - Fuzzy matching bij klant aanmaken (Levenshtein afstand)
 - WWFT-prefill Algemene gegevens uit sync-data (naam, adres, land via ISO-code) met expliciete verificatie bij aanmaak; eenmalige backfill via `scripts/backfill-wwft-prefill.php`
+- Accountancyvelden `accountant` en `assistant_accountant` uit Simplicate-`custom_fields` (migratie 074), getoond in klantdetail
+- Soft-deactivatie blijft leidend: `is_active = 0` verbergt de klant in operationele weergaven zonder historie te verwijderen
+- Syncwaarschuwing (instellingen, auditlog en cron) wanneer gedeactiveerde klanten nog openstaande taken hebben; matching op genormaliseerde klantnaam uit taakmetadata/legacy notities; taken worden niet automatisch aangepast
 
 ### UI Refactoring
 - Instellingen-modal: centrale plek voor Sync en Medewerkers beheren
@@ -530,7 +604,7 @@ Een verse installatie staat op `db_version = 71`: `schema.sql` zet versie 1, daa
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 838 Vitest tests (45 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts` en de componente-suites voor identiteitsverificatie, derden-onderzoek, identificatiewijze, cliëntinformatie en dashboard-nieuws
+- 931 Vitest tests (47 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts`, de componente-suites voor identiteitsverificatie, derden-onderzoek, identificatiewijze, cliëntinformatie en dashboard-nieuws, en de suites voor klantdetail, taakmodal-klantkeuze, gedeactiveerde klanten en syncwaarschuwing
 - 985 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. fasen 0–3 en prefill, P1-02-identificatie, toepasselijke stappen per categorie, bewaartermijn-purge, dashboard-nieuws)
 - 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
 - 64 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export, WWFT-seniorapproval)

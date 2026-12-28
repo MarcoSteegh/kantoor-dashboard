@@ -1,6 +1,11 @@
 import { byId } from './dom.ts';
 import { apiCall } from './render.ts';
-import { clearModalGuard, hideModal, showModal } from './modal.ts';
+import {
+  clearModalGuard,
+  hideModal,
+  refreshModalSnapshotFields,
+  showModal,
+} from './modal.ts';
 import { store } from './store.ts';
 import {
   fetchWwftOfficeCompliance,
@@ -15,6 +20,16 @@ import {
 import type { WwftOfficeCompliance, WwftOfficeDocument, WwftStaffCompliance } from './wwft-types.ts';
 
 const MODAL_ID = 'wwft-compliance-modal';
+const OFFICE_DOCUMENT_SELECTOR = [
+  '#wwft-compliance-doc-type',
+  '#wwft-compliance-doc-version',
+  '#wwft-compliance-doc-title',
+  '#wwft-compliance-doc-summary',
+  '#wwft-compliance-doc-approved',
+  '#wwft-compliance-doc-effective',
+  '#wwft-compliance-doc-review',
+  '#wwft-compliance-doc-evidence',
+].join(', ');
 
 function setError(message: string): void {
   const el = byId<HTMLElement>('wwft-compliance-error');
@@ -268,7 +283,9 @@ export async function saveWwftOfficeDocument(): Promise<void> {
   // Het overzicht (en de banner) verversen: die lezen de documenten één keer
   // bij het laden en zouden anders de oude stand blijven tonen.
   notifyWwftChanged();
-  clearModalGuard(MODAL_ID);
+  // Alleen het document-subformulier is opgeslagen; wijzigingen in de overige
+  // compliancevelden moeten hun wijzigingsbeveiliging houden.
+  refreshModalSnapshotFields(MODAL_ID, OFFICE_DOCUMENT_SELECTOR);
 }
 
 /**
@@ -342,6 +359,7 @@ export async function saveWwftComplianceSettings(): Promise<void> {
     'Medewerkerscompliance opgeslagen.',
   );
   if (!staffSaved) return;
+  clearModalGuard(MODAL_ID);
   hideModal(MODAL_ID);
 }
 

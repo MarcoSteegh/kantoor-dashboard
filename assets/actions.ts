@@ -119,8 +119,8 @@ export function closeModalById(modalId: string): void {
   };
   const close = closeMap[modalId];
   if (!close) return;
-    if (isModalDirty(modalId) && !['template-upload-modal', 'template-edit-modal', 'template-preview-modal'].includes(modalId)) {
-        void askConfirm('Er zijn niet opgeslagen wijzigingen. Toch sluiten?', {
+  if (isModalDirty(modalId)) {
+    void askConfirm('Er zijn niet opgeslagen wijzigingen. Toch sluiten?', {
       title: 'Niet opgeslagen wijzigingen',
       okText: 'Toch sluiten',
     }).then((ok) => {
@@ -166,12 +166,43 @@ async function syncSimplicate(): Promise<void> {
       records_created?: number;
       records_updated?: number;
       records_deactivated?: number;
+      inactive_clients_with_open_tasks?: Array<{
+        id: number;
+        name: string;
+        open_tasks: Array<{
+          id: number;
+          title: string;
+          status: string;
+          deadline?: string | null;
+        }>;
+      }>;
     }>('POST', `${API_BASE}/api/sync.php`, null, 0, 300_000);
     if (result.ok && result.data) {
       const d = result.data;
       const msg = `Sync voltooid: ${d.records_fetched || 0} opgehaald, ${d.records_created || 0} aangemaakt, ${d.records_updated || 0} bijgewerkt, ${d.records_deactivated || 0} gedeactiveerd.`;
-      if (statusEl) statusEl.textContent = msg;
+      const inactiveWithTasks = Array.isArray(d.inactive_clients_with_open_tasks)
+        ? d.inactive_clients_with_open_tasks
+        : [];
+      let warning = '';
+      if (inactiveWithTasks.length) {
+        const taskCount = inactiveWithTasks.reduce(
+          (sum, c) => sum + (c.open_tasks?.length || 0),
+          0,
+        );
+        const details = inactiveWithTasks
+          .map((c) => {
+            const titles = (c.open_tasks || [])
+              .map((t) => t.title)
+              .filter(Boolean)
+              .join(', ');
+            return `${c.name}${titles ? ` (${titles})` : ''}`;
+          })
+          .join(' | ');
+        warning = `Let op: ${inactiveWithTasks.length} gedeactiveerde klant(en) met nog ${taskCount} openstaande taak/taken: ${details}`;
+      }
+      if (statusEl) statusEl.textContent = warning ? `${msg} ${warning}` : msg;
       showNotice(msg, 'success');
+      if (warning) showNotice(warning, 'warning');
       const { refreshAll } = await import('./app.ts');
       await refreshAll();
     } else {
@@ -413,13 +444,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
 
   'add-planning': ({ el }) => {
     const clientId = Number(el.dataset.client) || 0;
-    window.openPlanningModal();
-    if (clientId) {
-      const pc = document.getElementById(
-        'planning-client',
-      ) as HTMLSelectElement | null;
-      if (pc) pc.value = String(clientId);
-    }
+    window.openPlanningModal(undefined, clientId || undefined);
   },
   'edit-planning': ({ el }) => {
     const id = idOf(el);

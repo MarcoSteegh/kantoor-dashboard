@@ -175,7 +175,7 @@ declare global {
     openClientModal: (id?: number) => void;
     saveClient: () => Promise<void>;
     viewClient: (id: number, skip?: boolean) => Promise<void>;
-    openPlanningModal: (id?: number) => void;
+    openPlanningModal: (id?: number, presetClientId?: number) => void;
     savePlanningItem: () => Promise<void>;
     editPlanningItem: (id: number) => void;
     deletePlanningItem: (id: number) => Promise<void>;

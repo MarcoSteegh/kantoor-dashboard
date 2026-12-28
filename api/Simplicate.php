@@ -28,8 +28,9 @@ class Simplicate {
      @param int $offset Offset voor paginering
      */
     public function getPersons(?string $since = null, int $limit = 100, int $offset = 0, int $timeout = 30): array {
+        // Geen 'select'-parameter: Simplicate levert custom_fields alleen mee
+        // in de volledige respons (nodig voor accountant/assistant_accountant).
         $params = [
-            'select' => 'id,relation_type.,first_name,family_name_prefix,family_name,full_name,date_of_birth,email,phone,address.,relation_number,is_active,updated_at,relation_manager.',
             'limit' => $limit,
             'offset' => $offset,
             'sort' => '-updated_at',
@@ -46,8 +47,9 @@ class Simplicate {
      Haal organisaties op met optionele filtering op updated_at.
      */
     public function getOrganizations(?string $since = null, int $limit = 100, int $offset = 0): array {
+        // Geen 'select'-parameter: Simplicate levert custom_fields alleen mee
+        // in de volledige respons (nodig voor accountant/assistant_accountant).
         $params = [
-            'select' => 'id,name,email,phone,visiting_address.,relation_number,is_active,updated_at,relation_manager.,coc_code,custom_fields',
             'limit' => $limit,
             'offset' => $offset,
             'sort' => '-updated_at',

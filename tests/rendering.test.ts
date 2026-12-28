@@ -127,6 +127,12 @@ describe('showNotice', () => {
     expect(toast.classList.contains('toast-success')).toBe(true);
   });
 
+  it('adds warning class for warning type', () => {
+    showNotice('Let op!', 'warning');
+    const toast = (document.getElementById('toast-container') as HTMLElement).children[0];
+    expect(toast.classList.contains('toast-warning')).toBe(true);
+  });
+
   it('removes toast after timeout', async () => {
     vi.useFakeTimers();
     showNotice('Tijdelijk', 'info');

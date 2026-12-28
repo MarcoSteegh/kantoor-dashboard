@@ -19,6 +19,20 @@ describe('confirm', () => {
     expect(confirm?.open).toBe(true);
   });
 
+  it('verschijnt bovenop een gestapelde open modal', async () => {
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.style.display = 'flex';
+    modal.style.zIndex = '1002';
+    document.body.appendChild(modal);
+
+    const promise = askConfirm('Sluiten?');
+    const confirm = document.querySelector('kc-confirm') as KcConfirm;
+    expect(confirm.style.zIndex).toBe('1003');
+    confirm.close(false);
+    await promise;
+  });
+
   it('resolves true when confirmed', async () => {
     const promise = askConfirm('Doorgaan?');
     const confirm = document.querySelector('kc-confirm') as KcConfirm | null;

@@ -43,6 +43,13 @@ function setupDOM() {
       <input id="new-user-password" value="oud-pass">
       <input id="new-user-extension" value="100">
       <input id="new-user-email" value="oud@mail.nl">
+      <select id="new-user-role"><option value="medewerker">Medewerker</option></select>
+      <select id="edit-user-select"><option value="">Kies een medewerker</option></select>
+      <select id="edit-user-role"><option value="medewerker">Medewerker</option></select>
+      <input id="edit-user-extension" value="100">
+      <input id="edit-user-email" value="oud@mail.nl">
+      <select id="remove-user-select"><option value="">Kies een medewerker</option></select>
+      <select id="reassign-user-select"><option value="">Kies een medewerker</option></select>
     </div>
     <div id="client-modal" class="modal" style="display:none">
       <div class="modal-content">
@@ -192,6 +199,30 @@ describe('gebruikers- en over-modal', () => {
     expect((document.getElementById('new-user-email') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('users-modal') as HTMLDivElement).style.display).toBe('flex');
     await vi.waitFor(() => expect(populateEditUserSelect).toHaveBeenCalled());
+  });
+
+  it('openUsersModal reset de bewerken/verwijderen selecten en velden vóór showModal', () => {
+    const editSel = document.getElementById('edit-user-select') as HTMLSelectElement;
+    const editRole = document.getElementById('edit-user-role') as HTMLSelectElement;
+    const editExt = document.getElementById('edit-user-extension') as HTMLInputElement;
+    const editEmail = document.getElementById('edit-user-email') as HTMLInputElement;
+    const removeSel = document.getElementById('remove-user-select') as HTMLSelectElement;
+    const reassignSel = document.getElementById('reassign-user-select') as HTMLSelectElement;
+    editSel.innerHTML = '<option value="1" selected>Marco</option>';
+    editSel.value = '1';
+    editRole.value = 'beheerder';
+    editExt.value = '101';
+    editEmail.value = 'marco@kantoor.nl';
+    removeSel.value = '1';
+    reassignSel.value = '2';
+    openUsersModal();
+    expect(editSel.value).toBe('');
+    expect(editRole.value).toBe('medewerker');
+    expect(editExt.value).toBe('');
+    expect(editEmail.value).toBe('');
+    expect(removeSel.value).toBe('');
+    expect(reassignSel.value).toBe('');
+    expect((document.getElementById('new-user-name') as HTMLInputElement).value).toBe('');
   });
 
   it('closeUsersModal verbergt de modal', () => {

@@ -5,6 +5,7 @@ const modalMocks = vi.hoisted(() => ({
   showModal: vi.fn(),
   hideModal: vi.fn(),
   clearModalGuard: vi.fn(),
+  refreshModalSnapshotFields: vi.fn(),
 }));
 
 const renderMocks = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ vi.mock('../assets/modal.ts', () => ({
   showModal: modalMocks.showModal,
   hideModal: modalMocks.hideModal,
   clearModalGuard: modalMocks.clearModalGuard,
+  refreshModalSnapshotFields: modalMocks.refreshModalSnapshotFields,
 }));
 
 vi.mock('../assets/render.ts', () => ({
@@ -251,6 +253,7 @@ describe('wwft-compliance-admin', () => {
   it('sluit het paneel na een geslaagde opslag', async () => {    await loadWwftComplianceSettings();
     await saveWwftComplianceSettings();
     expect(modalMocks.hideModal).toHaveBeenCalledWith('wwft-compliance-modal');
+    expect(modalMocks.clearModalGuard).toHaveBeenCalledWith('wwft-compliance-modal');
   });
 
   it('weigert een bewaartermijn buiten de grenzen zonder te versturen', async () => {
@@ -371,6 +374,21 @@ describe('wwft-compliance-admin', () => {
       expect((document.getElementById('wwft-compliance-doc-version') as HTMLInputElement).value).toBe('');
       expect((document.getElementById('wwft-compliance-doc-title') as HTMLInputElement).value).toBe('');
       expect(apiMocks.fetchWwftOfficeDocuments).toHaveBeenCalledTimes(2);
+    });
+
+    it('bewaart de wijzigingsstatus voor de overige compliancevelden na een documentopslag', async () => {
+      await loadWwftComplianceSettings();
+      modalMocks.clearModalGuard.mockClear();
+      (document.getElementById('wwft-compliance-doc-type') as HTMLSelectElement).value = 'policy';
+      (document.getElementById('wwft-compliance-doc-version') as HTMLInputElement).value = '2026.2';
+      (document.getElementById('wwft-compliance-doc-title') as HTMLInputElement).value = 'Beleid 2026.2';
+      await saveWwftOfficeDocument();
+      expect(apiMocks.saveWwftOfficeDocument).toHaveBeenCalled();
+      expect(modalMocks.clearModalGuard).not.toHaveBeenCalledWith('wwft-compliance-modal');
+      expect(modalMocks.refreshModalSnapshotFields).toHaveBeenCalledWith(
+        'wwft-compliance-modal',
+        expect.stringContaining('#wwft-compliance-doc-version'),
+      );
     });
 
     it('ververst het overzicht na een geslaagde vastlegging', async () => {

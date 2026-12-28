@@ -18,7 +18,47 @@ van de onderstaande werkboomwijzigingen.
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
 
-## Werkboomstatus 2026-10-23 (huidige stand 1.15.0)
+## Werkboomstatus 2026-12-28 (huidige stand 1.15.0)
+
+Versie `1.15.0` in `api/version.php`, `package.json` en `openapi.yaml` (info-versie).
+Migraties tot `db_version = 74` (73 bestanden, `001`-`074`; `018` ontbreekt),
+985 HTTP-integratiechecks, 931 Vitest-tests (47 bestanden), 64 E2E. Op 2026-12-28
+afgerond:
+
+- **Klantdetail herbouwd** (`assets/components/client-detail.ts`, `assets/style.css`,
+  `assets/components/ui/KcIcon.ts`): hero met klantnaam, pills voor klantnummer en
+  rechtsvorm, acties voor planningitem/bewerken en een info-overzicht met iconen
+  (e-mail, 3CX-telefoon, adres, relatiebeheerder, assistent, contactpersonen); lege
+  velden worden verborgen. Bestaande design-tokens, dark mode, escaping en
+  `data-on`-links zijn behouden; `KcIcon` kreeg eigen shadow-DOM-sizing.
+- **Accountancyvelden uit Simplicate** (migratie `074_client_accountant_fields.sql`):
+  `accountant` en `assistant_accountant` op `clients`; de Simplicate-client haalt de
+  volledige respons op (incl. `custom_fields`), `simplicateCustomFieldValue()` leest
+  de velden en de sync slaat ze op; `api/clients.php` levert ze aan de frontend.
+- **Gedeactiveerde klanten** (`is_active = 0`): verborgen in klantenkaarten, recente
+  klanten, verjaardagen, klantfilter, batch-planning en keuzelijsten voor nieuwe
+  taken/planningitems; `api/clients.php` levert `is_active`, de frontend filtert met
+  `isClientActive()`. Historische planningitems blijven zichtbaar/herleidbaar en bij
+  bewerken blijft de bestaande klant behouden; `api/planning.php` weigert nieuwe items
+  voor gedeactiveerde klanten (409) en batch-planning gebruikt alleen `is_active = 1`.
+- **Syncwaarschuwing**: `inactiveClientsWithOpenTasks()` matcht open taken (status
+  niet `Afgerond`/`gereed`) op genormaliseerde klantnaam uit `[[DOSSIER_META]]` of
+  legacy notities/titel. `api/sync.php` retourneert `inactive_clients_with_open_tasks`
+  en logt een samenvatting; de instellingen tonen een statusregel en `warning`-toast;
+  `api/sync-cron.php` print dezelfde waarschuwing. Er worden geen taken automatisch
+  verwijderd of afgesloten.
+- **Planningsmodal sluiten**: preset-klant wordt vóór `showModal()` gezet via
+  `openPlanningModal(undefined, clientId)` zodat Annuleren/× direct sluit; de
+  bevestigingsdialoog (`KcConfirm`) krijgt een z-index boven de hoogste open modal.
+- **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerven/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
+- **Tests**: 931 Vitest-tests in 47 bestanden (nieuw `tests/task-modal.test.ts` en
+  uitbreidingen voor filtering, historie, warning-toast, syncwaarschuwing en
+  modal-sluiten); datumafhankelijke verjaardagstest gebruikt fake timers.
+  Typecheck, lint en PHP-syntaxiscontrole groen.
+
+Fase 4 (kantoor-governance) is open; migratie 068 is daarvoor gereserveerd.
+
+## Werkboomstatus 2026-10-23 (historie; stand 1.15.0)
 
 Versie `1.15.0` in `api/version.php`, `package.json` en `openapi.yaml` (info-versie).
 Migraties tot `db_version = 71`, 985 HTTP-integratiechecks, 895 Vitest-tests
@@ -210,6 +250,14 @@ vastgesteld.
 - ✅ **Taakplanner**: `scripts/register-scheduled-tasks.ps1` voor `KantoorDashboard_SimplicateSync` (19:00), `KantoorDashboard_AlertCheck` (elke 10 min, incl. deadline-mails), `KantoorDashboard_Backup` (23:00) en `KantoorDashboard_RestoreTest` (zo 06:00).
 - ✅ **Nieuw voor jou**: `api/news.php` + dashboardkaart met badge (toegewezen/gewijzigd werk sinds vorig bezoek; lezen markeert als gezien; live-verversing elke 30 seconden; Gezien-knop; klikbare rijen); grid past zes kaarten naast elkaar.
 - ✅ **Over-dialog**: versie dynamisch uit `api/version.php`; `package.json` en `openapi.yaml` mee verhoogd naar `1.15.0`.
+
+### Fase 14 — Klantdetail, accountancyvelden & gedeactiveerde klanten (2026-12-28)
+- ✅ **Klantdetail**: hero met pills/acties, info-overzicht met iconen en alleen gevulde velden; `KcIcon` shadow-DOM-sizing en icoon `mapPin`; `data-on`, 3CX, `mailto` en escaping behouden.
+- ✅ **Accountancyvelden**: migratie `074_client_accountant_fields.sql` (`accountant`, `assistant_accountant`); volledige Simplicate-respons, `simplicateCustomFieldValue()`, sync en `api/clients.php`.
+- ✅ **Gedeactiveerde klanten**: verborgen in operationele weergaven/keuzelijsten voor nieuwe taken en planning; historie behouden; `api/planning.php` weigert nieuwe items (409) en batch-planning filtert op `is_active = 1`.
+- ✅ **Syncwaarschuwing**: `inactive_clients_with_open_tasks` in `api/sync.php`, waarschuwing in instellingen (status + `warning`-toast), auditlog en `api/sync-cron.php`; matching op klantnaam, alleen open taken, geen automatische wijziging van taken.
+- ✅ **Planningsmodal sluiten**: vooraf gekozen klant vóór snapshot/openen, zodat Annuleren/× direct sluit; bevestigingsdialoog altijd bovenop gestapelde modals.
+- ✅ **Tests**: 931 Vitest-tests in 47 bestanden groen (incl. nieuw `tests/task-modal.test.ts`); typecheck, lint en `php -l` groen.
 
 ---
 

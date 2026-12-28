@@ -28,6 +28,14 @@ export async function askConfirm(message: string, options: ConfirmOptions = {}):
 
   const confirm = new KcConfirm();
   document.body.appendChild(confirm);
+  // Zorg dat de bevestiging altijd bovenop gestapelde modals verschijnt.
+  const highestModalZ = Math.max(
+    0,
+    ...Array.from(document.querySelectorAll<HTMLElement>('.modal'))
+      .filter((modal) => modal.style.display === 'flex')
+      .map((modal) => parseInt(modal.style.zIndex) || 0),
+  );
+  confirm.style.zIndex = String(Math.max(1001, highestModalZ + 1));
   _activeConfirm = confirm;
 
   // Laat de component zelf renderen (light DOM via createRenderRoot) en forceer

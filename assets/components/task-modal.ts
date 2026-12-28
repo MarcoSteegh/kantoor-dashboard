@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { store } from '../store.ts';
+import { store, isClientActive } from '../store.ts';
 import type { Task } from '../store.ts';
 import { apiRequest } from '../api.ts';
 import {
@@ -78,7 +78,7 @@ export class KcTaskModal extends LitElement {
     store.editingId = null;
   }
 
-  _populateSelects() {
+  _populateSelects(preserveClient?: string) {
     const map = (id: string, items: string[]) => {
       const sel = this.querySelector(id) as HTMLSelectElement | null;
       if (!sel || sel.options.length) return;
@@ -106,17 +106,20 @@ export class KcTaskModal extends LitElement {
       });
     }
 
-    this._populateClientSelect();
+    this._populateClientSelect(preserveClient);
   }
 
-  _populateClientSelect() {
+  _populateClientSelect(preserveValue?: string) {
     const clientSel = this.querySelector(
       '#dossier-client',
     ) as HTMLSelectElement | null;
     if (!clientSel) return;
-    const currentVal = clientSel.value;
+    const currentVal = preserveValue !== undefined ? preserveValue : clientSel.value;
     clientSel.innerHTML = '<option value="">Kies klant...</option>';
     for (const client of store.planningClients) {
+      // Nieuwe taken alleen aan actieve klanten koppelen; bij bewerken van
+      // een bestaande taak blijft de huidige (mogelijk inactieve) klant staan.
+      if (!isClientActive(client) && client.name !== currentVal) continue;
       if (
         client.relation_label &&
         /employee|medewerker/i.test(client.relation_label)
@@ -131,9 +134,8 @@ export class KcTaskModal extends LitElement {
   }
 
   _populateForm(task: Task | null) {
-    this._populateSelects();
-
     const meta = task ? normalizeMeta(task.meta) : normalizeMeta(defaultMeta);
+    this._populateSelects(meta.client);
     const titleEl = this.querySelector('#modal-title');
 
     if (task) {

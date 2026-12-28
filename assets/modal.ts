@@ -20,10 +20,12 @@ let openModalId: string | null = null;
 const FORM_MODALS = new Set([
   'client-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal',
   'import-modal', 'type-detail-modal', 'settings-modal', 'template-upload-modal',
-  'template-preview-modal', 'users-modal', 'task-modal', 'wwft-compliance-modal',
+  'template-edit-modal', 'template-preview-modal', 'users-modal', 'task-modal',
+  'wwft-compliance-modal',
 ]);
 
-const modalSnapshots = new Map<string, string>();
+type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+const modalSnapshots = new Map<string, string[]>();
 
 // Binnen Instellingen heeft alleen Mappenstructuur expliciet op te slaan velden.
 // De overige onderdelen zijn directe acties (Simplicate-sync, 2FA) of openen een
@@ -32,22 +34,24 @@ const DIRTY_SELECTORS: Record<string, string> = {
   'settings-modal': '#settings-folder-business-subdir, #settings-folder-private-subdir',
 };
 
-function serializeModal(modalId: string): string {
+function modalFields(modalId: string): FormField[] {
   const modal = byId<HTMLDivElement>(modalId);
-  if (!modal) return '';
-  const parts: string[] = [];
-  type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  if (!modal) return [];
   const scope = DIRTY_SELECTORS[modalId]
     ? modal.querySelectorAll(DIRTY_SELECTORS[modalId])
     : modal.querySelectorAll('input, select, textarea');
-  scope.forEach(raw => {
-    const el = raw as FormField;
-    const input = raw as HTMLInputElement;
-    if (input.type === 'checkbox' || input.type === 'radio') parts.push(input.checked ? '1' : '0');
-    else if (input.type === 'file') parts.push(input.files?.length ? 'x' : '');
-    else parts.push(el.value);
-  });
-  return parts.join('\u0001');
+  return Array.from(scope) as FormField[];
+}
+
+function serializeField(el: FormField): string {
+  const input = el as HTMLInputElement;
+  if (input.type === 'checkbox' || input.type === 'radio') return input.checked ? '1' : '0';
+  if (input.type === 'file') return input.files?.length ? 'x' : '';
+  return el.value;
+}
+
+function serializeModal(modalId: string): string[] {
+  return modalFields(modalId).map(serializeField);
 }
 
 // Momentopname van het formulier bij het openen; de guard vergelijkt daarna
@@ -58,8 +62,26 @@ export function snapshotModal(modalId: string): void {
 }
 
 export function isModalDirty(modalId: string): boolean {
-  if (!modalSnapshots.has(modalId)) return false;
-  return serializeModal(modalId) !== modalSnapshots.get(modalId);
+  const snapshot = modalSnapshots.get(modalId);
+  if (!snapshot) return false;
+  const current = serializeModal(modalId);
+  return (
+    current.length !== snapshot.length ||
+    current.some((value, index) => value !== snapshot[index])
+  );
+}
+
+// Werk de momentopname bij voor specifieke velden (bijv. een subformulier dat
+// apart is opgeslagen), zodat wijzigingen in overige velden dirty blijven.
+export function refreshModalSnapshotFields(modalId: string, selector: string): void {
+  const snapshot = modalSnapshots.get(modalId);
+  if (!snapshot) return;
+  const fields = modalFields(modalId);
+  const current = serializeModal(modalId);
+  if (current.length !== snapshot.length) return;
+  fields.forEach((field, index) => {
+    if (field.matches(selector)) snapshot[index] = current[index];
+  });
 }
 
 export function clearModalGuard(modalId: string): void {
@@ -183,8 +205,27 @@ export function openUsersModal(): void {
   if (extEl) extEl.value = '';
   const emailEl = byId<HTMLInputElement>('new-user-email');
   if (emailEl) emailEl.value = '';
-  import('./users-admin.ts').then(m => m.populateEditUserSelect());
+  const roleEl = byId<HTMLSelectElement>('new-user-role');
+  if (roleEl) roleEl.value = 'medewerker';
+
+  // De selects en velden voor bewerken/verwijderen vóór showModal() leegmaken.
+  // populateEditUserSelect() draait namelijk asynchroon en een oude selectwaarde
+  // in de momentopname zou daarna een valse wijzigingsstatus opleveren.
+  const editSel = byId<HTMLSelectElement>('edit-user-select');
+  if (editSel) editSel.value = '';
+  const editRoleEl = byId<HTMLSelectElement>('edit-user-role');
+  if (editRoleEl) editRoleEl.value = 'medewerker';
+  const editExtEl = byId<HTMLInputElement>('edit-user-extension');
+  if (editExtEl) editExtEl.value = '';
+  const editEmailEl = byId<HTMLInputElement>('edit-user-email');
+  if (editEmailEl) editEmailEl.value = '';
+  const removeSel = byId<HTMLSelectElement>('remove-user-select');
+  if (removeSel) removeSel.value = '';
+  const reassignSel = byId<HTMLSelectElement>('reassign-user-select');
+  if (reassignSel) reassignSel.value = '';
+
   showModal('users-modal');
+  import('./users-admin.ts').then(m => m.populateEditUserSelect());
 }
 
 export function closeUsersModal(): void { hideModal('users-modal'); }

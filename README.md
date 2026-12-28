@@ -2,9 +2,9 @@
 
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
-**Implementatiestatus gecontroleerd op 2026-11-12**: app-versie `1.15.0`.
-De huidige branch heeft migraties tot `db_version = 71` en 985 HTTP-integratiechecks
-(901 Vitest-tests in 46 bestanden, 64 Playwright E2E-tests). De server leidt
+**Implementatiestatus gecontroleerd op 2026-12-28**: app-versie `1.15.0`.
+De huidige branch heeft migraties tot `db_version = 74` en 985 HTTP-integratiechecks
+(931 Vitest-tests in 47 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
 (`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052
@@ -20,7 +20,11 @@ triggers nog steeds verwijderen. De migratierunners behandelen MySQL-fout 1359
 (trigger bestaat al) als idempotent bij een herhaalde bootstrap. Sinds fase 2.3 is er
 gecontroleerd wissen na de bewaartermijn (POST `retention_purge` met dry-run en
 expliciete bevestiging, logboek `wwft_purge_log`); audit trail en purge-logboek blijven
-altijd intact. Deze status is leidend waar oudere productopsommingen hieronder afwijken.
+altijd intact. Op 2026-12-28 zijn daarnaast het klantdetail herbouwd (incl.
+accountancyvelden uit Simplicate), gedeactiveerde klanten uit operationele weergaven
+gefilterd met behoud van historie, en een syncwaarschuwing toegevoegd voor
+gedeactiveerde klanten met openstaande taken. Deze status is leidend waar oudere
+productopsommingen hieronder afwijken.
 
 ## Functionaliteiten
 
@@ -29,13 +33,13 @@ altijd intact. Deze status is leidend waar oudere productopsommingen hieronder a
 - **WWFT/AMLR-module** — Een dossier per bestaande klant met 8 stappen; de vijf identiteitsverificatievelden zijn vereist bij de eerste afronding van stap 1. Verder: UBO-identiteits-/relatiegegevens en bewijsnotities, risicoklassevoorstel, screening, CDD en server-afgeleide PEP-maatregelen. Gemarkeerde maatregelen vereisen voorafgaande goedkeuring door een afzonderlijke `senior_goedkeurder`-rol met MFA en auditbaar besluit. De audittrail bevat old/new-snapshots en is zichtbaar in dossierdetail en PDF/DOCX-export; database-triggers blokkeren directe audittrail-`UPDATE`/`DELETE` zolang actief. Verdenkingen worden alleen als metadata geëxporteerd. Relatie-einde en relatieweigering zijn retentieankers: de bewaartermijn is een kantoorbrede instelling (`retentionYears`, standaard 5 jaar) en de server berekent per dossier de vervaldatum, zichtbaar in het dossierdetail en in een overzicht voor beheerders; na de termijn kan een beheerder gecontroleerd wissen via `retention_purge` (dry-run + expliciete bevestiging, met `wwft_purge_log`; audit trail blijft intact). Volledige entiteitsgegevens (art. 33 lid 2, met bronverwijzing), KRA/risicobeleid-versies, UBO-registercontrole met terugmelding, vorm van het cliëntenonderzoek met acceptatiebeslissing, actualisatie met monitoringsignalen, verdenkingen met aanleiding en koppeling, derden-onderzoek (uitbesteed/overgenomen), identificatiewijze (in persoon/afstand/overgenomen) en cliëntinformatie (art. 34a, soft requirement) zijn vastlegbaar; Simplicate-gegevens zijn als geverifieerde prefill over te nemen. Open Source Research legt per zoekopdracht een resultaat vast (`google` of `opensanctions`; het onderzoekslogboek is append-only en vermeldt de zoekmachine); wie een bevinding vastlegt mag het eindresultaat niet zelf bevestigen (functionele scheiding), en de wachtrij "Wacht op jou" boven het WWFT-overzicht toont de dossiers waarvan de ingelogde gebruiker reviewer is en die nog te bevestigen bevindingen hebben, met een teller in de kolom Aandacht. Hard-delete is geblokkeerd. AMLR-regels gelden vanaf 10-07-2027. Migraties 036–069.
 - **Canonieke WWFT-regels** — De regels die de server hanteert staan in [`CANONIEKE_ARCHITECTUUR.md`](CANONIEKE_ARCHITECTUUR.md): regime-afleiding, risicofactorcanon (`RiskFactorRegistry`), goedkeuringsblokkades en de regels waarom PEP of een CDD-failure *niet* automatisch tot HIGH of STR leidt.
 - **Compliance-beoordeling WWFT-dossier** — De gap-analyse van de dossiervastlegging tegen de Wwft, de BFT-leidraad, de NOB/RB/NBA-richtsnoeren en de AMLR (vanaf 10-07-2027) staat in [`WWFT-VASTLEGGING-COMPLIANCE.md`](WWFT-VASTLEGGING-COMPLIANCE.md), met bronverwijzingen en `file:line`-bewijs. **Status: voldoet op dit moment niet** — zie dat document voor de herstelvolgorde.
-- **Planningmodule** - Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon), overzicht per type/status, zoekfunctie, sorteren op naam of klantnummer, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter)
+- **Planningmodule** - Planninglijst filterbaar op jaar/medewerker/status/klant/klantsoort, jaaroverzicht per medewerker (12-maanden grid), klantbeheer met contactpersonen (incl. telefoon) en klantdetail (e-mail, 3CX-telefoon, adres, relatiebeheerder/assistent uit Simplicate; lege velden verborgen), overzicht per type/status, zoekfunctie, sorteren op naam of klantnummer, agenda-export (.ics) van deadlines uit de huidige weergave (per medewerker via het medewerker-filter). Gedeactiveerde klanten (`is_active = 0`) worden verborgen in klantenkaarten, recente klanten, verjaardagen, klantfilter, batch-planning en keuzelijsten voor nieuwe taken/planningitems; historische planningitems blijven zichtbaar en bij bewerken blijft de bestaande klant behouden
 - **Toegang** — Beheer van inloggegevens (versleuteld met AES-256-GCM); categorieën: Accountancy, Fiscaal, Juridisch, Hosting, Overheid, Software, Overig; gegroepeerde weergave; zoeken; wachtwoord tonen/kopiëren; herinnering voor wachtwoord-rotatie zodra een inlog X maanden oud is (badge op de kaart + samenvattingsbanner; drempel via `CREDENTIAL_ROTATION_MONTHS`)
 - **Mappenstructuur** - Directe mapaanmaak op de PC via File System Access API (Chrome/Edge); Zakelijk/Particulier templates met `{year}` placeholders; live preview; IB-dossier uitsluiten; controle op bestaande klantnummers in de juiste submap (Zakelijk/Particulier)
 - **Modellenbank** - Sjablonen beheren (uploaden, downloaden, verwijderen); categorieën: Accountancy, Fiscaal, Juridisch, Overig
 - **AI-prompts** - Promptbibliotheek (ingebouwd + eigen prompts); zoeken en filteren op categorie; eigen prompts toevoegen, importeren (JSON) en verwijderen; kopiëren naar klembord
 - **Opdrachtpalet** - Ctrl+K opent een zoekbaar palet met snelle acties (modals openen/sluiten, modusschakeling, taak opslaan)
-- **Simplicate Integratie** — Automatische synchronisatie van klantgegevens (personen & organisaties); klantclassificatie (person/organization); medewerkers gefilterd uit klantenlijst
+- **Simplicate Integratie** — Automatische synchronisatie van klantgegevens (personen & organisaties), inclusief accountancyvelden (`accountant`, `assistant_accountant`); klantclassificatie (person/organization); medewerkers gefilterd uit klantenlijst; soft-deactivatie (`is_active = 0`) met behoud van historie; na sync (handmatig en cron) een waarschuwing met klantnamen en openstaande taaktitels wanneer gedeactiveerde klanten nog open taken hebben
 - **3CX Telefonie** — Direct bellen vanuit klantdetails of klantenlijst via 3CX Call Control API; belhistorie per gebruiker
 - **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker`, `beheerder` en `senior_goedkeurder`; 3CX-extensie per medewerker; bulk herkoppelen dossiers + planning
 - **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (30 muterende requests per gebruiker per minuut)
@@ -364,7 +368,7 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (901 in 46 bestanden)
+npm test          # Vitest unit tests (931 in 47 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 69% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
@@ -515,14 +519,14 @@ een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
 
 ### Migraties
 
-Er staan 70 migratiebestanden (`001`-`071`; migratie `018` is in 1.13.0 verwijderd nadat
+Er staan 73 migratiebestanden (`001`-`074`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie bestaat uit
-twee stappen en landt op `db_version = 71`:
+twee stappen en landt op `db_version = 74`:
 
 1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
-2. De runner draait daarna de resterende 70 migraties.
+2. De runner draait daarna de resterende migraties.
 
-**Vereiste voor de productieserver: `db_version = 71`.** Draai `php scripts/migrate.php
+**Vereiste voor de productieserver: `db_version = 74`.** Draai `php scripts/migrate.php
 --dry-run` op de server om de huidige versie te achterhalen; staat die lager, dan draai
 `php scripts/migrate.php --backup` voordat de app in gebruik wordt genomen. De Status-knop
 in de header meldt openstaande migraties ook zelf.
@@ -535,6 +539,13 @@ statements dat al aanwezig was.
 ### Recente wijzigingen (vanaf db_version 71)
 - **Migratie 070** (`070_wwft_risk_indicators_reviewed.sql`): kolom `risk_indicators_reviewed` op `wwft_dossiers` — bevestiging dat de risico-indicatoren zijn nagelopen en geen van toepassing is (WWFT art. 9 / AMLR art. 14).
 - **Migratie 071** (`071_task_reject_return.sql`): taakweigering/teruggeven-workflow — kolommen `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks`; API-acties `reject`/`reassign`; notificatie naar maker van de taak bij weigering.
+- **Migratie 072** (`072_add_action_to_api_requests.sql`, 2026-12-19): kolom `action` en index `(user_id, action, requested_at)` op `api_requests` voor upload-rate-limiting.
+- **Migratie 073** (`073_folder_subdir_settings.sql`, 2026-12-19): tabel `app_settings` voor centrale submapinstellingen van de Mappenstructuur (standaard `Ondernemingen`/`Particulieren`).
+- **Migratie 074** (`074_client_accountant_fields.sql`, 2026-12-28): kolommen `accountant` en `assistant_accountant` (VARCHAR(100), nullable) op `clients`, gevuld uit Simplicate-`custom_fields` en getoond in het klantdetail als Relatiebeheerder/Assistent.
+- **Gedeactiveerde klanten (2026-12-28)**: `api/clients.php` levert `is_active`; de frontend filtert gedeactiveerde klanten uit operationele weergaven en keuzelijsten (nieuwe taken/planning); bij bewerken en in historische planningitems blijft de bestaande klant behouden. `api/planning.php` weigert nieuwe items voor gedeactiveerde klanten (409) en de batch-planning gebruikt alleen `is_active = 1`.
+- **Syncwaarschuwing (2026-12-28)**: `api/sync.php` retourneert `inactive_clients_with_open_tasks` en `api/sync-cron.php` print dezelfde waarschuwing; de instellingen tonen een statusregel en een `warning`-toast. Matching gebeurt op genormaliseerde klantnaam uit taakmetadata/legacy notities; alleen niet-afgeronde taken (`status` niet `Afgerond`/`gereed`) tellen mee en er worden geen taken automatisch aangepast.
+- **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerven/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
+- **Planningsmodal sluiten (2026-12-28)**: vanuit klantdetails wordt de klant vóór het openen van de modal geselecteerd, zodat Annuleren en × direct sluiten zonder onterechte wijzigingsbevestiging; bevestigingsdialogen verschijnen altijd bovenop gestapelde modals.
 
 ## Installatie op de kantoorserver (IT-afdeling)
 
@@ -556,7 +567,7 @@ samen tot één uitvoerbare werkinstructie.
 3. Webserver configureren met webroot = projectmap, en HTTPS (§3).
 4. Database + DB-account aanmaken met de juiste rechten (§4).
 5. `.env` inrichten (via `install.php` of handmatig) (§5).
-6. Eerste inrichting + migraties draaien tot `db_version = 71` (§6).
+6. Eerste inrichting + migraties draaien tot `db_version = 74` (§6).
 7. Gebouwde frontend activeren (§7).
 8. Hardening toepassen en `security-check.php` laten slagen (§8).
 9. Geplande taken registreren (sync, alerts, back-up, restore-test) (§9).
@@ -725,7 +736,7 @@ De `.env` in de webroot bevat de configuratie. Twee manieren:
 > herstarts en updates. Wijzig hem nooit zonder de opgeslagen inloggegevens opnieuw in te
 > voeren.
 
-### 6. Eerste inrichting + migraties (tot `db_version = 71`)
+### 6. Eerste inrichting + migraties (tot `db_version = 74`)
 
 1. **Eerste inrichting** via de browser:
    ```
@@ -741,7 +752,7 @@ De `.env` in de webroot bevat de configuratie. Twee manieren:
    php scripts/migrate.php --backup     # back-up buiten de webroot, daarna migreren
    ```
    Klaar wanneer gemeld wordt dat er geen migraties meer beschikbaar zijn en
-   `db_version = 71` is bereikt. (Web-`update.php` kan ook, beheerders-only.)
+   `db_version = 74` is bereikt. (Web-`update.php` kan ook, beheerders-only.)
 
 ### 7. Gebouwde frontend activeren
 
@@ -788,7 +799,7 @@ Leg de volgende acceptatiecriteria vast (allemaal moeten slagen):
 
 - [ ] Interne URL `https://<server>/kantoor-dashboard/` laadt de volledige UI.
 - [ ] Inloggen met een beheerder lukt; MFA/TOTP werkt voor beheerders.
-- [ ] Status-scherm toont `db_version = 71` en "geen openstaande migraties".
+- [ ] Status-scherm toont `db_version = 74` en "geen openstaande migraties".
 - [ ] `php scripts/security-check.php` geeft exit-code 0 ("alles ok").
 - [ ] `php scripts/migrate.php --dry-run` meldt "up-to-date".
 - [ ] 2+ tabbladen/browser-sessies tegelijk werken zonder elkaars sessie te breken.

@@ -3,6 +3,7 @@
 **Versie:** 1.7
 **Datum:** 2026-10-23
 **Fase:** 5B - Canonicalisatie afgerond, op één naamkeuze na; fasen 0–3 uitgevoerd; migraties 070–071 toegevoegd
+**Bijgewerkt 2026-12-28:** migraties 072-074 en actueel testaantal bijgewerkt; geen wijziging aan de canonieke WWFT-regels.
 
 Dit document beschrijft welke implementatie per domein leidend is, zodat er geen twee
 regelmotoren ontstaan. De server is de enige bron van waarheid; de frontend spiegelt en
@@ -125,7 +126,7 @@ tests/wwft-export.test.ts         → PDF/DOCX-export, ook verouderde dossiers
 tests/wwft-overview.test.ts       → Overzicht en dossiercreatie
 ```
 
-De suite telt 838 Vitest-tests in 45 bestanden. `wwft-workflow-engine.ts` bevat geen
+De suite telt 931 Vitest-tests in 47 bestanden. `wwft-workflow-engine.ts` bevat geen
 `MandatoryMeasureFactory` meer; de maatregelen komen uitsluitend uit
 `MandatoryMeasureRegistry`.
 
@@ -169,7 +170,10 @@ De suite telt 838 Vitest-tests in 45 bestanden. `wwft-workflow-engine.ts` bevat 
 | `069_osr_found_by_set_null.sql` | OSR `found_by` op `NULL` bij verwijdering gebruiker |
 | `070_wwft_risk_indicators_reviewed.sql` | `risk_indicators_reviewed` op `wwft_dossiers` (bevestiging risico-indicatoren nagelopen) |
 | `071_task_reject_return.sql` | Taakweigering/teruggeven: `created_by`, `rejected_at`, `rejected_by`, `rejection_reason`, `original_assignee` op `tasks` |
+| `072_add_action_to_api_requests.sql` | `action` + index op `api_requests` voor upload-rate-limiting |
+| `073_folder_subdir_settings.sql` | `app_settings` voor centrale submapinstellingen Mappenstructuur |
+| `074_client_accountant_fields.sql` | `accountant` en `assistant_accountant` op `clients` (Simplicate-accountancyvelden) |
 
-Er zijn 71 migratiebestanden (`001`–`071`; migratie `018` is in 1.13.0 verwijderd nadat
+Er zijn 73 migratiebestanden (`001`–`074`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie is `schema.sql`
-(zet `db_version = 1`) plus de resterende 70 migraties, en eindigt op `db_version = 71`.
+(zet `db_version = 1`) plus de resterende migraties, en eindigt op `db_version = 74`.

@@ -11,7 +11,7 @@ import { escapeText, getSortedUsers, nextBirthday } from './utils.ts';
 import { getRecentIds, renderClientCard } from './components/clients-list.ts';
 import { planningCard } from './planning-status.ts';
 import { render } from 'lit';
-import { store, setPlanningClients, PlanningItem, Client } from './store.ts';
+import { store, setPlanningClients, isClientActive, PlanningItem, Client } from './store.ts';
 
 let planningLoadSeq = 0;
 
@@ -186,7 +186,7 @@ function renderBirthdayBanner() {
   }
   const upcomings: Array<{ c: Client; nextBd: Date }> = [];
   for (const c of store.planningClients) {
-    if (!c.birthdate) continue;
+    if (!isClientActive(c) || !c.birthdate) continue;
     const nextBd = nextBirthday(c.birthdate, now);
     const diff =
       new Date(
@@ -256,7 +256,7 @@ export function renderClientsList() {
   renderBirthdayBanner();
   const container = byId<HTMLKcClientsListElement>('clients-list');
   if (!container) return;
-  container.clients = store.planningClients;
+  container.clients = store.planningClients.filter(isClientActive);
   container.search = byId<HTMLInputElement>('clients-search')?.value || '';
   container.typeFilter =
     byId<HTMLSelectElement>('clients-type-filter')?.value || '';
@@ -279,6 +279,7 @@ export function renderClientsList() {
   const recentIds = getRecentIds();
   const sorted = store.planningClients
     .filter((c: Client) => {
+      if (!isClientActive(c)) return false;
       if (typeFilter && c.type !== typeFilter) return false;
       return true;
     })
@@ -350,6 +351,7 @@ export function populatePlanningClientFilter() {
   const typeFilter = filterClientTypeEl?.value || '';
   filterClientEl.innerHTML = '<option value="">Alle klanten</option>';
   for (const client of store.planningClients) {
+    if (!isClientActive(client)) continue;
     if (
       client.relation_label &&
       /employee|medewerker/i.test(client.relation_label)

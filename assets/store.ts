@@ -67,8 +67,20 @@ export interface Client {
   postcode?: string | null;
   city?: string | null;
   relation_manager?: string | null;
+  accountant?: string | null;
+  assistant_accountant?: string | null;
   legal_form?: string | null;
+  is_active?: number;
   contacts?: Contact[];
+}
+
+/**
+ * Of een klant meetelt in operationele lijsten en keuzelijsten. Alleen
+ * expliciet gedeactiveerde Simplicate-relaties (`is_active = 0`) vallen af;
+ * historische planningitems blijven via `store.planningClients` herleidbaar.
+ */
+export function isClientActive(client: Pick<Client, 'is_active'> | null | undefined): boolean {
+  return Boolean(client) && Number(client?.is_active ?? 1) !== 0;
 }
 
 export interface PlanningItem {

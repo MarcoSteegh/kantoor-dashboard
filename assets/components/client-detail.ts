@@ -70,13 +70,19 @@ export class KcClientDetail extends LitElement {
       const client = this.client;
       const items = this.planningItems;
       const clientTasks = tasksForClient(client.name);
-      const contactBlocks = (client.contacts || []).map(
-        (ct: { name: string; email?: string; phone?: string }) =>
-          html`<strong>${ct.name}</strong
-            >${ct.email ? html`<br /><a href="mailto:${ct.email}" style="color:var(--accent);text-decoration:none">&#9993; ${ct.email}</a>` : ''}${ct.phone ? html`<br /><a href="#" data-on="call-customer" data-phone="${ct.phone}" data-client="${client.id}" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ${ct.phone}</a>` : ''}`,
-      );
-      const clientContacts = contactBlocks.flatMap((block, i) =>
-        i === 0 ? [block] : [html`<br />`, block],
+      const clientContacts = client.contacts || [];
+      const streetLine = [client.street, client.house_number, client.addition]
+        .filter(Boolean)
+        .join(' ');
+      const cityLine = [client.postcode, client.city].filter(Boolean).join(' ');
+      const hasInfo = Boolean(
+        client.email ||
+          client.phone ||
+          streetLine ||
+          cityLine ||
+          client.accountant ||
+          client.assistant_accountant ||
+          clientContacts.length,
       );
 
       let birthdayHtml: TemplateResult | string = '';
@@ -101,27 +107,144 @@ export class KcClientDetail extends LitElement {
 
       return html`
         <div class="p-client-detail">
-          <h3>${client.name}</h3>
-          ${client.client_number ? html`<p class="p-client-kvk">Klantnummer: #${client.client_number}</p>` : ''}
-          ${client.email ? html`<p style="margin:0 0 2px"><a href="mailto:${client.email}" style="color:var(--accent);text-decoration:none">&#9993; ${client.email}</a></p>` : ''}
-          ${client.phone ? html`<p style="margin:0 0 2px"><a href="#" data-on="call-customer" data-phone="${client.phone}" data-client="${client.id}" style="color:var(--success);text-decoration:none;cursor:pointer" title="Bellen via 3CX">&#9742; ${client.phone}</a></p>` : html`<p style="margin:0 0 2px;color:var(--muted)">&#9742; —</p>`}
-          ${client.street || client.city ? html`<p style="color:var(--muted)">${client.street || ''}${client.house_number ? ' ' + client.house_number : ''}${client.addition ? ' ' + client.addition : ''}<br />${client.postcode || ''} ${client.city || ''}</p>` : ''}
-          ${client.relation_manager ? html`<p style="color:var(--muted)">Medewerker: ${client.relation_manager}</p>` : ''}
-          ${client.legal_form ? html`<p style="color:var(--muted)">Rechtsvorm: ${legalFormLabel(client.legal_form)}</p>` : ''}
-          ${clientContacts.length ? html`<p class="p-client-contacts">${clientContacts}</p>` : ''}
-          ${birthdayHtml}
-          <div style="margin:var(--space-lg) 0">
-            <button
-              class="btn-sm"
-              data-on="add-planning"
-              data-client="${client.id}"
-            >
-              + Planningitem
-            </button>
-            <button class="btn-sm" data-on="edit-client" data-id="${client.id}">
-              Bewerken
-            </button>
+          <div class="p-client-hero">
+            <div class="p-client-identity">
+              <h3 class="p-client-name">${client.name}</h3>
+              ${client.client_number || client.legal_form
+                ? html`<div class="p-client-pills">
+                    ${client.client_number
+                      ? html`<span class="p-client-pill"><span class="p-client-sr-only">Klantnummer: </span>#${client.client_number}</span>`
+                      : ''}
+                    ${client.legal_form
+                      ? html`<span class="p-client-pill"><span class="p-client-sr-only">Rechtsvorm: </span>${legalFormLabel(client.legal_form)}</span>`
+                      : ''}
+                  </div>`
+                : ''}
+            </div>
+            <div class="p-client-actions">
+              <button
+                class="btn-sm btn-primary"
+                data-on="add-planning"
+                data-client="${client.id}"
+              >
+                + Planningitem
+              </button>
+              <button class="btn-sm" data-on="edit-client" data-id="${client.id}">
+                Bewerken
+              </button>
+            </div>
           </div>
+          ${birthdayHtml}
+          ${hasInfo
+            ? html`<dl class="p-client-info-card">
+                ${client.email
+                  ? html`<div class="p-client-info-item">
+                      <dt class="p-client-info-label">
+                        <span class="p-client-info-icon p-client-info-icon--accent"
+                          ><kc-icon name="mail" size="sm"></kc-icon
+                        ></span>
+                        E-mail
+                      </dt>
+                      <dd class="p-client-info-value">
+                        <a class="p-client-link" href="mailto:${client.email}">${client.email}</a>
+                      </dd>
+                    </div>`
+                  : ''}
+                ${client.phone
+                  ? html`<div class="p-client-info-item">
+                      <dt class="p-client-info-label">
+                        <span class="p-client-info-icon p-client-info-icon--success"
+                          ><kc-icon name="phone" size="sm"></kc-icon
+                        ></span>
+                        Telefoon
+                      </dt>
+                      <dd class="p-client-info-value">
+                        <a
+                          class="p-client-link p-client-link--phone"
+                          href="#"
+                          data-on="call-customer"
+                          data-phone="${client.phone}"
+                          data-client="${client.id}"
+                          title="Bellen via 3CX"
+                          >${client.phone}</a
+                        >
+                      </dd>
+                    </div>`
+                  : ''}
+                ${streetLine || cityLine
+                  ? html`<div class="p-client-info-item">
+                      <dt class="p-client-info-label">
+                        <span class="p-client-info-icon"
+                          ><kc-icon name="mapPin" size="sm"></kc-icon
+                        ></span>
+                        Adres
+                      </dt>
+                      <dd class="p-client-info-value">
+                        ${streetLine}${streetLine && cityLine ? html`<br />` : ''}${cityLine}
+                      </dd>
+                    </div>`
+                  : ''}
+                ${client.accountant
+                  ? html`<div class="p-client-info-item">
+                      <dt class="p-client-info-label">
+                        <span class="p-client-info-icon p-client-info-icon--accent"
+                          ><kc-icon name="user" size="sm"></kc-icon
+                        ></span>
+                        Relatiebeheerder
+                      </dt>
+                      <dd class="p-client-info-value">${client.accountant}</dd>
+                    </div>`
+                  : ''}
+                ${client.assistant_accountant
+                  ? html`<div class="p-client-info-item">
+                      <dt class="p-client-info-label">
+                        <span class="p-client-info-icon"
+                          ><kc-icon name="user" size="sm"></kc-icon
+                        ></span>
+                        Assistent
+                      </dt>
+                      <dd class="p-client-info-value">${client.assistant_accountant}</dd>
+                    </div>`
+                  : ''}
+                ${clientContacts.length
+                  ? html`<div class="p-client-info-item p-client-info-item--wide">
+                      <dt class="p-client-info-label">
+                        <span class="p-client-info-icon p-client-info-icon--accent"
+                          ><kc-icon name="users" size="sm"></kc-icon
+                        ></span>
+                        Contactpersonen
+                      </dt>
+                      <dd class="p-client-info-value p-client-contacts">
+                        ${clientContacts.map(
+                          (ct) => html`<div class="p-client-contact">
+                            <strong>${ct.name}</strong>
+                            ${ct.email || ct.phone
+                              ? html`<div class="p-client-contact-links">
+                                  ${ct.email
+                                    ? html`<a class="p-client-link" href="mailto:${ct.email}"
+                                        >${ct.email}</a
+                                      >`
+                                    : ''}
+                                  ${ct.phone
+                                    ? html`<a
+                                        class="p-client-link p-client-link--phone"
+                                        href="#"
+                                        data-on="call-customer"
+                                        data-phone="${ct.phone}"
+                                        data-client="${client.id}"
+                                        title="Bellen via 3CX"
+                                        >${ct.phone}</a
+                                      >`
+                                    : ''}
+                                </div>`
+                              : ''}
+                          </div>`,
+                        )}
+                      </dd>
+                    </div>`
+                  : ''}
+              </dl>`
+            : ''}
           <table class="audit-table">
             <thead>
               <tr>

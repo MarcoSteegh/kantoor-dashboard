@@ -26,7 +26,9 @@ export function showNotice(message: string, type: string = 'info'): void {
       ? ' toast-error'
       : type === 'success'
         ? ' toast-success'
-        : '');
+        : type === 'warning'
+          ? ' toast-warning'
+          : '');
   toast.dataset.message = message;
   toast.setAttribute('role', 'status');
   const text = document.createElement('span');
@@ -41,7 +43,7 @@ export function showNotice(message: string, type: string = 'info'): void {
     if ((e.target as HTMLElement).closest('.toast-close')) toast.remove();
   });
   container.appendChild(toast);
-  const ms = type === 'error' ? 5000 : 3000;
+  const ms = type === 'error' ? 5000 : type === 'warning' ? 8000 : 3000;
   setTimeout(() => {
     if (toast.parentNode) toast.remove();
   }, ms);

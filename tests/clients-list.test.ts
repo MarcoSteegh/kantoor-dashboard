@@ -138,6 +138,17 @@ describe('KcClientsList', () => {
     expect(el.textContent).not.toContain('A');
   });
 
+  it('verbergt gedeactiveerde klanten', async () => {
+    const el = makeList();
+    el.clients = [
+      client({ id: 1, name: 'Actief BV', is_active: 1 }),
+      client({ id: 2, name: 'Inactief BV', is_active: 0 }),
+    ];
+    await el.updateComplete;
+    expect(el.textContent).toContain('Actief BV');
+    expect(el.textContent).not.toContain('Inactief BV');
+  });
+
   it('sorteert klanten alfabetisch', async () => {
     const el = makeList();
     el.clients = [

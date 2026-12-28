@@ -32,6 +32,7 @@ vi.mock('../assets/api.ts', () => ({
 
 import { planningCard, planningStatusHTML, planningStatusLit, renderPlanningYearGrid, buildPlanningTabs, refreshPlanningViews, openPlanningBatch, savePlanningBatch, initPlanning, resolveSimilar } from '../assets/planning.ts';
 import { resolveConfirm } from '../assets/confirm.ts';
+import { isModalDirty } from '../assets/modal.ts';
 import '../assets/components/planning-list.js';
 import '../assets/components/planning-overview.js';
 import '../assets/components/planning-year-grid.js';
@@ -498,6 +499,33 @@ describe('refreshPlanningViews views', () => {
     await list.updateComplete;
     expect(list.innerHTML).toContain('Brouwer BV');
   });
+
+  it('verbergt gedeactiveerde klanten in de klantenlijst en recente klanten', async () => {
+    store.currentViewId = 'clients';
+    store.planningClients = [
+      { id: 1, name: 'Actief BV', is_active: 1 },
+      { id: 2, name: 'Inactief BV', is_active: 0 },
+    ] as unknown as Client[];
+    localStorage.setItem('recentClientIds', '[2]');
+    refreshPlanningViews();
+    const list = document.getElementById('clients-list') as KcClientsList;
+    await list.updateComplete;
+    expect(list.innerHTML).toContain('Actief BV');
+    expect(list.innerHTML).not.toContain('Inactief BV');
+    expect((document.getElementById('clients-recent-section') as HTMLDivElement).style.display).toBe('none');
+  });
+
+  it('laat gedeactiveerde klanten weg uit het klantfilter', () => {
+    store.planningClients = [
+      { id: 1, name: 'Actief BV', is_active: 1 },
+      { id: 2, name: 'Inactief BV', is_active: 0 },
+    ] as unknown as Client[];
+    initPlanning();
+    const filter = document.getElementById('planning-filter-client') as HTMLSelectElement;
+    const options = [...filter.options].map((o) => o.value);
+    expect(options).toContain('1');
+    expect(options).not.toContain('2');
+  });
 });
 
 describe('renderBirthdayBanner', () => {
@@ -522,13 +550,29 @@ describe('renderBirthdayBanner', () => {
     vi.useRealTimers();
   });
 
+  it('negeert verjaardagen van gedeactiveerde klanten', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 7, 14));
+    store.currentViewId = 'clients';
+    store.planningClients = [
+      { id: 1, name: 'Inactief Jarig BV', birthdate: '1990-08-14', is_active: 0, contacts: [] },
+    ] as unknown as Client[];
+    refreshPlanningViews();
+    const banner = document.getElementById('birthday-banner') as HTMLDivElement;
+    expect(banner.style.display).toBe('none');
+    vi.useRealTimers();
+  });
+
   it('verbergt de banner zonder verjaardagen in de komende 7 dagen', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 7, 14));
     store.currentViewId = 'clients';
     store.planningClients = [{ id: 1, name: 'Brouwer BV', birthdate: '1980-01-01' }] as unknown as Client[];
     refreshPlanningViews();
     const banner = document.getElementById('birthday-banner') as HTMLDivElement;
     expect(banner.style.display).toBe('none');
     expect(banner.innerHTML).toBe('');
+    vi.useRealTimers();
   });
 
   it('toont een 29-februari-klant op 28 februari in een schrikkel-vrij jaar', () => {
@@ -723,12 +767,55 @@ describe('openPlanningModal / savePlanningItem / deletePlanningItem', () => {
 
   it('maakt een leeg nieuw planningitem met standaardwaarden', () => {
     initPlanning();
+    store.planningClients = [
+      { id: 1, name: 'Actief BV', is_active: 1 },
+      { id: 2, name: 'Inactief BV', is_active: 0 },
+    ];
     window.openPlanningModal();
     expect((document.getElementById('planning-modal-id') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('planning-client') as HTMLSelectElement).disabled).toBe(false);
     expect((document.getElementById('planning-type') as HTMLSelectElement).value).toBe('jaarrekening');
     expect((document.getElementById('planning-status') as HTMLSelectElement).value).toBe('open');
     expect((document.getElementById('planning-year') as HTMLSelectElement).value).toBe('2026');
+    const options = [...(document.getElementById('planning-client') as HTMLSelectElement).options].map((o) => o.value);
+    expect(options).toContain('1');
+    expect(options).not.toContain('2');
+  });
+
+  it('selecteert de vooraf gekozen klant zonder de modal als gewijzigd te markeren', () => {
+    initPlanning();
+    store.planningClients = [
+      { id: 1, name: 'Actief BV', is_active: 1 },
+      { id: 2, name: 'Ander BV', is_active: 1 },
+    ];
+    const modal = document.getElementById('planning-modal') as HTMLDivElement;
+    [
+      'planning-modal-id',
+      'planning-client',
+      'planning-type',
+      'planning-year',
+      'planning-deadline',
+      'planning-user',
+      'planning-status',
+      'planning-notes',
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) modal.appendChild(el);
+    });
+    window.openPlanningModal(undefined, 2);
+    expect((document.getElementById('planning-client') as HTMLSelectElement).value).toBe('2');
+    expect(isModalDirty('planning-modal')).toBe(false);
+  });
+
+  it('behoudt bij bewerken de gedeactiveerde klant van een bestaand item', () => {
+    initPlanning();
+    store.planningClients = [
+      { id: 1, name: 'Actief BV', is_active: 1 },
+      { id: 2, name: 'Inactief BV', is_active: 0 },
+    ];
+    store.planningItems = [{ id: 3, client_id: 2, type: 'ib', year: 2026, deadline: '2026-05-01', status: 'open', user_id: 2, notes: '' } as unknown as PlanningItem];
+    window.openPlanningModal(3);
+    expect((document.getElementById('planning-client') as HTMLSelectElement).value).toBe('2');
   });
 
   it('werkt het jaartal bij wanneer de deadline verandert', () => {

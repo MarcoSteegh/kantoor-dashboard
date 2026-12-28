@@ -96,11 +96,19 @@ function runSync(PDO $pdo, array $user): array {
             };
         }
 
+        // Controleer of gedeactiveerde klanten nog openstaande taken hebben.
+        $inactiveWithOpenTasks = inactiveClientsWithOpenTasks($pdo);
+        $inactiveClientCount = count($inactiveWithOpenTasks);
+        $openTaskCount = array_sum(array_map(static fn(array $c): int => count($c['open_tasks']), $inactiveWithOpenTasks));
+
         // Rond sync log af
         finishSyncLog($pdo, $syncLogId, 'completed', $recordsFetched, $recordsCreated, $recordsUpdated, $recordsDeactivated);
 
-        logAudit($pdo, 'simplicate_sync', 'sync_log', $syncLogId,
-            "Sync voltooid: $recordsFetched opgehaald, $recordsCreated aangemaakt, $recordsUpdated bijgewerkt, $recordsDeactivated gedeactiveerd", (int)$user['id']);
+        $auditSummary = "Sync voltooid: $recordsFetched opgehaald, $recordsCreated aangemaakt, $recordsUpdated bijgewerkt, $recordsDeactivated gedeactiveerd";
+        if ($inactiveClientCount > 0) {
+            $auditSummary .= "; let op: $inactiveClientCount gedeactiveerde klant(en) met $openTaskCount openstaande taak/taken";
+        }
+        logAudit($pdo, 'simplicate_sync', 'sync_log', $syncLogId, $auditSummary, (int)$user['id']);
 
         return ok([
             'sync_log_id' => $syncLogId,
@@ -108,6 +116,7 @@ function runSync(PDO $pdo, array $user): array {
             'records_created' => $recordsCreated,
             'records_updated' => $recordsUpdated,
             'records_deactivated' => $recordsDeactivated,
+            'inactive_clients_with_open_tasks' => $inactiveWithOpenTasks,
         ]);
 
     } catch (\Throwable $e) {

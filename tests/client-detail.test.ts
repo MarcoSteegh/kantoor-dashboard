@@ -83,8 +83,13 @@ describe('KcClientDetail', () => {
     expect(html).toContain('030-1234567');
     expect(text).toContain('Hoofdstraat 12 A');
     expect(text).toContain('1234 AB Utrecht');
-    expect(text).toContain('Relatiebeheerder: Anna Account');
-    expect(text).toContain('Assistent: Piet Assistant');
+    const labels = Array.from(el.querySelectorAll('.p-client-info-label')).map((dt) =>
+      (dt.textContent || '').replace(/\s+/g, ' ').trim(),
+    );
+    expect(labels).toContain('Relatiebeheerder');
+    expect(labels).toContain('Assistent');
+    expect(text).toContain('Anna Account');
+    expect(text).toContain('Piet Assistant');
     expect(text).not.toContain('Medewerker:');
     expect(text).toContain('Rechtsvorm: B.V.');
     expect(el.querySelector('[data-on="add-planning"][data-client="5"]')).toBeTruthy();
@@ -102,10 +107,22 @@ describe('KcClientDetail', () => {
     expect(calls[1].getAttribute('data-client')).toBe('5');
   });
 
-  it('toont streepje als er geen telefoon is', async () => {
+  it('verbergt lege velden zonder streepje of leeg infoblok', async () => {
     const el = makeElement({ id: 1, name: 'Zonder Tel', contacts: [] });
     await el.updateComplete;
-    expect(el.textContent).toContain('—');
+    expect(el.textContent).not.toContain('—');
+    expect(el.textContent).not.toContain('Telefoon');
+    expect(el.querySelector('.p-client-info-card')).toBeNull();
+  });
+
+  it('toont alleen gevulde info-items', async () => {
+    const el = makeElement({ id: 1, name: 'Alleen Mail', email: 'a@b.nl', contacts: [] });
+    await el.updateComplete;
+    const labels = Array.from(el.querySelectorAll('.p-client-info-label')).map((dt) =>
+      (dt.textContent || '').replace(/\s+/g, ' ').trim(),
+    );
+    expect(labels).toEqual(['E-mail']);
+    expect(el.textContent).not.toContain('Telefoon');
   });
 
   it('ontsnapt HTML in de contactnaam (geen XSS)', async () => {
@@ -140,7 +157,7 @@ describe('KcClientDetail', () => {
     expect(link?.hasAttribute('onclick')).toBe(false);
   });
 
-  it('scheidt meerdere contacten met <br>', async () => {
+  it('rendert meerdere contactpersonen als aparte rijen', async () => {
     const el = makeElement({ id: 1, name: 'X', contacts: [
       { name: 'Jan', email: '', phone: '', role: 'Test' },
       { name: 'Piet', email: '', phone: '', role: 'Test' },
@@ -148,9 +165,9 @@ describe('KcClientDetail', () => {
     await el.updateComplete;
     expect(el.textContent).toContain('Jan');
     expect(el.textContent).toContain('Piet');
-    const p = el.querySelector('.p-client-contacts');
-    expect(p?.querySelectorAll('br').length).toBe(1);
-    expect(p?.querySelectorAll('strong').length).toBe(2);
+    const rows = el.querySelectorAll('.p-client-contacts .p-client-contact');
+    expect(rows.length).toBe(2);
+    expect(el.querySelectorAll('.p-client-contacts strong').length).toBe(2);
   });
 
   it('verbergt lege adres- en contactblokken', async () => {

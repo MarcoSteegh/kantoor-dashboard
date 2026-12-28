@@ -789,6 +789,7 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 
 .toast-error { border-left-color: var(--error); }
 .toast-success { border-left-color: var(--success); }
+.toast-warning { border-left-color: var(--warning); }
 
 @keyframes toastIn {
   from { transform: translateX(100%); opacity: 0; }
@@ -946,8 +947,36 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
 
 /* Client detail */
 .p-client-detail h3 { margin-top: 0; }
-.p-client-contacts { color: var(--text-secondary); font-size: var(--font-md); line-height: 1.6; }
-.p-birthday { padding: 0.5rem 0.75rem; border-radius: var(--radius-md); font-size: var(--font-md); font-weight: 500; margin: var(--space-md) 0; }
+.p-client-name { margin: 0; color: var(--text); font-size: 1.25rem; line-height: 1.25; }
+.p-client-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-md); }
+.p-client-identity { min-width: 0; }
+.p-client-pills { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-sm); }
+.p-client-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: var(--pill-bg); color: var(--pill-text); font-size: var(--font-sm); font-weight: 600; line-height: 1.5; }
+.p-client-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+.p-client-actions .btn-sm { margin: 0; }
+.p-client-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.p-client-info-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-lg) var(--space-xl); margin: 0; padding: var(--space-lg); background: var(--muted-panel); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.p-client-info-item { min-width: 0; }
+.p-client-info-item--wide { grid-column: 1 / -1; }
+.p-client-info-item--wide:not(:first-child) { padding-top: var(--space-md); border-top: 1px solid var(--line); }
+.p-client-info-label { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.3; letter-spacing: 0.04em; text-transform: uppercase; }
+.p-client-info-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--panel); color: var(--muted); font-size: 16px; }
+.p-client-info-icon--accent { background: var(--accent-soft); color: var(--accent); }
+.p-client-info-icon--success { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.p-client-info-value { margin: 0; color: var(--text); font-size: var(--font-md); line-height: 1.45; overflow-wrap: anywhere; }
+.p-client-link { color: var(--accent); text-decoration: none; cursor: pointer; }
+.p-client-link:hover { text-decoration: underline; }
+.p-client-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.p-client-link--phone { color: var(--success); }
+.p-client-contacts { display: grid; gap: var(--space-sm); color: var(--text-secondary); font-size: var(--font-md); line-height: 1.45; }
+.p-client-contact { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
+.p-client-contact strong { color: var(--text); font-weight: 600; }
+.p-client-contact-links { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
+.p-client-detail > .audit-table { margin-top: var(--space-lg); }
+.p-client-detail > h3 + .audit-table { margin-top: 0; }
+
+.p-birthday { padding: 0.5rem 0.75rem; border-left: 3px solid currentColor; border-radius: var(--radius-md); font-size: var(--font-md); font-weight: 500; margin: 0 0 var(--space-md); }
 .p-birthday.today { background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
 .p-birthday.soon { background: color-mix(in srgb, var(--warning) 12%, transparent); color: var(--warning); }
 

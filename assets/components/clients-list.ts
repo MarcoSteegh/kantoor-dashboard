@@ -1,5 +1,5 @@
 import { LitElement, html, type TemplateResult } from 'lit';
-import type { Client } from '../store.ts';
+import { isClientActive, type Client } from '../store.ts';
 
 const RECENT_KEY = 'recentClientIds';
 const SORT_KEY = 'clientsSort';
@@ -158,6 +158,7 @@ export class KcClientsList extends LitElement {
   private _getFiltered(): Client[] {
     const search = this.search.toLowerCase().trim();
     const filtered = this.clients.filter((c: Client) => {
+      if (!isClientActive(c)) return false;
       if (
         search &&
         !c.name.toLowerCase().includes(search) &&

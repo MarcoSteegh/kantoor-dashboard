@@ -42,6 +42,112 @@ function finishSyncLog(PDO $pdo, int $id, string $status, int $fetched, int $cre
 }
 
 /**
+ * Normaliseer een klantnaam voor matching met taken (net als de frontend:
+ * trimmen, hoofdletters/tekens negeren).
+ */
+function normalizeTaskClientName(string $name): string {
+    $name = trim($name);
+    if ($name === '') return '';
+    if (class_exists(\Normalizer::class)) {
+        $normalized = \Normalizer::normalize($name, \Normalizer::FORM_D);
+        if (is_string($normalized)) $name = $normalized;
+    } elseif (function_exists('iconv')) {
+        $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name);
+        if (is_string($converted) && $converted !== '') $name = $converted;
+    }
+    $name = mb_strtolower($name, 'UTF-8');
+    return trim(preg_replace('/\p{Mn}+/u', '', $name) ?? $name);
+}
+
+/**
+ * Fallback voor legacy-taken zonder [[DOSSIER_META]]-blok. Spiegel de
+ * regex uit assets/utils.ts (inferLegacyMeta).
+ */
+function legacyTaskClientName(string $notes, string $title): string {
+    $source = $notes !== '' ? $notes : $title;
+    if ($source === '') return '';
+    if (preg_match('/(?:Klant:\s*)?([A-Z][A-Za-z0-9_ .&-]+(?:BV|B\.V\.|NV|N\.V\.|Holding|Stichting|Vof|VOF)?)/', $source, $matches)) {
+        return trim((string)$matches[1]);
+    }
+    return '';
+}
+
+/**
+ * Haal de klantnaam uit de opgeslagen taaknotities, zoals parseTaskMeta in de
+ * frontend dat doet.
+ */
+function taskClientNameFromNotes(?string $notes, string $title = ''): string {
+    $notes = (string)($notes ?? '');
+    if ($notes === '') return legacyTaskClientName('', $title);
+
+    $marker = '[[DOSSIER_META]]';
+    if (str_starts_with($notes, $marker)) {
+        $newline = strpos($notes, "\n");
+        $json = $newline === false
+            ? substr($notes, strlen($marker))
+            : substr($notes, strlen($marker), $newline - strlen($marker));
+        $decoded = json_decode($json, true);
+        if (is_array($decoded)) {
+            return trim((string)($decoded['client'] ?? ''));
+        }
+        $note = $newline === false ? '' : substr($notes, $newline + 1);
+        return legacyTaskClientName($note, $title);
+    }
+    return legacyTaskClientName($notes, $title);
+}
+
+/**
+ * Gedeactiveerde klanten die nog openstaande taken hebben. Taken hebben geen
+ * client_id; koppeling gebeurt op klantnaam uit de taakmetadata (of legacy
+ * titel/notities). Alleen niet-afgeronde taken tellen mee.
+ *
+ * @return array<int, array{id:int,name:string,open_tasks:array<int,array{id:int,title:string,status:string,deadline:?string}>}>
+ */
+function inactiveClientsWithOpenTasks(PDO $pdo): array {
+    $clients = $pdo->query(
+        "SELECT id, name FROM clients
+         WHERE is_active = 0
+           AND name IS NOT NULL AND TRIM(name) != ''
+           AND (relation_label IS NULL OR (relation_label NOT LIKE '%employee%' AND relation_label NOT LIKE '%medewerker%'))
+         ORDER BY name"
+    )->fetchAll();
+
+    $clientsById = [];
+    $clientIdsByName = [];
+    foreach ($clients as $row) {
+        $id = (int)$row['id'];
+        $name = (string)$row['name'];
+        $norm = normalizeTaskClientName($name);
+        if ($norm === '') continue;
+        $clientsById[$id] = ['id' => $id, 'name' => $name, 'open_tasks' => []];
+        $clientIdsByName[$norm][] = $id;
+    }
+    if ($clientsById === []) return [];
+
+    $taskStmt = $pdo->query(
+        "SELECT id, title, status, deadline, notes FROM tasks
+         WHERE status NOT IN ('Afgerond', 'gereed')
+         ORDER BY (deadline IS NULL), deadline, id"
+    );
+    foreach ($taskStmt as $task) {
+        $taskClientName = taskClientNameFromNotes($task['notes'] ?? '', (string)($task['title'] ?? ''));
+        $norm = normalizeTaskClientName($taskClientName);
+        if ($norm === '' || !isset($clientIdsByName[$norm])) continue;
+        $item = [
+            'id' => (int)$task['id'],
+            'title' => (string)($task['title'] ?? ''),
+            'status' => (string)($task['status'] ?? ''),
+            'deadline' => $task['deadline'] ?? null,
+        ];
+        foreach ($clientIdsByName[$norm] as $clientId) {
+            $clientsById[$clientId]['open_tasks'][] = $item;
+        }
+    }
+
+    return array_values(array_filter($clientsById, static fn(array $client): bool => count($client['open_tasks']) > 0));
+}
+
+/**
  * Synchroniseer een persoon vanuit Simplicate.
  * Retourneert 'created', 'updated', 'deactivated' of 'unchanged'.
  */
@@ -61,6 +167,8 @@ function syncPerson(PDO $pdo, array $person): string {
 
     $relationLabel = $person['relation_type']['label'] ?? null;
     $relationManager = $person['relation_manager']['name'] ?? null;
+    $accountant = simplicateCustomFieldValue($person, 'accountant');
+    $assistantAccountant = simplicateCustomFieldValue($person, 'assistant_accountant');
 
     [$street, $houseNumber, $addition, $postcode, $city] = mapSimplicateAddress($person['address'] ?? null);
     $country = simplicateCountryCode($person['address'] ?? null);
@@ -72,8 +180,8 @@ function syncPerson(PDO $pdo, array $person): string {
 
     if ($existing) {
         // Update bestaand record
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, country = COALESCE(?, country), client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_label = ?, relation_manager = ?, synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $isActive, 'person', $relationLabel, $relationManager, $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, first_name = ?, last_name_prefix = ?, last_name = ?, email = ?, phone = ?, birthdate = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, country = COALESCE(?, country), client_number = COALESCE(?, client_number), is_active = ?, type = ?, relation_label = ?, relation_manager = ?, accountant = ?, assistant_accountant = ?, synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $isActive, 'person', $relationLabel, $relationManager, $accountant, $assistantAccountant, $existing['id']]);
 
         // Was actief, nu inactief
         if ($existing['is_active'] && !$isActive) {
@@ -83,8 +191,8 @@ function syncPerson(PDO $pdo, array $person): string {
     }
 
     // Nieuw record aanmaken
-    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, country, client_number, simplicate_id, type, relation_label, relation_manager, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $simplicateId, 'person', $relationLabel, $relationManager, $isActive]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, first_name, last_name_prefix, last_name, email, phone, birthdate, street, house_number, addition, postcode, city, country, client_number, simplicate_id, type, relation_label, relation_manager, accountant, assistant_accountant, is_active, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$fullName, $firstName, $prefix, $lastName, $email, $phone, $birthdate, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $simplicateId, 'person', $relationLabel, $relationManager, $accountant, $assistantAccountant, $isActive]);
 
     return 'created';
 }
@@ -103,6 +211,8 @@ function syncOrganization(PDO $pdo, array $org): string {
     $phone = $org['phone'] ?? null;
     $relationNumber = normalizeSimplicateClientNumber($org['relation_number'] ?? null);
     $relationManager = $org['relation_manager']['name'] ?? null;
+    $accountant = simplicateCustomFieldValue($org, 'accountant');
+    $assistantAccountant = simplicateCustomFieldValue($org, 'assistant_accountant');
     $kvk = normalizeSimplicateKvk($org['coc_code'] ?? null);
     $simplicateForm = simplicateLegalForm($org);
 
@@ -119,8 +229,8 @@ function syncOrganization(PDO $pdo, array $org): string {
         // Bestaande (handmatig ingestelde) rechtsvorm niet overschrijven; anders
         // eerst de Rechtsvorm1 uit Simplicate gebruiken, dan pas de naam.
         $legalForm = ($existing['legal_form'] ?? null) !== null ? $existing['legal_form'] : ($simplicateForm ?? legalFormFromName($name));
-        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, country = COALESCE(?, country), client_number = COALESCE(?, client_number), is_active = ?, type = ?, legal_form = ?, relation_manager = ?, kvk_number = COALESCE(?, kvk_number), synced_at = NOW() WHERE id = ?');
-        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $isActive, 'organization', $legalForm, $relationManager, $kvk, $existing['id']]);
+        $stmt = $pdo->prepare('UPDATE clients SET name = ?, email = ?, phone = ?, street = ?, house_number = ?, addition = ?, postcode = ?, city = ?, country = COALESCE(?, country), client_number = COALESCE(?, client_number), is_active = ?, type = ?, legal_form = ?, relation_manager = ?, accountant = ?, assistant_accountant = ?, kvk_number = COALESCE(?, kvk_number), synced_at = NOW() WHERE id = ?');
+        $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $isActive, 'organization', $legalForm, $relationManager, $accountant, $assistantAccountant, $kvk, $existing['id']]);
 
         if ($existing['is_active'] && !$isActive) {
             return 'deactivated';
@@ -128,8 +238,8 @@ function syncOrganization(PDO $pdo, array $org): string {
         return 'updated';
     }
 
-    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, country, client_number, simplicate_id, type, legal_form, relation_manager, is_active, kvk_number, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
-    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $simplicateId, 'organization', $simplicateForm ?? legalFormFromName($name), $relationManager, $isActive, $kvk]);
+    $stmt = $pdo->prepare('INSERT INTO clients (name, email, phone, street, house_number, addition, postcode, city, country, client_number, simplicate_id, type, legal_form, relation_manager, accountant, assistant_accountant, is_active, kvk_number, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())');
+    $stmt->execute([$name, $email, $phone, $street, $houseNumber, $addition, $postcode, $city, $country, $relationNumber, $simplicateId, 'organization', $simplicateForm ?? legalFormFromName($name), $relationManager, $accountant, $assistantAccountant, $isActive, $kvk]);
 
     return 'created';
 }
@@ -177,6 +287,27 @@ function simplicateLegalForm(array $org): ?string {
 
     if ($label === null) return null;
     return legalFormFromSimplicateLabel($label);
+}
+
+/**
+ * Haal de naam uit een Simplicate custom field (bijv. 'accountant' of
+ * 'assistant_accountant') op basis van de custom_fields van een record.
+ * Voor gerelateerde velden (render_type related_employee) is display_value
+ * de naam; anders is de waarde zelf de naam. Geeft null als het veld
+ * ontbreekt of onvuldig is.
+ */
+function simplicateCustomFieldValue(array $record, string $fieldName): ?string {
+    $customFields = $record['custom_fields'] ?? null;
+    if (!is_array($customFields)) return null;
+    foreach ($customFields as $field) {
+        if (!is_array($field)) continue;
+        if (strcasecmp((string)($field['name'] ?? ''), $fieldName) !== 0) continue;
+        $value = $field['display_value'] ?? null;
+        if (is_string($value) && trim($value) !== '') return trim($value);
+        $value = $field['value'] ?? null;
+        if (is_string($value) && trim($value) !== '' && !str_contains($value, ':')) return trim($value);
+    }
+    return null;
 }
 
 /**

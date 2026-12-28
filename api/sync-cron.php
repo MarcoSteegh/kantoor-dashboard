@@ -100,6 +100,9 @@ try {
     }
     echo "  " . count($orgsResult['data']) . " organisaties verwerkt.\n";
 
+    // Controleer of gedeactiveerde klanten nog openstaande taken hebben.
+    $inactiveWithOpenTasks = inactiveClientsWithOpenTasks($pdo);
+
     // Rond sync log af
     $stmt = $pdo->prepare('UPDATE sync_log SET status = ?, finished_at = NOW(), records_fetched = ?, records_created = ?, records_updated = ?, records_deactivated = ?, error_message = ? WHERE id = ?');
     $stmt->execute(['completed', $recordsFetched, $recordsCreated, $recordsUpdated, $recordsDeactivated, null, $syncLogId]);
@@ -109,6 +112,14 @@ try {
     echo "Aangemaakt:    $recordsCreated\n";
     echo "Bijgewerkt:    $recordsUpdated\n";
     echo "Gedeactiveerd: $recordsDeactivated\n";
+    if ($inactiveWithOpenTasks !== []) {
+        $openTaskCount = array_sum(array_map(static fn(array $c): int => count($c['open_tasks']), $inactiveWithOpenTasks));
+        echo "\nLET OP: " . count($inactiveWithOpenTasks) . " gedeactiveerde klant(en) met $openTaskCount openstaande taak/taken:\n";
+        foreach ($inactiveWithOpenTasks as $client) {
+            $titles = array_map(static fn(array $t): string => $t['title'] . ' [' . $t['status'] . ']', $client['open_tasks']);
+            echo "  - {$client['name']}: " . implode(', ', $titles) . "\n";
+        }
+    }
 
 } catch (\Exception $e) {
     $errorMsg = $e->getMessage();

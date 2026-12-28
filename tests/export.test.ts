@@ -317,6 +317,7 @@ describe('exportPlanningICS / exportPlanning (actieve filters)', () => {
     store.planningClients = [
       { id: 10, name: 'Brouwer BV', client_number: '1001', type: 'organization', email: 'info@brouwer.nl', phone: '030-123', street: 'Dorpsstraat', house_number: '1', addition: 'A', postcode: '1234AB', city: 'Utrecht' },
       { id: 20, name: 'De Wit', type: 'person' },
+      { id: 30, name: 'Oud BV', type: 'organization', is_active: 0 },
     ] as never[] as never;
     exportClients();
     const content = await blobText(captured as Blob);
@@ -324,5 +325,6 @@ describe('exportPlanningICS / exportPlanning (actieve filters)', () => {
     expect(content).toContain('Organisatie');
     expect(content).toContain('Dorpsstraat 1 A');
     expect(content).toContain('Persoon');
+    expect(content).not.toContain('Oud BV');
   });
 });

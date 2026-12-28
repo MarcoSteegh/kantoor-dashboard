@@ -117,6 +117,14 @@ handleApiRequest(function($method, $query, $body) {
         ]);
         if ($errors) return error($errors);
 
+        $clientStmt = $pdo->prepare('SELECT is_active FROM clients WHERE id = ?');
+        $clientStmt->execute([$clientId]);
+        $clientActive = $clientStmt->fetchColumn();
+        if ($clientActive === false) return error('Klant niet gevonden.', 404);
+        if ((int)$clientActive === 0) {
+            return error('Gedeactiveerde klant kan geen nieuw planningitem krijgen.', 409);
+        }
+
         try {
             $stmt = $pdo->prepare("INSERT INTO planning_items (client_id, year, type, user_id, deadline, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([$clientId, $year, $type, $userId, $deadline, $status, $body['notes'] ?? '']);
@@ -237,10 +245,11 @@ function planBatchItems(PDO $pdo, array $body): array {
         }
     }
 
-    $sql = 'SELECT id, name, type, legal_form, relation_manager FROM clients';
+    // Alleen actieve klanten: gedeactiveerde klanten krijgen geen nieuw jaarpakket.
+    $sql = 'SELECT id, name, type, legal_form, relation_manager FROM clients WHERE is_active = 1';
     $params = [];
     if ($clientType !== '') {
-        $sql .= ' WHERE type = ?';
+        $sql .= ' AND type = ?';
         $params[] = $clientType;
     }
     $sql .= ' ORDER BY name';

@@ -132,7 +132,7 @@ export function exportPlanning(): void {
 }
 
 export function exportClients(): void {
-  const clients = store.planningClients;
+  const clients = store.planningClients.filter((c) => c.is_active !== 0);
   const headers = ['Naam', 'Klantnummer', 'Type', 'E-mail', 'Telefoon', 'Adres', 'Postcode', 'Plaats'];
   const rows = clients.map(c => {
     return [
