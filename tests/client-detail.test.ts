@@ -51,6 +51,8 @@ const fullClient = {
   postcode: '1234 AB',
   city: 'Utrecht',
   relation_manager: 'Anna',
+  accountant: 'Anna Account',
+  assistant_accountant: 'Piet Assistant',
   legal_form: 'bv',
   contacts: [{ name: 'Jan', email: 'jan@voorbeeld.nl', phone: '06-12345678', role: 'Directeur' }],
 };
@@ -81,7 +83,9 @@ describe('KcClientDetail', () => {
     expect(html).toContain('030-1234567');
     expect(text).toContain('Hoofdstraat 12 A');
     expect(text).toContain('1234 AB Utrecht');
-    expect(text).toContain('Medewerker: Anna');
+    expect(text).toContain('Relatiebeheerder: Anna Account');
+    expect(text).toContain('Assistent: Piet Assistant');
+    expect(text).not.toContain('Medewerker:');
     expect(text).toContain('Rechtsvorm: B.V.');
     expect(el.querySelector('[data-on="add-planning"][data-client="5"]')).toBeTruthy();
     expect(el.querySelector('[data-on="edit-client"][data-id="5"]')).toBeTruthy();
@@ -206,7 +210,7 @@ describe('KcClientDetail', () => {
 
   it('rendert planningitems met medewerker, deadline en status', async () => {
     const el = makeElement(fullClient, [
-      { id: 9, type: 'jaarrekening', typeCode: 'JRK', deadline: '2026-12-31', user_id: 1, status: 'open' },
+      { id: 9, client_id: 5, type: 'jaarrekening', typeCode: 'JRK', year: 2026, deadline: '2026-12-31', user_id: 1, status: 'open', notes: '' },
     ]);
     await el.updateComplete;
     const html = el.innerHTML;
