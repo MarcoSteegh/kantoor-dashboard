@@ -5,16 +5,31 @@ import { planningStatusLit } from '../planning.ts';
 
 const MONTHS_NL = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const UNRECOGNIZED_FORM = 'Onbekend / niet ingevuld';
+const PERSON_FORM = 'Particulier';
 
 function normalizeLegalForm(form: string | null | undefined): string {
-  const normalized = (form || '').trim().toLowerCase();
-  if (!normalized) return '';
-  if (normalized === 'bv' || normalized === 'b.v.' || normalized === 'besloten vennootschap') return 'bv';
-  if (normalized === 'nv' || normalized === 'n.v.' || normalized === 'naamloze vennootschap') return 'nv';
-  if (normalized === 'vof' || normalized === 'v.o.f.') return 'vof';
-  if (normalized === 'cv' || normalized === 'c.v.') return 'cv';
-  if (normalized === 'coöperatie') return 'cooperatie';
+  const raw = (form || '').trim().toLowerCase();
+  if (!raw) return '';
+  const normalized = raw.replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  if (['bv', 'besloten vennootschap'].includes(normalized)) return 'bv';
+  if (['nv', 'naamloze vennootschap'].includes(normalized)) return 'nv';
+  if (['vof', 'vennootschap onder firma'].includes(normalized)) return 'vof';
+  if (['cv', 'commanditaire vennootschap'].includes(normalized)) return 'cv';
+  if (['maatschap', 'mts'].includes(normalized)) return 'maatschap';
+  if (normalized === 'eenmanszaak') return 'eenmanszaak';
+  if (['stichting', 'stg'].includes(normalized)) return 'stichting';
+  if (['vereniging', 'vng'].includes(normalized)) return 'vereniging';
+  if (['cooperatie', 'coöperatie', 'cooperatieve vereniging', 'coöperatieve vereniging', 'ua', 'u a'].includes(normalized)) return 'cooperatie';
+  if (LEGAL_FORM_LABELS[normalized]) return normalized;
+  if (LEGAL_FORM_LABELS[raw]) return raw;
   return normalized;
+}
+
+function legalFormBucket(client: { legal_form?: string | null; type?: string | null }): string {
+  const normalized = normalizeLegalForm(client.legal_form);
+  if (normalized && LEGAL_FORM_LABELS[normalized]) return legalFormLabel(normalized);
+  if (!normalized && client.type === 'person') return PERSON_FORM;
+  return UNRECOGNIZED_FORM;
 }
 
 
@@ -36,8 +51,7 @@ export class KcPlanningOverview extends LitElement {
     const forms = new Map<string, Map<number, Set<number>>>();
     const formByClientId = new Map<number, string>();
     store.planningClients.forEach(client => {
-      const normalized = normalizeLegalForm(client.legal_form);
-      formByClientId.set(client.id, normalized && LEGAL_FORM_LABELS[normalized] ? legalFormLabel(normalized) : UNRECOGNIZED_FORM);
+      formByClientId.set(client.id, legalFormBucket(client));
     });
     store.planningItems.filter(pi => Number(pi.year) === Number(this.year)).forEach(pi => {
       if (!pi.deadline) return;
@@ -63,11 +77,7 @@ export class KcPlanningOverview extends LitElement {
 
   private _onLegalFormMonthClick(form: string, month: number) {
     const clientIds = new Set(store.planningClients
-      .filter(client => {
-        const normalized = normalizeLegalForm(client.legal_form);
-        const clientForm = normalized && LEGAL_FORM_LABELS[normalized] ? legalFormLabel(normalized) : UNRECOGNIZED_FORM;
-        return clientForm === form;
-      })
+      .filter(client => legalFormBucket(client) === form)
       .map(client => client.id));
     const items = store.planningItems.filter(pi => {
       if (Number(pi.year) !== Number(this.year) || !pi.deadline || !clientIds.has(pi.client_id)) return false;

@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
   LEGAL_FORM_LABELS: { bv: 'B.V.', nv: 'N.V.', vof: 'V.O.F.', cv: 'C.V.', maatschap: 'Maatschap', eenmanszaak: 'Eenmanszaak', stichting: 'Stichting', vereniging: 'Vereniging', cooperatie: 'Coöperatie' },
-  legalFormLabel: (form: string) => ({ bv: 'B.V.', nv: 'N.V.', vof: 'V.O.F.', cv: 'C.V.', cooperatie: 'Coöperatie' }[form] || form),
+  legalFormLabel: (form: string) => (({ bv: 'B.V.', nv: 'N.V.', vof: 'V.O.F.', cv: 'C.V.', maatschap: 'Maatschap', eenmanszaak: 'Eenmanszaak', stichting: 'Stichting', vereniging: 'Vereniging', cooperatie: 'Coöperatie' } as Record<string,string>)[form] || form),
   PLANNING_TYPE_CFG: {
     ib: { code: 'IB', label: 'Aangifte IB' },
     vpb: { code: 'VPB', label: 'Aangifte VPB' },
@@ -107,6 +107,32 @@ describe('KcPlanningOverview', () => {
     expect(bvRow?.lastElementChild?.textContent).toBe('1');
     expect(unknownRow?.textContent).toContain('Onbekend / niet ingevuld');
     expect(unknownRow?.lastElementChild?.textContent).toBe('1');
+  });
+
+  it('herkent eenmanszaak/vereniging en groepeert personen zonder rechtsvorm als Particulier', async () => {
+    store.planningClients = [
+      { id: 1, name: 'Vereniging X', legal_form: 'vereniging', type: 'organization' },
+      { id: 2, name: 'Jan Jansen', legal_form: null, type: 'person' },
+      { id: 3, name: 'Piet Eenmanszaak', legal_form: 'eenmanszaak', type: 'organization' },
+      { id: 4, name: 'Onbekende BV', legal_form: null, type: 'organization' },
+    ] as typeof store.planningClients;
+    store.planningItems = [
+      item({ id: 1, client_id: 1, year: 2026, deadline: '2026-03-01' }),
+      item({ id: 2, client_id: 2, year: 2026, deadline: '2026-03-01' }),
+      item({ id: 3, client_id: 3, year: 2026, deadline: '2026-03-01' }),
+      item({ id: 4, client_id: 4, year: 2026, deadline: '2026-03-01' }),
+    ];
+    const el = makeOverview();
+    el.year = 2026;
+    await el.updateComplete;
+    await el.updateComplete;
+    const labels = Array.from(el.querySelectorAll('.planning-legal-form-grid tbody tr .p-grid-client')).map((td) => td.textContent?.trim());
+    expect(labels).toContain('Vereniging');
+    expect(labels).toContain('Eenmanszaak');
+    expect(labels).toContain('Particulier');
+    expect(labels).toContain('Onbekend / niet ingevuld');
+    expect(labels).not.toContain('vereniging');
+    expect(labels).not.toContain('eenmanszaak');
   });
 
   it('dispatches details for the clicked legal-form month', async () => {
