@@ -46,6 +46,8 @@ export function openClientModal(clientId?: number) {
   if (numEl) numEl.value = client?.client_number || '';
   const lfEl = byId<HTMLSelectElement>('client-legal-form');
   if (lfEl) lfEl.value = client?.legal_form || '';
+  const btwEl = byId<HTMLSelectElement>('client-btw-regime');
+  if (btwEl) btwEl.value = client?.btw_regime || 'quarter';
   const bdEl = byId<HTMLInputElement>('client-birthdate');
   if (bdEl) bdEl.value = client?.birthdate || '';
   const ct = client?.contacts?.[0];
@@ -111,6 +113,7 @@ export async function saveClient() {
   const clientNumber =
     byId<HTMLInputElement>('client-number')?.value.trim() || '';
   const legalForm = byId<HTMLSelectElement>('client-legal-form')?.value || '';
+  const btwRegime = (byId<HTMLSelectElement>('client-btw-regime')?.value || 'quarter') as 'none'|'month'|'quarter'|'year';
   const contactName =
     byId<HTMLInputElement>('client-contact-name')?.value.trim() || '';
   const contactEmail =
@@ -140,6 +143,7 @@ export async function saveClient() {
         client_number: clientNumber || null,
         birthdate,
         legal_form: legalForm || null,
+        btw_regime: btwRegime,
       };
       if (id) {
         if (contactName) {

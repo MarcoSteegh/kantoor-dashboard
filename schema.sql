@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS planning_items (
     id INT AUTO_INCREMENT PRIMARY KEY,
     client_id INT NOT NULL,
     year YEAR NOT NULL,
-    type ENUM('jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4') NOT NULL,
+    type ENUM('jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4','btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12','btw_jaar') NOT NULL,
     user_id INT NULL,
     deadline DATE NOT NULL,
     status ENUM('open','bezig','concept','wacht','gereed') NOT NULL DEFAULT 'open',

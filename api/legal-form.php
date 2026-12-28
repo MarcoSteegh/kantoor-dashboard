@@ -18,13 +18,13 @@ const LEGAL_FORM_LABELS = [
 
 /** Welke planningtypes horen standaard bij een rechtsvorm (basis voor bulkgeneratie). */
 const LEGAL_FORM_TYPES = [
-    'bv' => ['jaarrekening', 'deponering', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
-    'nv' => ['jaarrekening', 'deponering', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
-    'cooperatie' => ['jaarrekening', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
-    'eenmanszaak' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
-    'vof' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
-    'cv' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
-    'maatschap' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4'],
+    'bv' => ['jaarrekening', 'deponering', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'],
+    'nv' => ['jaarrekening', 'deponering', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'],
+    'cooperatie' => ['jaarrekening', 'vpb', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'],
+    'eenmanszaak' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'],
+    'vof' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'],
+    'cv' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'],
+    'maatschap' => ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'],
     'stichting' => ['jaarrekening'],
     'vereniging' => ['jaarrekening'],
 ];
@@ -61,4 +61,4 @@ function legalFormTypes(string $form): array {
 }
 
 /** Welke planningtypes horen standaard bij een particulier (basis voor bulkgeneratie). */
-const PERSON_PLANNING_TYPES = ['ib'];
+const PERSON_PLANNING_TYPES = ['ib', 'btw_q1', 'btw_q2', 'btw_q3', 'btw_q4', 'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12', 'btw_jaar'];

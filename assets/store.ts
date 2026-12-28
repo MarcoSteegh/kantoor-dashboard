@@ -70,6 +70,7 @@ export interface Client {
   accountant?: string | null;
   assistant_accountant?: string | null;
   legal_form?: string | null;
+  btw_regime?: 'none' | 'month' | 'quarter' | 'year' | null;
   is_active?: number;
   contacts?: Contact[];
 }

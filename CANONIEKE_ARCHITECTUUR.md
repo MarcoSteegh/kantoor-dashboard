@@ -175,6 +175,6 @@ De suite telt 932 Vitest-tests in 47 bestanden. `wwft-workflow-engine.ts` bevat 
 | `074_client_accountant_fields.sql` | `accountant` en `assistant_accountant` op `clients` (Simplicate-accountancyvelden) |
 | `075_mfa_login_tokens.sql` | `mfa_login_tokens` voor eenmalige MFA-login-tokens (anti-replay) |
 
-Er zijn 74 migratiebestanden (`001`–`075`; migratie `018` is in 1.13.0 verwijderd nadat
+Er zijn 75 migratiebestanden (`001`–`075`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie is `schema.sql`
-(zet `db_version = 1`) plus de resterende migraties, en eindigt op `db_version = 75`.
+(zet `db_version = 1`) plus de resterende migraties, en eindigt op `db_version = 76`.

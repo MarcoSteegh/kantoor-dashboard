@@ -16,16 +16,7 @@ let batchPreviewSeq = 0;
 
 const BATCH_DEFAULT_TYPES: Record<string, string[]> = {
   person: ['ib'],
-  organization: [
-    'jaarrekening',
-    'deponering',
-    'ib',
-    'vpb',
-    'btw_q1',
-    'btw_q2',
-    'btw_q3',
-    'btw_q4',
-  ],
+  organization: ['jaarrekening', 'deponering', 'ib', 'vpb'],
 };
 
 const BATCH_TYPE_DEFAULT_DEADLINE: Record<
@@ -40,7 +31,12 @@ const BATCH_TYPE_DEFAULT_DEADLINE: Record<
   btw_q2: { month: 7, day: 31 },
   btw_q3: { month: 10, day: 31 },
   btw_q4: { month: 1, day: 31, nextYear: true },
+  btw_jaar: { month: 3, day: 31, nextYear: true },
 };
+
+function isBtwType(key: string): boolean {
+  return key.startsWith('btw_');
+}
 
 function batchDeadlineFor(year: number, key: string): string {
   const d = BATCH_TYPE_DEFAULT_DEADLINE[key];
@@ -58,11 +54,12 @@ export function renderBatchTypeRows() {
   const yearEl = byId<HTMLSelectElement>('planning-batch-year');
   const clientType = clientTypeEl?.value || '';
   const year = Number(yearEl?.value) || new Date().getFullYear();
-  const defaults =
-    BATCH_DEFAULT_TYPES[clientType] || Object.keys(PLANNING_TYPE_CFG);
+  const defaults = BATCH_DEFAULT_TYPES[clientType] || Object.keys(PLANNING_TYPE_CFG).filter((k) => !isBtwType(k));
 
   container.innerHTML = '';
+
   for (const [key, cfg] of Object.entries(PLANNING_TYPE_CFG)) {
+    if (isBtwType(key)) continue;
     const row = document.createElement('div');
     row.className = 'batch-type-row';
     row.innerHTML = `
@@ -74,12 +71,30 @@ export function renderBatchTypeRows() {
         `;
     container.appendChild(row);
   }
+
+  const btwRow = document.createElement('div');
+  btwRow.className = 'batch-type-row batch-type-row--btw';
+  btwRow.innerHTML = `
+        <label class="batch-type-checkbox" style="min-width:220px">
+          <span>BTW-aangifte</span>
+        </label>
+        <select id="planning-batch-btw-regime" aria-label="BTW-regime" style="max-width:260px">
+          <option value="client" selected>Per klant (standaard)</option>
+          <option value="quarter">Kwartaal (Q1-Q4)</option>
+          <option value="month">Maand (jan-dec)</option>
+          <option value="year">Jaaraangifte</option>
+          <option value="none">Geen BTW</option>
+        </select>
+    `;
+  container.appendChild(btwRow);
+
   container
     .querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     .forEach((cb) => cb.addEventListener('change', scheduleBatchPreview));
   container
     .querySelectorAll<HTMLInputElement>('input[type="date"]')
     .forEach((dl) => dl.addEventListener('change', scheduleBatchPreview));
+  byId<HTMLSelectElement>('planning-batch-btw-regime')?.addEventListener('change', scheduleBatchPreview);
 }
 
 export function openPlanningBatch() {
@@ -141,6 +156,7 @@ async function refreshBatchPreview() {
   const clientType =
     byId<HTMLSelectElement>('planning-batch-client-type')?.value || '';
   const { assign, userId } = batchAssignFromSelect();
+  const btwRegime = byId<HTMLSelectElement>('planning-batch-btw-regime')?.value || 'client';
   const checkboxes = [
     ...document.querySelectorAll<HTMLInputElement>(
       '#planning-batch-types input[type="checkbox"]',
@@ -149,15 +165,15 @@ async function refreshBatchPreview() {
   const types = checkboxes
     .filter((cb) => cb.checked)
     .map((cb) => cb.dataset.typeKey || '')
-    .filter(Boolean);
-  if (!types.length) {
+    .filter((key) => key && !isBtwType(key));
+  if (!types.length && btwRegime === 'none') {
     renderBatchPreview(null);
     return;
   }
   const deadlines: Record<string, string> = {};
   for (const cb of checkboxes) {
     const key = cb.dataset.typeKey || '';
-    if (!cb.checked || !key) continue;
+    if (!cb.checked || !key || isBtwType(key)) continue;
     const dlInput = document.querySelector<HTMLInputElement>(
       `#planning-batch-types input[data-type-deadline="${key}"]`,
     );
@@ -180,6 +196,7 @@ async function refreshBatchPreview() {
       user_id: userId,
       types,
       deadlines,
+      btw_regime: btwRegime,
     });
     if (seq !== batchPreviewSeq) return;
     renderBatchPreview(res.data || null);
@@ -234,6 +251,7 @@ export async function savePlanningBatch() {
   const clientType =
     byId<HTMLSelectElement>('planning-batch-client-type')?.value || '';
   const { assign, userId } = batchAssignFromSelect();
+  const btwRegime = byId<HTMLSelectElement>('planning-batch-btw-regime')?.value || 'client';
   const checkboxes = [
     ...document.querySelectorAll<HTMLInputElement>(
       '#planning-batch-types input[type="checkbox"]',
@@ -242,16 +260,16 @@ export async function savePlanningBatch() {
   const types = checkboxes
     .filter((cb) => cb.checked)
     .map((cb) => cb.dataset.typeKey || '')
-    .filter(Boolean);
-  if (!types.length) {
-    showNotice('Selecteer minstens één type.', 'error');
+    .filter((key) => key && !isBtwType(key));
+  if (!types.length && btwRegime === 'none') {
+    showNotice('Selecteer minstens één type of een BTW-regime.', 'error');
     return;
   }
 
   const deadlines: Record<string, string> = {};
   for (const cb of checkboxes) {
     const key = cb.dataset.typeKey || '';
-    if (!cb.checked || !key) continue;
+    if (!cb.checked || !key || isBtwType(key)) continue;
     const dlInput = document.querySelector<HTMLInputElement>(
       `#planning-batch-types input[data-type-deadline="${key}"]`,
     );
@@ -275,6 +293,7 @@ export async function savePlanningBatch() {
         user_id: userId,
         types,
         deadlines,
+        btw_regime: btwRegime,
       });
       const resultEl = byId<HTMLDivElement>('planning-batch-result');
       if (resultEl && res.data) {

@@ -204,6 +204,17 @@ handleApiRequest(function($method, $query, $body) {
 
 /** Standaard deadline per planningtype voor een gegeven jaar. */
 function planningDefaultDeadline(string $type, int $year): string {
+    if (preg_match('/^btw_m(\d{2})$/', $type, $m)) {
+        $month = (int)$m[1];
+        if ($month < 1 || $month > 12) {
+            throw new InvalidArgumentException('Onbekend BTW-maandtype: ' . $type);
+        }
+        $nextMonth = $month === 12 ? 1 : $month + 1;
+        $nextYear = $month === 12 ? $year + 1 : $year;
+        $lastDay = (int)date('t', mktime(0, 0, 0, $nextMonth, 1, $nextYear));
+        return sprintf('%04d-%02d-%02d', $nextYear, $nextMonth, $lastDay);
+    }
+
     return match ($type) {
         'jaarrekening' => sprintf('%04d-05-31', $year),
         'deponering'   => sprintf('%04d-12-31', $year),
@@ -213,11 +224,21 @@ function planningDefaultDeadline(string $type, int $year): string {
         'btw_q2'       => sprintf('%04d-07-31', $year),
         'btw_q3'       => sprintf('%04d-10-31', $year),
         'btw_q4'       => sprintf('%04d-01-31', $year + 1),
+        'btw_jaar'     => sprintf('%04d-03-31', $year + 1),
         default        => throw new InvalidArgumentException('Onbekend planningtype: ' . $type),
     };
 }
 
 /** Stel het te genereren plan samen (klanten x types) zonder te schrijven. */
+function btwTypesForRegime(string $regime): array {
+    return match ($regime) {
+        'month' => ['btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06','btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12'],
+        'quarter' => ['btw_q1','btw_q2','btw_q3','btw_q4'],
+        'year' => ['btw_jaar'],
+        default => [],
+    };
+}
+
 function planBatchItems(PDO $pdo, array $body): array {
     $year = (int)($body['year'] ?? (int)date('Y'));
     $clientType = trim((string)($body['client_type'] ?? ''));
@@ -225,19 +246,32 @@ function planBatchItems(PDO $pdo, array $body): array {
     $userId = isset($body['user_id']) ? (int)$body['user_id'] : null;
     $rawTypes = $body['types'] ?? [];
     $deadlines = $body['deadlines'] ?? [];
+    $btwRegimeMode = isset($body['btw_regime']) ? trim((string)$body['btw_regime']) : null;
 
-    if (!is_array($rawTypes) || $rawTypes === []) return error('Geen types geselecteerd.');
+    if (!is_array($rawTypes)) $rawTypes = [];
     if ($clientType !== '' && !in_array($clientType, ['person', 'organization'], true)) return error('Ongeldige klantsoort.');
     if (!in_array($assign, ['client', 'none', 'all'], true)) return error('Ongeldige toewijzing.');
     if ($assign === 'all' && ($userId === null || $userId <= 0)) return error('Kies een medewerker om alles aan toe te wijzen.');
     if ($userId !== null && $userId <= 0) $userId = null;
     if (!is_array($deadlines)) $deadlines = [];
+    if ($btwRegimeMode !== null && $btwRegimeMode !== '' && !in_array($btwRegimeMode, ['client','none','month','quarter','year'], true)) {
+        return error('Ongeldig BTW-regime.');
+    }
 
     $types = array_values(array_unique(array_filter(
         $rawTypes,
         fn($t) => is_string($t) && in_array($t, VALID_PLANNING_TYPES, true)
     )));
-    if ($types === []) return error('Geen geldige types geselecteerd.');
+
+    // Bij een expliciete btw_regime-modus worden BTW-types door het regime bepaald.
+    if ($btwRegimeMode !== null && $btwRegimeMode !== '') {
+        $types = array_values(array_filter($types, fn($t) => !str_starts_with($t, 'btw_')));
+        if ($btwRegimeMode !== 'client') {
+            $types = array_values(array_unique(array_merge($types, btwTypesForRegime($btwRegimeMode))));
+        }
+    }
+
+    if ($types === [] && !($btwRegimeMode === 'client')) return error('Geen geldige types geselecteerd.');
 
     foreach ($deadlines as $t => $d) {
         if (!is_string($d) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) !== 1) {
@@ -246,7 +280,7 @@ function planBatchItems(PDO $pdo, array $body): array {
     }
 
     // Alleen actieve klanten: gedeactiveerde klanten krijgen geen nieuw jaarpakket.
-    $sql = 'SELECT id, name, type, legal_form, relation_manager FROM clients WHERE is_active = 1';
+    $sql = 'SELECT id, name, type, legal_form, relation_manager, btw_regime FROM clients WHERE is_active = 1';
     $params = [];
     if ($clientType !== '') {
         $sql .= ' AND type = ?';
@@ -284,17 +318,24 @@ function planBatchItems(PDO $pdo, array $body): array {
     $rows = [];
 
     foreach ($clients as $client) {
+        $clientTypes = $types;
+        if ($btwRegimeMode === 'client') {
+            $clientRegime = (string)($client['btw_regime'] ?? 'quarter');
+            $clientTypes = array_values(array_unique(array_merge($types, btwTypesForRegime($clientRegime))));
+        }
+        if ($clientTypes === []) continue;
+
         // Personen krijgen altijd alleen de standaardtype-set (bv. alleen IB);
         // voor organisaties wordt de geselecteerde set beperkt tot de rechtsvorm-types.
         if (($client['type'] ?? '') === 'person') {
-            $applicable = array_values(array_intersect($types, PERSON_PLANNING_TYPES));
+            $applicable = array_values(array_intersect($clientTypes, PERSON_PLANNING_TYPES));
         } else {
             $legalForm = $client['legal_form'] ?? null;
             if ($legalForm === null || $legalForm === '') {
                 $skippedNoForm++;
                 continue;
             }
-            $applicable = array_values(array_intersect($types, legalFormTypes((string)$legalForm)));
+            $applicable = array_values(array_intersect($clientTypes, legalFormTypes((string)$legalForm)));
         }
         if ($applicable === []) continue;
 

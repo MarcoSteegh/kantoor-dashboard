@@ -390,8 +390,11 @@ describe('openPlanningBatch / savePlanningBatch', () => {
 
     openPlanningBatch();
     const checkboxes = [...document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]')];
-    expect(checkboxes.length).toBe(4);
+    expect(checkboxes.length).toBe(3);
     expect(checkboxes.every(cb => cb.checked)).toBe(true);
+    const btwRegime = document.getElementById('planning-batch-btw-regime') as HTMLSelectElement;
+    expect(btwRegime).not.toBeNull();
+    expect(btwRegime.value).toBe('client');
 
     await new Promise(r => setTimeout(r, 300));
     const previewEl = document.getElementById('planning-batch-preview') as HTMLDivElement;
@@ -399,9 +402,13 @@ describe('openPlanningBatch / savePlanningBatch', () => {
     expect(previewEl.textContent).toContain('5 items voor 3 klanten');
     expect(previewEl.textContent).toContain('Jaarrekening: 5');
     expect(previewEl.textContent).toContain('Toewijzing: Marco: 5');
+    const previewCall = (apiRequest as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c: unknown[]) => (c[2] as { action?: string })?.action === 'batch_preview');
+    expect((previewCall?.[2] as { btw_regime?: string }).btw_regime).toBe('client');
 
     (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true, data: { created: 5, skipped: 2, skippedNoForm: 0, clients: 3, plannedClients: 3 } });
     await savePlanningBatch();
+    const saveCall = (apiRequest as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c: unknown[]) => (c[2] as { action?: string })?.action === 'batch_create');
+    expect((saveCall?.[2] as { btw_regime?: string }).btw_regime).toBe('client');
     const resultEl = document.getElementById('planning-batch-result') as HTMLDivElement;
     expect(resultEl.style.display).toBe('block');
     expect(resultEl.textContent).toContain('5 items aangemaakt voor 3 klanten');
@@ -893,18 +900,26 @@ describe('planning batch preview paden', () => {
 
   it('waarschuwt als er geen type gekozen is', async () => {
     setupBatchDOM();
+    openPlanningBatch();
+    document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+    const btw = document.getElementById('planning-batch-btw-regime') as HTMLSelectElement;
+    btw.value = 'none';
     await savePlanningBatch();
-    expect(showNotice).toHaveBeenCalledWith('Selecteer minstens één type.', 'error');
+    expect(showNotice).toHaveBeenCalledWith('Selecteer minstens één type of een BTW-regime.', 'error');
     expect(apiRequest).not.toHaveBeenCalled();
   });
+
 
   it('toont een lege preview zonder gekozen types', async () => {
     setupBatchDOM();
     openPlanningBatch();
     document.querySelectorAll<HTMLInputElement>('#planning-batch-types input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+    const btw = document.getElementById('planning-batch-btw-regime') as HTMLSelectElement;
+    btw.value = 'none';
     await new Promise(r => setTimeout(r, 300));
     expect((document.getElementById('planning-batch-preview') as HTMLDivElement).style.display).toBe('none');
   });
+
 
   it('verbergt de preview bij een api-fout', async () => {
     setupBatchDOM();

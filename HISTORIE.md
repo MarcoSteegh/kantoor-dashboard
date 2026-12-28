@@ -8,7 +8,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 ## Werkboomstatus (2026-12-28)
 
 De applicatieversie in `api/version.php` en `package.json` blijft **1.15.0**.
-Migraties tot `db_version = 75` (74 bestanden, `001`-`075`; `018` ontbreekt),
+Migraties tot `db_version = 76` (75 bestanden, `001`-`076`; `018` ontbreekt),
 932 Vitest-tests (47 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
@@ -62,7 +62,9 @@ Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
   bevestiging sluit. Bevestigingsdialogen (`KcConfirm`) krijgen een z-index boven
   de hoogste open gestapelde modal, zodat een eventuele waarschuwing bij
   onopgeslagen wijzigingen altijd zichtbaar en klikbaar is.
-- **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerven/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
+
+- **BTW maand/jaar + regime per klant** (migratie `076_btw_types_and_regime.sql`): planningtypes uitgebreid met `btw_m01..m12` (BTW januari t/m december) en `btw_jaar` (BTW jaaraangifte, deadline 31 maart volgend jaar); bestaande `btw_q1..q4` behouden. Per klant `btw_regime` (`none|month|quarter|year`, default `quarter`, bewerkbaar in klantmodal/detail). Batchplanning gebruikt een BTW-regimekeuze (“Per klant (standaard)”/Kwartaal/Maand/Jaar/Geen) en genereert de bijbehorende BTW-set automatisch; server-side deadlines/batch-planning bijgewerkt.
+- **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerken/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
 - **MFA-hardening (migratie `075_mfa_login_tokens.sql`)**: eenmalige MFA-login-tokens;
   `mfaCreateToken()`/`mfaPeekToken()`/`mfaConsumeToken()` in `api/totp.php`, token wordt pas
   na succesvolle TOTP-verificatie geconsumeerd (anti-replay). `mfa.php action=generate`
@@ -77,7 +79,7 @@ Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
   `tests/planning.test.ts` gebruikt nu fake timers (14-08-2026). In totaal
   **932 Vitest-tests in 47 bestanden** groen; `npm run typecheck`, `npm run lint`
   en PHP-syntaxiscontrole (`php -l`) groen. Lokale database staat op
-  `db_version = 75` (48 gedeactiveerde klanten, 0 openstaande taken).
+  `db_version = 76` (48 gedeactiveerde klanten, 0 openstaande taken).
 
 ## Werkboomstatus (2026-11-12)
 
@@ -501,7 +503,7 @@ Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `plannin
 WWFT/AMLR-tabellen (migraties 036–069): `wwft_dossiers` (+ regime/team/retentie/entiteits/acceptatie/monitoring/derden/informatievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions` (+ aanleiding), `wwft_ubo_structure` + nodes/edges, `wwft_ubo_register_checks`, `wwft_monitoring_signals`, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications` (+ identificatiewijze), `wwft_purge_log`, `wwft_office_documents`, `wwft_open_source_research` + `wwft_osr_hits`, `office_compliance_settings`
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`, `country` (ISO-landcode voor de WWFT-prefill), `accountant` en `assistant_accountant` (Simplicate-accountancyvelden, migratie 074)
 
-Een verse installatie staat op `db_version = 75`: `schema.sql` zet versie 1, daarna draait de runner de resterende migraties. Er zijn 74 migratiebestanden (001-075; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
+Een verse installatie staat op `db_version = 76`: `schema.sql` zet versie 1, daarna draait de runner de resterende migraties. Er zijn 75 migratiebestanden (001-076; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |

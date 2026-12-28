@@ -3,7 +3,7 @@
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
 **Implementatiestatus gecontroleerd op 2026-12-28**: app-versie `1.15.0`.
-De huidige branch heeft migraties tot `db_version = 75` en 985 HTTP-integratiechecks
+De huidige branch heeft migraties tot `db_version = 76` en 985 HTTP-integratiechecks
 (932 Vitest-tests in 47 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
@@ -521,12 +521,12 @@ een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
 
 Er staan 74 migratiebestanden (`001`-`075`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie bestaat uit
-twee stappen en landt op `db_version = 75`:
+twee stappen en landt op `db_version = 76`:
 
 1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
 2. De runner draait daarna de resterende migraties.
 
-**Vereiste voor de productieserver: `db_version = 75`.** Draai `php scripts/migrate.php
+**Vereiste voor de productieserver: `db_version = 76`.** Draai `php scripts/migrate.php
 --dry-run` op de server om de huidige versie te achterhalen; staat die lager, dan draai
 `php scripts/migrate.php --backup` voordat de app in gebruik wordt genomen. De Status-knop
 in de header meldt openstaande migraties ook zelf.
@@ -568,7 +568,7 @@ samen tot één uitvoerbare werkinstructie.
 3. Webserver configureren met webroot = projectmap, en HTTPS (§3).
 4. Database + DB-account aanmaken met de juiste rechten (§4).
 5. `.env` inrichten (via `install.php` of handmatig) (§5).
-6. Eerste inrichting + migraties draaien tot `db_version = 75` (§6).
+6. Eerste inrichting + migraties draaien tot `db_version = 76` (§6).
 7. Gebouwde frontend activeren (§7).
 8. Hardening toepassen en `security-check.php` laten slagen (§8).
 9. Geplande taken registreren (sync, alerts, back-up, restore-test) (§9).
@@ -737,7 +737,7 @@ De `.env` in de webroot bevat de configuratie. Twee manieren:
 > herstarts en updates. Wijzig hem nooit zonder de opgeslagen inloggegevens opnieuw in te
 > voeren.
 
-### 6. Eerste inrichting + migraties (tot `db_version = 75`)
+### 6. Eerste inrichting + migraties (tot `db_version = 76`)
 
 1. **Eerste inrichting** via de browser:
    ```
@@ -753,7 +753,7 @@ De `.env` in de webroot bevat de configuratie. Twee manieren:
    php scripts/migrate.php --backup     # back-up buiten de webroot, daarna migreren
    ```
    Klaar wanneer gemeld wordt dat er geen migraties meer beschikbaar zijn en
-   `db_version = 75` is bereikt. (Web-`update.php` kan ook, beheerders-only.)
+   `db_version = 76` is bereikt. (Web-`update.php` kan ook, beheerders-only.)
 
 ### 7. Gebouwde frontend activeren
 
@@ -800,7 +800,7 @@ Leg de volgende acceptatiecriteria vast (allemaal moeten slagen):
 
 - [ ] Interne URL `https://<server>/kantoor-dashboard/` laadt de volledige UI.
 - [ ] Inloggen met een beheerder lukt; MFA/TOTP werkt voor beheerders.
-- [ ] Status-scherm toont `db_version = 75` en "geen openstaande migraties".
+- [ ] Status-scherm toont `db_version = 76` en "geen openstaande migraties".
 - [ ] `php scripts/security-check.php` geeft exit-code 0 ("alles ok").
 - [ ] `php scripts/migrate.php --dry-run` meldt "up-to-date".
 - [ ] 2+ tabbladen/browser-sessies tegelijk werken zonder elkaars sessie te breken.

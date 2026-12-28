@@ -13,10 +13,10 @@ handleApiRequest(function($method, $query, $body) {
         requireAuth();
         $search = trim($query['search'] ?? '');
         if ($search !== '') {
-            $stmt = $pdo->prepare("SELECT id, name, client_number, birthdate, type, relation_label, legal_form, email, phone, street, house_number, addition, postcode, city, relation_manager, accountant, assistant_accountant, is_active FROM clients WHERE (name LIKE ? OR client_number LIKE ?) AND name IS NOT NULL AND TRIM(name) != '' AND (relation_label IS NULL OR (relation_label NOT LIKE '%employee%' AND relation_label NOT LIKE '%medewerker%')) ORDER BY name LIMIT 50");
+            $stmt = $pdo->prepare("SELECT id, name, client_number, birthdate, type, relation_label, legal_form, email, phone, street, house_number, addition, postcode, city, relation_manager, accountant, assistant_accountant, is_active, btw_regime FROM clients WHERE (name LIKE ? OR client_number LIKE ?) AND name IS NOT NULL AND TRIM(name) != '' AND (relation_label IS NULL OR (relation_label NOT LIKE '%employee%' AND relation_label NOT LIKE '%medewerker%')) ORDER BY name LIMIT 50");
             $stmt->execute(["%$search%", "%$search%"]);
         } else {
-            $stmt = $pdo->query("SELECT id, name, client_number, birthdate, type, relation_label, legal_form, email, phone, street, house_number, addition, postcode, city, relation_manager, accountant, assistant_accountant, is_active FROM clients WHERE name IS NOT NULL AND TRIM(name) != '' AND (relation_label IS NULL OR (relation_label NOT LIKE '%employee%' AND relation_label NOT LIKE '%medewerker%')) ORDER BY name");
+            $stmt = $pdo->query("SELECT id, name, client_number, birthdate, type, relation_label, legal_form, email, phone, street, house_number, addition, postcode, city, relation_manager, accountant, assistant_accountant, is_active, btw_regime FROM clients WHERE name IS NOT NULL AND TRIM(name) != '' AND (relation_label IS NULL OR (relation_label NOT LIKE '%employee%' AND relation_label NOT LIKE '%medewerker%')) ORDER BY name");
         }
         $clients = $stmt->fetchAll();
         $stmt = $pdo->query("SELECT c.id AS client_id, cc.id AS contact_id, cc.name, cc.email, cc.phone, cc.role FROM clients c LEFT JOIN client_contacts cc ON cc.client_id = c.id ORDER BY c.name, cc.name");
@@ -46,11 +46,14 @@ handleApiRequest(function($method, $query, $body) {
         if ($legalForm === null && $name !== '') {
             $legalForm = legalFormFromName($name);
         }
+        $btwRegime = isset($body['btw_regime']) ? trim((string)$body['btw_regime']) : null;
+        if ($btwRegime === '') $btwRegime = null;
 
         $errors = collectErrors([
             validateString($name, 'Klantnaam', 200),
             $num !== '' ? validateString($num, 'Klantnummer', 20) : null,
             $dob !== '' ? validateDateFormat($dob, 'Y-m-d', 'Geboortedatum') : null,
+            $btwRegime !== null ? validateInArray($btwRegime, VALID_BTW_REGIMES, 'BTW-regime') : null,
         ]);
         if ($errors) return error($errors);
     }
@@ -69,8 +72,8 @@ handleApiRequest(function($method, $query, $body) {
                 return ok(['similar_clients' => $similar, 'name' => $name]);
             }
         }
-        $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, birthdate, legal_form) VALUES (?, ?, ?, ?)");
-        $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm]);
+        $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, birthdate, legal_form, btw_regime) VALUES (?, ?, ?, ?, ?)");
+        $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm, $btwRegime ?? 'quarter']);
         $clientId = (int)$pdo->lastInsertId();
         $contacts = $body['contacts'] ?? [];
         if (!empty($contacts)) {
@@ -120,8 +123,8 @@ handleApiRequest(function($method, $query, $body) {
         }
         $pdo->beginTransaction();
         try {
-            $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, birthdate = ?, legal_form = ? WHERE id = ?");
-            $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm, $id]);
+            $stmt = $pdo->prepare("UPDATE clients SET name = ?, client_number = ?, birthdate = ?, legal_form = ?, btw_regime = COALESCE(?, btw_regime) WHERE id = ?");
+            $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm, $btwRegime, $id]);
             if ($contacts !== null) {
                 $stmt = $pdo->prepare("DELETE FROM client_contacts WHERE client_id = ?");
                 $stmt->execute([$id]);

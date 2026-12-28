@@ -6,7 +6,14 @@ const VALID_STATUSES = ['In voorbereiding', 'Uitvoeren', 'Bij klant', 'Afgerond'
 const VALID_PRIORITIES = ['Hoog', 'Normaal', 'Laag'];
 const VALID_ROLES = ['medewerker', 'beheerder', 'senior_goedkeurder'];
 const VALID_DOSSIER_TYPES = ['Advies', 'Beroep', 'Bezwaar', 'BTW', 'Dividendbelasting', 'Erfbelasting', 'Financiële planning', 'IB', 'Jaarrekening', 'Loonheffing', 'Overig', 'Schenkbelasting', 'VPB'];
-const VALID_PLANNING_TYPES = ['jaarrekening','deponering','ib','vpb','btw_q1','btw_q2','btw_q3','btw_q4'];
+const VALID_PLANNING_TYPES = [
+    'jaarrekening','deponering','ib','vpb',
+    'btw_q1','btw_q2','btw_q3','btw_q4',
+    'btw_m01','btw_m02','btw_m03','btw_m04','btw_m05','btw_m06',
+    'btw_m07','btw_m08','btw_m09','btw_m10','btw_m11','btw_m12',
+    'btw_jaar',
+];
+const VALID_BTW_REGIMES = ['none','month','quarter','year'];
 const VALID_PLANNING_STATUSES = ['open','bezig','concept','wacht','gereed'];
 
 const VALID_WWFT_STATUSES = ['nieuw', 'in_onderzoek', 'goedgekeurd', 'geweigerd', 'verlopen', 'herbeoordeling'];
@@ -103,6 +110,19 @@ const PLANNING_TYPE_LABELS = [
     'btw_q2' => ['code' => 'BTW Q2', 'label' => 'BTW Q2'],
     'btw_q3' => ['code' => 'BTW Q3', 'label' => 'BTW Q3'],
     'btw_q4' => ['code' => 'BTW Q4', 'label' => 'BTW Q4'],
+    'btw_m01' => ['code' => 'BTW jan', 'label' => 'BTW januari'],
+    'btw_m02' => ['code' => 'BTW feb', 'label' => 'BTW februari'],
+    'btw_m03' => ['code' => 'BTW mrt', 'label' => 'BTW maart'],
+    'btw_m04' => ['code' => 'BTW apr', 'label' => 'BTW april'],
+    'btw_m05' => ['code' => 'BTW mei', 'label' => 'BTW mei'],
+    'btw_m06' => ['code' => 'BTW jun', 'label' => 'BTW juni'],
+    'btw_m07' => ['code' => 'BTW jul', 'label' => 'BTW juli'],
+    'btw_m08' => ['code' => 'BTW aug', 'label' => 'BTW augustus'],
+    'btw_m09' => ['code' => 'BTW sep', 'label' => 'BTW september'],
+    'btw_m10' => ['code' => 'BTW okt', 'label' => 'BTW oktober'],
+    'btw_m11' => ['code' => 'BTW nov', 'label' => 'BTW november'],
+    'btw_m12' => ['code' => 'BTW dec', 'label' => 'BTW december'],
+    'btw_jaar' => ['code' => 'BTW jaar', 'label' => 'BTW jaaraangifte'],
 ];
 
 const PLANNING_STATUS_LABELS = [

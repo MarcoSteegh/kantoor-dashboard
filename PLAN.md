@@ -21,7 +21,7 @@ van de onderstaande werkboomwijzigingen.
 ## Werkboomstatus 2026-12-28 (huidige stand 1.15.0)
 
 Versie `1.15.0` in `api/version.php`, `package.json` en `openapi.yaml` (info-versie).
-Migraties tot `db_version = 75` (74 bestanden, `001`-`075`; `018` ontbreekt),
+Migraties tot `db_version = 76` (75 bestanden, `001`-`076`; `018` ontbreekt),
 985 HTTP-integratiechecks, 932 Vitest-tests (47 bestanden), 64 E2E. Op 2026-12-28
 afgerond:
 

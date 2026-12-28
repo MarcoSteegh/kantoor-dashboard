@@ -75,6 +75,8 @@ export class KcClientDetail extends LitElement {
         .filter(Boolean)
         .join(' ');
       const cityLine = [client.postcode, client.city].filter(Boolean).join(' ');
+      const btwRegimeLabels: Record<string, string> = { none: 'Geen BTW', month: 'Maand', quarter: 'Kwartaal', year: 'Jaar' };
+      const btwRegimeLabel = client.btw_regime ? (btwRegimeLabels[client.btw_regime] || client.btw_regime) : '';
       const hasInfo = Boolean(
         client.email ||
           client.phone ||
@@ -82,6 +84,7 @@ export class KcClientDetail extends LitElement {
           cityLine ||
           client.accountant ||
           client.assistant_accountant ||
+          btwRegimeLabel ||
           clientContacts.length,
       );
 
@@ -212,6 +215,17 @@ export class KcClientDetail extends LitElement {
                         Assistent
                       </dt>
                       <dd class="p-client-info-value">${client.assistant_accountant}</dd>
+                    </div>`
+                  : ''}
+                ${btwRegimeLabel
+                  ? html`<div class="p-client-info-item">
+                      <dt class="p-client-info-label">
+                        <span class="p-client-info-icon"
+                          ><kc-icon name="calendar" size="sm"></kc-icon
+                        ></span>
+                        BTW-aangifte
+                      </dt>
+                      <dd class="p-client-info-value">${btwRegimeLabel}</dd>
                     </div>`
                   : ''}
                 ${clientContacts.length
