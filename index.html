@@ -44,6 +44,7 @@
   <button class="main-tab" role="tab" aria-selected="false" aria-controls="view-wwft" data-on="main-tab" data-mode="wwft" tabindex="-1">WWFT/AMLR</button>
 </div>
 
+<main id="main-content">
 <div id="view-dashboard" class="view">
   <div id="dashboard-panel"></div>
 </div>
@@ -93,7 +94,7 @@
     <select id="planning-year-select" style="width:auto" aria-label="Filter op jaar"></select>
     <select id="planning-filter-user" style="width:auto" aria-label="Filter op medewerker"><option value="">Alle medewerkers</option></select>
     <select id="planning-filter-status" style="width:auto" aria-label="Filter op status"><option value="">Alle statussen</option></select>
-    <select id="planning-filter-client-type" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
+    <select id="planning-filter-client-type" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Ondernemingen</option></select>
     <select id="planning-filter-client" style="width:auto" aria-label="Filter op klant"><option value="">Alle klanten</option></select>
     <div class="toolbar-actions">
       <button data-on="add-planning">+ Nieuw item</button>
@@ -119,7 +120,7 @@
   <div class="planning-toolbar">
     <h2>Klanten</h2>
     <input id="clients-search" type="search" placeholder="Zoek op naam of klantnummer" style="max-width:300px" aria-label="Zoeken in klanten">
-    <select id="clients-type-filter" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Organisaties</option></select>
+    <select id="clients-type-filter" style="width:auto" aria-label="Filter op klantsoort"><option value="">Alle klanten</option><option value="person">Personen</option><option value="organization">Ondernemingen</option></select>
     <select id="clients-sort" style="width:auto" aria-label="Sorteren op"><option value="name">Naam (A-Z)</option><option value="number">Klantnummer</option><option value="recent">Recent bekeken</option></select>
     <div class="toolbar-actions">
       <button data-on="add-client">+ Nieuwe klant</button>
@@ -350,6 +351,7 @@
     </div>
   </div>
 </div>
+</main>
 
 <div id="type-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="type-detail-title">
   <div class="modal-content">
@@ -810,7 +812,7 @@
     </div>
     <div id="planning-batch-help" class="batch-help" style="display:none">
       <p>Maakt voor elke geselecteerde klant de aangevinkte planningtypes aan voor het gekozen jaar, met status "Open".</p>
-      <p><strong>Types per rechtsvorm</strong>: bij organisaties wordt de aangevinkte type-set beperkt tot de types die bij de rechtsvorm horen. Zo krijgt een B.V. wél aangifte VPB en deponering, maar een eenmanszaak of V.O.F. niet (die krijgen aangifte IB + BTW). Organisaties zonder bekende rechtsvorm worden overgeslagen — stel die in bij de klant (Bewerken). Personen krijgen de aangevinkte types (standaard alleen aangifte IB).</p>
+      <p><strong>Types per rechtsvorm</strong>: bij ondernemingen wordt de aangevinkte type-set beperkt tot de types die bij de rechtsvorm horen. Zo krijgt een B.V. wél aangifte VPB en deponering, maar een eenmanszaak of V.O.F. niet (die krijgen aangifte IB + BTW). Ondernemingen zonder bekende rechtsvorm worden overgeslagen — stel die in bij de klant (Bewerken). Personen krijgen de aangevinkte types (standaard alleen aangifte IB).</p>
       <p><strong>Toewijzing</strong>: standaard krijgt elk item de medewerker van zijn klant (relation_manager, zoals gesynchroniseerd uit Simplicate). Kies "Alles aan&hellip;" om alles aan één medewerker te geven, of "Niet toegewezen".</p>
       <p><strong>Deadlines</strong>: items krijgen de wettelijk gebruikelijke deadline per type als vertrekpunt (de "uiterste datum"). Het werk spreidt zich vanzelf over het jaar; stel de werkelijke datum per item in de planninglijst bij.</p>
       <p><strong>Opnieuw draaien is veilig</strong>: bestaande items (zelfde klant + type + jaar) worden overgeslagen. Zo zijn nieuw gesynchroniseerde klanten halverwege het jaar eenvoudig toe te voegen.</p>
@@ -820,7 +822,7 @@
       <select id="planning-batch-client-type">
         <option value="">Alle klanten</option>
         <option value="person">Personen</option>
-        <option value="organization">Organisaties</option>
+        <option value="organization">Ondernemingen</option>
       </select>
     </div>
     <div class="form-group"><label for="planning-batch-user">Medewerker</label>

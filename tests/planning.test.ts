@@ -374,7 +374,7 @@ describe('openPlanningBatch / savePlanningBatch', () => {
           <select id="planning-batch-client-type">
             <option value="">Alle klanten</option>
             <option value="person">Personen</option>
-            <option value="organization">Organisaties</option>
+            <option value="organization">Ondernemingen</option>
           </select>
           <select id="planning-batch-user"></select>
           <div id="planning-batch-types"></div>
@@ -441,7 +441,7 @@ describe('initPlanning', () => {
     expect(list.statusFilter).toBe('bezig');
 
     const clientType = document.getElementById('planning-filter-client-type') as HTMLSelectElement;
-    clientType.innerHTML = '<option value="">Alle</option><option value="organization">Organisaties</option>';
+    clientType.innerHTML = '<option value="">Alle</option><option value="organization">Ondernemingen</option>';
     clientType.value = 'organization';
     clientType.dispatchEvent(new Event('change'));
     expect(list.clientType).toBe('organization');

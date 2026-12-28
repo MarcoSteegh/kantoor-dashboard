@@ -180,7 +180,15 @@ export class KcClientDetail extends LitElement {
                         Adres
                       </dt>
                       <dd class="p-client-info-value">
-                        ${streetLine}${streetLine && cityLine ? html`<br />` : ''}${cityLine}
+                        <a
+                          class="p-client-link"
+                          href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([streetLine, cityLine].filter(Boolean).join(', '))}"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Openen in Google Maps"
+                        >
+                          ${streetLine}${streetLine && cityLine ? html`<br />` : ''}${cityLine}
+                        </a>
                       </dd>
                     </div>`
                   : ''}

@@ -82,7 +82,7 @@ try {
     echo "  " . count($personsResult['data']) . " personen verwerkt.\n";
 
     // Sync organisaties
-    echo "Organisaties ophalen...\n";
+    echo "Ondernemingen ophalen...\n";
     $orgsResult = $simplicate->getAllOrganizations($lastSync);
     if (!$orgsResult['ok']) {
         throw new \RuntimeException($orgsResult['error'] ?? 'Onbekende fout bij ophalen organisaties');

@@ -305,7 +305,7 @@ export class UboGraphEngine {
     return sums;
   }
 
-  /** Organisaties waarvan het opgetelde belang boven 100% uitkomt: onmogelijk. */
+  /** Ondernemingen waarvan het opgetelde belang boven 100% uitkomt: onmogelijk. */
   ownershipSumErrors(): UboOwnershipSum[] {
     return this.ownershipSums().filter((s) => s.exceeded);
   }
