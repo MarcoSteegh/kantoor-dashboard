@@ -68,7 +68,7 @@ expliciet gemarkeerd in plaats van de status vriendelijker te framen.
 **Beslissing:** `MandatoryMeasureRegistry` is canoniek. `MandatoryMeasureFactory` in `wwft-workflow-engine.ts` is verwijderd: de klasse was in zichzelf als verouderd gemarkeerd, werd door niets in de UI of API gebruikt, en alle zeven maatregeltypes die zij aanmaakte (`PEP_MEASURES`, `SANCTIONS_COMPLIANCE`, `CDD_IMPOSSIBLE`, `ENHANCED_CDD`, `THIRD_COUNTRY_MEASURES`, `CORRESPONDENT_BANKING`, `CRYPTO_ASSET_MEASURES`) staan al in de registry.
 
 ### 6. CDD-fout - validatie op de server — *Klaar*
-**Beslissing:** `validateCddFailure()` staat in `api/wwft.php`. De server valideert de failuretypes, de geldigheid van `investigationSteps` en de `consequence`-combinaties.
+**Beslissing:** `validateCddFailure()` staat in `api/wwft-services.php` (geladen via de façade `api/wwft.php`). De server valideert de failuretypes, de geldigheid van `investigationSteps` en de `consequence`-combinaties.
 
 ### 7. Regimeconsistentie — *Klaar*
 **Beslissing:** de regime-afleiding gebeurt op de server (`wwftApplicableFramework()`). `wwft_dossiers.regime` wordt bij `regulatory_context` POST gesynchroniseerd op basis van `assessmentDate`. Geen twee losse bronnen; het clientveld `framework` wordt genegeerd.
