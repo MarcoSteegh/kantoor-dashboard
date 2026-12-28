@@ -8,8 +8,8 @@ Gebouwd voor Windows Server + IIS + PHP.
 ## Werkboomstatus (2026-12-28)
 
 De applicatieversie in `api/version.php` en `package.json` blijft **1.15.0**.
-Migraties tot `db_version = 74` (73 bestanden, `001`-`074`; `018` ontbreekt),
-931 Vitest-tests (47 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+Migraties tot `db_version = 75` (74 bestanden, `001`-`075`; `018` ontbreekt),
+932 Vitest-tests (47 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
 
@@ -63,6 +63,11 @@ Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
   de hoogste open gestapelde modal, zodat een eventuele waarschuwing bij
   onopgeslagen wijzigingen altijd zichtbaar en klikbaar is.
 - **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerven/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
+- **MFA-hardening (migratie `075_mfa_login_tokens.sql`)**: eenmalige MFA-login-tokens;
+  `mfaCreateToken()`/`mfaPeekToken()`/`mfaConsumeToken()` in `api/totp.php`, token wordt pas
+  na succesvolle TOTP-verificatie geconsumeerd (anti-replay). `mfa.php action=generate`
+  vereist bij een al ingeschakelde 2FA een geldige code. `TRUSTED_PROXY_IPS`-vergelijking
+  is case-insensitief.
 - **Tests**: `tests/client-detail.test.ts` bijgewerkt voor het nieuwe ontwerp en
   de accountancyvelden; nieuw `tests/task-modal.test.ts` voor actieve versus
   bestaande/gedeactiveerde klantkeuze; `tests/clients-list.test.ts`,
@@ -70,9 +75,9 @@ Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
   en `tests/export.test.ts` uitgebreid met filtering, historie, warning-toast en
   syncwaarschuwing. De datumafhankelijke verjaardagstest in
   `tests/planning.test.ts` gebruikt nu fake timers (14-08-2026). In totaal
-  **931 Vitest-tests in 47 bestanden** groen; `npm run typecheck`, `npm run lint`
+  **932 Vitest-tests in 47 bestanden** groen; `npm run typecheck`, `npm run lint`
   en PHP-syntaxiscontrole (`php -l`) groen. Lokale database staat op
-  `db_version = 74` (48 gedeactiveerde klanten, 0 openstaande taken).
+  `db_version = 75` (48 gedeactiveerde klanten, 0 openstaande taken).
 
 ## Werkboomstatus (2026-11-12)
 
@@ -496,7 +501,7 @@ Tabellen omvatten onder meer: `users`, `tasks`, `audit_log`, `clients`, `plannin
 WWFT/AMLR-tabellen (migraties 036–069): `wwft_dossiers` (+ regime/team/retentie/entiteits/acceptatie/monitoring/derden/informatievelden), `wwft_steps`, `wwft_risk_factors`, `wwft_mandatory_measures`, `wwft_screening_findings`, `wwft_cdd_failures`, `wwft_suspicions` (+ aanleiding), `wwft_ubo_structure` + nodes/edges, `wwft_ubo_register_checks`, `wwft_monitoring_signals`, `wwft_audit_trail` (append-only triggers), `wwft_senior_approvals`, `wwft_identity_verifications` (+ identificatiewijze), `wwft_purge_log`, `wwft_office_documents`, `wwft_open_source_research` + `wwft_osr_hits`, `office_compliance_settings`
 Extra kolommen op `clients`: `relation_label` (employee filtering), `type` (person/organization), `legal_form`, `kvk_number`, `country` (ISO-landcode voor de WWFT-prefill), `accountant` en `assistant_accountant` (Simplicate-accountancyvelden, migratie 074)
 
-Een verse installatie staat op `db_version = 74`: `schema.sql` zet versie 1, daarna draait de runner de resterende migraties. Er zijn 73 migratiebestanden (001-074; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
+Een verse installatie staat op `db_version = 75`: `schema.sql` zet versie 1, daarna draait de runner de resterende migraties. Er zijn 74 migratiebestanden (001-075; migratie 018 is in 1.13.0 verwijderd nadat de tabel `task_comments` verviel, zie migratie 033).
 
 ### Overige
 | Bestand | Functie |
@@ -512,7 +517,7 @@ Een verse installatie staat op `db_version = 74`: `schema.sql` zet versie 1, daa
 | `scripts/register-scheduled-tasks.ps1` | Registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00) |
 | `scripts/backfill-wwft-prefill.php` | Eenmalige WWFT-prefill-backfill (dry-run default, `--apply`/`--live`) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 931 Vitest unit tests (47 bestanden) + 64 Playwright E2E tests |
+| `tests/` | 932 Vitest unit tests (47 bestanden) + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |
@@ -604,7 +609,7 @@ Een verse installatie staat op `db_version = 74`: `schema.sql` zet versie 1, daa
 - Taak-modal: klantselectie via dropdown (i.p.v. vrije tekst)
 
 ### Tests
-- 931 Vitest tests (47 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts`, de componente-suites voor identiteitsverificatie, derden-onderzoek, identificatiewijze, cliëntinformatie en dashboard-nieuws, en de suites voor klantdetail, taakmodal-klantkeuze, gedeactiveerde klanten en syncwaarschuwing
+- 932 Vitest tests (47 bestanden) — waaronder de juridische invarianten-suite `tests/wwft-engines.test.ts`, de componente-suites voor identiteitsverificatie, derden-onderzoek, identificatiewijze, cliëntinformatie en dashboard-nieuws, en de suites voor klantdetail, taakmodal-klantkeuze, gedeactiveerde klanten en syncwaarschuwing
 - 985 HTTP-integratietests (scripts/api-integration.php) tegen echte MySQL (auth, CSRF, CRUD, healthcheck, alerts, WWFT/AMLR-keten incl. fasen 0–3 en prefill, P1-02-identificatie, toepasselijke stappen per categorie, bewaartermijn-purge, dashboard-nieuws)
 - 8 PHP-unit-testscripts (`scripts/test_*.php`: TOTP, drempel-alerting, back-up-status, security-check, wachtwoord-rotatie, push-alerting, deadline-mail, mailer)
 - 64 Playwright E2E tests (login, dashboard, dossiers, planning, credentials, CRUD flows, edge cases, status-alerting, agenda-export, WWFT-seniorapproval)

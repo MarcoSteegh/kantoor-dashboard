@@ -21,8 +21,8 @@ van de onderstaande werkboomwijzigingen.
 ## Werkboomstatus 2026-12-28 (huidige stand 1.15.0)
 
 Versie `1.15.0` in `api/version.php`, `package.json` en `openapi.yaml` (info-versie).
-Migraties tot `db_version = 74` (73 bestanden, `001`-`074`; `018` ontbreekt),
-985 HTTP-integratiechecks, 931 Vitest-tests (47 bestanden), 64 E2E. Op 2026-12-28
+Migraties tot `db_version = 75` (74 bestanden, `001`-`075`; `018` ontbreekt),
+985 HTTP-integratiechecks, 932 Vitest-tests (47 bestanden), 64 E2E. Op 2026-12-28
 afgerond:
 
 - **Klantdetail herbouwd** (`assets/components/client-detail.ts`, `assets/style.css`,
@@ -51,7 +51,7 @@ afgerond:
   `openPlanningModal(undefined, clientId)` zodat Annuleren/× direct sluit; de
   bevestigingsdialoog (`KcConfirm`) krijgt een z-index boven de hoogste open modal.
 - **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerven/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
-- **Tests**: 931 Vitest-tests in 47 bestanden (nieuw `tests/task-modal.test.ts` en
+- **Tests**: 932 Vitest-tests in 47 bestanden (nieuw `tests/task-modal.test.ts` en
   uitbreidingen voor filtering, historie, warning-toast, syncwaarschuwing en
   modal-sluiten); datumafhankelijke verjaardagstest gebruikt fake timers.
   Typecheck, lint en PHP-syntaxiscontrole groen.
@@ -257,7 +257,7 @@ vastgesteld.
 - ✅ **Gedeactiveerde klanten**: verborgen in operationele weergaven/keuzelijsten voor nieuwe taken en planning; historie behouden; `api/planning.php` weigert nieuwe items (409) en batch-planning filtert op `is_active = 1`.
 - ✅ **Syncwaarschuwing**: `inactive_clients_with_open_tasks` in `api/sync.php`, waarschuwing in instellingen (status + `warning`-toast), auditlog en `api/sync-cron.php`; matching op klantnaam, alleen open taken, geen automatische wijziging van taken.
 - ✅ **Planningsmodal sluiten**: vooraf gekozen klant vóór snapshot/openen, zodat Annuleren/× direct sluit; bevestigingsdialoog altijd bovenop gestapelde modals.
-- ✅ **Tests**: 931 Vitest-tests in 47 bestanden groen (incl. nieuw `tests/task-modal.test.ts`); typecheck, lint en `php -l` groen.
+- ✅ **Tests**: 932 Vitest-tests in 47 bestanden groen (incl. nieuw `tests/task-modal.test.ts`); typecheck, lint en `php -l` groen.
 
 ---
 

@@ -3,8 +3,8 @@
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
 **Implementatiestatus gecontroleerd op 2026-12-28**: app-versie `1.15.0`.
-De huidige branch heeft migraties tot `db_version = 74` en 985 HTTP-integratiechecks
-(931 Vitest-tests in 47 bestanden, 64 Playwright E2E-tests). De server leidt
+De huidige branch heeft migraties tot `db_version = 75` en 985 HTTP-integratiechecks
+(932 Vitest-tests in 47 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
 (`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052
@@ -368,7 +368,7 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (931 in 47 bestanden)
+npm test          # Vitest unit tests (932 in 47 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 69% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
@@ -519,14 +519,14 @@ een duidelijke foutmelding: dan eerst `install.php` (of `schema.sql`) draaien.
 
 ### Migraties
 
-Er staan 73 migratiebestanden (`001`-`074`; migratie `018` is in 1.13.0 verwijderd nadat
+Er staan 74 migratiebestanden (`001`-`075`; migratie `018` is in 1.13.0 verwijderd nadat
 de tabel `task_comments` verviel, zie migratie `033`). Een verse installatie bestaat uit
-twee stappen en landt op `db_version = 74`:
+twee stappen en landt op `db_version = 75`:
 
 1. `install.php` (of handmatig) draait `schema.sql` en zet `db_version = 1`.
 2. De runner draait daarna de resterende migraties.
 
-**Vereiste voor de productieserver: `db_version = 74`.** Draai `php scripts/migrate.php
+**Vereiste voor de productieserver: `db_version = 75`.** Draai `php scripts/migrate.php
 --dry-run` op de server om de huidige versie te achterhalen; staat die lager, dan draai
 `php scripts/migrate.php --backup` voordat de app in gebruik wordt genomen. De Status-knop
 in de header meldt openstaande migraties ook zelf.
@@ -542,6 +542,7 @@ statements dat al aanwezig was.
 - **Migratie 072** (`072_add_action_to_api_requests.sql`, 2026-12-19): kolom `action` en index `(user_id, action, requested_at)` op `api_requests` voor upload-rate-limiting.
 - **Migratie 073** (`073_folder_subdir_settings.sql`, 2026-12-19): tabel `app_settings` voor centrale submapinstellingen van de Mappenstructuur (standaard `Ondernemingen`/`Particulieren`).
 - **Migratie 074** (`074_client_accountant_fields.sql`, 2026-12-28): kolommen `accountant` en `assistant_accountant` (VARCHAR(100), nullable) op `clients`, gevuld uit Simplicate-`custom_fields` en getoond in het klantdetail als Relatiebeheerder/Assistent.
+- **Migratie 075** (`075_mfa_login_tokens.sql`, 2026-12-28): tabel `mfa_login_tokens` voor eenmalige MFA-login-tokens; het `mfaToken` wordt na succesvolle TOTP-verificatie geconsumeerd, zodat replay wordt geweigerd.
 - **Gedeactiveerde klanten (2026-12-28)**: `api/clients.php` levert `is_active`; de frontend filtert gedeactiveerde klanten uit operationele weergaven en keuzelijsten (nieuwe taken/planning); bij bewerken en in historische planningitems blijft de bestaande klant behouden. `api/planning.php` weigert nieuwe items voor gedeactiveerde klanten (409) en de batch-planning gebruikt alleen `is_active = 1`.
 - **Syncwaarschuwing (2026-12-28)**: `api/sync.php` retourneert `inactive_clients_with_open_tasks` en `api/sync-cron.php` print dezelfde waarschuwing; de instellingen tonen een statusregel en een `warning`-toast. Matching gebeurt op genormaliseerde klantnaam uit taakmetadata/legacy notities; alleen niet-afgeronde taken (`status` niet `Afgerond`/`gereed`) tellen mee en er worden geen taken automatisch aangepast.
 - **Modal-wijzigingscontrole verfijnd**: `openUsersModal()` reset nu ook de bewerven/verwijderen selecten en velden vóór `showModal()`, zodat de async selectopvulling de snapshot niet als onopgeslagen wijziging markeert; `template-edit-modal` (met bewerkbaar naamveld) krijgt ook de bevestiging bij onopgeslagen wijzigingen bij sluiten; bij het vastleggen van een kantoordocument wordt de snapshot alleen voor de documentvelden bijgewerkt, en na het opslaan van de complianceinstellingen wordt de wijzigingsstatus gewist voordat het paneel sluit.
@@ -567,7 +568,7 @@ samen tot één uitvoerbare werkinstructie.
 3. Webserver configureren met webroot = projectmap, en HTTPS (§3).
 4. Database + DB-account aanmaken met de juiste rechten (§4).
 5. `.env` inrichten (via `install.php` of handmatig) (§5).
-6. Eerste inrichting + migraties draaien tot `db_version = 74` (§6).
+6. Eerste inrichting + migraties draaien tot `db_version = 75` (§6).
 7. Gebouwde frontend activeren (§7).
 8. Hardening toepassen en `security-check.php` laten slagen (§8).
 9. Geplande taken registreren (sync, alerts, back-up, restore-test) (§9).
@@ -736,7 +737,7 @@ De `.env` in de webroot bevat de configuratie. Twee manieren:
 > herstarts en updates. Wijzig hem nooit zonder de opgeslagen inloggegevens opnieuw in te
 > voeren.
 
-### 6. Eerste inrichting + migraties (tot `db_version = 74`)
+### 6. Eerste inrichting + migraties (tot `db_version = 75`)
 
 1. **Eerste inrichting** via de browser:
    ```
@@ -752,7 +753,7 @@ De `.env` in de webroot bevat de configuratie. Twee manieren:
    php scripts/migrate.php --backup     # back-up buiten de webroot, daarna migreren
    ```
    Klaar wanneer gemeld wordt dat er geen migraties meer beschikbaar zijn en
-   `db_version = 74` is bereikt. (Web-`update.php` kan ook, beheerders-only.)
+   `db_version = 75` is bereikt. (Web-`update.php` kan ook, beheerders-only.)
 
 ### 7. Gebouwde frontend activeren
 
@@ -799,7 +800,7 @@ Leg de volgende acceptatiecriteria vast (allemaal moeten slagen):
 
 - [ ] Interne URL `https://<server>/kantoor-dashboard/` laadt de volledige UI.
 - [ ] Inloggen met een beheerder lukt; MFA/TOTP werkt voor beheerders.
-- [ ] Status-scherm toont `db_version = 74` en "geen openstaande migraties".
+- [ ] Status-scherm toont `db_version = 75` en "geen openstaande migraties".
 - [ ] `php scripts/security-check.php` geeft exit-code 0 ("alles ok").
 - [ ] `php scripts/migrate.php --dry-run` meldt "up-to-date".
 - [ ] 2+ tabbladen/browser-sessies tegelijk werken zonder elkaars sessie te breken.
