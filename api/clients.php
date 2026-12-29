@@ -72,21 +72,37 @@ handleApiRequest(function($method, $query, $body) {
                 return ok(['similar_clients' => $similar, 'name' => $name]);
             }
         }
-        $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, birthdate, legal_form, btw_regime) VALUES (?, ?, ?, ?, ?)");
-        $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm, $btwRegime ?? 'quarter']);
-        $clientId = (int)$pdo->lastInsertId();
         $contacts = $body['contacts'] ?? [];
-        if (!empty($contacts)) {
-            $stmt = $pdo->prepare("INSERT INTO client_contacts (client_id, name, email, phone, role) VALUES (?, ?, ?, ?, ?)");
-            foreach ($contacts as $ct) {
-                $cn = trim($ct['name'] ?? '');
-                if ($cn === '') continue;
-                $email = trim($ct['email'] ?? '');
-                $emailError = validateEmail($email);
-                if ($emailError) return error('Ongeldig e-mailadres voor contactpersoon.');
-                $phone = trim($ct['phone'] ?? '');
-                $stmt->execute([$clientId, $cn, $email, $phone ?: null, trim($ct['role'] ?? '')]);
+        if (!is_array($contacts)) return error('contacts moet een lijst zijn.');
+        // Valideer alle contactpersonen vóór de insert: anders blijft de klant
+        // achter zonder contacten wanneer er één ongeldig e-mailadres is.
+        foreach ($contacts as $ct) {
+            if (!is_array($ct)) return error('Ongeldige contactpersoon.');
+            $cn = trim($ct['name'] ?? '');
+            if ($cn === '') continue;
+            if (validateEmail(trim($ct['email'] ?? ''))) {
+                return error('Ongeldig e-mailadres voor contactpersoon.');
             }
+        }
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare("INSERT INTO clients (name, client_number, birthdate, legal_form, btw_regime) VALUES (?, ?, ?, ?, ?)");
+            $stmt->execute([$name, $num ?: null, $dob ?: null, $legalForm, $btwRegime ?? 'quarter']);
+            $clientId = (int)$pdo->lastInsertId();
+            if (!empty($contacts)) {
+                $stmt = $pdo->prepare("INSERT INTO client_contacts (client_id, name, email, phone, role) VALUES (?, ?, ?, ?, ?)");
+                foreach ($contacts as $ct) {
+                    $cn = trim($ct['name'] ?? '');
+                    if ($cn === '') continue;
+                    $email = trim($ct['email'] ?? '');
+                    $phone = trim($ct['phone'] ?? '');
+                    $stmt->execute([$clientId, $cn, $email, $phone ?: null, trim($ct['role'] ?? '')]);
+                }
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
         }
         return ok(['id' => $clientId]);
     }

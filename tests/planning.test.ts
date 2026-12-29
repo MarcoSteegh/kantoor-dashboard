@@ -198,6 +198,23 @@ describe('renderPlanningYearGrid', () => {
     expect(title?.textContent).toContain('Marco');
     expect(title?.textContent).toContain('2026');
   });
+
+  it('verbergt gedeactiveerde klanten met historische planningitems uit het jaarrooster', async () => {
+    store.planningClients = [
+      { id: 1, name: 'F. Spijksma Beheer B.V.', client_number: null, is_active: 0 },
+      { id: 2, name: 'F. Spijksma Beheer B.V.', client_number: null, is_active: 1 },
+    ] as unknown as Client[];
+    store.planningItems = [
+      { id: 1, client_id: 1, user_id: 1, type: 'btw_q4', year: 2026, deadline: '2027-01-31', status: 'open', notes: '', month: 0, typeCode: 'BTW', typeLabel: 'BTW-aangifte', statusLabel: 'Open' },
+      { id: 2, client_id: 2, user_id: 1, type: 'jaarrekening', year: 2026, deadline: '2026-05-31', status: 'open', notes: '', month: 4, typeCode: 'JRK', typeLabel: 'Jaarrekening', statusLabel: 'Open' },
+    ];
+    renderPlanningYearGrid(1, 'Marco');
+    const grid = document.getElementById('planning-year-grid') as KcPlanningYearGrid;
+    await grid.updateComplete;
+    const links = grid.querySelectorAll('.p-grid-client a');
+    expect(links.length).toBe(1);
+    expect((links[0] as HTMLElement).dataset.id).toBe('2');
+  });
 });
 
 describe('buildPlanningTabs', () => {

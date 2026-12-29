@@ -50,6 +50,17 @@ function section_clienten(TestContext $ctx): void
     $r = $admin->request('POST', '/api/clients.php', ['name' => $clientName, 'force' => true]);
     $t->ok('client met force aanmaken', ($r['json']['ok'] ?? null) === true);
 
+    // Contactpersonen: een ongeldige e-mail of niet-lijst mag geen (half) klantrecord achterlaten.
+    $badContactsName = $clientName . ' BadContacts';
+    $r = $admin->request('POST', '/api/clients.php', ['name' => $badContactsName, 'force' => true, 'contacts' => ['geen-object']]);
+    $t->ok('contact als string -> error', ($r['json']['ok'] ?? null) === false);
+    $r = $admin->request('GET', '/api/clients.php?search=' . urlencode($badContactsName));
+    $t->ok('ongeldig contact laat geen klant achter', count($r['json']['data'] ?? []) === 0);
+    $r = $admin->request('POST', '/api/clients.php', ['name' => $badContactsName, 'force' => true, 'contacts' => [['name' => 'A', 'email' => 'niet-geldig']]]);
+    $t->ok('ongeldig contact-e-mail -> error', ($r['json']['ok'] ?? null) === false);
+    $r = $admin->request('GET', '/api/clients.php?search=' . urlencode($badContactsName));
+    $t->ok('ongeldig e-mail laat geen klant achter', count($r['json']['data'] ?? []) === 0);
+
     // Zoek op het unieke klantnummer, niet op de naam: de zoekendpoint
     // begrenst op 50 resultaten gesorteerd op naam, waardoor opeenvolgende
     // testruns met een vergelijkbare naam de verse klant eruit duwden.

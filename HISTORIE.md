@@ -127,6 +127,15 @@ Op 2026-12-29 toegevoegd/aangepast (nog niet als release vastgesteld):
   `scripts/api-integration-sections-crm.php`. Daarnaast een TypeScript-syntaxfout
   in `assets/planning-btw-series.ts` hersteld (`''btw-series-year''` →
   `'btw-series-year'`), die `tsc`, `eslint` en `npm run build` blokkeerde.
+- **Reviewfixes (senior code review)**: (1) `KcPlanningYearGrid._clients` filtert nu
+  met `isClientActive()`, zodat een gedeactiveerde klant met historische
+  planningitems (bv. een dubbele Simplicate-relatie) niet twee keer in het
+  jaarrooster staat — de documentatie beloofde dit al; (2) `POST api/clients.php`
+  valideert `contacts` (moet een lijst van objecten zijn) vóór de insert en voert
+  klant + contacten in één transactie uit, zodat een ongeldig e-mailadres geen
+  half-aangemaakte klant achterlaat. Tests uitgebreid: jaarrooster
+  (`tests/planning.test.ts`) en HTTP-integratie
+  (`scripts/api-integration-sections-crm.php`, +5 checks).
 
 ## Werkboomstatus (2026-11-12)
 

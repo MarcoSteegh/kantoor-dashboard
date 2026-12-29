@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { store } from '../store.ts';
+import { store, isClientActive } from '../store.ts';
 
 const MONTHS_NL = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
 
@@ -39,7 +39,10 @@ export class KcPlanningYearGrid extends LitElement {
   get _clients() {
     const userItems = store.planningItems.filter(pi => pi.user_id === this.userId);
     const clientIds = [...new Set(userItems.map(pi => pi.client_id))];
-    const clients = store.planningClients.filter(c => clientIds.includes(c.id));
+    // Gedeactiveerde klanten vallen uit operationele weergaven (historie blijft
+    // in de data). Zonder deze filter kan dezelfde klantnaam twee keer in het
+    // jaarrooster staan, bijv. na een dubbele Simplicate-relatie.
+    const clients = store.planningClients.filter(c => clientIds.includes(c.id) && isClientActive(c));
     return clients.sort((a, b) => a.name.localeCompare(b.name, 'nl'));
   }
 
