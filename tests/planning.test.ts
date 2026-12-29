@@ -472,6 +472,20 @@ describe('initPlanning', () => {
     await new Promise(r => setTimeout(r, 10));
     expect(apiRequest).toHaveBeenCalled();
   });
+
+  it('houdt alle jaarselecties in sync bij wijzigen van één select', () => {
+    initPlanning();
+    const selects = (['planning-year-select', 'planning-year-year', 'planning-year-ovw'] as const)
+      .map(id => document.getElementById(id) as HTMLSelectElement);
+    selects[1].value = '2027';
+    selects[1].dispatchEvent(new Event('change'));
+    expect(store.planningYear).toBe(2027);
+    selects.forEach(sel => expect(sel.value).toBe('2027'));
+    selects[2].value = '2028';
+    selects[2].dispatchEvent(new Event('change'));
+    expect(store.planningYear).toBe(2028);
+    selects.forEach(sel => expect(sel.value).toBe('2028'));
+  });
 });
 
 describe('refreshPlanningViews views', () => {
@@ -622,6 +636,20 @@ describe('viewClient / recente klanten', () => {
     expect(content.planningYear).toBe(2026);
     expect((document.getElementById('client-detail-modal') as HTMLDivElement).style.display).toBe('flex');
     expect(JSON.parse(localStorage.getItem('recentClientIds') as string)).toEqual([1]);
+  });
+
+  it('gebruikt store.planningYear ook als planning-year-select achterloopt', async () => {
+    store.planningYear = 2027;
+    store.planningClients = [{ id: 1, name: '100% vakwerk B.V.' }];
+    store.planningItems = [
+      { id: 10, client_id: 1, year: 2027, deadline: '2027-02-28' } as unknown as PlanningItem,
+    ];
+    (document.getElementById('planning-year-select') as HTMLSelectElement).value = '2026';
+    await window.viewClient(1);
+    const content = document.getElementById('client-detail-content') as ClientDetailView;
+    expect(content.planningYear).toBe(2027);
+    expect(content.planningItems.length).toBe(1);
+    expect(content.planningItems[0].id).toBe(10);
   });
 
   it('doet niets voor een onbekende klant', async () => {

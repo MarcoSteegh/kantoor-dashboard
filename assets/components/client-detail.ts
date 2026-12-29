@@ -267,6 +267,9 @@ export class KcClientDetail extends LitElement {
                   : ''}
               </dl>`
             : ''}
+          <h3 style="margin:var(--space-lg) 0 8px">
+            Planning ${this.planningYear}
+          </h3>
           <table class="audit-table">
             <thead>
               <tr>
@@ -305,7 +308,7 @@ export class KcClientDetail extends LitElement {
                   ? html`<tr>
                       <td colspan="5">
                         <p class="empty-state">
-                          Geen planningitems voor dit jaar.
+                          Geen planningitems voor ${this.planningYear}.
                         </p>
                       </td>
                     </tr>`

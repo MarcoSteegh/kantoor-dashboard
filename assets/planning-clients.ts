@@ -205,12 +205,9 @@ export async function viewClient(clientId: number, skipShow?: boolean) {
   const client = store.planningClients.find((c) => c.id === clientId);
   if (!client) return;
   trackRecentClient(clientId);
-  const yearSelector = byId<HTMLSelectElement>('planning-year-select');
-  const currentYear = yearSelector
-    ? Number(yearSelector.value)
-    : store.planningYear;
+  const currentYear = Number(store.planningYear);
   const items = store.planningItems
-    .filter((pi) => pi.client_id === clientId && pi.year === currentYear)
+    .filter((pi) => pi.client_id === clientId && Number(pi.year) === currentYear)
     .sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
 
   const el = byId<HTMLKcClientDetailElement>('client-detail-content');

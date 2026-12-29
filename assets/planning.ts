@@ -39,12 +39,21 @@ export function initPlanning() {
       sel.dataset.filled = '1';
     }
   });
-  (
-    ['planning-year-select', 'planning-year-year', 'planning-year-ovw'] as const
-  ).forEach((id) => {
+  const yearSelectIds = [
+    'planning-year-select',
+    'planning-year-year',
+    'planning-year-ovw',
+  ] as const;
+  yearSelectIds.forEach((id) => {
     const sel = byId<HTMLSelectElement>(id);
     if (sel) {
       sel.addEventListener('change', () => {
+        // Houd alle jaarselecties in sync: klantdetails en andere tabs mogen
+        // niet op een ander jaar filteren dan de geladen planningdata.
+        yearSelectIds.forEach((otherId) => {
+          const other = byId<HTMLSelectElement>(otherId);
+          if (other) other.value = sel.value;
+        });
         store.planningYear = Number(sel.value);
         refreshPlanning();
       });

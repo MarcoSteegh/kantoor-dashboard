@@ -22,6 +22,7 @@ function makeElement(client: Partial<Client> | null = null, planningItems: Plann
   document.body.appendChild(el);
   el.client = client as Client | null;
   el.planningItems = planningItems;
+  el.planningYear = 2026;
   return el;
 }
 
@@ -238,10 +239,15 @@ describe('KcClientDetail', () => {
     expect(el.querySelector('[data-on="edit-planning"][data-id="9"]')).toBeTruthy();
   });
 
-  it('toont lege-melding zonder planningitems', async () => {
+  it('toont het jaartal bij de planning en een lege-melding zonder planningitems', async () => {
     const el = makeElement(fullClient, []);
     await el.updateComplete;
-    expect(el.textContent).toContain('Geen planningitems voor dit jaar.');
+    expect(el.textContent).toContain('Planning 2026');
+    expect(el.textContent).toContain('Geen planningitems voor 2026.');
+    el.planningYear = 2027;
+    await el.updateComplete;
+    expect(el.textContent).toContain('Planning 2027');
+    expect(el.textContent).toContain('Geen planningitems voor 2027.');
   });
 
   it('toont taken van de klant in de Taken-sectie', async () => {
