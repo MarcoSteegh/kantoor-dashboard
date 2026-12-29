@@ -362,6 +362,18 @@ describe('actions: handlers', () => {
     expect(navMocks.refreshViews).toHaveBeenCalled();
   });
 
+  it('toggle-news schakelt de nieuwslijst tussen compact en uitgebreid', async () => {
+    const { store } = await import('../assets/store.ts');
+    document.body.innerHTML = '<div id="dashboard-panel"></div>';
+    store.news = Array.from({ length: 25 }, (_, i) => ({
+      kind: 'task' as const, id: i + 1, title: `Taak ${i + 1}`, deadline: null, status: 'open',
+    }));
+    ACTIONS['toggle-news'](ctx(document.createElement('button')));
+    expect(document.querySelector('.news-list--expanded')).not.toBeNull();
+    ACTIONS['toggle-news'](ctx(document.createElement('button')));
+    expect(document.querySelector('.news-list--expanded')).toBeNull();
+  });
+
   it('close-about-modal sluit de about-modal', () => {
     ACTIONS['close-about-modal'](ctx(document.createElement('button')));
     expect(modalMocks.closeAboutModal).toHaveBeenCalled();

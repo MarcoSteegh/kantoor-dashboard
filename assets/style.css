@@ -1121,6 +1121,12 @@ label { display: block; margin-bottom: var(--space-xs); font-weight: 600; }
   font-weight: 600;
 }
 .dash-card h3 .badge.overdue { background: var(--overdue); }
+.dash-card-news h3 { flex-wrap: wrap; }
+.news-card-actions { display: flex; align-items: center; gap: var(--space-xs); flex-shrink: 0; }
+/* Begrens de nieuwskaart zodat een eenmalige grote batch de overige kaarten
+   niet oprekt; "Toon alles" haalt de begrenzing op. */
+.news-list { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
+.news-list--expanded { max-height: none; overflow-y: visible; overscroll-behavior: auto; }
 .dash-card-link { cursor: pointer; transition: box-shadow 0.15s ease, transform 0.15s ease; }
 .dash-card-link:hover { box-shadow: 0 4px 14px rgba(0,0,0,0.12); transform: translateY(-1px); }
 .task-row {

@@ -172,9 +172,20 @@ function renderNewsItem(item: NewsItem): string {
   </div>`;
 }
 
+/** Drempel voor de "Toon alles"-knop (gelijk aan de serverpaginering). */
+const NEWS_TOGGLE_THRESHOLD = 20;
+let newsExpanded = false;
+
+/** Schakelt tussen de compacte, intern scrollbare lijst en volledige weergave. */
+export function toggleNewsExpanded(): void {
+  newsExpanded = !newsExpanded;
+  renderDashboard();
+}
+
 export function renderDashboard(): void {
   const container = document.getElementById('dashboard-panel');
   if (!container) return;
+  if (store.news.length === 0) newsExpanded = false;
   const userId = store.currentUser?.id;
   const today = localDateKey();
 
@@ -206,11 +217,18 @@ export function renderDashboard(): void {
   let html = `<h2 class="section-title">Dashboard</h2>
   <div class="dashboard-grid">`;
   if (store.news.length > 0) {
-    html += `<div class="dash-card">
+    html += `<div class="dash-card dash-card-news">
       <h3>Nieuw voor jou <span class="badge">${store.news.length}</span>
-        <button type="button" class="btn-sm" data-on="dismiss-news" aria-label="Markeren als gezien">Gezien</button>
+        <span class="news-card-actions">
+          ${store.news.length > NEWS_TOGGLE_THRESHOLD
+            ? `<button type="button" class="btn-sm" data-on="toggle-news" aria-expanded="${newsExpanded}">${newsExpanded ? 'Toon minder' : `Toon alles (${store.news.length})`}</button>`
+            : ''}
+          <button type="button" class="btn-sm" data-on="dismiss-news" aria-label="Markeren als gezien">Gezien</button>
+        </span>
       </h3>
-      ${store.news.map((item) => renderNewsItem(item)).join('')}
+      <div class="news-list${newsExpanded ? ' news-list--expanded' : ''}">
+        ${store.news.map((item) => renderNewsItem(item)).join('')}
+      </div>
     </div>`;
   }
 

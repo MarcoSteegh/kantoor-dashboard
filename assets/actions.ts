@@ -84,6 +84,7 @@ import {
 import { openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
 import { copyAIPrompt, openAddPromptModal, saveCustomPrompt, deleteCustomPrompt, triggerImportPrompts } from './ai.ts';
 import { showNotice } from './render.ts';
+import { toggleNewsExpanded } from './dashboard.ts';
 
 function idOf(el: HTMLElement): number {
   const v = el.dataset.id;
@@ -415,6 +416,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
     store.news = [];
     refreshViews();
   },
+  'toggle-news': () => toggleNewsExpanded(),
   'close-client-detail': () => hideModal('client-detail-modal'),
 
   'open-settings': async () => {

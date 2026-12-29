@@ -5,11 +5,11 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-12-28)
+## Werkboomstatus (2026-12-29)
 
 De applicatieversie in `api/version.php` en `package.json` blijft **1.15.0**.
 Migraties tot `db_version = 76` (75 bestanden, `001`-`076`; `018` ontbreekt),
-932 Vitest-tests (47 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+939 Vitest-tests (47 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
 
 Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
 
@@ -77,9 +77,34 @@ Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
   en `tests/export.test.ts` uitgebreid met filtering, historie, warning-toast en
   syncwaarschuwing. De datumafhankelijke verjaardagstest in
   `tests/planning.test.ts` gebruikt nu fake timers (14-08-2026). In totaal
-  **932 Vitest-tests in 47 bestanden** groen; `npm run typecheck`, `npm run lint`
+  **939 Vitest-tests in 47 bestanden** groen; `npm run typecheck`, `npm run lint`
   en PHP-syntaxiscontrole (`php -l`) groen. Lokale database staat op
   `db_version = 76` (48 gedeactiveerde klanten, 0 openstaande taken).
+
+Op 2026-12-29 toegevoegd/aangepast (nog niet als release vastgesteld):
+
+- **Planningsoverzicht rechtsvormen** (`assets/components/planning-overview.ts`):
+  `normalizeLegalForm()` herkent nu alle ondersteunde rechtsvormen expliciet en
+  consistent (incl. afkortingen en coöperatie met/zonder umlaut); één
+  `legalFormBucket()`-helper groepeert bekende rechtsvormen op label, personen
+  zonder rechtsvorm als `Particulier` en overige ontbrekende waarden als
+  `Onbekend / niet ingevuld`. Uitgebreid in `tests/planning-overview.test.ts`.
+- **Jaarselecties en klantdetail-jaarfilter gesynchroniseerd**
+  (`assets/planning.ts`, `assets/planning-clients.ts`,
+  `assets/components/client-detail.ts`): het wijzigen van één van de drie
+  jaarselecties (Planning, Jaarrooster, Overzicht) werkt ze allemaal bij;
+  `viewClient()` filtert op `store.planningYear` in plaats van op de eventueel
+  verborgen/achterlopende `#planning-year-select`. Klantdetails tonen expliciet
+  "Planning {jaar}" en "Geen planningitems voor {jaar}.". Tests toegevoegd in
+  `tests/planning.test.ts` en `tests/client-detail.test.ts`.
+- **Dashboard "Nieuw voor jou" compact en scrollbaar** (`index.html`,
+  `assets/dashboard.ts`, `assets/style.css`, `assets/actions.ts`):
+  `#dashboard-panel` kreeg `view-scroll` zodat het dashboard niet wordt
+  afgesneden; de nieuwsrijen staan in `.news-list` met begrenste hoogte en
+  interne scroll, zodat een eenmalige grote batch de overige kaarten niet
+  oprekt. Bij meer dan 20 items verschijnt "Toon alles (N)" / "Toon minder"
+  (`data-on="toggle-news"`); na "Gezien" valt de lijst terug op compact.
+  Tests toegevoegd in `tests/dashboard.test.ts` en `tests/actions.test.ts`.
 
 ## Werkboomstatus (2026-11-12)
 
@@ -519,7 +544,7 @@ Een verse installatie staat op `db_version = 76`: `schema.sql` zet versie 1, daa
 | `scripts/register-scheduled-tasks.ps1` | Registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00) |
 | `scripts/backfill-wwft-prefill.php` | Eenmalige WWFT-prefill-backfill (dry-run default, `--apply`/`--live`) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 932 Vitest unit tests (47 bestanden) + 64 Playwright E2E tests |
+| `tests/` | 939 Vitest unit tests (47 bestanden) + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |

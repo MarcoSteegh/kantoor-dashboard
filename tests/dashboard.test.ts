@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
@@ -13,7 +15,7 @@ vi.mock('../assets/api.ts', () => ({
 
 import { store } from '../assets/store.ts';
 import type { Task, Client, PlanningItem } from '../assets/store.ts';
-import { renderDashboard, refreshDashboardNews, startNewsPolling, stopNewsPolling } from '../assets/dashboard.ts';
+import { renderDashboard, refreshDashboardNews, startNewsPolling, stopNewsPolling, toggleNewsExpanded } from '../assets/dashboard.ts';
 import { apiRequest } from '../assets/api.ts';
 
 function isoUTC(d: Date): string {
@@ -139,6 +141,49 @@ describe('Nieuw voor jou', () => {
     store.news = [];
     renderDashboard();
     expect(document.getElementById('dashboard-panel')!.innerHTML).not.toContain('Nieuw voor jou');
+  });
+
+  it('houdt een grote batch nieuws compact en laat die optioneel uitklappen', () => {
+    store.news = Array.from({ length: 25 }, (_, i) => ({
+      kind: 'task' as const, id: i + 1, title: `Taak ${i + 1}`, deadline: null, status: 'open',
+    }));
+    renderDashboard();
+    const panel = document.getElementById('dashboard-panel')!;
+    expect(panel.querySelectorAll('.news-list .task-row')).toHaveLength(25);
+    expect(panel.querySelector('.news-list--expanded')).toBeNull();
+    expect(panel.querySelector('[data-on="toggle-news"]')?.textContent).toContain('Toon alles (25)');
+
+    toggleNewsExpanded();
+    expect(panel.querySelector('.news-list--expanded')).not.toBeNull();
+    expect(panel.querySelector('[data-on="toggle-news"]')?.textContent).toContain('Toon minder');
+
+    toggleNewsExpanded();
+    expect(panel.querySelector('.news-list--expanded')).toBeNull();
+  });
+
+  it('toont geen Toon alles-knop bij weinig nieuws en reset na wissen', () => {
+    store.news = [{ kind: 'task', id: 1, title: 'Klein', deadline: null, status: 'open' }];
+    renderDashboard();
+    const panel = document.getElementById('dashboard-panel')!;
+    expect(panel.querySelector('[data-on="toggle-news"]')).toBeNull();
+    expect(panel.querySelector('.news-list')).not.toBeNull();
+
+    store.news = Array.from({ length: 25 }, (_, i) => ({
+      kind: 'task' as const, id: i + 1, title: `Taak ${i + 1}`, deadline: null, status: 'open',
+    }));
+    renderDashboard();
+    toggleNewsExpanded();
+    expect(panel.querySelector('.news-list--expanded')).not.toBeNull();
+    store.news = [];
+    renderDashboard();
+    store.news = [{ kind: 'task', id: 99, title: 'Nieuw', deadline: null, status: 'open' }];
+    renderDashboard();
+    expect(panel.querySelector('.news-list--expanded')).toBeNull();
+  });
+
+  it('plaatst het dashboardpaneel in een scroll-container', () => {
+    const html = readFileSync(join(process.cwd(), 'index.html'), 'utf-8');
+    expect(html).toContain('<div id="dashboard-panel" class="view-scroll"></div>');
   });
 
   it('ververst het nieuws en tekent opnieuw bij wijziging', async () => {

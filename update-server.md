@@ -1,7 +1,7 @@
 # Update-plan - Centrale kantoorserver
 
 Dit document beschrijft de aanbevolen volgorde voor het bijwerken van de
-kantoor-dashboard applicatie op de centrale server (huidige `main`, DB-versie 75).
+kantoor-dashboard applicatie op de centrale server (huidige `main`, DB-versie 76).
 
 ## 1. Voorbereiding (system administrator)
 - Bevestig OS / PHP / MariaDB-versie (zie README.md "Vereisten").
@@ -25,12 +25,12 @@ Copy-Item .env .env.backup.$(Get-Date -f yyyyMMdd)
    - `php scripts/migrate.php`
    (idempotent; voert alleen pending migraties uit.)
 4. **Controleer DB-versie**: de runner rapporteert de versie, of controleer in MySQL:
-   - `SELECT MAX(version) AS db_version FROM db_version;` (verwacht: `75`).
+   - `SELECT MAX(version) AS db_version FROM db_version;` (verwacht: `76`).
 5. **Herstart webserver/PHP** (IIS/Apache) zodat nieuwe code/config geladen is.
 6. **Test toegang**: open de applicatie, log in, controleer dashboard/planning en een muterende actie.
 
 ## 4. Validatie
-- `npm test` (932 tests verwacht)
+- `npm test` (939 tests verwacht)
 - `npm run typecheck`
 - `npm run lint`
 - `npm run build`
@@ -42,6 +42,8 @@ Copy-Item .env .env.backup.$(Get-Date -f yyyyMMdd)
 - Herstart webserver/PHP en controleer login + kernschermen.
 
 ## 6. Opmerkingen bij deze release
-- Bevat o.a. MFA-hardening (eenmalige MFA-login tokens, migratie 075) en WWFT/validatie-fixes.
+- Bevat o.a. BTW maand-/jaaraangifte met per klant regime (migratie 076), MFA-hardening
+  (eenmalige MFA-login tokens, migratie 075), WWFT/validatie-fixes en UI-verbeteringen
+  aan planning (rechtsvormen, jaarselecties) en dashboard ("Nieuw voor jou" compact/scrollbaar).
 - `php.ini` vereist `extension=pdo_mysql`.
 - Geen handmatige productiedata-wijziging nodig; migraties regelen de schema-update.
