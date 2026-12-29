@@ -168,6 +168,68 @@ function section_planning(TestContext $ctx): void
     $t->ok('batch create ok', ($r['json']['ok'] ?? null) === true);
     $t->ok('batch create levert ids', is_array($r['json']['data']['ids'] ?? null));
 
+    if ($batchClientId > 0) {
+        // Enkel item zonder deadline -> fiscale standaarddeadline
+        $r = $admin->request('POST', '/api/planning.php', [
+            'client_id' => $batchClientId, 'year' => 2026, 'type' => 'btw_q4',
+        ]);
+        $t->ok('planningitem zonder deadline ok', ($r['json']['ok'] ?? null) === true);
+        $q4Id = (int)($r['json']['data']['id'] ?? 0);
+
+        // Alle jaren van één klant (zonder year-parameter)
+        $r = $admin->request('GET', "/api/planning.php?action=list&client_id=$batchClientId");
+        $t->ok('planning per klant zonder jaar ok', ($r['json']['ok'] ?? null) === true);
+        $q4Rows = array_values(array_filter($r['json']['data'] ?? [], fn($i) => (int)($i['id'] ?? 0) === $q4Id));
+        $t->ok('btw_q4 2026 standaarddeadline 31-01-2027', ($q4Rows[0]['deadline'] ?? '') === '2027-01-31');
+
+        // BTW-reeks voor 2027 volgens clients.btw_regime (eenmanszaak -> kwartaal)
+        $seriesBody = [
+            'action' => 'batch_preview', 'client_id' => $batchClientId, 'year' => 2027,
+            'types' => [], 'btw_regime' => 'client',
+        ];
+        $r = $admin->request('POST', '/api/planning.php', $seriesBody);
+        $t->ok('btw-reeks preview ok', ($r['json']['ok'] ?? null) === true);
+        $t->ok('btw-reeks preview 4 kwartalen', ($r['json']['data']['created'] ?? 0) === 4);
+        $previewDeadlines = array_column($r['json']['data']['rows'] ?? [], 4);
+        $t->ok('btw-reeks preview fiscale deadlines', in_array('2027-04-30', $previewDeadlines, true)
+            && in_array('2027-07-31', $previewDeadlines, true)
+            && in_array('2027-10-31', $previewDeadlines, true)
+            && in_array('2028-01-31', $previewDeadlines, true));
+
+        $r = $admin->request('POST', '/api/planning.php', array_merge($seriesBody, ['action' => 'batch_create']));
+        $t->ok('btw-reeks create ok', ($r['json']['ok'] ?? null) === true);
+        $t->ok('btw-reeks create 4 items', ($r['json']['data']['created'] ?? 0) === 4);
+
+        // Optioneel herstel van een afwijkende deadline
+        $r = $admin->request('GET', "/api/planning.php?action=list&client_id=$batchClientId");
+        $q1Row = null;
+        foreach ($r['json']['data'] ?? [] as $row) {
+            if (($row['type'] ?? '') === 'btw_q1' && (int)($row['year'] ?? 0) === 2027) {
+                $q1Row = $row;
+                break;
+            }
+        }
+        $t->ok('btw_q1 2027 gevonden', $q1Row !== null);
+        if ($q1Row !== null) {
+            $r = $admin->request('PUT', '/api/planning.php?id=' . (int)$q1Row['id'], ['deadline' => '2027-05-15']);
+            $t->ok('afwijkende deadline zetten', ($r['json']['ok'] ?? null) === true);
+
+            $r = $admin->request('POST', '/api/planning.php', array_merge($seriesBody, ['update_btw_deadlines' => true]));
+            $t->ok('deadline-herstel preview 1 update', ($r['json']['data']['updated'] ?? 0) === 1 && ($r['json']['data']['created'] ?? 0) === 0);
+            $r = $admin->request('POST', '/api/planning.php', array_merge($seriesBody, ['action' => 'batch_create', 'update_btw_deadlines' => true]));
+            $t->ok('deadline-herstel create 1 update', ($r['json']['data']['updated'] ?? 0) === 1);
+            $r = $admin->request('GET', "/api/planning.php?action=list&client_id=$batchClientId");
+            $q1After = null;
+            foreach ($r['json']['data'] ?? [] as $row) {
+                if (($row['type'] ?? '') === 'btw_q1' && (int)($row['year'] ?? 0) === 2027) {
+                    $q1After = $row;
+                    break;
+                }
+            }
+            $t->ok('btw_q1 deadline hersteld naar 30-04-2027', ($q1After['deadline'] ?? '') === '2027-04-30');
+        }
+    }
+
     $r = $admin->request('DELETE', "/api/planning.php?id=$planningId");
     $t->ok('planningitem verwijderen', ($r['json']['ok'] ?? null) === true);
 

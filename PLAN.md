@@ -22,7 +22,7 @@ van de onderstaande werkboomwijzigingen.
 
 Versie `1.15.0` in `api/version.php`, `package.json` en `openapi.yaml` (info-versie).
 Migraties tot `db_version = 76` (75 bestanden, `001`-`076`; `018` ontbreekt),
-985 HTTP-integratiechecks, 939 Vitest-tests (47 bestanden), 64 E2E. Op 2026-12-28/29
+998 HTTP-integratiechecks, 953 Vitest-tests (49 bestanden), 64 E2E. Op 2026-12-28/29
 afgerond:
 
 - **Klantdetail herbouwd** (`assets/components/client-detail.ts`, `assets/style.css`,
@@ -54,10 +54,11 @@ afgerond:
 - **Planningsoverzicht rechtsvormen**: alle rechtsvormen expliciet herkend, personen zonder rechtsvorm als `Particulier`.
 - **Jaarselecties/klantdetails**: drie jaarselecties blijven in sync, `viewClient()` gebruikt `store.planningYear` en klantdetails tonen het actieve jaar.
 - **Dashboard "Nieuw voor jou"**: `#dashboard-panel` met `view-scroll`, begrenste intern scrollbare `.news-list` en optionele "Toon alles (N)"-uitklap bij grote batches.
-- **Tests**: 939 Vitest-tests in 47 bestanden (nieuw `tests/task-modal.test.ts` en
+- **Fiscale deadlines en BTW-reeks**: automatische standaarddeadline in de planningmodal, per klant een BTW-reeks voor een jaar met voorvertoning/optioneel deadline-herstel, en "Alle jaren" in klantdetails.
+- **Tests**: 953 Vitest-tests in 49 bestanden (nieuw `tests/task-modal.test.ts` en
   uitbreidingen voor filtering, historie, warning-toast, syncwaarschuwing en
-  modal-sluiten); datumafhankelijke verjaardagstest gebruikt fake timers.
-  Typecheck, lint en PHP-syntaxiscontrole groen.
+  modal-sluiten en BTW-reeks); datumafhankelijke verjaardagstest gebruikt fake timers.
+  Typecheck, lint, build en PHP-syntaxiscontrole groen.
 
 Fase 4 (kantoor-governance) is open; migratie 068 is daarvoor gereserveerd.
 

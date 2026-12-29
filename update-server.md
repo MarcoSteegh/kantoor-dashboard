@@ -30,7 +30,7 @@ Copy-Item .env .env.backup.$(Get-Date -f yyyyMMdd)
 6. **Test toegang**: open de applicatie, log in, controleer dashboard/planning en een muterende actie.
 
 ## 4. Validatie
-- `npm test` (939 tests verwacht)
+- `npm test` (953 tests verwacht)
 - `npm run typecheck`
 - `npm run lint`
 - `npm run build`
@@ -44,6 +44,6 @@ Copy-Item .env .env.backup.$(Get-Date -f yyyyMMdd)
 ## 6. Opmerkingen bij deze release
 - Bevat o.a. BTW maand-/jaaraangifte met per klant regime (migratie 076), MFA-hardening
   (eenmalige MFA-login tokens, migratie 075), WWFT/validatie-fixes en UI-verbeteringen
-  aan planning (rechtsvormen, jaarselecties) en dashboard ("Nieuw voor jou" compact/scrollbaar).
+  aan planning (rechtsvormen, jaarselecties, fiscale standaarddeadlines, BTW-reeks per klant en "Alle jaren" in klantdetails) en dashboard ("Nieuw voor jou" compact/scrollbaar).
 - `php.ini` vereist `extension=pdo_mysql`.
 - Geen handmatige productiedata-wijziging nodig; migraties regelen de schema-update.

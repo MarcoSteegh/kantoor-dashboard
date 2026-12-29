@@ -362,6 +362,34 @@ describe('actions: handlers', () => {
     expect(navMocks.refreshViews).toHaveBeenCalled();
   });
 
+  it('open-btw-series, save-btw-series en toggle-client-all-years werken de klantdetails bij', async () => {
+    window.openBtwSeries = vi.fn();
+    window.saveBtwSeries = vi.fn().mockResolvedValue(undefined);
+    const viewClientMock = vi.fn().mockResolvedValue(undefined);
+    window.viewClient = viewClientMock;
+    document.body.innerHTML = '<div id="client-detail-content"></div>';
+    const detail = document.getElementById('client-detail-content') as HTMLElement & {
+      client: { id: number };
+      showAllYears: boolean;
+    };
+    detail.client = { id: 42 };
+    detail.showAllYears = false;
+
+    const btn = document.createElement('button');
+    btn.dataset.client = '42';
+    ACTIONS['open-btw-series'](ctx(btn));
+    expect(window.openBtwSeries).toHaveBeenCalledWith(42);
+
+    ACTIONS['save-btw-series'](ctx(btn));
+    expect(window.saveBtwSeries).toHaveBeenCalled();
+
+    ACTIONS['toggle-client-all-years'](ctx(btn));
+    expect(viewClientMock).toHaveBeenLastCalledWith(42, true, true);
+    detail.showAllYears = true;
+    ACTIONS['toggle-client-all-years'](ctx(btn));
+    expect(viewClientMock).toHaveBeenLastCalledWith(42, true, false);
+  });
+
   it('toggle-news schakelt de nieuwslijst tussen compact en uitgebreid', async () => {
     const { store } = await import('../assets/store.ts');
     document.body.innerHTML = '<div id="dashboard-panel"></div>';
@@ -483,6 +511,8 @@ describe('actions: alle handlers draaien foutloos', () => {
     window.openClientModal = vi.fn();
     window.saveClient = vi.fn().mockResolvedValue(undefined);
     window.viewClient = vi.fn().mockResolvedValue(undefined);
+    window.openBtwSeries = vi.fn();
+    window.saveBtwSeries = vi.fn().mockResolvedValue(undefined);
     window.openPlanningModal = vi.fn();
     window.savePlanningItem = vi.fn().mockResolvedValue(undefined);
     window.editPlanningItem = vi.fn();

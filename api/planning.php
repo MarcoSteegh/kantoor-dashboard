@@ -14,27 +14,39 @@ handleApiRequest(function($method, $query, $body) {
         $action = $query['action'] ?? 'list';
 
         if ($action === 'list') {
-            $year = (int)($query['year'] ?? date('Y'));
+            $year = isset($query['year']) && $query['year'] !== '' ? (int)$query['year'] : null;
             $userId = isset($query['user_id']) ? (int)$query['user_id'] : null;
             $clientId = isset($query['client_id']) ? (int)$query['client_id'] : null;
             $status = $query['status'] ?? '';
 
-            $sql = "SELECT pi.*, c.name AS client_name FROM planning_items pi JOIN clients c ON c.id = pi.client_id WHERE pi.year = ?";
-            $params = [$year];
+            // Bij een expliciete client_id zonder jaar worden alle jaren van die
+            // klant geleverd (voor "Alle jaren" in klantdetails); anders blijft
+            // het huidige jaar de standaard.
+            $conditions = [];
+            $params = [];
+            if ($year !== null) {
+                $conditions[] = 'pi.year = ?';
+                $params[] = $year;
+            } elseif (!$clientId) {
+                $conditions[] = 'pi.year = ?';
+                $params[] = (int)date('Y');
+            }
 
             if ($userId) {
-                $sql .= " AND pi.user_id = ?";
+                $conditions[] = 'pi.user_id = ?';
                 $params[] = $userId;
             }
             if ($clientId) {
-                $sql .= " AND pi.client_id = ?";
+                $conditions[] = 'pi.client_id = ?';
                 $params[] = $clientId;
             }
             if ($status !== '') {
-                $sql .= " AND pi.status = ?";
+                $conditions[] = 'pi.status = ?';
                 $params[] = $status;
             }
 
+            $sql = "SELECT pi.*, c.name AS client_name FROM planning_items pi JOIN clients c ON c.id = pi.client_id";
+            if ($conditions) $sql .= ' WHERE ' . implode(' AND ', $conditions);
             $sql .= " ORDER BY pi.deadline";
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
@@ -113,9 +125,10 @@ handleApiRequest(function($method, $query, $body) {
             $clientId > 0 ? null : 'Klant is verplicht.',
             validateInArray($type, VALID_PLANNING_TYPES, 'Type'),
             validateInArray($status, VALID_PLANNING_STATUSES, 'Status'),
-            $deadline !== '' ? null : 'Deadline is verplicht.',
         ]);
         if ($errors) return error($errors);
+        // Ontbreekt de deadline, dan geldt de fiscale standaarddeadline voor dit type/jaar.
+        if ($deadline === '') $deadline = planningDefaultDeadline($type, $year);
 
         $clientStmt = $pdo->prepare('SELECT is_active FROM clients WHERE id = ?');
         $clientStmt->execute([$clientId]);
@@ -247,9 +260,12 @@ function planBatchItems(PDO $pdo, array $body): array {
     $rawTypes = $body['types'] ?? [];
     $deadlines = $body['deadlines'] ?? [];
     $btwRegimeMode = isset($body['btw_regime']) ? trim((string)$body['btw_regime']) : null;
+    $clientId = isset($body['client_id']) ? (int)$body['client_id'] : 0;
+    $updateBtwDeadlines = !empty($body['update_btw_deadlines']);
 
     if (!is_array($rawTypes)) $rawTypes = [];
     if ($clientType !== '' && !in_array($clientType, ['person', 'organization'], true)) return error('Ongeldige klantsoort.');
+    if ($clientId < 0) return error('Ongeldige klant.');
     if (!in_array($assign, ['client', 'none', 'all'], true)) return error('Ongeldige toewijzing.');
     if ($assign === 'all' && ($userId === null || $userId <= 0)) return error('Kies een medewerker om alles aan toe te wijzen.');
     if ($userId !== null && $userId <= 0) $userId = null;
@@ -282,6 +298,10 @@ function planBatchItems(PDO $pdo, array $body): array {
     // Alleen actieve klanten: gedeactiveerde klanten krijgen geen nieuw jaarpakket.
     $sql = 'SELECT id, name, type, legal_form, relation_manager, btw_regime FROM clients WHERE is_active = 1';
     $params = [];
+    if ($clientId > 0) {
+        $sql .= ' AND id = ?';
+        $params[] = $clientId;
+    }
     if ($clientType !== '') {
         $sql .= ' AND type = ?';
         $params[] = $clientType;
@@ -292,10 +312,19 @@ function planBatchItems(PDO $pdo, array $body): array {
     $clients = $clientStmt->fetchAll();
 
     $existing = [];
-    $existingStmt = $pdo->prepare('SELECT client_id, type FROM planning_items WHERE year = ?');
-    $existingStmt->execute([$year]);
+    if ($clientId > 0) {
+        // Alleen bestaande items van de betreffende klant zijn relevant.
+        $existingStmt = $pdo->prepare('SELECT id, client_id, type, deadline FROM planning_items WHERE year = ? AND client_id = ?');
+        $existingStmt->execute([$year, $clientId]);
+    } else {
+        $existingStmt = $pdo->prepare('SELECT id, client_id, type, deadline FROM planning_items WHERE year = ?');
+        $existingStmt->execute([$year]);
+    }
     foreach ($existingStmt->fetchAll() as $row) {
-        $existing[$row['client_id'] . ':' . $row['type']] = true;
+        $existing[$row['client_id'] . ':' . $row['type']] = [
+            'id' => (int)$row['id'],
+            'deadline' => (string)$row['deadline'],
+        ];
     }
 
     // Medewerkers: relation_manager (bv. "Marco Steegh") matchen op de voornaam (users.name).
@@ -312,10 +341,12 @@ function planBatchItems(PDO $pdo, array $body): array {
     $byType = [];
     $byUser = [];
     $created = 0;
+    $updated = 0;
     $skipped = 0;
     $skippedNoForm = 0;
     $plannedClients = 0;
     $rows = [];
+    $updateRows = [];
 
     foreach ($clients as $client) {
         $clientTypes = $types;
@@ -358,13 +389,23 @@ function planBatchItems(PDO $pdo, array $body): array {
         $clientPlanned = false;
         foreach ($applicable as $type) {
             $key = $client['id'] . ':' . $type;
+            // BTW-deadlines komen altijd uit de fiscale standaardregel, ook bij
+            // een expliciete correctie van bestaande items.
+            $deadline = str_starts_with($type, 'btw_')
+                ? planningDefaultDeadline($type, $year)
+                : ($deadlines[$type] ?? planningDefaultDeadline($type, $year));
             if (isset($existing[$key])) {
-                $skipped++;
+                if (
+                    $updateBtwDeadlines &&
+                    str_starts_with($type, 'btw_') &&
+                    $deadline !== $existing[$key]['deadline']
+                ) {
+                    $updateRows[] = [$deadline, $existing[$key]['id']];
+                    $updated++;
+                } else {
+                    $skipped++;
+                }
                 continue;
-            }
-            $deadline = planningDefaultDeadline($type, $year);
-            if (isset($deadlines[$type])) {
-                $deadline = $deadlines[$type];
             }
             $rows[] = [$client['id'], $year, $type, $assigned, $deadline];
             $created++;
@@ -382,11 +423,13 @@ function planBatchItems(PDO $pdo, array $body): array {
         'clients' => count($clients),
         'plannedClients' => $plannedClients,
         'created' => $created,
+        'updated' => $updated,
         'skipped' => $skipped,
         'skippedNoForm' => $skippedNoForm,
         'byType' => $byType,
         'byUser' => $byUser,
         'rows' => $rows,
+        'updateRows' => $updateRows,
     ];
 }
 
@@ -398,10 +441,13 @@ function batchPreviewPlanning(PDO $pdo, array $body): array {
         'clients' => $plan['clients'],
         'plannedClients' => $plan['plannedClients'],
         'created' => $plan['created'],
+        'updated' => $plan['updated'],
         'skipped' => $plan['skipped'],
         'skippedNoForm' => $plan['skippedNoForm'],
         'byType' => $plan['byType'],
         'byUser' => $plan['byUser'],
+        'rows' => $plan['rows'],
+        'updateRows' => $plan['updateRows'],
     ]);
 }
 
@@ -418,6 +464,11 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
             $insert->execute($row);
             $ids[] = (int)$pdo->lastInsertId();
         }
+        $update = $pdo->prepare('UPDATE planning_items SET deadline = ? WHERE id = ?');
+        foreach ($plan['updateRows'] as $row) {
+            $update->execute($row);
+            logAudit($pdo, 'update', 'planning', (int)$row[1], "Planningitem #{$row[1]} deadline hersteld naar {$row[0]}", (int)$user['id']);
+        }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -430,8 +481,9 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
         'planning',
         null,
         sprintf(
-            'Bulkgeneratie: %d items aangemaakt voor %d klanten (jaar %d, type %s, %d overgeslagen%s)',
+            'Bulkgeneratie: %d items aangemaakt, %d deadlines bijgewerkt voor %d klanten (jaar %d, type %s, %d overgeslagen%s)',
             $plan['created'],
+            $plan['updated'],
             $plan['plannedClients'],
             $plan['year'],
             implode(', ', $plan['types']),
@@ -443,6 +495,7 @@ function batchCreatePlanning(PDO $pdo, array $user, array $body): array {
 
     return ok([
         'created' => $plan['created'],
+        'updated' => $plan['updated'],
         'skipped' => $plan['skipped'],
         'skippedNoForm' => $plan['skippedNoForm'],
         'clients' => $plan['clients'],

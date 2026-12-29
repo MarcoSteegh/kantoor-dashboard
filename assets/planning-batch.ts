@@ -9,6 +9,7 @@ import { escapeText, getSortedUsers } from './utils.ts';
 import { refreshPlanning } from './planning-views.ts';
 import { showModal } from './modal.ts';
 import { showNotice, apiCall } from './render.ts';
+import { defaultPlanningDeadline, isBtwPlanningType } from './planning-deadlines.ts';
 
 let batchPreviewTimer: number | undefined;
 
@@ -19,32 +20,8 @@ const BATCH_DEFAULT_TYPES: Record<string, string[]> = {
   organization: ['jaarrekening', 'deponering', 'ib', 'vpb'],
 };
 
-const BATCH_TYPE_DEFAULT_DEADLINE: Record<
-  string,
-  { month: number; day: number; nextYear?: boolean }
-> = {
-  jaarrekening: { month: 5, day: 31 },
-  deponering: { month: 12, day: 31 },
-  ib: { month: 5, day: 1, nextYear: true },
-  vpb: { month: 6, day: 1, nextYear: true },
-  btw_q1: { month: 4, day: 30 },
-  btw_q2: { month: 7, day: 31 },
-  btw_q3: { month: 10, day: 31 },
-  btw_q4: { month: 1, day: 31, nextYear: true },
-  btw_jaar: { month: 3, day: 31, nextYear: true },
-};
-
-function isBtwType(key: string): boolean {
-  return key.startsWith('btw_');
-}
-
 function batchDeadlineFor(year: number, key: string): string {
-  const d = BATCH_TYPE_DEFAULT_DEADLINE[key];
-  if (!d) return '';
-  const dlYear = d.nextYear ? year + 1 : year;
-  const mm = String(d.month).padStart(2, '0');
-  const dd = String(d.day).padStart(2, '0');
-  return `${dlYear}-${mm}-${dd}`;
+  return defaultPlanningDeadline(key, year);
 }
 
 export function renderBatchTypeRows() {
@@ -54,12 +31,12 @@ export function renderBatchTypeRows() {
   const yearEl = byId<HTMLSelectElement>('planning-batch-year');
   const clientType = clientTypeEl?.value || '';
   const year = Number(yearEl?.value) || new Date().getFullYear();
-  const defaults = BATCH_DEFAULT_TYPES[clientType] || Object.keys(PLANNING_TYPE_CFG).filter((k) => !isBtwType(k));
+  const defaults = BATCH_DEFAULT_TYPES[clientType] || Object.keys(PLANNING_TYPE_CFG).filter((k) => !isBtwPlanningType(k));
 
   container.innerHTML = '';
 
   for (const [key, cfg] of Object.entries(PLANNING_TYPE_CFG)) {
-    if (isBtwType(key)) continue;
+    if (isBtwPlanningType(key)) continue;
     const row = document.createElement('div');
     row.className = 'batch-type-row';
     row.innerHTML = `
@@ -165,7 +142,7 @@ async function refreshBatchPreview() {
   const types = checkboxes
     .filter((cb) => cb.checked)
     .map((cb) => cb.dataset.typeKey || '')
-    .filter((key) => key && !isBtwType(key));
+    .filter((key) => key && !isBtwPlanningType(key));
   if (!types.length && btwRegime === 'none') {
     renderBatchPreview(null);
     return;
@@ -173,7 +150,7 @@ async function refreshBatchPreview() {
   const deadlines: Record<string, string> = {};
   for (const cb of checkboxes) {
     const key = cb.dataset.typeKey || '';
-    if (!cb.checked || !key || isBtwType(key)) continue;
+    if (!cb.checked || !key || isBtwPlanningType(key)) continue;
     const dlInput = document.querySelector<HTMLInputElement>(
       `#planning-batch-types input[data-type-deadline="${key}"]`,
     );
@@ -260,7 +237,7 @@ export async function savePlanningBatch() {
   const types = checkboxes
     .filter((cb) => cb.checked)
     .map((cb) => cb.dataset.typeKey || '')
-    .filter((key) => key && !isBtwType(key));
+    .filter((key) => key && !isBtwPlanningType(key));
   if (!types.length && btwRegime === 'none') {
     showNotice('Selecteer minstens één type of een BTW-regime.', 'error');
     return;
@@ -269,7 +246,7 @@ export async function savePlanningBatch() {
   const deadlines: Record<string, string> = {};
   for (const cb of checkboxes) {
     const key = cb.dataset.typeKey || '';
-    if (!cb.checked || !key || isBtwType(key)) continue;
+    if (!cb.checked || !key || isBtwPlanningType(key)) continue;
     const dlInput = document.querySelector<HTMLInputElement>(
       `#planning-batch-types input[data-type-deadline="${key}"]`,
     );

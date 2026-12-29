@@ -267,7 +267,7 @@ setOnLogin(async () => {
           const loginModal = document.getElementById('login-modal');
           if (loginModal && loginModal.style.display === 'flex') return;
         }
-        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-edit-modal', 'template-preview-modal', 'help-modal', 'wwft-compliance-modal', 'ai-prompt-modal', 'command-palette-modal'];
+        const modalsToClose = ['task-modal', 'users-modal', 'about-modal', 'audit-modal', 'health-modal', 'confirm-modal', 'client-modal', 'client-detail-modal', 'planning-modal', 'planning-batch-modal', 'btw-series-modal', 'credential-modal', 'import-modal', 'type-detail-modal', 'settings-modal', 'similar-clients-modal', 'template-upload-modal', 'template-edit-modal', 'template-preview-modal', 'help-modal', 'wwft-compliance-modal', 'ai-prompt-modal', 'command-palette-modal'];
         // Sluit de bovenste (hoogste zIndex) zichtbare modal, niet de eerste in lijstvolgorde.
         const visible = modalsToClose
           .map(id => document.getElementById(id))

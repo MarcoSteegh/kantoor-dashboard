@@ -9,7 +9,7 @@ Gebouwd voor Windows Server + IIS + PHP.
 
 De applicatieversie in `api/version.php` en `package.json` blijft **1.15.0**.
 Migraties tot `db_version = 76` (75 bestanden, `001`-`076`; `018` ontbreekt),
-939 Vitest-tests (47 bestanden), 985 HTTP-integratiechecks en 64 Playwright-tests.
+953 Vitest-tests (49 bestanden), 998 HTTP-integratiechecks en 64 Playwright-tests.
 
 Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
 
@@ -77,7 +77,7 @@ Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
   en `tests/export.test.ts` uitgebreid met filtering, historie, warning-toast en
   syncwaarschuwing. De datumafhankelijke verjaardagstest in
   `tests/planning.test.ts` gebruikt nu fake timers (14-08-2026). In totaal
-  **939 Vitest-tests in 47 bestanden** groen; `npm run typecheck`, `npm run lint`
+  **953 Vitest-tests in 49 bestanden** groen; `npm run typecheck`, `npm run lint`
   en PHP-syntaxiscontrole (`php -l`) groen. Lokale database staat op
   `db_version = 76` (48 gedeactiveerde klanten, 0 openstaande taken).
 
@@ -105,6 +105,28 @@ Op 2026-12-29 toegevoegd/aangepast (nog niet als release vastgesteld):
   oprekt. Bij meer dan 20 items verschijnt "Toon alles (N)" / "Toon minder"
   (`data-on="toggle-news"`); na "Gezien" valt de lijst terug op compact.
   Tests toegevoegd in `tests/dashboard.test.ts` en `tests/actions.test.ts`.
+
+- **Fiscale standaarddeadlines, BTW-reeks per klant en alle jaren in klantdetails**
+  (`assets/planning-deadlines.ts`, `assets/planning-items.ts`,
+  `assets/planning-btw-series.ts`, `assets/components/client-detail.ts`,
+  `api/planning.php`, `openapi.yaml`): de planningmodal vult bij een nieuw item
+  automatisch de wettelijke deadline op basis van type en jaar (vinkje
+  "Standaard fiscale deadline"; handmatige invoer schakelt dit uit en blijft
+  behouden); de server gebruikt dezelfde standaard wanneer `deadline` ontbreekt.
+  Vanuit klantdetails opent "+ BTW-reeks" een modal met voorvertoning om op basis
+  van `clients.btw_regime` de ontbrekende kwartaal-/maand-/jaaraangiften voor een
+  gekozen jaar aan te maken met de canonieke deadlines (Q1→30-04, Q2→31-07,
+  Q3→31-10, Q4→31-01 volgend jaar; maand→laatste dag volgende maand; jaar→31-03
+  volgend jaar), met een optioneel vinkje om bestaande BTW-deadlines naar de
+  standaard terug te zetten. `api/planning.php` ondersteunt `client_id` en
+  `update_btw_deadlines` in de batchacties en `action=list&client_id=...` zonder
+  `year` (alle jaren); klantdetails hebben een schakelaar "Alle jaren".
+  Tests: nieuw `tests/planning-deadlines.test.ts` en
+  `tests/planning-btw-series.test.ts`, uitbreidingen in `tests/planning.test.ts`,
+  `tests/client-detail.test.ts`, `tests/actions.test.ts` en
+  `scripts/api-integration-sections-crm.php`. Daarnaast een TypeScript-syntaxfout
+  in `assets/planning-btw-series.ts` hersteld (`''btw-series-year''` →
+  `'btw-series-year'`), die `tsc`, `eslint` en `npm run build` blokkeerde.
 
 ## Werkboomstatus (2026-11-12)
 
@@ -544,7 +566,7 @@ Een verse installatie staat op `db_version = 76`: `schema.sql` zet versie 1, daa
 | `scripts/register-scheduled-tasks.ps1` | Registreert de vier `KantoorDashboard_*`-taken (sync 19:00, alerts elke 10 min, backup 23:00, restore-test zo 06:00) |
 | `scripts/backfill-wwft-prefill.php` | Eenmalige WWFT-prefill-backfill (dry-run default, `--apply`/`--live`) |
 | `test.ps1` | Smoke tests voor API-endpoints |
-| `tests/` | 939 Vitest unit tests (47 bestanden) + 64 Playwright E2E tests |
+| `tests/` | 953 Vitest unit tests (49 bestanden) + 64 Playwright E2E tests |
 | `scripts/validate_api_contract.py` | Valideert `openapi.yaml` tegen de PHP-endpoints per pad/methode/action; herkent body- en query-actions, `in_array`, vroege method-guards, `oneOf`/`allOf`/`anyOf` en lokale `$ref` |
 | `.htaccess` | Bescherming voor .env, .bak, .sql, .log bestanden |
 | `web.config` | IIS request filtering voor gevoelige bestanden |

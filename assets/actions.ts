@@ -84,7 +84,9 @@ import {
 import { openKeyboardHelp, closeKeyboardHelp } from './shortcuts.ts';
 import { copyAIPrompt, openAddPromptModal, saveCustomPrompt, deleteCustomPrompt, triggerImportPrompts } from './ai.ts';
 import { showNotice } from './render.ts';
+import { byId } from './dom.ts';
 import { toggleNewsExpanded } from './dashboard.ts';
+import type { HTMLKcClientDetailElement } from './planning-elements.ts';
 
 function idOf(el: HTMLElement): number {
   const v = el.dataset.id;
@@ -104,6 +106,7 @@ export function closeModalById(modalId: string): void {
     'similar-clients-modal': () => resolveSimilar(false),
     'client-modal': () => hideModal('client-modal'),
     'client-detail-modal': () => hideModal('client-detail-modal'),
+    'btw-series-modal': () => hideModal('btw-series-modal'),
     'planning-modal': () => hideModal('planning-modal'),
     'planning-batch-modal': () => hideModal('planning-batch-modal'),
     'credential-modal': () => hideModal('credential-modal'),
@@ -390,6 +393,17 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'view-client': ({ el }) => {
     const id = idOf(el);
     if (id) window.viewClient(id);
+  },
+  'open-btw-series': ({ el }) => {
+    const id = Number(el.dataset.client) || 0;
+    if (id) window.openBtwSeries(id);
+  },
+  'close-btw-series': () => closeModalById('btw-series-modal'),
+  'save-btw-series': () => void window.saveBtwSeries(),
+  'toggle-client-all-years': () => {
+    const detail = byId<HTMLKcClientDetailElement>('client-detail-content');
+    const clientId = Number(detail?.client?.id) || 0;
+    if (clientId) window.viewClient(clientId, true, !detail?.showAllYears);
   },
   'close-client-modal': () => closeModalById('client-modal'),
   'save-client': () => void window.saveClient(),

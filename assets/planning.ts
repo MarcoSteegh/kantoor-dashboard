@@ -14,6 +14,7 @@ import { deletePlanningItem, editPlanningItem, openPlanningModal, savePlanningIt
 import { openClientModal, saveClient, viewClient } from './planning-clients.ts';
 import { openPlanningBatch, renderBatchTypeRows, savePlanningBatch, scheduleBatchPreview } from './planning-batch.ts';
 import { populatePlanningClientFilter, populatePlanningSelects, refreshPlanning, renderClientsList } from './planning-views.ts';
+import { openBtwSeriesModal, refreshBtwSeriesPreview, saveBtwSeries } from './planning-btw-series.ts';
 import { store } from './store.ts';
 
 export function initPlanning() {
@@ -24,6 +25,7 @@ export function initPlanning() {
       'planning-year-year',
       'planning-year-ovw',
       'planning-year',
+      'btw-series-year',
     ] as const
   ).forEach((id) => {
     const sel = byId<HTMLSelectElement>(id);
@@ -176,6 +178,13 @@ export function initPlanning() {
     batchUser.addEventListener('change', scheduleBatchPreview);
   }
 
+  byId<HTMLSelectElement>('btw-series-year')?.addEventListener('change', () => {
+    void refreshBtwSeriesPreview();
+  });
+  byId<HTMLInputElement>('btw-series-update')?.addEventListener('change', () => {
+    void refreshBtwSeriesPreview();
+  });
+
   populatePlanningSelects();
 }
 
@@ -183,13 +192,15 @@ declare global {
   interface Window {
     openClientModal: (id?: number) => void;
     saveClient: () => Promise<void>;
-    viewClient: (id: number, skip?: boolean) => Promise<void>;
+    viewClient: (id: number, skip?: boolean, showAllYears?: boolean) => Promise<void>;
     openPlanningModal: (id?: number, presetClientId?: number) => void;
     savePlanningItem: () => Promise<void>;
     editPlanningItem: (id: number) => void;
     deletePlanningItem: (id: number) => Promise<void>;
     openPlanningBatch: () => void;
     savePlanningBatch: () => Promise<void>;
+    openBtwSeries: (clientId: number) => void;
+    saveBtwSeries: () => Promise<void>;
   }
 }
 
@@ -211,8 +222,13 @@ window.openPlanningBatch = openPlanningBatch;
 
 window.savePlanningBatch = savePlanningBatch;
 
+window.openBtwSeries = openBtwSeriesModal;
+
+window.saveBtwSeries = saveBtwSeries;
+
 export * from './planning-status.ts';
 export * from './planning-views.ts';
 export * from './planning-clients.ts';
 export * from './planning-items.ts';
 export * from './planning-batch.ts';
+export * from './planning-btw-series.ts';

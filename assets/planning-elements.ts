@@ -33,8 +33,9 @@ export interface HTMLKcClientsListElement extends HTMLElement {
 }
 
 export interface HTMLKcClientDetailElement extends HTMLElement {
-  client: Client;
+  client: Client | null;
   planningItems: PlanningItem[];
   planningYear: number;
+  showAllYears: boolean;
   requestUpdate?: () => void;
 }

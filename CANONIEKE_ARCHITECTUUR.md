@@ -126,7 +126,7 @@ tests/wwft-export.test.ts         → PDF/DOCX-export, ook verouderde dossiers
 tests/wwft-overview.test.ts       → Overzicht en dossiercreatie
 ```
 
-De suite telt 939 Vitest-tests in 47 bestanden. `wwft-workflow-engine.ts` bevat geen
+De suite telt 953 Vitest-tests in 49 bestanden. `wwft-workflow-engine.ts` bevat geen
 `MandatoryMeasureFactory` meer; de maatregelen komen uitsluitend uit
 `MandatoryMeasureRegistry`.
 

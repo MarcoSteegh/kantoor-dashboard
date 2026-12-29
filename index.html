@@ -802,6 +802,7 @@
     <div class="form-group"><label for="planning-type">Type</label><select id="planning-type"></select></div>
     <div class="form-group"><label for="planning-year">Jaar</label><select id="planning-year"></select></div>
     <div class="form-group"><label for="planning-deadline">Deadline</label><input id="planning-deadline" type="date" required></div>
+    <div class="form-group"><label class="checkbox-inline"><input type="checkbox" id="planning-auto-deadline" checked> Standaard fiscale deadline (past zich aan bij type/jaar)</label></div>
     <div class="form-group"><label for="planning-user">Medewerker</label><select id="planning-user"></select></div>
     <div class="form-group"><label for="planning-status">Status</label><select id="planning-status"></select></div>
     <div class="form-group"><label for="planning-notes">Notities</label><textarea id="planning-notes" rows="3" maxlength="2000"></textarea></div>
@@ -859,6 +860,22 @@
     <h2 id="client-detail-title">Klantdetails</h2>
     <kc-client-detail id="client-detail-content"></kc-client-detail>
     <div class="actions" style="margin-top:var(--space-lg)"><button class="cancel" data-on="close-client-detail">Sluiten</button></div>
+  </div>
+</div>
+
+<div id="btw-series-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="btw-series-title">
+  <div class="modal-content narrow">
+    <button type="button" class="modal-close" data-on="modal-close" data-modal-id="btw-series-modal" aria-label="Sluiten">&times;</button>
+    <h2 id="btw-series-title">BTW-reeks plannen</h2>
+    <input type="hidden" id="btw-series-client-id">
+    <p id="btw-series-info"></p>
+    <div class="form-group"><label for="btw-series-year">Jaar</label><select id="btw-series-year"></select></div>
+    <div class="form-group"><label class="checkbox-inline"><input type="checkbox" id="btw-series-update"> Bestaande BTW-deadlines ook terugzetten naar de standaard</label></div>
+    <div id="btw-series-preview" class="batch-preview"></div>
+    <div class="actions">
+      <button class="cancel" data-on="close-btw-series">Annuleren</button>
+      <button data-on="save-btw-series">Genereren</button>
+    </div>
   </div>
 </div>
 

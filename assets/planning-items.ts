@@ -12,6 +12,8 @@ import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { showNotice, apiCall } from './render.ts';
 import { store, isClientActive } from './store.ts';
 import { viewClient } from './planning-clients.ts';
+import type { HTMLKcClientDetailElement } from './planning-elements.ts';
+import { defaultPlanningDeadline } from './planning-deadlines.ts';
 
 export function openPlanningModal(planningId?: number, presetClientId?: number) {
   const item = planningId
@@ -51,13 +53,25 @@ export function openPlanningModal(planningId?: number, presetClientId?: number) 
   if (yearEl)
     yearEl.value = item ? String(item.year) : String(store.planningYear);
   const dlEl = byId<HTMLInputElement>('planning-deadline');
+  const autoEl = byId<HTMLInputElement>('planning-auto-deadline');
+  if (autoEl) autoEl.checked = !item;
+  const applyAutoDeadline = () => {
+    if (!autoEl?.checked || !typeEl || !yearEl || !dlEl) return;
+    dlEl.value = defaultPlanningDeadline(typeEl.value, Number(yearEl.value));
+  };
   if (dlEl) {
     dlEl.value = item ? item.deadline : '';
     dlEl.onchange = () => {
       const yr = dlEl.value?.slice(0, 4);
       if (yr && yearEl) yearEl.value = yr;
+      // Een handmatig ingevoerde datum schakelt de standaarddeadline uit.
+      if (autoEl) autoEl.checked = false;
     };
   }
+  if (typeEl) typeEl.onchange = applyAutoDeadline;
+  if (yearEl) yearEl.onchange = applyAutoDeadline;
+  if (autoEl) autoEl.onchange = () => { if (autoEl.checked) applyAutoDeadline(); };
+  applyAutoDeadline();
   const statEl = byId<HTMLSelectElement>('planning-status');
   if (statEl) statEl.value = item ? item.status : 'open';
   const notesEl = byId<HTMLTextAreaElement>('planning-notes');
@@ -121,7 +135,10 @@ export async function savePlanningItem() {
       const detailModal = byId<HTMLDivElement>('client-detail-modal');
       if (detailModal && detailModal.style.display === 'flex') {
         const pid = Number(byId<HTMLSelectElement>('planning-client')?.value);
-        if (pid) viewClient(pid, true);
+        const showAllYears = Boolean(
+          byId<HTMLKcClientDetailElement>('client-detail-content')?.showAllYears,
+        );
+        if (pid) viewClient(pid, true, showAllYears);
       }
       clearModalGuard('planning-modal');
       hideModal('planning-modal');
@@ -150,7 +167,10 @@ export async function deletePlanningItem(id: number) {
         const btn = detailModal.querySelector<HTMLButtonElement>(
           '[data-on="add-planning"]',
         );
-        if (btn) viewClient(Number(btn.dataset.client), true);
+        const showAllYears = Boolean(
+          byId<HTMLKcClientDetailElement>('client-detail-content')?.showAllYears,
+        );
+        if (btn) viewClient(Number(btn.dataset.client), true, showAllYears);
       }
     },
     'verwijderen',

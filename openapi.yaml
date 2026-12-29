@@ -375,6 +375,7 @@ paths:
         - name: year
           in: query
           schema: { type: integer, example: 2026 }
+          description: "Optioneel bij client_id: zonder jaar worden alle jaren van die klant teruggegeven."
         - name: user_id
           in: query
           schema: { type: integer }
@@ -420,7 +421,7 @@ paths:
                   description: >
                     Enkel item. `action` wordt niet uitgewrongen; zonder `action`
                     (of met een waarde die geen bulk-actie is) wordt één item gemaakt.
-                  required: [client_id, deadline]
+                  required: [client_id]
                   properties:
                     client_id:
                       type: integer
@@ -437,6 +438,7 @@ paths:
                       type: string
                       format: date
                       example: "2026-06-30"
+                      description: Optioneel; bij weglaten wordt de fiscale standaarddeadline voor type/jaar gebruikt.
                     status:
                       $ref: "#/components/schemas/PlanningStatus"
                     notes:
@@ -2744,15 +2746,14 @@ components:
         Jaarpakket in bulk. `batch_preview` levert de voorgenomen regels zonder te
         schrijven; `batch_create` maakt ze aan in één transactie. Beide delen dezelfde
         invoer, dus de response is `batch_preview` plus `ids` bij `batch_create`.
-      required: [action, types]
+      required: [action]
       properties:
         action:
           type: string
           enum: [batch_preview, batch_create]
         types:
           type: array
-          minItems: 1
-          description: Te plannen types; onbekende waarden worden genegeerd.
+          description: Te plannen types; onbekende waarden worden genegeerd. Bij een btw_regime-modus mag deze leeg zijn.
           items: { $ref: "#/components/schemas/PlanningType" }
         year:
           type: integer
@@ -2776,13 +2777,25 @@ components:
         deadlines:
           type: object
           additionalProperties: { type: string, format: date }
-          description: Per type een deadline; format `YYYY-MM-DD`.
+          description: Per type een deadline; format `YYYY-MM-DD`. BTW-types gebruiken altijd de fiscale standaarddeadline.
           example: { jaarrekening: "2026-06-30", btw_q1: "2026-04-30" }
+        btw_regime:
+          type: string
+          enum: [client, none, month, quarter, year]
+          description: Regime voor de BTW-set; `client` gebruikt `clients.btw_regime`.
+        client_id:
+          type: integer
+          description: Beperk het pakket tot één klant (voor "BTW-reeks plannen").
+        update_btw_deadlines:
+          type: boolean
+          default: false
+          description: Werk bestaande BTW-items van deze reeks bij naar de fiscale standaarddeadline.
 
     PlanningBatchResult:
       type: object
       properties:
         created: { type: integer, description: Aantal aangemaakte items (0 bij preview) }
+        updated: { type: integer, description: Aantal bijgewerkte BTW-deadlines (0 bij preview) }
         skipped: { type: integer, description: Aantal klanten dat al een item heeft }
         skippedNoForm: { type: integer, description: Aantal klanten zonder benodigd formulier }
         clients: { type: integer, description: Aantal klanten in de selectie }

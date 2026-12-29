@@ -11,6 +11,8 @@ import { required, maxLength, email, dateFormat, validate } from './validate.ts'
 import { showModal, hideModal, clearModalGuard } from './modal.ts';
 import { showNotice, apiCall } from './render.ts';
 import { store } from './store.ts';
+import type { PlanningItem } from './store.ts';
+import { planningCard } from './planning-status.ts';
 
 const RECENT_CLIENTS_KEY = 'recentClientIds';
 
@@ -201,20 +203,36 @@ export async function saveClient() {
   );
 }
 
-export async function viewClient(clientId: number, skipShow?: boolean) {
+export async function viewClient(
+  clientId: number,
+  skipShow?: boolean,
+  showAllYears?: boolean,
+) {
   const client = store.planningClients.find((c) => c.id === clientId);
   if (!client) return;
   trackRecentClient(clientId);
   const currentYear = Number(store.planningYear);
-  const items = store.planningItems
-    .filter((pi) => pi.client_id === clientId && Number(pi.year) === currentYear)
-    .sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
+  let items: PlanningItem[];
+  if (showAllYears) {
+    // Alle jaren van deze klant (bijv. Q4 2026 + Q1..Q4 2027 in één overzicht).
+    const res = await apiRequest<PlanningItem[]>(
+      'GET',
+      `${API_BASE}/api/planning.php?action=list&client_id=${clientId}`,
+    );
+    items = (res.data || []).map(planningCard);
+  } else {
+    items = store.planningItems.filter(
+      (pi) => pi.client_id === clientId && Number(pi.year) === currentYear,
+    );
+  }
+  items.sort((a, b) => (a.deadline || '').localeCompare(b.deadline || ''));
 
   const el = byId<HTMLKcClientDetailElement>('client-detail-content');
   if (!el) return;
   el.client = client;
   el.planningItems = items;
   el.planningYear = currentYear;
+  el.showAllYears = Boolean(showAllYears);
   el.requestUpdate?.();
   if (!skipShow) showModal('client-detail-modal');
 }

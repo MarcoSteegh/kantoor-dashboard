@@ -250,6 +250,31 @@ describe('KcClientDetail', () => {
     expect(el.textContent).toContain('Geen planningitems voor 2027.');
   });
 
+  it('toont een BTW-reeks-actie voor klanten met BTW en verbergt die bij regime geen', async () => {
+    const el = makeElement(fullClient, []);
+    await el.updateComplete;
+    expect(el.querySelector('[data-on="open-btw-series"]')).not.toBeNull();
+
+    const noBtw = makeElement({ ...fullClient, btw_regime: 'none' }, []);
+    await noBtw.updateComplete;
+    expect(noBtw.querySelector('[data-on="open-btw-series"]')).toBeNull();
+  });
+
+  it('toont alle jaren met jaartallen bij de planning en een bijbehorende schakelaar', async () => {
+    const el = makeElement(fullClient, [
+      { id: 9, client_id: 5, type: 'btw_q4', typeCode: 'BTW Q4', year: 2026, deadline: '2027-01-31', user_id: 1, status: 'open', notes: '' },
+      { id: 10, client_id: 5, type: 'btw_q1', typeCode: 'BTW Q1', year: 2027, deadline: '2027-04-30', user_id: 1, status: 'open', notes: '' },
+    ]);
+    el.showAllYears = true;
+    await el.updateComplete;
+    expect(el.textContent).toContain('Planning alle jaren');
+    expect(el.querySelectorAll('.p-client-planning-year')).toHaveLength(2);
+    expect(el.querySelector('[data-on="toggle-client-all-years"]')).not.toBeNull();
+    el.planningItems = [];
+    await el.updateComplete;
+    expect(el.textContent).toContain('Geen planningitems voor alle jaren.');
+  });
+
   it('toont taken van de klant in de Taken-sectie', async () => {
     store.tasks = [
       task({ id: 1, title: 'Jaarrekening 2026', deadline: '2026-12-31', meta: { client: 'Voorbeeld BV', dossierNumber: 'D-2026-001', dossierType: 'Jaarrekening', priority: 'Normaal', progress: 0, note: '' } }),

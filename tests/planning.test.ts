@@ -49,6 +49,7 @@ interface ClientDetailView extends HTMLElement {
   client: { id: number };
   planningItems: PlanningItem[];
   planningYear: number;
+  showAllYears: boolean;
 }
 
 function setupDOM() {
@@ -79,9 +80,17 @@ function setupDOM() {
     <input id="planning-modal-id">
     <h3 id="planning-modal-title"></h3>
     <input type="date" id="planning-deadline">
+    <input type="checkbox" id="planning-auto-deadline">
     <textarea id="planning-notes"></textarea>
     <select id="planning-user"></select>
     <div id="client-detail-modal" class="modal" style="display:none"></div>
+    <div id="btw-series-modal" class="modal" style="display:none">
+      <input type="hidden" id="btw-series-client-id">
+      <select id="btw-series-year"></select>
+      <input type="checkbox" id="btw-series-update">
+      <div id="btw-series-preview"></div>
+      <p id="btw-series-info"></p>
+    </div>
     <select id="planning-year"><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option></select>
     <select id="client-legal-form"><option value="">—</option><option value="bv">B.V.</option></select>
     <select id="planning-filter-client"></select>
@@ -463,6 +472,13 @@ describe('initPlanning', () => {
     expect(modalYear.value).toBe(String(new Date().getFullYear()));
   });
 
+  it('vult ook de jaar-select van de BTW-reeks-modal', () => {
+    initPlanning();
+    const seriesYear = document.getElementById('btw-series-year') as HTMLSelectElement;
+    expect(seriesYear.options.length).toBe(5);
+    expect(seriesYear.value).toBe(String(new Date().getFullYear()));
+  });
+
   it('werkt het jaartal bij via de jaar-select', async () => {
     initPlanning();
     const yearSel = document.getElementById('planning-year-year') as HTMLSelectElement;
@@ -650,6 +666,24 @@ describe('viewClient / recente klanten', () => {
     expect(content.planningYear).toBe(2027);
     expect(content.planningItems.length).toBe(1);
     expect(content.planningItems[0].id).toBe(10);
+  });
+
+  it('laadt bij "Alle jaren" alle planningitems van de klant ongeacht het jaar', async () => {
+    (apiRequest as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      data: [
+        { id: 10, client_id: 1, type: 'btw_q4', year: 2026, deadline: '2027-01-31', status: 'open' },
+        { id: 11, client_id: 1, type: 'btw_q1', year: 2027, deadline: '2027-04-30', status: 'open' },
+      ],
+    });
+    store.planningYear = 2027;
+    store.planningClients = [{ id: 1, name: '100% vakwerk B.V.', btw_regime: 'quarter' }];
+    store.planningItems = [];
+    await window.viewClient(1, false, true);
+    expect(apiRequest).toHaveBeenCalledWith('GET', '/kantoor-dashboard/api/planning.php?action=list&client_id=1');
+    const content = document.getElementById('client-detail-content') as ClientDetailView;
+    expect(content.showAllYears).toBe(true);
+    expect(content.planningItems.map((pi) => pi.id)).toEqual([10, 11]);
   });
 
   it('doet niets voor een onbekende klant', async () => {
@@ -861,6 +895,58 @@ describe('openPlanningModal / savePlanningItem / deletePlanningItem', () => {
     deadline.value = '2027-06-15';
     deadline.dispatchEvent(new Event('change'));
     expect(yearSel.value).toBe('2027');
+    expect((document.getElementById('planning-auto-deadline') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('vult bij een nieuw item de fiscale standaarddeadline in en past die bij type/jaar aan', () => {
+    initPlanning();
+    const typeSel0 = document.getElementById('planning-type') as HTMLSelectElement;
+    ['btw_q2', 'btw_q4', 'btw_m01'].forEach((key) => {
+      const opt = document.createElement('option');
+      opt.value = key;
+      typeSel0.appendChild(opt);
+    });
+    store.planningYear = 2026;
+    window.openPlanningModal();
+    const auto = document.getElementById('planning-auto-deadline') as HTMLInputElement;
+    const typeSel = document.getElementById('planning-type') as HTMLSelectElement;
+    const yearSel = document.getElementById('planning-year') as HTMLSelectElement;
+    const deadline = document.getElementById('planning-deadline') as HTMLInputElement;
+    expect(auto.checked).toBe(true);
+    expect(deadline.value).toBe('2026-05-31');
+
+    typeSel.value = 'btw_q4';
+    typeSel.dispatchEvent(new Event('change'));
+    expect(deadline.value).toBe('2027-01-31');
+
+    yearSel.value = '2027';
+    yearSel.dispatchEvent(new Event('change'));
+    expect(deadline.value).toBe('2028-01-31');
+
+    typeSel.value = 'btw_m01';
+    typeSel.dispatchEvent(new Event('change'));
+    expect(deadline.value).toBe('2027-02-28');
+
+    // Handmatige datum schakelt de automatische deadline uit.
+    deadline.value = '2027-03-15';
+    deadline.dispatchEvent(new Event('change'));
+    expect(auto.checked).toBe(false);
+    typeSel.value = 'btw_q2';
+    typeSel.dispatchEvent(new Event('change'));
+    expect(deadline.value).toBe('2027-03-15');
+
+    // Opnieuw aanvinken herstelt de standaarddeadline.
+    auto.checked = true;
+    auto.dispatchEvent(new Event('change'));
+    expect(deadline.value).toBe('2027-07-31');
+  });
+
+  it('laat bij bewerken de handmatige deadline van een bestaand item intact', () => {
+    initPlanning();
+    store.planningItems = [{ id: 3, client_id: 1, type: 'btw_q4', year: 2026, deadline: '2027-02-05', status: 'open' } as unknown as PlanningItem];
+    window.openPlanningModal(3);
+    expect((document.getElementById('planning-auto-deadline') as HTMLInputElement).checked).toBe(false);
+    expect((document.getElementById('planning-deadline') as HTMLInputElement).value).toBe('2027-02-05');
   });
 
   it('editPlanningItem opent de modal', () => {

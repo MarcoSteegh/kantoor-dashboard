@@ -44,11 +44,13 @@ export class KcClientDetail extends LitElement {
     client: { type: Object },
     planningItems: { type: Array },
     planningYear: { type: Number },
+    showAllYears: { type: Boolean },
   };
 
   declare client: Client | null;
   declare planningItems: PlanningItem[];
   declare planningYear: number;
+  declare showAllYears: boolean;
 
   createRenderRoot() {
     return this;
@@ -59,6 +61,7 @@ export class KcClientDetail extends LitElement {
     this.client = null;
     this.planningItems = [];
     this.planningYear = new Date().getFullYear();
+    this.showAllYears = false;
   }
 
   render() {
@@ -132,6 +135,16 @@ export class KcClientDetail extends LitElement {
               >
                 + Planningitem
               </button>
+              ${client.btw_regime !== 'none'
+                ? html`<button
+                    class="btn-sm"
+                    data-on="open-btw-series"
+                    data-client="${client.id}"
+                    title="BTW-aangiften voor een heel jaar plannen"
+                  >
+                    + BTW-reeks
+                  </button>`
+                : ''}
               <button class="btn-sm" data-on="edit-client" data-id="${client.id}">
                 Bewerken
               </button>
@@ -267,9 +280,19 @@ export class KcClientDetail extends LitElement {
                   : ''}
               </dl>`
             : ''}
-          <h3 style="margin:var(--space-lg) 0 8px">
-            Planning ${this.planningYear}
-          </h3>
+          <div class="p-client-planning-head">
+            <h3 style="margin:var(--space-lg) 0 8px">
+              Planning ${this.showAllYears ? 'alle jaren' : this.planningYear}
+            </h3>
+            <label class="p-client-all-years">
+              <input
+                type="checkbox"
+                data-on="toggle-client-all-years"
+                ?checked=${this.showAllYears}
+              >
+              Alle jaren
+            </label>
+          </div>
           <table class="audit-table">
             <thead>
               <tr>
@@ -287,6 +310,9 @@ export class KcClientDetail extends LitElement {
                   <tr>
                     <td>
                       <span class="p-type-${pi.type}">${pi.typeCode}</span>
+                      ${this.showAllYears
+                        ? html`<span class="p-client-planning-year">${pi.year}</span>`
+                        : ''}
                     </td>
                     <td>${formatDateNL(pi.deadline)}</td>
                     <td>${user ? user.name : '-'}</td>
@@ -308,7 +334,7 @@ export class KcClientDetail extends LitElement {
                   ? html`<tr>
                       <td colspan="5">
                         <p class="empty-state">
-                          Geen planningitems voor ${this.planningYear}.
+                          Geen planningitems voor ${this.showAllYears ? 'alle jaren' : this.planningYear}.
                         </p>
                       </td>
                     </tr>`

@@ -18,7 +18,7 @@ let openModalId: string | null = null;
 // Modals met een formulier die op onopgeslagen wijzigingen worden gecontroleerd
 // bij het sluiten (Escape, ×, klik buiten de modal, Annuleren).
 const FORM_MODALS = new Set([
-  'client-modal', 'planning-modal', 'planning-batch-modal', 'credential-modal',
+  'client-modal', 'planning-modal', 'planning-batch-modal', 'btw-series-modal', 'credential-modal',
   'import-modal', 'type-detail-modal', 'settings-modal', 'template-upload-modal',
   'template-edit-modal', 'template-preview-modal', 'users-modal', 'task-modal',
   'wwft-compliance-modal',
