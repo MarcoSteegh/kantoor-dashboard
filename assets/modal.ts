@@ -223,6 +223,8 @@ export function openUsersModal(): void {
   if (removeSel) removeSel.value = '';
   const reassignSel = byId<HTMLSelectElement>('reassign-user-select');
   if (reassignSel) reassignSel.value = '';
+  const resetMfaSel = byId<HTMLSelectElement>('reset-mfa-user-select');
+  if (resetMfaSel) resetMfaSel.value = '';
 
   showModal('users-modal');
   import('./users-admin.ts').then(m => m.populateEditUserSelect());

@@ -1,14 +1,16 @@
 <?php
 declare(strict_types=1);
-// api/mfa.php — self-service MFA (2FA/TOTP) voor alle rollen.
+// api/mfa.php — self-service MFA (2FA/TOTP) voor alle rollen + beheerder-reset.
 //   GET             -> { enabled }  (is 2FA ingeschakeld)
 //   POST {action:generate} -> nieuw geheim (pending; activeer daarna met 'enable')
 //   POST {action:enable, code} -> schakel 2FA in met de opgegeven code
 //   POST {action:disable, code} -> schakel 2FA uit (vereist een geldige code)
+//   POST {action:reset, user_id} -> beheerder: 2FA intrekken (nieuwe telefoon)
 
 require_once __DIR__ . '/apiRequest.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/totp.php';
+require_once __DIR__ . '/mfa-reset-lib.php';
 
 handleApiRequest(function($method, $query, $body) {
     try {
@@ -33,6 +35,17 @@ handleApiRequest(function($method, $query, $body) {
         if ($method !== 'POST') return error('Methode niet toegestaan.');
 
         $action = (string)($body['action'] ?? '');
+
+        if ($action === 'reset') {
+            $resetAdmin = requireAdmin();
+            $targetId = (int)($body['user_id'] ?? 0);
+            if ($targetId <= 0) return error('Ongeldig gebruikers-ID.');
+            try {
+                return ok(resetUserMfa($pdo, $targetId, (int)$resetAdmin['id']));
+            } catch (InvalidArgumentException $e) {
+                return error($e->getMessage(), 404);
+            }
+        }
 
         if ($action === 'generate') {
             if ($enabled) {

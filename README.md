@@ -2,9 +2,9 @@
 
 Intern Dashboard — takenbeheer, gebruikersbeheer en projectmanagement voor een klein team (5–15 medewerkers).
 
-**Implementatiestatus gecontroleerd op 2026-12-28**: app-versie `1.15.0`.
-De huidige branch heeft migraties tot `db_version = 76` en 998 HTTP-integratiechecks
-(953 Vitest-tests in 49 bestanden, 64 Playwright E2E-tests). De server leidt
+**Implementatiestatus gecontroleerd op 2026-12-31**: app-versie `1.15.0`.
+De huidige branch heeft migraties tot `db_version = 76` en 1030 HTTP-integratiechecks
+(958 Vitest-tests in 49 bestanden, 64 Playwright E2E-tests). De server leidt
 per dossier af welke van de acht onderzoeksstappen van toepassing zijn (particulier 5-8,
 eenmanszaak 1 + 5-8, rechtspersoon 1-8); de goedkeuringsgate, de werkstroom-snapshot
 (`client_category`, `applicable_steps`) en PDF/DOCX tonen alleen deze stappen. Migratie 052
@@ -43,7 +43,7 @@ productopsommingen hieronder afwijken.
 - **3CX Telefonie** — Direct bellen vanuit klantdetails of klantenlijst via 3CX Call Control API; belhistorie per gebruiker
 - **Gebruikersbeheer** — Aanmaken, bewerken, verwijderen; rollen: `medewerker`, `beheerder` en `senior_goedkeurder`; 3CX-extensie per medewerker; bulk herkoppelen dossiers + planning
 - **Authenticatie** — Wachtwoord (bcrypt), sessie (8 uur timeout), CSRF-bescherming, rate limiting (30 muterende requests per gebruiker per minuut)
-- **MFA (2FA/TOTP)** — Verplicht bij inloggen voor alle rollen (`beheerder`, `senior_goedkeurder` en `medewerker`); self-service enrollment en beheer met QR-code of handmatige sleutel (`api/mfa.php` + `api/totp.php`)
+- **MFA (2FA/TOTP)** — Verplicht bij inloggen voor alle rollen (`beheerder`, `senior_goedkeurder` en `medewerker`); self-service enrollment en beheer met QR-code of handmatige sleutel (`api/mfa.php` + `api/totp.php`); beheerder kan 2FA van een medewerker resetten via **Medewerkers beheren** (of `php scripts/reset-mfa.php <naam>`), waarna de medewerker bij de volgende login zelf een nieuwe telefoon koppelt
 - **Audit-log** — Alle mutaties worden gelogd (wie, wat, wanneer); raadpleegbaar met paginering
 - **Backup** — PowerShell-script (mysqldump) voor Taakplanner; alle vier de `KantoorDashboard_*`-taken (sync, alerts, backup, restore-test) in één keer via `scripts/register-scheduled-tasks.ps1`
 - **Web Installer** — `install.php` voor eerste inrichting (`.env`, database, admin-gebruiker). Laadt `schema.sql` (basistabellen) en zet `db_version = 1`; draai daarna `update.php` of `scripts/migrate.php` om de WWFT/AMLR-module en de overige migraties te laden. Hernoemt zich daarna naar `install.php.bak`
@@ -368,13 +368,14 @@ npm install
 npm run dev       # Vite dev server op http://localhost:5173 (proxied naar /api)
 npm run build     # Build naar dist/ voor productie
 npm run preview   # Preview de build lokaal
-npm test          # Vitest unit tests (953 in 49 bestanden)
+npm test          # Vitest unit tests (958 in 49 bestanden)
 npm run test:coverage  # Vitest + dekking (drempel 75% stmts/funcs/lines, 69% branches)
 npm run validate:api   # API-contractcheck: openapi.yaml ↔ PHP-endpoints (per pad, methode én action-enum, bidirectioneel)
 npm run test:e2e  # Playwright E2E tests (64)
-php scripts/api-integration.php   # HTTP-integratietests (985 checks, echte MySQL, incl. WWFT/AMLR-keten, P1-02-identificatie en toepasselijke stappen per categorie)
+php scripts/api-integration.php   # HTTP-integratietests (1030 checks, echte MySQL, incl. WWFT/AMLR-keten, P1-02-identificatie en toepasselijke stappen per categorie)
 php scripts/load-concurrency.php [--users=10]  # gelijktijdigheidsproef tegen Apache (N gebruikers tegelijk, incl. muterende requests; `--cleanup` ruimt testrijen op)
 php scripts/test_totp.php  # unit-test TOTP (MFA)
+php scripts/reset-mfa.php <naam>  # CLI: 2FA van een medewerker resetten (bij verloren/vervangen telefoon)
 php scripts/test_health_alerts.php  # unit-test drempel-alerting Status-scherm
 php scripts/test_backup_status.php  # unit-test back-up-alerting
 php scripts/test_security_check.php  # unit-test hardening-checklist (incl. uploads-blokkade)

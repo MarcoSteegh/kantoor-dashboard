@@ -3,6 +3,7 @@ import { apiRequest } from './api.ts';
 import { store } from './store.ts';
 import { maxLength, validate, password as validatePassword, email as validateEmail } from './validate.ts';
 import { closeUsersModal, clearModalGuard } from './modal.ts';
+import { logout } from './auth.ts';
 import { askConfirm } from './confirm.ts';
 import { showNotice, apiCall } from './render.ts';
 import { byId } from './dom.ts';
@@ -49,6 +50,11 @@ export function populateEditUserSelect(): void {
   if (reassignSel) {
     reassignSel.innerHTML = '<option value="">Kies een medewerker</option>' + store.users.map(u => `<option value="${u.id}">${escapeText(u.name)}</option>`).join('');
   }
+
+  const resetMfaSel = byId<HTMLSelectElement>('reset-mfa-user-select');
+  if (resetMfaSel) {
+    resetMfaSel.innerHTML = '<option value="">Kies een medewerker</option>' + store.users.map(u => `<option value="${u.id}">${escapeText(u.name)}</option>`).join('');
+  }
 }
 
 export function populateEditUserFields(): void {
@@ -87,6 +93,35 @@ export async function editUserFromModule(): Promise<void> {
     clearModalGuard('users-modal');
     closeUsersModal();
   }, 'bijwerken medewerker', 'Medewerker bijgewerkt.');
+}
+
+export async function resetUserMfaFromModule(): Promise<void> {
+  const resetId = Number(byId<HTMLSelectElement>('reset-mfa-user-select')?.value);
+  if (!resetId) {
+    showNotice('Kies een medewerker om 2FA te resetten.', 'error');
+    return;
+  }
+
+  const user = store.users.find(u => u.id === resetId);
+  if (!user) return;
+
+  const isSelf = store.currentUser?.id === user.id;
+  const message = isSelf
+    ? `Reset je eigen 2FA? Je huidige sessie wordt beëindigd en bij de volgende login stel je een nieuwe 2FA in.`
+    : `Reset de 2FA van "${user.name}"? Actieve sessies en 2FA-login-tokens worden ingetrokken; ${user.name} stelt bij de volgende login een nieuwe 2FA in.`;
+  const ok = await askConfirm(message, { okText: '2FA resetten' });
+  if (!ok) return;
+
+  await apiCall(async () => {
+    await apiRequest('POST', `${API_BASE}/api/mfa.php`, { action: 'reset', user_id: user.id });
+    const sel = byId<HTMLSelectElement>('reset-mfa-user-select');
+    if (sel) sel.value = '';
+    if (isSelf) {
+      clearModalGuard('users-modal');
+      closeUsersModal();
+      await logout();
+    }
+  }, '2FA resetten', `2FA van "${user.name}" gereset.`);
 }
 
 export async function removeUserFromModule(withReassign: boolean): Promise<void> {

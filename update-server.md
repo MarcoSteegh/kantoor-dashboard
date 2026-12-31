@@ -30,7 +30,7 @@ Copy-Item .env .env.backup.$(Get-Date -f yyyyMMdd)
 6. **Test toegang**: open de applicatie, log in, controleer dashboard/planning en een muterende actie.
 
 ## 4. Validatie
-- `npm test` (953 tests verwacht)
+- `npm test` (958 tests verwacht)
 - `npm run typecheck`
 - `npm run lint`
 - `npm run build`

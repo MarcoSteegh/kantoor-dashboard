@@ -23,6 +23,10 @@ const appMocks = vi.hoisted(() => ({
   refreshAll: vi.fn(async () => undefined),
 }));
 
+const authMocks = vi.hoisted(() => ({
+  logout: vi.fn(async () => undefined),
+}));
+
 vi.mock('../assets/config.ts', () => ({
   API_BASE: '/kantoor-dashboard',
 }));
@@ -49,7 +53,12 @@ vi.mock('../assets/app.ts', () => ({
   refreshAll: appMocks.refreshAll,
 }));
 
-import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields } from '../assets/users-admin.ts';import { store } from '../assets/store.ts';
+vi.mock('../assets/auth.ts', () => ({
+  logout: authMocks.logout,
+}));
+
+import { addUserFromModule, removeUserFromModule, editUserFromModule, populateEditUserSelect, populateEditUserFields, resetUserMfaFromModule } from '../assets/users-admin.ts';
+import { store } from '../assets/store.ts';
 
 function setupDOM() {
   document.body.innerHTML = `
@@ -64,6 +73,7 @@ function setupDOM() {
     <select id="edit-user-role"><option value="beheerder" selected>beheerder</option></select>
     <input id="edit-user-extension" value="">
     <input id="edit-user-email" value="">
+    <select id="reset-mfa-user-select"><option value="">Kies een medewerker</option><option value="1">Marco</option><option value="2" selected>Anna</option></select>
   `;
 }
 
@@ -81,6 +91,8 @@ describe('users-admin', () => {
     renderMocks.apiCall.mockClear();
     apiMocks.apiRequest.mockClear();
     appMocks.refreshAll.mockClear();
+    authMocks.logout.mockClear();
+    store.currentUser = { id: 1, name: 'Marco', role: 'beheerder' };
   });
 
   it('adds a user and clears the form', async () => {
@@ -208,6 +220,9 @@ describe('users-admin', () => {
     expect(edit.innerHTML).toContain('>Marco<');
     expect(edit.innerHTML).toContain('>Anna<');
     expect(reassign.innerHTML).toContain('>Anna<');
+    const resetMfa = document.getElementById('reset-mfa-user-select') as HTMLSelectElement;
+    expect(resetMfa.innerHTML).toContain('>Marco<');
+    expect(resetMfa.innerHTML).toContain('>Anna<');
   });
 
   it('returns early when the edit select is missing', () => {
@@ -256,5 +271,55 @@ describe('users-admin', () => {
     await editUserFromModule();
 
     expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('resets another user’s 2FA after confirmation', async () => {
+    confirmMocks.askConfirm.mockResolvedValue(true);
+    apiMocks.apiRequest.mockResolvedValue({ ok: true });
+
+    await resetUserMfaFromModule();
+
+    expect(confirmMocks.askConfirm).toHaveBeenCalledWith(expect.stringContaining('"Anna"'), { okText: '2FA resetten' });
+    expect(apiMocks.apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/mfa.php', {
+      action: 'reset',
+      user_id: 2,
+    });
+    expect((document.getElementById('reset-mfa-user-select') as HTMLSelectElement).value).toBe('');
+    expect(authMocks.logout).not.toHaveBeenCalled();
+    expect(renderMocks.apiCall).toHaveBeenCalledWith(expect.any(Function), '2FA resetten', '2FA van "Anna" gereset.');
+  });
+
+  it('does not reset 2FA when confirmation is declined', async () => {
+    confirmMocks.askConfirm.mockResolvedValue(false);
+
+    await resetUserMfaFromModule();
+
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('requires a user selection before resetting 2FA', async () => {
+    (document.getElementById('reset-mfa-user-select') as HTMLSelectElement).value = '';
+
+    await resetUserMfaFromModule();
+
+    expect(renderMocks.showNotice).toHaveBeenCalledWith('Kies een medewerker om 2FA te resetten.', 'error');
+    expect(apiMocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('logs out the current admin when resetting their own 2FA', async () => {
+    (document.getElementById('reset-mfa-user-select') as HTMLSelectElement).value = '1';
+    confirmMocks.askConfirm.mockResolvedValue(true);
+    apiMocks.apiRequest.mockResolvedValue({ ok: true });
+
+    await resetUserMfaFromModule();
+
+    expect(confirmMocks.askConfirm).toHaveBeenCalledWith(expect.stringContaining('je eigen 2FA'), { okText: '2FA resetten' });
+    expect(apiMocks.apiRequest).toHaveBeenCalledWith('POST', '/kantoor-dashboard/api/mfa.php', {
+      action: 'reset',
+      user_id: 1,
+    });
+    expect(modalMocks.clearModalGuard).toHaveBeenCalledWith('users-modal');
+    expect(modalMocks.closeUsersModal).toHaveBeenCalled();
+    expect(authMocks.logout).toHaveBeenCalled();
   });
 });

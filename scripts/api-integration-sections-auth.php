@@ -306,6 +306,75 @@ function section_mfa_2fa_totp(TestContext $ctx): void
         $t->ok('mfa-beheerder opruimen', ($r['json']['ok'] ?? null) === true);
     }
 
+    // Beheerder-reset (nieuwe telefoon): oude sessie en tokens intrekken,
+    // waarna de gebruiker zelf opnieuw enrolt via de gewone login-flow.
+    $resetName = 'mfareset' . $stamp;
+    $resetPass = 'MfaReset123!';
+    $r = $admin->request('POST', '/api/users.php', ['name' => $resetName, 'password' => $resetPass, 'role' => 'medewerker']);
+    $t->ok('mfa-reset testgebruiker aanmaken', ($r['json']['ok'] ?? null) === true);
+    $resetId = fetchUserIdByName($admin, $resetName);
+    $t->ok('mfa-reset id > 0', $resetId > 0);
+
+    $mfaResetClient = new ApiClient($baseUrl);
+    $r = $mfaResetClient->request('POST', '/api/login.php', ['name' => $resetName, 'password' => $resetPass], false);
+    $oldSecret = (string)($r['json']['secret'] ?? '');
+    $oldToken = (string)($r['json']['mfaToken'] ?? '');
+    $t->ok('reset-gebruiker enroll geeft geheim', $oldSecret !== '');
+    $r = $mfaResetClient->request('POST', '/api/login.php', ['action' => 'mfa', 'mfaToken' => $oldToken, 'code' => totpCurrentCode($oldSecret)], false);
+    $t->ok('reset-gebruiker logt in met oud geheim', ($r['json']['ok'] ?? null) === true);
+    $mfaResetClient->setCsrfToken((string)($r['json']['user']['csrf_token'] ?? ''));
+    $r = $mfaResetClient->request('GET', '/api/mfa.php');
+    $t->ok('reset-gebruiker heeft 2FA aan', ($r['json']['data']['enabled'] ?? null) === true);
+
+    // Openstaande 2FA-login-token vóór de reset: moet daarna onbruikbaar zijn.
+    $pendingClient = new ApiClient($baseUrl);
+    $r = $pendingClient->request('POST', '/api/login.php', ['name' => $resetName, 'password' => $resetPass], false);
+    $pendingToken = (string)($r['json']['mfaToken'] ?? '');
+    $t->ok('pending mfaToken voor reset', $pendingToken !== '' && empty($r['json']['secret']));
+
+    $r = $worker->request('POST', '/api/mfa.php', ['action' => 'reset', 'user_id' => $resetId]);
+    $t->status($r, 'mfa-reset door medewerker -> 403', 403);
+    $r = $admin->request('POST', '/api/mfa.php', ['action' => 'reset']);
+    $t->status($r, 'mfa-reset zonder user_id -> 400', 400);
+    $r = $admin->request('POST', '/api/mfa.php', ['action' => 'reset', 'user_id' => 99999999]);
+    $t->status($r, 'mfa-reset onbekende gebruiker -> 404', 404);
+
+    $r = $admin->request('POST', '/api/mfa.php', ['action' => 'reset', 'user_id' => $resetId]);
+    $t->ok('beheerder reset 2FA', ($r['json']['ok'] ?? null) === true);
+    $t->eq('reset antwoord enabled', $r['json']['data']['enabled'] ?? null, false);
+    $t->eq('reset antwoord user_id', $r['json']['data']['user_id'] ?? null, $resetId);
+    $t->ok('reset antwoord bevat geen secret', !array_key_exists('secret', $r['json']['data'] ?? []));
+
+    $r = $mfaResetClient->request('GET', '/api/mfa.php');
+    $t->status($r, 'oude sessie na reset -> 401', 401);
+
+    $r = $pendingClient->request('POST', '/api/login.php', ['action' => 'mfa', 'mfaToken' => $pendingToken, 'code' => totpCurrentCode($oldSecret)], false);
+    $t->ok('oud mfaToken na reset onbruikbaar', ($r['json']['ok'] ?? null) === false);
+
+    $r = $admin->request('GET', '/api/audit.php?limit=100');
+    $resetLogs = array_values(array_filter(
+        $r['json']['data'] ?? [],
+        static fn($row) => ($row['action'] ?? '') === 'mfa_reset' && (int)($row['entity_id'] ?? 0) === $resetId,
+    ));
+    $t->ok('mfa_reset in auditlog', count($resetLogs) >= 1);
+    $t->ok('auditlog bevat geen TOTP-geheim', $resetLogs !== [] && !str_contains((string)($resetLogs[0]['summary'] ?? ''), $oldSecret));
+
+    $r = $pendingClient->request('POST', '/api/login.php', ['name' => $resetName, 'password' => $resetPass], false);
+    $t->ok('na reset opnieuw enroll verplicht', ($r['json']['enrollRequired'] ?? null) === true);
+    $newSecret = (string)($r['json']['secret'] ?? '');
+    $t->ok('na reset nieuw geheim', $newSecret !== '' && $newSecret !== $oldSecret);
+    $r = $pendingClient->request('POST', '/api/login.php', [
+        'action' => 'mfa',
+        'mfaToken' => (string)($r['json']['mfaToken'] ?? ''),
+        'code' => totpCurrentCode($newSecret),
+    ], false);
+    $t->ok('na reset login met nieuw geheim', ($r['json']['ok'] ?? null) === true);
+    $pendingClient->setCsrfToken((string)($r['json']['user']['csrf_token'] ?? ''));
+    $r = $pendingClient->request('GET', '/api/mfa.php');
+    $t->ok('na reset 2FA met nieuwe telefoon aan', ($r['json']['data']['enabled'] ?? null) === true);
+
+    if ($resetId > 0) $admin->request('DELETE', '/api/users.php?id=' . $resetId);
+
 
     $ctx->absorb(get_defined_vars());
 }

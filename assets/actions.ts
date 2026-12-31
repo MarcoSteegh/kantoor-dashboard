@@ -49,6 +49,7 @@ import {
   removeUserFromModule,
   populateEditUserFields,
   editUserFromModule,
+  resetUserMfaFromModule,
 } from './users-admin.ts';
 import {
   openCredentialModal,
@@ -334,6 +335,7 @@ export const ACTIONS: Record<string, ActionHandler> = {
   'edit-user-select': () => populateEditUserFields(),
   'remove-user': () => void removeUserFromModule(false),
   'reassign-user': () => void removeUserFromModule(true),
+  'reset-user-mfa': () => void resetUserMfaFromModule(),
   'close-about-modal': () => closeAboutModal(),
 
   login: ({ e }) => {

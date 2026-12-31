@@ -115,7 +115,7 @@ assets/wwft-ruleset-engine.ts     → RulesetEngine (canonieke RegulatoryContext
 assets/wwft-domain.ts             → Canonieke TypeScript-types (interfaces, enums)
 assets/components/wwft-detail.ts  → UI detail (gebruikt engines, registries, wrappers)
 assets/components/wwft-overview.ts → UI overzicht (Simplicate SYNC/VERIFIED, bewaartermijn-overzicht met purge)
-scripts/api-integration.php       → HTTP-integratietests (985 checks, echte MySQL)
+scripts/api-integration.php       → HTTP-integratietests (1030 checks, echte MySQL)
 scripts/backfill-wwft-prefill.php → Eenmalige prefill-backfill (dry-run, alleen lege velden)
 scripts/validate_api_contract.py  → openapi.yaml ↔ PHP, per pad, methode en actie
 tests/wwft.test.ts                → API-wrapper- en canonicaliseringscontracten
@@ -126,7 +126,7 @@ tests/wwft-export.test.ts         → PDF/DOCX-export, ook verouderde dossiers
 tests/wwft-overview.test.ts       → Overzicht en dossiercreatie
 ```
 
-De suite telt 953 Vitest-tests in 49 bestanden. `wwft-workflow-engine.ts` bevat geen
+De suite telt 958 Vitest-tests in 49 bestanden. `wwft-workflow-engine.ts` bevat geen
 `MandatoryMeasureFactory` meer; de maatregelen komen uitsluitend uit
 `MandatoryMeasureRegistry`.
 

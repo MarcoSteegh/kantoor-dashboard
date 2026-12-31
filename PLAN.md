@@ -18,12 +18,12 @@ van de onderstaande werkboomwijzigingen.
 | ESLint/consistentie | 🟢 8/10 | Prettier + ESLint actief, alle .js verwijderd |
 | Type safety | 🟢 9/10 | Volledige TS-migratie, strict mode, alle componenten getyped |
 
-## Werkboomstatus 2026-12-29 (huidige stand 1.15.0)
+## Werkboomstatus 2026-12-31 (huidige stand 1.15.0)
 
 Versie `1.15.0` in `api/version.php`, `package.json` en `openapi.yaml` (info-versie).
 Migraties tot `db_version = 76` (75 bestanden, `001`-`076`; `018` ontbreekt),
-998 HTTP-integratiechecks, 953 Vitest-tests (49 bestanden), 64 E2E. Op 2026-12-28/29
-afgerond:
+1030 HTTP-integratiechecks, 958 Vitest-tests (49 bestanden), 64 E2E. Op 2026-12-28/29
+en 2026-12-31 afgerond:
 
 - **Klantdetail herbouwd** (`assets/components/client-detail.ts`, `assets/style.css`,
   `assets/components/ui/KcIcon.ts`): hero met klantnaam, pills voor klantnummer en
@@ -55,7 +55,8 @@ afgerond:
 - **Jaarselecties/klantdetails**: drie jaarselecties blijven in sync, `viewClient()` gebruikt `store.planningYear` en klantdetails tonen het actieve jaar.
 - **Dashboard "Nieuw voor jou"**: `#dashboard-panel` met `view-scroll`, begrenste intern scrollbare `.news-list` en optionele "Toon alles (N)"-uitklap bij grote batches.
 - **Fiscale deadlines en BTW-reeks**: automatische standaarddeadline in de planningmodal, per klant een BTW-reeks voor een jaar met voorvertoning/optioneel deadline-herstel, en "Alle jaren" in klantdetails.
-- **Tests**: 953 Vitest-tests in 49 bestanden (nieuw `tests/task-modal.test.ts` en
+- **2FA-reset (nieuwe telefoon)**: `POST /api/mfa.php` met `action=reset` + `user_id` (beheerders-only) en CLI `scripts/reset-mfa.php <naam>` via `api/mfa-reset-lib.php`; wist 2FA-geheim, `mfa_login_tokens`, `active_sessions` en `login_attempts` en logt `mfa_reset`. Knop in **Medewerkers beheren**; de medewerker enrolt zelf bij de volgende login.
+- **Tests**: 958 Vitest-tests in 49 bestanden (nieuw `tests/task-modal.test.ts` en
   uitbreidingen voor filtering, historie, warning-toast, syncwaarschuwing en
   modal-sluiten en BTW-reeks); datumafhankelijke verjaardagstest gebruikt fake timers.
   Typecheck, lint, build en PHP-syntaxiscontrole groen.

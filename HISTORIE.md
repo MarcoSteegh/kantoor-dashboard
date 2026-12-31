@@ -5,11 +5,11 @@ Intern Dashboard voor een klein team (5–15 medewerkers).
 Single-page HTML/CSS/TS frontend, PHP REST backend, MySQL/MariaDB als datalaag.  
 Gebouwd voor Windows Server + IIS + PHP.
 
-## Werkboomstatus (2026-12-29)
+## Werkboomstatus (2026-12-31)
 
 De applicatieversie in `api/version.php` en `package.json` blijft **1.15.0**.
 Migraties tot `db_version = 76` (75 bestanden, `001`-`076`; `018` ontbreekt),
-953 Vitest-tests (49 bestanden), 998 HTTP-integratiechecks en 64 Playwright-tests.
+958 Vitest-tests (49 bestanden), 1030 HTTP-integratiechecks en 64 Playwright-tests.
 
 Op 2026-12-28 toegevoegd/aangepast (nog niet als release vastgesteld):
 
@@ -136,6 +136,18 @@ Op 2026-12-29 toegevoegd/aangepast (nog niet als release vastgesteld):
   half-aangemaakte klant achterlaat. Tests uitgebreid: jaarrooster
   (`tests/planning.test.ts`) en HTTP-integratie
   (`scripts/api-integration-sections-crm.php`, +5 checks).
+- **2FA-reset voor nieuwe telefoon (beheerder + CLI)**: `POST /api/mfa.php`
+  met `action=reset` en `user_id` (alleen `beheerder`) en de gelijknamige
+  CLI `scripts/reset-mfa.php <naam>` delen `api/mfa-reset-lib.php`
+  (`resetUserMfa()`); wist `totp_secret`/`totp_enabled`, `mfa_login_tokens`,
+  `active_sessions` en `login_attempts` van de doelgebruiker in één transactie
+  en schrijft `mfa_reset` in het auditlog (zonder geheim). In **Medewerkers
+  beheren** staat een aparte sectie "2FA resetten (nieuwe telefoon)" met
+  bevestiging; bij reset van het eigen account wordt de sessie beëindigd en
+  het loginmodal getoond. De medewerker enrolt daarna zelf bij de volgende
+  login via de bestaande QR-flow. Tests: `tests/users-admin.test.ts`,
+  `tests/actions.test.ts`, OpenAPI (`openapi.yaml`) en HTTP-integratie
+  (`scripts/api-integration-sections-auth.php`, +21 checks).
 
 ## Werkboomstatus (2026-11-12)
 

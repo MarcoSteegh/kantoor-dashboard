@@ -86,8 +86,8 @@ paths:
   /api/mfa.php:
     get:
       tags: [Auth]
-      summary: 2FA-status opvragen (alleen beheerder)
-      description: Geeft terug of twee-factor-authenticatie is ingeschakeld.
+      summary: 2FA-status opvragen van de ingelogde gebruiker
+      description: Geeft terug of twee-factor-authenticatie voor de huidige sessie is ingeschakeld.
       responses:
         "200":
           description: Status
@@ -108,20 +108,29 @@ paths:
                 $ref: "#/components/schemas/ApiError"
     post:
       tags: [Auth]
-      summary: 2FA beheren (alleen beheerder)
+      summary: 2FA beheren (self-service; reset alleen voor beheerder)
+      description: >-
+        generate/enable/disable werken op de ingelogde gebruiker; action=reset
+        vereist beheerdersrechten en trekt het 2FA-geheim, actieve sessies en
+        MFA-login-tokens van user_id in, zodat die gebruiker bij de volgende
+        login opnieuw kan enrolen.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              required: [action]
               properties:
                 action:
                   type: string
-                  enum: [generate, enable, disable]
+                  enum: [generate, enable, disable, reset]
                 code:
                   type: string
                   description: 6-cijferige TOTP-code (bij enable en disable)
+                user_id:
+                  type: integer
+                  description: Doelgebruiker (verplicht bij action=reset, alleen beheerder)
       responses:
         "200":
           description: Resultaat
@@ -140,8 +149,26 @@ paths:
                       otpauthUri:
                         type: string
                         description: Alleen bij action=generate
+                      user_id:
+                        type: integer
+                        description: Alleen bij action=reset
+                      name:
+                        type: string
+                        description: Alleen bij action=reset
         "400":
-          description: Ongeldige actie of code
+          description: Ongeldige actie, code of user_id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Geen beheerdersrechten (bij action=reset)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Doelgebruiker niet gevonden (bij action=reset)
           content:
             application/json:
               schema:

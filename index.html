@@ -389,6 +389,15 @@
 
     <hr style="margin:16px 0;border-color:var(--line)">
 
+    <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">2FA resetten (nieuwe telefoon)</h3>
+    <p style="color:var(--muted);font-size:var(--font-sm);margin:0 0 8px">Alleen gebruiken als iemand geen toegang meer heeft tot de authenticator-app. Actieve sessies en 2FA-login-tokens worden ingetrokken; bij de volgende login stelt de medewerker zelf een nieuwe 2FA in.</p>
+    <div class="form-group"><label for="reset-mfa-user-select">Medewerker</label><select id="reset-mfa-user-select"></select></div>
+    <div class="actions">
+      <button class="danger-button" data-on="reset-user-mfa">2FA resetten</button>
+    </div>
+
+    <hr style="margin:16px 0;border-color:var(--line)">
+
     <h3 style="font-size:0.9rem;margin:0 0 8px;color:var(--muted)">Verwijderen</h3>
     <div class="form-group"><label for="remove-user-select">Medewerker verwijderen</label><select id="remove-user-select"></select></div>
     <div class="form-group"><label for="reassign-user-select">Herkoppel dossiers naar</label><select id="reassign-user-select"></select></div>

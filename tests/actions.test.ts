@@ -70,6 +70,7 @@ const usersMocks = vi.hoisted(() => ({
   removeUserFromModule: vi.fn(),
   populateEditUserFields: vi.fn(),
   editUserFromModule: vi.fn(),
+  resetUserMfaFromModule: vi.fn(),
 }));
 
 const credsMocks = vi.hoisted(() => ({
@@ -187,6 +188,7 @@ vi.mock('../assets/users-admin.ts', () => ({
   removeUserFromModule: usersMocks.removeUserFromModule,
   populateEditUserFields: usersMocks.populateEditUserFields,
   editUserFromModule: usersMocks.editUserFromModule,
+  resetUserMfaFromModule: usersMocks.resetUserMfaFromModule,
 }));
 vi.mock('../assets/credentials.ts', () => ({
   openCredentialModal: credsMocks.openCredentialModal,
